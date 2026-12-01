@@ -28,13 +28,15 @@ The review text, answer form and runtime
 calls are in harness/barecheck/scripts/bare.py (docs/specs/bare-check-authority.md).
 
 `adopt` runs in the main session after the owner's `/adopt NAME`, whose
-arguments as typed the session passes with `--args`: it merges
-the selected main into `investigate/NAME`, admits the
-investigation's Spec there with `todo_v3.py admit`, so the admission is
-committed on that branch, closes the agent's tab and starts the controller
-pass that opens the row's lane from that branch (docs/specs/branch-lanes.md
-items 3 and 4); no records PR lands. Every investigation starts from an idea
-row (`--idea-row ID`), and adopt admits the Spec into that row.
+arguments as typed the session passes with `--args`: it refuses what it can
+tell from the investigation's `status.json` and its bare-checked Spec, and
+otherwise hands the Supervisor one adoption request (docs/specs/farm-rebuild.md
+item 3). The Supervisor merges the selected main into `investigate/NAME`,
+admits the investigation's Spec there with `todo_v3.py admit`, so the admission
+is committed on that branch, closes the agent's tab and opens the row's lane
+from that branch (docs/specs/branch-lanes.md items 3 and 4); no records PR
+lands. Every investigation starts from an idea row (`--idea-row ID`), and the
+adoption admits the Spec into that row.
 
 `tell --name NAME --text TEXT` delivers TEXT, prefixed `[main session] `, to
 the investigation's agent, and `report --name NAME` prints the newest review
@@ -692,47 +694,22 @@ def report(args, root):
     return {"name": args.name, "report": Path(path).read_text(encoding="utf-8")}
 
 
-def unfinished_dependencies(tree, idea_row):
-    """The idea row's dependencies not done in `tree`'s state records."""
-    rows = {row["id"]: row for row in records.current_rows(tree)}
-    return [d for d in rows[idea_row]["depends_on"] if rows[d]["status"] != "done"]
-
-
-def farm_controller():
-    farm = str(ROOT / "harness/farm")
-    if farm not in sys.path:
-        sys.path.insert(0, farm)
-    import controller
-    return controller
-
-
-def start_lane_pass(root, row, worktree):
-    """A registered controller pass, started as controller.py `detach` starts
-    one, whose request names the admitted row and the worktree its lane opens
-    from (docs/specs/branch-lanes.md item 4)."""
-    controller = farm_controller()
-    controller.detach(controller.main_root(root), "run", "--adopted-row", row,
-                      "--adopted-worktree", str(worktree))
-
-
 def adopt(args, root):
-    """Admit the investigation the owner's /adopt arguments name on its own
-    branch, close its agent's tab, then start the pass that opens the row's
-    lane from that branch."""
-    if os.environ.get("HERDR_ENV") != "1":
-        raise Refused("adopt must run inside a herdr pane (HERDR_ENV=1), as the harness/workers scripts do")
+    """Hand the Supervisor one adoption request for the investigation the
+    owner's /adopt arguments name. The refusals that read only the
+    investigation's `status.json` and its bare-checked Spec are made here, so
+    the caller is told in its own shell and nothing is handed over; the
+    Supervisor does the rest as steps (harness/farm/adopt.py: it merges the
+    selected main into `investigate/NAME`, admits the Spec there, closes the
+    agent's tab, then opens the row's lane) and tells the idea row's origin
+    session what it decided (docs/specs/farm-rebuild.md item 3)."""
     from todo_v3 import require_reviewed_spec
 
     words = args.args.split()
     name = component(words[0] if words else "")
-    # Asked before anything is done, so no admitted row is left that no pass
-    # opens (docs/specs/farm-any-repo.md item 4).
-    controller = farm_controller()
-    refusal = controller.start_refusal(controller.main_root(root))
-    if refusal:
-        raise Refused(f"no controller pass would start: {refusal}; /adopt {name} again once that is fixed")
     status = read_json(run_path(root, name) / "status.json")
     spec, worktree = status["spec"], worktree_of(status)
+<<<<<<< HEAD
     # Only the Spec the review read is adopted; an edit after it waits for
     # the next review, which `state ... checking` starts.
     require_reviewed_spec(review_spec(worktree, name), status.get("bare") or {}, spec)
@@ -757,6 +734,24 @@ def adopt(args, root):
     # The tab is closed first; only then does the lane's pass start.
     start_lane_pass(root, row["id"], worktree)
     return {"name": name, "row": row["id"], "closed": closed}
+=======
+    # Only the Spec the bare check read is adopted; an edit after it waits for
+    # the next bare check, which `idle` starts.
+    require_reviewed_spec(review_spec(worktree, name), status.get("bare") or {}, spec, name)
+    sys.path.insert(0, str(ROOT))
+    from harness.supervisor.store import hand_over, state_directory
+    from harness.supervisor.supervisor import ancestors, process_table
+    # The admitting session is the one this command runs in: its step of
+    # `todo_v3.py admit` runs under the Supervisor, which names that session
+    # from this ancestry when the step asks (`identify`).
+    caller = [dict(pid=p["pid"], start=p["start"]) for p in ancestors(os.getpid(), process_table())]
+    told = hand_over(state_directory(), dict(kind="adopt", repository=str(root), investigation=name,
+                                             row=status["idea_row"], args=args.args, worktree=str(worktree),
+                                             caller=caller))
+    # No row id: the Supervisor admits the row later and names it in its
+    # notice (docs/specs/farm-rebuild.md items 3 and 13).
+    return {"name": name, "handed_over": told}
+>>>>>>> origin/main
 
 
 def main(argv=None):

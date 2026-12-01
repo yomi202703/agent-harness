@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261129-173759",
+  "spec": null,
+  "status": "after",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261124-171211"
+  ],
+  "reason": "",
+  "summary": "Settle how an upgrade of Homebrew's `python@3.14` meets the interpreter item 6 pins: on 2026-11-29 `brew info --json=v2 python@3.14` read stable 3.14.10 against the installed 3.14.7, with no alias, so an ordinary `brew upgrade` replaces the keg a running `serve` started from, and item 5's readings of `asyncio` and `subprocess` were made in 3.14.7 (owner, 2026-11-29: 「OK」, to carrying it as a Follow-up).",
+  "summary_date": "2026-11-29"
+}

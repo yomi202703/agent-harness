@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261129-195442",
+  "premise": "A failure of a lane's acceptance run (`todo_v3.py acceptance --row`) names a defect the lane's own change made, since main's tree passes the common checks that run includes.",
+  "source": "UNKNOWN",
+  "broke": "`todo_v3.py acceptance --row t-ah-20261124-171211` failed on lane 171211-1 at 5fbef74e4 and again at 7ce1e7e38 with check_decision_records.py (relation r-ah-20261129-143327 naming the absent unit d-ah-20261129-143325, present at the lane's base 2ac77cc3e and removed on main by 471bac59c) and check_superseded_citations.py (docs/rows/20261129-173106.json, docs/specs/todo-v3.md, scripts/investigate.py and scripts/todo_v3.py citing superseded units); the same check_superseded_citations.py run on a copy of main 3ea3fcd86 printed the same citations, on lines the lane did not change.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-29; actor=fixing reviewer of lane 171211-1; model=claude-opus-5-5; kind=unwritten-expectation; observed=2026-11-29; git=7ce1e7e38@investigate-farm-rebuild; run=lane-171211-1-round-2-acceptance"
+}

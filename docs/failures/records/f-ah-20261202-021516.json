@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261202-021516",
+  "premise": "The main session's report to the owner on 2026-12-01 that lane 171211-1 (farm-rebuild) could be landed by hand by pushing lane/171211-1, opening a PR and the owner merging it, with only records left to settle after the merge.",
+  "source": "The main session's replies to the owner before PR #568 opened, which named those steps and asked for the go-ahead.",
+  "broke": "docs/specs/farm-rebuild.md Non-goals says the owner lands this work only when no other lane is open in any repository the farm drives; when PR #568 merged (a7ed898c3), MSprimary lane 183311-1 was open and driven by controller.py drive (pid 26902) from the agent-harness main checkout, whose controller.py the merge removes once local main follows.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-02; actor=main session; model=claude-opus-5-5; kind=session-report; observed=2026-12-02; git=a7ed898c3@agent-harness; run=hand landing of lane 171211-1"
+}

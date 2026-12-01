@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261130-131739",
+  "premise": "The steps the Supervisor starts that fetch a repository's selected main into its remote-tracking ref are the adoption's `adopt.py check` and `merge`, `open_lane.py`, `integrate.sh --check-only`, the landing step and the send-back read, so a round, which runs beside them outside every turn, does not fetch it.",
+  "source": "docs/specs/farm-rebuild.md item 2 (\"The other steps that read the selected main ... take turns\"; \"Every other step ... a round's commits ... runs at the same time as before\")",
+  "broke": "Round 17's review of lane 171211-1 (handed item 16:1) read that `round.py`, after a clean completed review, opens or updates the lane's PR through `_spec.py` `publish_ready` -> `integrate.py` `_publish_ready`, which calls `fetch_main` -> `repo_policy.py` `selected_main`, running `git fetch --no-tags REMOTE +refs/heads/MAIN:refs/remotes/REMOTE/MAIN` on a hosted repository, while `harness/supervisor/farm.py` starts `round.py` with no turn.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-30; actor=fixing reviewer, lane 171211-1 round 17; model=claude-opus-5-5; kind=spec-premise; observed=2026-11-30; git=8a49cb980@investigate-farm-rebuild; run=lane 171211-1 round 17 review"
+}

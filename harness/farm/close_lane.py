@@ -28,8 +28,7 @@ refuse the close, as do --no-commit and a lane with no unlanded commits.
 --readmit is the close `scripts/todo_v3.py admit` makes when the owner's
 /adopt readmits a Spec its open lane holds: it abandons unlanded commits as
 --abandon does, closes a lane without them as an ordinary close, and discards
-uncommitted changes with the worktree; every other refusal stands. It does not
-trigger the controller; admit does, once the readmission is written.
+uncommitted changes with the worktree; every other refusal stands.
 --row-ended is the close the removal of an ended row's material makes for a
 lane of that row still open (harness/farm/row_material.py,
 docs/specs/work-placement.md item 3): it closes as --readmit does, but that
@@ -109,17 +108,6 @@ def _load(name: str):
     sys.modules[spec.name] = mod
     spec.loader.exec_module(mod)
     return mod
-
-
-def _trigger_controller(repo: Path):
-    # The caller's work is done; an install without a loadable controller
-    # must not change its exit status.
-    try:
-        controller = _load("controller")
-    except (Exception, SystemExit) as exc:
-        print(f"close-lane: controller run not triggered: {exc}", file=sys.stderr)
-        return
-    controller.trigger(repo)
 
 
 def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -712,7 +700,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--readmit", action="store_true",
                         help="the close admit makes on the owner's /adopt readmitting "
                              "this lane's Spec: abandon unlanded commits, discard "
-                             "uncommitted changes, do not trigger the controller")
+                             "uncommitted changes")
     parser.add_argument("--row-ended", action="store_true",
                         help="the close the removal of an ended row's material makes: "
                              "as --readmit, without refusing a working worker tab")
@@ -966,8 +954,6 @@ def main(argv: list[str] | None = None) -> int:
           + (f" record={record.name} (uncommitted, in {registry})" if record else " (no record written)")
           + ("" if args.keep_worktree or not present else f" worktree removed: {worktree}")
           + (f" {branch_status}" if branch_status else ""))
-    if not args.abandon and not args.readmit and not args.after_merge:
-        _trigger_controller(repo)
     if runs_problem or (args.after_merge and claude_problem):
         return 1
     return 0

@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261201-190852",
+  "premise": "the dependency links a round's preparation puts into a lane worktree leave the lane's acceptance checks as the lane's tracked tree makes them",
+  "source": "harness/workers/scripts/_worktree.py link_untracked on main (commit 0413a80fb, worktree-env 132402-1, node_modules/ in DEFAULT_LINKS)",
+  "broke": "in lane 171211-1 round 23 at a431bff90, `todo_v3.py acceptance --row t-ah-20261124-171211` passed 31/33: `skillctl.py validate --all` and `check_skill_lifecycle.py` each reported xlsx-router \"symlink converter/node_modules/... is absolute ... make it relative\" for links under skills/xlsx-router/converter/node_modules, created 2026-12-01 19:05:22 with the round's report.md.identity.json and pointing into ~/harness/agent-harness/skills/xlsx-router/converter/node_modules; the lane's diff touches neither skill",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-01; actor=lane 171211-1 round 23 fixing reviewer; model=claude-opus-5-5; kind=lane-worker; observed=2026-12-01; git=a431bff90@investigate-farm-rebuild; run=lane 171211-1 round 23 acceptance"
+}

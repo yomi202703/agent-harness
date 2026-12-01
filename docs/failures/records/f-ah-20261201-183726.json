@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261201-183726",
+  "premise": "Running scripts/setup_repo.py on a repository already set up leaves that repository's own checks as they were.",
+  "source": "scripts/setup_repo.py (docs/specs/setup.md)",
+  "broke": "on 2026-12-01 `setup_repo.py --root ~/Projects/MSprimary --hosting bitbucket` landed MSprimary PR #51, which moved _dev/plan/* to _dev/archive/plan/; afterwards MSprimary's `scripts/check_vocab.py --root .` on a clean main reports 6 stale baseline entries for _dev/plan/ files (e.g. \"_dev/plan/2026-09-15-一連化-plan.md: 全帳票: 0 hits, baseline says 2\").",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-01; actor=main session; model=claude-opus-5-5; kind=tool-premise; observed=2026-12-01; git=80e2f68c5; run=MSprimary setup PR #51"
+}

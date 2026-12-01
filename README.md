@@ -264,13 +264,15 @@ Set it to `auto` for the usual runtime selection on new investigations and
 rounds.
 
 From the Codex session that adopted the Spec, run
-`python3 AGENT_HARNESS/harness/farm/controller.py wait` in the repository to
+`python3 AGENT_HARNESS/harness/supervisor/supervisor.py wait` in the repository to
 wait for a lane notification.
 
 ## Resident Supervisor
 
 `python3 harness/supervisor/supervisor.py serve` watches registered work and
-request queues. State defaults to `~/.local/state/agent-harness/supervisor`;
+request queues, and runs the farm: it opens a lane, runs its rounds, judges and
+prepares its landing, follows main after a merge, closes the lane and removes a
+dropped row's material. State defaults to `~/.local/state/agent-harness/supervisor`;
 `AGENT_SUPERVISOR_STATE_DIR` or `--state-dir` selects an isolated store.
 `audit` answers from the resident or explicitly labels the last stored state
 when it is unavailable. `show <absolute queue repository>#<queue id>` reads a
@@ -278,23 +280,25 @@ request and confirms only a live, matching runtime caller after a hand-off.
 `whoami` reads that caller's recorded identity and session links without
 confirming a request. It fails when the resident cannot identify the caller.
 
-The SessionStart registration and backup hooks use local IPC. Failed reports
-remain in a private durable inbox. Claude owner sessions use an addressed-file
+`supervisor.py start` starts the `serve` of the checkout it runs from, with the
+pinned Python 3.14, in a session of its own, and says so once `serve` holds
+`supervisor.lock`; it starts nothing when a Supervisor holds the lock.
+`supervisor.py stop` sends `SIGTERM` to the process the registry's last start record
+names and does not wait. Nothing starts the Supervisor at login or restarts it:
+when it ends other than by `stop`, a watch of `supervisor.lock` tells the origin
+session of each lane it held, and the main session runs `start` on the owner's word.
+`supervisor.py answer --id ID --text W`, run from the repository's checkout,
+answers an ESCALATION or `LANDED` item; every such item names the command with its
+own id. `supervisor.py wait` is the Codex session's wait for a notice.
+
+The SessionStart registration and backup hooks use local IPC. A report that cannot be sent
+is kept as a row of the Supervisor's registry, which the next Supervisor serves. Claude owner sessions use an addressed-file
 `asyncRewake` waiter; harness/workers Claude workers use checked `agent prompt`, and
 Codex workers use their recorded thread with `codex queue`. Route failure keeps
 the request available for the next input. `working` is wake evidence only;
 it never confirms a request or finishes background work.
 
-The launchd template is `harness/config/agent-supervisor.plist`. From the stable
-checkout, render its `@PYTHON@` and `@REPO_ROOT@` values to absolute paths,
-`@HOME@` to the user's home (its `~/.local/bin` holds a native `claude`) and
-`@HERDR_SOCKET_PATH@` to the local herdr socket (the `HERDR_SOCKET_PATH` of a
-herdr pane), and place it in `~/Library/LaunchAgents/local.agent-harness.agent-supervisor.plist`.
-The template names no state directory: the resident uses the default one that
-the registration, waiter and backup hooks also use. Bootstrap that file in
-`gui/<uid>` after landing. `RunAtLoad` starts it at login;
-`KeepAlive.SuccessfulExit=false` restarts abnormal exits. The template does not
-install itself. Runtime hooks are installed by the existing harness installer.
+Runtime hooks are installed by the existing harness installer.
 The daemon's optional `serve --config FILE` JSON accepts `settings`
 (`reconcile_seconds`, `herdr_seconds`, `wake_seconds`, `stall_seconds`,
 `monitor_seconds`) and `queues`. The `herdr_argv`, `usage_argv`, and `wake_argv` overrides accept
@@ -306,24 +310,54 @@ task that held the event loop for more than 1 s (`kind: hold`), the newest 500 o
 (docs/specs/supervisor-stall.md item 4 lists the fields). No command shows it.
 
 The Supervisor owns the timed work (docs/specs/supervisor-owns.md). Started
-without `--config`, as the launchd agent starts it, it runs
+without `--config`, as `start` starts it, it runs
 `harness/infrastructure/monitor.py once` every 60 seconds and, at each start,
 boots out the retired launchd jobs `local.agent-harness.infrastructure-monitor`
 and `com.ivymee.explore-sweep` and removes their plist files from
-`~/Library/LaunchAgents`; the agent-supervisor plist is the only launchd agent
-left. With `--config`, only a `monitor_argv` array or a `retired_launch_agents`
+`~/Library/LaunchAgents`. With `--config`, only a `monitor_argv` array or a `retired_launch_agents`
 object (`directory`, `labels`, `launchctl` argv) in the file schedules either,
-so an isolated check never touches the real machine. It also watches each open
-lane through its `controller.py drive` process: a lane with no driver, no pass or
-answer of its repository running, not closed or landing, and not waiting on an
-open ESCALATION its state names, is reported once to the lane's origin session as
-a `LANE_STOPPED` notice naming the lane.
+so an isolated check never touches the real machine.
 
-Acceptance uses temporary stores and stand-ins, including a unique launchd job:
+Acceptance uses temporary stores and stand-ins:
 
 ```sh
-RUN_SUPERVISOR_LAUNCHD_TEST=1 python3 -m pytest -q tests/test_supervisor.py tests/test_supervisor_integration.py tests/test_supervisor_launchd.py
+python3 -m pytest -q tests/test_supervisor.py tests/test_supervisor_integration.py
 python3 -m pytest -q tests/test_supervisor_whoami.py
 ```
 
 These checks do not claim a real idle AI session woke, or a logout/login test.
+
+### Moving from the launchd-run Supervisor
+
+The main session follows this on the owner's word, reading it before the merge of
+the PR that brings the Supervisor-run farm, in this order. From the end of step 1
+until step 6 no session runs `/adopt` or a plain `close_lane.py`.
+
+1. Before the merge, disable the launchd-run Supervisor's job so no login loads it,
+   and end it, so that it starts no controller pass; leave the installed plist in
+   place:
+   `launchctl disable gui/<uid>/local.agent-harness.agent-supervisor`, then
+   `launchctl bootout gui/<uid>/local.agent-harness.agent-supervisor`.
+2. Before the merge, list the lane branches of the home checkout and of every repository
+   its `_dev/farm/repositories` names (`git for-each-ref refs/heads/lane/` in each main
+   checkout). When one is a lane other than this work's, bring the launchd-run Supervisor
+   back with `launchctl enable gui/<uid>/local.agent-harness.agent-supervisor` and
+   `launchctl bootstrap gui/<uid> ~/Library/LaunchAgents/local.agent-harness.agent-supervisor.plist`,
+   tell the owner and go no further: the owner lands this work only when no other lane
+   is open. The same brings it back when the PR cannot be merged.
+3. Once the owner has merged the PR, remove
+   `~/Library/LaunchAgents/local.agent-harness.agent-supervisor.plist`, so that no login
+   starts the launchd-run Supervisor again.
+4. Bring local main to the merge: `git -C ~/harness/agent-harness pull --ff-only`.
+5. Run `python3 ~/harness/agent-harness/harness/supervisor/supervisor.py start`.
+6. Land this work's lane with
+   `harness/farm/integrate.sh LANE --repo ~/harness/agent-harness`, which reads the PR
+   merged, follows main, writes the lane's `LANDED` item, closes the lane and removes its
+   row's material.
+7. Tell the owner of each ESCALATION and `LANDED` item still pending in the home checkout
+   and in each listed repository that names `controller.py answer`, with the command
+   `cd ROOT && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id ID --text W`,
+   ROOT being that repository's main checkout.
+
+The new Supervisor takes over nothing the old one started: it removes the old
+controller entries from the registry at its first start.

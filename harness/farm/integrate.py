@@ -77,17 +77,6 @@ def _load(name: str):
     return mod
 
 
-def _trigger_controller(repo: Path):
-    # The caller's work is done; an install without a loadable controller
-    # must not change its exit status.
-    try:
-        controller = _load("controller")
-    except (Exception, SystemExit) as exc:
-        print(f"integrate: controller run not triggered: {exc}", file=sys.stderr)
-        return
-    controller.trigger(repo)
-
-
 def git(repo: Path, *args: str) -> str:
     result = subprocess.run(("git", "-C", str(repo)) + args,
                             capture_output=True, text=True)
@@ -447,20 +436,14 @@ def gh_json(repo, *argv):
         raise ValueError('gh returned invalid JSON') from exc
 
 
+# The re-read after a push, which waits for the service to show the pushed head.
 GH_READ_DELAYS = (2, 5)
 
 
 def gh_read(repo, *argv):
-    # Only for read-only GET requests: a transient server error (5xx) is retried
-    # a bounded number of times. A 4xx, any other failure and every write
-    # (which goes through gh_json directly) fail at once.
-    for delay in (*GH_READ_DELAYS, None):
-        try:
-            return gh_json(repo, *argv)
-        except GhError as exc:
-            if delay is None or not re.search(r'\bHTTP 5\d\d\b', exc.stderr):
-                raise
-        time.sleep(delay)
+    # Only for read-only GET requests. A failed read is made once and fails at
+    # once, a server error (5xx) included (docs/specs/farm-rebuild.md item 7).
+    return gh_json(repo, *argv)
 
 
 # One PR interface for the configured routes.
@@ -589,15 +572,8 @@ class Bitbucket:
             raise ValueError('Bitbucket returned invalid JSON') from exc
 
     def read(self, path, query=None):
-        # A read is retried on a server error (5xx) as gh_read retries; a 4xx,
-        # any other failure and every write fail at once.
-        for delay in (*GH_READ_DELAYS, None):
-            try:
-                return self.request('GET', path, query=query)
-            except BitbucketError as exc:
-                if delay is None or not re.search(r'\bHTTP 5\d\d\b', exc.stderr):
-                    raise
-            time.sleep(delay)
+        # Made once: a failed read, a server error (5xx) included, fails at once.
+        return self.request('GET', path, query=query)
 
     @staticmethod
     def form(pr):
@@ -794,6 +770,21 @@ def fetch_main(repo, config):
     policy = repo_policy()
     try:
         return policy.selected_main(repo, config)
+    except policy.PolicyError as exc:
+        raise FetchFailed(f'integrate: cannot read selected main: {exc}') from exc
+
+
+def tracked_main(repo, config):
+    """The selected main as the repository already holds it, fetching nothing.
+
+    A round's PR publish takes no turn of the repository's turns, so it reads
+    the remote-tracking ref the last turn's fetch left; the landing judgment
+    (`--check-only`), which takes a turn, trial-merges the PR's commit against
+    a freshly fetched main (docs/specs/farm-rebuild.md item 2)."""
+    policy = repo_policy()
+    try:
+        return policy.value(repo, 'rev-parse', '--verify',
+                            f'{policy.selected_main_ref(config)}^{{commit}}')
     except policy.PolicyError as exc:
         raise FetchFailed(f'integrate: cannot read selected main: {exc}') from exc
 
@@ -1022,27 +1013,21 @@ def follow_remote(repo, config, also=()):
     # The main session learns of each merged lane before its material goes
     # (docs/specs/escalation.md item 8).
     write_landed(repo, old, main, lanes)
-    # A removal that failed on an earlier pass is retried: a lane whose branch
-    # main already holds and whose close record main carries is left with
-    # nothing to keep. A close record still untracked in the main checkout
-    # waits for the fast-forward that brings it in.
-    merged = set(git(repo, 'for-each-ref', '--merged', main, '--format=%(refname:lstrip=3)',
-                     'refs/heads/lane/').split())
-    closed = committed_closed(repo, main)
-    retry = [lane for lane in closed if lane in merged]
-    unread = []
-    pending = list(pending_landed_lanes(repo, config, main, closed, unread))
-    closing = list(dict.fromkeys([*lanes, *also, *retry, *pending]))
+    closing = list(dict.fromkeys([*lanes, *also]))
     # Every row whose ending state record this fast-forward brought in leaves
-    # with its material (docs/specs/work-placement.md item 3); what is kept is
-    # reported and retried by the controller, not a problem of the follow.
+    # with its material (docs/specs/work-placement.md item 3). A row whose
+    # removal kept material or raised is a problem of the follow, and its line
+    # `row-material: ROW: not removed` is the Supervisor's to read.
     material = _load("row_material")
     ended = material.ended_between(repo, old, main)
     problems = material.remove_completed_lanes(
         repo, closing, remove_closed, hosted=config['service'] != 'local')
-    # The shared close owns every landed lane it handled, journal or not.
-    material.remove_rows(repo, ended, shared_lanes=set(closing))
-    problems = [*problems, *unread, *install_harness(repo, old)]
+    removals = material.remove_rows(repo, ended, shared_lanes=set(closing))
+    unremoved = [removal.row for removal in removals if removal.kept]
+    for row in unremoved:
+        print(f"row-material: {row}: not removed", flush=True)
+    problems = [*problems, *[f"{row}: its material was not removed" for row in unremoved],
+                *install_harness(repo, old)]
     record_followed(repo, main)
     return problems
 
@@ -1060,7 +1045,6 @@ def write_landed(repo, old, new, lanes):
     V = _todo_v3()
     registry = _load("registry")
     tree = registry.registry_path(repo)
-    controller = HERE / "controller.py"
     rows = {row["id"]: row for row in V.record_rows(repo)}
     with V.queue_lock(repo):
         known = {item.get("id") for item in V.input_records(repo)}
@@ -1077,7 +1061,7 @@ def write_landed(repo, old, new, lanes):
             identity = hashlib.sha256(json.dumps(["LANDED", lane, merge]).encode()).hexdigest()[:20]
             if identity in known:
                 continue
-            command = (f"cd {shlex.quote(str(repo))} && python3 {shlex.quote(str(controller))} "
+            command = (f"cd {shlex.quote(str(repo))} && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py "
                        f"answer --id {identity} --text W")
             decision = (f"Lane {lane} of row {row or '(none)'} landed on main in merge {merge}. "
                         f"Nothing waits on this item; answer it with `{command}`, which resumes no lane.")
@@ -1115,19 +1099,6 @@ def followed_base(repo):
 
 def record_followed(repo, commit):
     _todo_v3().atomic_write(Path(repo) / MAIN_FOLLOWED, commit + "\n")
-
-
-def committed_closed(repo, rev):
-    """Lanes whose close record is committed at rev."""
-    out = []
-    for path in git(repo, "ls-tree", "-r", "-z", "--name-only", rev, "--",
-                    _records().LANES_CLOSED).split("\0"):
-        if not path:
-            continue
-        lane = json.loads(git(repo, "show", f"{rev}:{path}")).get("lane")
-        if isinstance(lane, str):
-            out.append(lane)
-    return out
 
 
 def yolo_row(repo, lane):
@@ -1322,14 +1293,15 @@ def pr_body(repo, lane, entry, contract, record, head, config):
     return _shared_pr_record('\n\n'.join(parts))
 
 
-def publish_ready(repo, lane, record):
+def publish_ready(repo, lane, record, fetch=True):
     """L1-L3: publish the checked head as a PR.
 
     A failed git or hosting call is a ValueError too: the lane stays unpublished
-    and the caller's retry resumes here.
+    and the caller's retry resumes here. With `fetch` false (a round's publish,
+    which takes no turn) main is read from the ref already held (`tracked_main`).
     """
     try:
-        return _publish_ready(repo, lane, record)
+        return _publish_ready(repo, lane, record, fetch=fetch)
     except (SystemExit, subprocess.SubprocessError) as exc:
         raise ValueError(f'PR readiness stopped: {exc}') from exc
 
@@ -1473,7 +1445,7 @@ def check_candidate(repo, lane, main, head):
     return EXIT_READY
 
 
-def _publish_ready(repo, lane, record):
+def _publish_ready(repo, lane, record, fetch=True):
     policy = repo_policy()
     config = policy.settings(repo, required=True)
     head = record['judged_commit']
@@ -1481,7 +1453,7 @@ def _publish_ready(repo, lane, record):
             or not record.get('acceptance', {}).get('passed')
             or record['acceptance'].get('commit') != head):
         raise ValueError('PR readiness requires reviewer ok and passing acceptance at the judged head')
-    base = fetch_main(repo, config)
+    base = (fetch_main if fetch else tracked_main)(repo, config)
     issues, actual = gather_issues(repo, lane, base)
     if issues or actual != head:
         raise ValueError(f'lane is not ready at the checked head: {issues}')
@@ -1617,8 +1589,6 @@ def main(argv: list[str] | None = None) -> int:
             given = any(getattr(args, f) is not None
                         for f in ('outcome', 'note'))
             result = (choose_outcome if given else finish_merged)(repo, args.lane, args)
-        if result == EXIT_READY:
-            _trigger_controller(repo)
         return result
 
     try:

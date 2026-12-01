@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261201-224238",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "Lane acceptance in agent-harness fails inside a lane worktree because worktree-env (e3f1b1a96) links skills/xlsx-router/converter/node_modules children as absolute symlinks, which skillctl.py validate --all and check_skill_lifecycle.py reject (f-ah-20261201-190852, lane 171211-1 rounds 23-25). The owner, 2026-12-01: 「worktreeenv側を直す必要があるんだ？ えへへ 悲しい」, then /investigate worktree-links.",
+  "summary_date": "2026-12-01"
+}

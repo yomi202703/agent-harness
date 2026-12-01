@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-20261130-160409",
+  "spec": "docs/specs/email-version.md",
+  "status": "done",
+  "p": 1,
+  "depends_on": [],
+  "reason": "Reconciliation 0d7e8bc750f55753fdb1571e77aaaf796bc15958 t-ah-20261130-160409 DONE: Landed lane 160409-1 at judged head 0d7e8bc750f55753fdb1571e77aaaf796bc15958 (lane 160409-1)",
+  "summary": "The leak scanner's EMAIL detector (harness/leak-check/leak_scan.py EMAIL and _email_excluded) reports a versioned file name as a personal address: a Homebrew formula path of Python 3.14 (the word python, an at sign, then 3.14.rb) in historical blobs of docs/specs/farm-rebuild.md stopped lane 171211-1 round 22 at the publication history scan after a verdict of ok (failure f-ah-20261130-160022). Owner's choice (2026-11-30): fix the detector, not the lane history. Treat a matched domain whose labels before the final one are all digits (a version followed by a file extension) as not an address, keep every real-address case firing, and add kept tests for both sides. Once on main, lane 171211-1 needs that main before its publish scan can pass.",
+  "summary_date": "2026-11-30",
+  "session": "dbd2349a-db04-4d96-93c6-16eba676da32",
+  "runtime": "claude",
+  "note": "Reconciliation 0d7e8bc750f55753fdb1571e77aaaf796bc15958 t-ah-20261130-160409 DONE: Landed lane 160409-1 at judged head 0d7e8bc750f55753fdb1571e77aaaf796bc15958 (lane 160409-1)"
+}

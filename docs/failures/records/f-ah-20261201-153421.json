@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261201-153421",
+  "premise": "The leak scanner's report lists every hit of a category by file and line, so a script can count hits per line from one scan of many lines.",
+  "source": "UNKNOWN",
+  "broke": "On 2026-12-01 one scan of a 46-line case file printed 25 EMAIL hit lines followed by a line counting the rest, and the lane writer's case script read lines whose hits were omitted as unreported; harness/leak-check/leak_scan.py `dump` has `cap=25`.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-01; actor=lane writer 160409-1; model=claude-sonnet-5-5; kind=command-output; observed=2026-12-01; git=1ddee3c37@investigate-email-version; run=lane 160409-1 scanner case run 2026-12-01"
+}

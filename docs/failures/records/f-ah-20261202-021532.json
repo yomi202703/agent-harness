@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261202-021532",
+  "premise": "The main session's report to the owner on 2026-12-01 and 2026-12-02, and the bodies of agent-harness PR #568 and MSprimary PR #76, that after the owner merged a lane PR the main session opened by hand, the row's DONE and the lane's close would be recorded through the tools.",
+  "source": "The main session's replies before PR #568 and PR #76 opened, and those PRs' \"Left out\" sections.",
+  "broke": "todo_v3.py reconcile, the one command that makes a lane's row done, runs only in a checkout whose HEAD is detached at the judged head and only writes the state records, which integrate.py commits into the farm's own lane PR; close_lane.py refuses a plain close of a lane whose row is not done or dropped. No tool records the DONE of a row whose lane PR merged without the farm, so t-ah-20261124-171211 and t-ah-20261130-183311 stay open after their PRs merged.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-02; actor=main session; model=claude-opus-5-5; kind=session-report; observed=2026-12-02; git=a7ed898c3@agent-harness; run=hand landing of lanes 171211-1 and 183311-1"
+}

@@ -772,35 +772,7 @@ def publish(root: Path, before: dict[str, str], rows: list[dict], texts=None,
         except records.RecordError as error:
             raise V3Error(str(error)) from error
         written.append(records.repo_path(root, path))
-    ended = [r["id"] for r in rows if r["status"] in TERMINAL and r["id"] in before
-             and json.loads(before[r["id"]]).get("status") not in TERMINAL]
-    if ended:
-        remove_ended(root, ended)
     return written
-
-
-def remove_ended(root: Path, rows: list[str]):
-    """Remove the material of rows this process just ended, once the main
-    checkout holds their ending records (docs/specs/work-placement.md item 3).
-
-    A record written anywhere else (the farm's temporary checkout of a
-    record commit, a session's worktree) reaches the main checkout later,
-    by a fast-forward whose `integrate.follow_remote` does the removal.
-    """
-    try:
-        if records.main_checkout(root).resolve() != Path(root).resolve():
-            return
-    except OSError:
-        return
-    source = INSTALL_ROOT / "harness" / "farm" / "row_material.py"
-    try:
-        spec = importlib.util.spec_from_file_location("todo_v3_row_material", source)
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[spec.name] = module
-        spec.loader.exec_module(module)
-        module.remove_rows(Path(root), rows)
-    except Exception as error:  # The ending is recorded; a failed removal is reported.
-        print(f"row-material: removal not run for {', '.join(rows)}: {error}", file=sys.stderr)
 
 
 def migrate(root: Path):
@@ -1413,15 +1385,6 @@ def commit_paths(root: Path, paths: list[str], message: str):
         raise
 
 
-def trigger_controller(root: Path):
-    # Import lazily: controller uses this module for queue operations too.
-    farm = INSTALL_ROOT / "harness/farm"
-    if str(farm) not in sys.path:
-        sys.path.insert(0, str(farm))
-    import controller
-    controller.trigger(root)
-
-
 def resolve_input(root: Path, identity: str, answer: str):
     """Record an answer as a new answer file naming the item.
 
@@ -1460,14 +1423,14 @@ def drop(root: Path, identity: str, reason: str):
     reason.
 
     In a repository configured by `.agent-harness.json` the record is written
-    only in the main checkout, where the controller reads it and the row's
-    material, its open lane included, is removed at once
-    (docs/specs/row-end.md item 2); any other root is refused.
+    only in the main checkout, where the Supervisor reads it and removes the
+    row's material, its open lane included
+    (docs/specs/farm-rebuild.md item 8); any other root is refused.
     """
     main = records.main_checkout(Path(root))
     if Path(root).resolve() != main.resolve() and (Path(main) / records.POLICY_FILE).is_file():
         raise V3Error(f"{root} is not the main checkout {main}; a drop is written there, "
-                      f"where the controller and the removal of the row's material see it: "
+                      f"where the Supervisor and the removal of the row's material see it: "
                       f"{drop_command(main, identity)}")
     if not reason.strip():
         raise V3Error("dropping a row requires a reason")
@@ -1692,6 +1655,32 @@ def relativize_own_home(text: str, root: Path) -> str:
     return module.relativize_text(text, top=top.stdout.decode().strip() if not top.returncode else str(root))
 
 
+def scan_admission(root: Path, spec_text: str, *own: str):
+    """In a hosted repository, refuse an admission whose Spec text, or whose
+    own free text committed beside it, fails the leak scan or cannot be
+    scanned (docs/specs/email-version.md)."""
+    import repo_policy
+    # A copied non-git rehearsal commits nothing, as in commit_paths.
+    if git(root, "rev-parse", "--is-inside-work-tree", check=False).returncode:
+        return
+    try:
+        config = repo_policy.settings(root)
+    except repo_policy.PolicyError as error:
+        raise V3Error(str(error)) from error
+    if config is None or config["service"] == "local":
+        return
+    # The Spec comes first, so its line numbers hold in the scanner's report.
+    parts = [spec_text]
+    for text in own:
+        # As given, which a commit message holds, and on one line, which a
+        # decision unit holds.
+        parts += dict.fromkeys([text, " ".join(text.splitlines())])
+    try:
+        repo_policy.scan_text(root, "\n".join(parts), "Spec and adoption text")
+    except (repo_policy.PolicyError, OSError, UnicodeError) as error:
+        raise V3Error(f"the leak scan of the Spec or of the adoption's text failed: {error}") from error
+
+
 def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
           after=(), investigation=None, idea_row=None, yolo=False):
     """Register an owner-adopted Spec or readmit its existing row.
@@ -1769,11 +1758,15 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
                                if not committed.returncode else None)
             linking = parent is not None and (parent not in existing["depends_on"]
                                               or parent != previous_parent)
-            if prepared != original or revised or linking or reopened or closing:
+            text = original
+            if prepared != original or revised or linking:
                 # Section 2.6: the reason for the readmission is recorded.
                 note = (f"Linked as Next step of {parent} on readmission: " if linking
                         else "Readmitted: ") + " ".join(why.split())
-                text = add_note(prepared, note) if prepared != original or revised or linking else original
+                text = add_note(prepared, note)
+            # Before any lane is closed or anything is written.
+            scan_admission(root, text, why)
+            if prepared != original or revised or linking or reopened or closing:
                 if linking and parent not in existing["depends_on"]:
                     existing["depends_on"].append(parent)
                 if linking:
@@ -1827,6 +1820,9 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
         for dependency in dependencies:
             if dependency not in known:
                 raise V3Error(f"unknown dependency {dependency}")
+        # Before an id is allocated or anything is written. The `after` rows
+        # below commit each Follow-ups item joined onto one line.
+        scan_admission(root, prepared, why, basis, *follow_ups(prepared))
         if idea is None:
             # All dependencies already exist in the validated graph, so none
             # can reach this new row. Check before claiming an id or writing files.
@@ -1920,9 +1916,6 @@ def main(argv=None):
             sub.add_argument("--model", default="UNKNOWN")
             sub.add_argument("--after", action="append", default=[], metavar="ROW")
             sub.add_argument("--row", dest="idea_row", metavar="ID")
-            # investigate.py adopt starts the one controller pass itself
-            # (docs/specs/branch-lanes.md item 3).
-            sub.add_argument("--no-trigger", action="store_true")
         if name == "idea":
             sub.add_argument("--summary", required=True, metavar="TEXT")
             sub.add_argument("--p", type=int, choices=(1, 2, 3), default=2)
@@ -1981,8 +1974,6 @@ def main(argv=None):
             print(json.dumps(admit(root, spec, basis=basis, why=why, model=args.model,
                                    after=args.after, investigation=args.investigation,
                                    yolo=yolo, idea_row=args.idea_row)))
-            if not args.no_trigger:
-                trigger_controller(root)
         elif args.mode in ("idea", "merge"):
             # An idea row, the session's record of a topic, lands without the
             # owner's merge (land_records.py); `investigate.py start` reads it

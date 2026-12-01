@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261129-173807",
+  "spec": null,
+  "status": "after",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261124-171211"
+  ],
+  "reason": "",
+  "summary": "Reconsider where the Supervisor keeps its state: today `harness/supervisor/supervisor.py` `state_directory` defaults to `~/.local/state/agent-harness/supervisor` (registry, `control.sock`, `inbox/`, `serve.err`), which a Codex session's sandbox can neither write nor connect to (owner, 2026-11-25: 「本来.localを常として使っていること自体 がおかしい気もするんだけどね」, 「残しておいて」).",
+  "summary_date": "2026-11-29"
+}

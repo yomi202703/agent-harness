@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.util
 from collections import Counter
 from datetime import datetime, timezone
 import json
@@ -299,6 +300,59 @@ def supervisor_state(reader, current, foreign=()):
         return {'state': 'unreadable', 'path': str(path), 'error': str(exc)}
 
 
+def supervisor_steps(reader):
+    """The Supervisor's step entries, read only from its registry, as `show`
+    reads it while no Supervisor runs; none when no registry exists."""
+    path = Path(__file__).resolve().parents[1] / 'harness/supervisor/store.py'
+    try:
+        spec = importlib.util.spec_from_file_location('supervisor_store', path)
+        store = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(store)
+        directory = store.state_directory()
+        if not (directory / store.REGISTRY).exists():
+            return []
+        connection = store.Store(directory, readonly=True)
+        try:
+            return [entry for _, entry in connection.all('steps')]
+        finally:
+            connection.close()
+    except Exception as exc:
+        reader.error(path, exc)
+        return []
+
+
+LANDING_STEPS = frozenset({'check-only', 'landing', 'selected-main', 'read-pr', 'follow-main', 'row-material'})
+
+
+def lane_states(reader, root, lanes, inputs):
+    """Each lane's state from the lane records (open and close) and, for the one
+    fact they do not hold, which step it is running, the Supervisor's registry
+    (docs/specs/farm-rebuild.md item 12)."""
+    entries = [e for e in supervisor_steps(reader) if e.get('lane')
+               and str(Path(e.get('repository', '')).resolve()) == str(root)]
+    items = {i.get('id'): i for i in inputs}
+    states = {}
+    for record in lanes:
+        name = record.get('lane')
+        if not name:
+            continue
+        state = dict(row=record.get('row_id'), round_dir=f'_dev/farm/rounds/{name}')
+        entry = next((e for e in entries if e['lane'] == name), None)
+        if record.get('closed_at'):
+            state['state'] = 'closed'
+        elif entry and entry.get('status') == 'escalated':
+            item = items.get(entry.get('escalation')) or {}
+            evidence = item.get('evidence') if isinstance(item.get('evidence'), dict) else {}
+            state.update(state='waiting', input=entry.get('escalation'), resume_kind=evidence.get('resume'),
+                         stopped_at=item.get('created_at'))
+        elif entry:
+            state['state'] = 'landing' if entry.get('name') in LANDING_STEPS else 'running'
+        else:
+            state['state'] = 'waiting'
+        states[name] = state
+    return states
+
+
 def collect(root, *, now=None):
     root = Path(root).resolve()
     now = now or datetime.now().astimezone()
@@ -307,11 +361,8 @@ def collect(root, *, now=None):
     rows = {row['id']: row for row in stored(reader, 'rows') if row.get('id')}
     requests = stored(reader, 'inputs')
     registry = stored(reader, 'lanes')
-    states, rounds = {}, {}
-    for path in reader.glob(root / '_dev/farm/controller', '*.json'):
-        state = reader.object(path)
-        if state:
-            states[path.stem] = state
+    rounds = {}
+    states = lane_states(reader, root, registry, requests)
 
     def session(item, row_ids=()):
         if item.get('session'):
@@ -400,8 +451,8 @@ def collect(root, *, now=None):
             sections['moving']['lanes'].append(dict(lane=name, row=state.get('row'),
                 state=state['state'], round=latest[0] if latest else None, last_moved_at=moved))
         status = state.get('state')
-        # resume_kind outlives a resume until round.py returns
-        # (controller.py), so it marks a stop only while the lane waits.
+        # resume_kind comes from the ESCALATION the lane's escalated entry holds,
+        # so it marks a stop only while the lane waits.
         if status == 'waiting':
             status = state.get('resume_kind')
         if state.get('state') == 'closed':
@@ -410,8 +461,7 @@ def collect(root, *, now=None):
         # `stop` or `terminal`, docs/specs/escalation.md item 5) or on a
         # blocked worker is stopped; a moving lane is not.
         if status in ('blocked', 'stop', 'terminal'):
-            stopped('lane', status, state.get('stopped_at') or moved or reader.mtime(
-                root / f'_dev/farm/controller/{name}.json'), lane=name, row=state.get('row'),
+            stopped('lane', status, state.get('stopped_at') or moved, lane=name, row=state.get('row'),
                 input=state.get('input'))
     blocked_times = commit_times(reader, {r['id'] for r in rows.values() if r.get('status') == 'blocked'},
                                  'docs/rows', status='blocked')

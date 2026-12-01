@@ -1,0 +1,11 @@
+{
+  "lane": "171211-1",
+  "worktree": "~/harness/investigate-farm-rebuild",
+  "contract": "contracts/171211-1.toml",
+  "contract_sha256": "0f46537d80da7673782a6312973d641f4147a8cc3f059ea4d5eeabce9c0a1659",
+  "base_commit": "2ac77cc3e2772a056305febbae21e3ea62cf9786",
+  "opened_at": "2026-11-29T08:38:23Z",
+  "row_id": "t-ah-20261124-171211",
+  "spec": "docs/specs/farm-rebuild.md",
+  "admitted": "d897425d873b6f2c862348d8b42ec4c749a60191"
+}

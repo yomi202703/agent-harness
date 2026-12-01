@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261201-194000",
+  "premise": "Once the agent-harness main checkout held email-version, lane 171211-1 would pass its round and reach landing, so the owner would need to do nothing before merging its PR.",
+  "source": "the main session's report to the owner on 2026-12-01 after answering the lane's round-22 escalation",
+  "broke": "Round 23 of lane 171211-1 ended changes-needed with acceptance 31/33: skillctl.py validate --all and check_skill_lifecycle.py rejected absolute symlinks under skills/xlsx-router/converter/node_modules that the round's preparation linked into the lane worktree (worktree-env, landed in e3f1b1a96 the same day), recorded by the lane as f-ah-20261201-190852; round 24 started from the same tree.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-01; actor=main session; model=claude-opus-5-5; kind=observation; observed=2026-12-01; run=lane 171211-1 round-23.json; git=b81ab6c56"
+}
