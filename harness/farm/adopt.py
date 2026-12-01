@@ -13,7 +13,9 @@ checkout, and `open_lane.py` after them:
   admit        admit the bare-checked Spec on that branch with `todo_v3.py admit`,
                giving the owner's `/adopt` arguments as typed; a refused admit
                (a failed leak scan among its refusals) admits nothing and is
-               exit 3 with admit's whole output on standard output
+               exit 3 with admit's whole output on standard output; an admit
+               that crashes (an uncaught exception) or ends otherwise is a
+               failed step, exit 1 with that output
   close-tab    close the investigation agent's tab (a tab already gone is
                `already_gone`, exit 0)
   contract     choose the lane's name and write its contract in the main checkout,
@@ -41,6 +43,10 @@ EXIT_REFUSED = 3
 
 class AdoptionRefused(ValueError):
     """An adoption the request names is refused; it admits nothing."""
+
+
+class StepFailed(RuntimeError):
+    """A step that failed without refusing; the Supervisor escalates it (item 3)."""
 
 
 def rows_at(root: Path, commit: str) -> list[dict]:
@@ -84,9 +90,13 @@ def admit(root: Path, name: str, text: str) -> dict:
     if result.returncode:
         # Whole, not a tail: a refused leak scan's hits head the scanner's
         # report, which admit leaves on its output (docs/specs/email-version.md).
-        # admit takes back what it wrote, so the adoption admits nothing.
-        raise AdoptionRefused(f"todo_v3.py admit exited {result.returncode}: "
-                              f"{(result.stdout + result.stderr).strip()}")
+        output = f"todo_v3.py admit exited {result.returncode}: {(result.stdout + result.stderr).strip()}"
+        # A refusal is an error admit reports itself (exit 1, no traceback), after
+        # which it has taken back what it wrote, so the adoption admits nothing;
+        # a crash may leave its records, so it stays a failed step (item 3).
+        if result.returncode != 1 or "Traceback (most recent call last):" in result.stderr:
+            raise StepFailed(output)
+        raise AdoptionRefused(output)
     return json.loads(result.stdout.strip().splitlines()[-1])
 
 
@@ -138,6 +148,9 @@ def main(argv=None) -> int:
     except AdoptionRefused as exc:
         print(str(exc))
         return EXIT_REFUSED
+    except StepFailed as exc:
+        print(str(exc))
+        return 1
 
 
 if __name__ == "__main__":
