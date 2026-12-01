@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261201-152346",
+  "premise": "`investigate.py adopt` admits the Spec, closes the investigation agent's tab and then starts the pass that opens the lane, so an admitted row always gets its lane pass.",
+  "source": "scripts/investigate.py adopt (lines 762-804) and its docstring; skills/adopt/SKILL.md.",
+  "broke": "`/adopt email-version` on 2026-12-01 committed the admission c35ebc343 on branch investigate/email-version, then cleanup.py refused to close tab w1C:t1A (\"errors=['w1C:t1A: ownership unconfirmed']\", failure_event TERMINAL_REFUSAL), so adopt stopped before start_lane_pass and no lane pass started. The tab's agent was idle and live; herdr's agent record carried no name and the ledger entry no launch_line, so _reports.binding returned False. The investigation was started on 2026-11-30 by an earlier process of the same main session; `/adopt worktree-env`, started 2026-12-01, closed its tab normally.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-01; actor=main-session; model=claude-opus-5-5; kind=observation; observed=2026-12-01; git=8995d9dc3"
+}
