@@ -25,4 +25,4 @@ A PII scrub misses sibling renderings. The machine-readable side (tsv, json) get
 ## repo 単位の解除
 A word on the global denylist can be legitimately present in a given repository, such as a customer name in the minutes and ledger that track it. Do not remove the word from global: place `<repo root>/.leak-denyexempt` and release it for that repository alone. `leak_scan.sh doctor` lists it at the run's entrance, because C0 stops without it.
 
-No git hook runs the scanner: `sh leak_scan.sh doctor` reads the declaration files and the identity, and `install` creates the global denylist. A hosted repository's push is scanned by `repo_policy.publication_scan` before the push scripts push.
+No git hook runs the scanner: `sh leak_scan.sh doctor` reads the declaration files and the identity, and `install` creates the global denylist. A hosted repository's push is scanned by `repo_policy.publication_scan` before the push scripts push, and its admission (`todo_v3.py admit`) scans the Spec and the adoption's text before writing anything. A local repository's admission does not.

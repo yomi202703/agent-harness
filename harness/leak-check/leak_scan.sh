@@ -16,7 +16,9 @@
 #
 # 検出(高信号・保守側=疑わしきは warn/fail に倒す):
 #   [SECRET]   API key/token・sk-/ghp_/AKIA・PEM 秘密鍵・api_key= 形       → fail(exit 1)
-#   [EMAIL]    個人 email(noreply/example/invalid は除外)                → fail
+#   [EMAIL]    個人 email(noreply/example/invalid は除外。domain の 2 番目以降の label の
+#              どれかが委任済み top-level domain か、それに hyphen か数字を続けた形で
+#              始まる時だけ報告する)                                    → fail
 #   [HOMEPATH] 絶対ホームパス /Users/<名> ・/home/<名> ・C:\Users\<名>      → fail(placeholder 名は除外)
 #   [DATAFILE] 追跡下の binary データ(xlsx/pdf/docx 等・中身は未走査)      → warn(実/顧客データでないか確認)
 #   [DATAFILE_TEXT] 追跡下の csv/tsv(実質テキスト・中身は走査済み)         → warn(確認済みは .leak-dataok で抑制可)

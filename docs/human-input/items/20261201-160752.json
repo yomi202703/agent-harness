@@ -1,0 +1,19 @@
+{
+  "id": "c380ec72668828c26754",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261130-160409"
+  ],
+  "lane": "160409-1",
+  "decision": "Round 4 of lane 160409-1 stopped at stage wait_reviewer as died: died: {'target': 'w1N:p9', 'status': 'idle', 'grace_ms': 10000, 'failure_event': 'WORKER_GONE', 'recoverable': True, 'screen': None}\nThe lane is stopped until this item is answered; the answer starts its next round in the same round directory, and that round's workers are told this stop and the answer.",
+  "evidence": {
+    "exit_code": 2,
+    "stop_state": "died",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/160409-1/round-4.json"
+  },
+  "created_at": "2026-12-01T16:07:52.539599+09:00",
+  "origin_writer": true,
+  "session": "dbd2349a-db04-4d96-93c6-16eba676da32",
+  "runtime": "claude"
+}

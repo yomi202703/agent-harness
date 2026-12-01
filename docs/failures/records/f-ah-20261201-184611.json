@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261201-184611",
+  "premise": "The `after` rows a hosted `todo_v3.py admit` writes hold the Spec's Follow-ups items as already part of the Spec text, so scanning the Spec text at admission also scans what those rows commit.",
+  "source": "docs/specs/email-version.md, Scope, `todo_v3.py admit` item (\"The `after` rows it writes hold the Spec's Follow-ups items, already part of the Spec text\")",
+  "broke": "On 2026-12-01 a hosted admission of a Spec whose Follow-ups item wrapped a repository denylist term across a line break passed the leak scan and reached the decision-ledger step, while `todo_v3.py` `follow_ups` gave that item, as its `after` row summary would commit it, with the term on one line (_dev/explore/kept-tests/test_admit_followup_wrap.py at 1ddee3c37's admit call).",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-01; actor=fixing reviewer 160409-1 round 9; model=claude-opus-5-5; kind=test-run; observed=2026-12-01; git=e105bed73@investigate-email-version; run=lane 160409-1 round 9 review"
+}

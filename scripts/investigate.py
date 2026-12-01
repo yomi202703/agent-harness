@@ -813,8 +813,10 @@ def adopt(args, root):
                              "--row", status["idea_row"]],
                             cwd=worktree, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     if result.returncode:
+        # Whole, not a tail: a refused leak scan's hits head the scanner's
+        # report, which admit leaves on its output (docs/specs/email-version.md).
         raise Refused(f"todo_v3.py admit exited {result.returncode}: "
-                      f"{(result.stdout + result.stderr).strip()[-500:]}")
+                      f"{(result.stdout + result.stderr).strip()}")
     row = json.loads(result.stdout.strip().splitlines()[-1])
     ledger = status.get("herdr", {}).get("ledger")
     closed = herdr_call("cleanup.py", ["--created-file", ledger], root)["closed"] if ledger else []

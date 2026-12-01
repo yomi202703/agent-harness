@@ -1,0 +1,5 @@
+{
+  "input": "92af5b010a0037321409",
+  "answer": "Main session, lane review after 6 cycles (2026-12-01). No point loops: rounds 5-7 failed only on acceptance (31/34), whose three red checks (skillctl validate, check_skill_lifecycle, check_superseded_citations) were red on the lane's base and are fixed on main by lane 132402-1; round 7's outside check found nothing. The owner merged main d03bda7b4 into lane/160409-1 by hand (merge a94901f96, no conflicts); acceptance on that HEAD passes 34/34. Run the round again from a94901f96; the earlier lane-review answer (the .invalid2.more example sentence is not raised again) still stands.",
+  "closed_at": "2026-12-01T18:29:18.562398+09:00"
+}
