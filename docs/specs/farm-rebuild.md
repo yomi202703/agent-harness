@@ -2315,6 +2315,9 @@ Spec leaves open, and what was not exercised.
   Spec or text is rewritten, and admit takes back its own records. Any other failure of the step stays an
   ESCALATION. The hand merge had also dropped main's worktree-env and prepared-repos changes to
   `scripts/investigate.py` `start` and its Spec rules (f-ah-20261201-225925); they are restored.
+- Round 27 (fixing review): `supervisor.py` `process_table` runs `ps` under `LC_ALL=C`, so a Japanese
+  locale's four-word `lstart` no longer drops every process started on a day from 10 on and leaves
+  `investigate.py adopt`'s caller ancestry empty (round 26 handed item 26:1).
 - Left for later (owner, cycle 21: compounded-failure edge cases are not fixed in this lane):
   `harness/supervisor/supervisor.py:2697` `send_notice` writes a waiter-route notice through one
   fixed `.tmp` name onto the session's single `.notice` file, so a second notice to one session
