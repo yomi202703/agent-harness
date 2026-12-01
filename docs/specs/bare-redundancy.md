@@ -336,3 +336,10 @@
   exception with it, since it names no rule once the paragraph is gone; the
   template's `setup_repo.py` item states the same exception. The template keeps
   both new items: the measurement item, then the `setup_repo.py` item.
+- Rejoining main at e3f1b1a96 met the worktree-env lane (t-ah-20261201-132402),
+  which added a "Linked inputs" section to the investigate agent's brief and a
+  `linked` parameter to `brief_text`. Both stay: the section is not about the
+  review, decisions or replaced behaviour, so this Spec's brief changes leave it
+  as it is. `brief_text` takes `linked` but no `root` or `yolo`, and the
+  linking text added to `skills/investigate/SKILL.md` stays without the yolo
+  sentence.
