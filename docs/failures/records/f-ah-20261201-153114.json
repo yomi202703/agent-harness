@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261201-153114",
+  "premise": "Decision units and relations that an investigation lands on main before its Spec is adopted leave main's common check green.",
+  "source": "UNKNOWN",
+  "broke": "At the lane's base 0ba355702, before any change of the lane, `python3 scripts/check_superseded_citations.py` exited 1 naming harness/workers/scripts/_worktree.py lines 33 and 34 and scripts/check_repo_shape.py lines 60, 88 and 500, which cite d-ah-20261003-090732 or d-ah-20261003-091530, both superseded in part by d-ah-20261201-140445 through r-ah-20261201-140545 and r-ah-20261201-140610, landed on 2026-12-01.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-01; actor=lane 132402-1 worker; model=claude-sonnet-5-5; kind=command-output; observed=2026-12-01; git=0ba355702@investigate-worktree-env; run=lane 132402-1 round 1 check at base 2026-12-01"
+}

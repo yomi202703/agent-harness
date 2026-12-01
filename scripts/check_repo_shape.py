@@ -85,8 +85,9 @@ FROZEN = "_dev/archive/"
 PLAN = "_dev/plan"
 ARCHIVED_PLAN = "_dev/archive/plan"
 # `data/` first: the drawn shape names it, and the owner withdrew the 2026-07-10
-# `_data/` ruling (d-ah-20261003-090732). `_data/` is still accepted while TDF
-# and lab_akatsuki_pipeline move off it on their own queues.
+# `_data/` ruling (d-ah-20261003-090732; d-ah-20261201-140445 supersedes it only
+# on declaring linked names, not on this name). `_data/` is still accepted while
+# TDF and lab_akatsuki_pipeline move off it on their own queues.
 CLIENT_DATA = ("data", "_data")
 # One tracked file is allowed at the top of it, and only this name. An ignored
 # directory does not survive a clone, so a marker that says what belongs there

@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261201-153252",
+  "premise": "`link_untracked` removes every link that would show as untracked in the worktree, so none is left for a commit.",
+  "source": "harness/workers/scripts/_worktree.py, `link_untracked` docstring at 0ba355702; docs/specs/worktree-env.md Scope item 1 describes the same behaviour",
+  "broke": "With the base code, in a scratch repository whose main tree ignores `/data/` and whose worktree branch ignores nothing, `link_untracked` returned `data/sp ace` and `data/é` as linked while removing `data/plain`, and `git status --porcelain --untracked-files=all` in the worktree then listed both links as untracked, in quoted form.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-01; actor=lane 132402-1 worker; model=claude-sonnet-5-5; kind=command-output; observed=2026-12-01; git=0ba355702@investigate-worktree-env; run=lane 132402-1 round 1 base linking probe 2026-12-01"
+}

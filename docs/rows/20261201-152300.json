@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261201-152257",
+  "spec": null,
+  "status": "after",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261201-132402"
+  ],
+  "reason": "",
+  "summary": "Have a lane's reviewer run the behaviour the lane changed in the lane's worktree with the linked real inputs (data, environment, credentials), by the repository's own ways of starting or running it, and confirm the work actually runs before the lane is ready to land, so that no second investigation on main is needed to find out. Reaching outside services with the linked credentials is allowed as far as that check needs, never a deploy or another act that cannot be undone (d-ah-20261201-140514).",
+  "summary_date": "2026-12-01"
+}
