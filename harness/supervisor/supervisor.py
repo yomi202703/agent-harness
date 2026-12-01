@@ -228,9 +228,11 @@ def precise_start(pid):
 
 
 def process_table():
-    """No argv, environment, transcript, prompt or reply text is read."""
+    """No argv, environment, transcript, prompt or reply text is read. `ps` runs under the
+    C locale, whose `lstart` is five words; a Japanese one prints four (`水 11/25 19:10:31 2026`)."""
     result = subprocess.run(['ps', '-axo', 'pid=,ppid=,lstart=,comm='],
-                            capture_output=True, text=True, timeout=5, check=True)
+                            capture_output=True, text=True, timeout=5, check=True,
+                            env=dict(os.environ, LC_ALL='C'))
     table = {}
     for line in result.stdout.splitlines():
         fields = line.split(None, 7)
