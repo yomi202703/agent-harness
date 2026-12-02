@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261202-163511",
+  "premise": "A `claude -p` run with this machine's user settings exits once it has printed its reply, so a measurement can run it in the foreground and read its output.",
+  "source": "the main-guard investigate agent's own test plan, 2026-12-02 (unwritten expectation)",
+  "broke": "`claude -p --model haiku --permission-mode bypassPermissions --settings '{\"env\":{...}}' '...'`, run on 2026-12-02 from a scratch directory with the user settings loaded, printed nothing and did not exit for over seven minutes; its one child was `harness/hooks/supervisor_waiter.py`, which `harness/config/hooks.toml` registers for Claude `SessionStart` and `Stop` with `asyncRewake = true` and a timeout of 2147483 seconds. The same run with `--setting-sources project` exited with its reply.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-02; actor=investigate agent main-guard; model=claude-opus-5-5; kind=observation; observed=2026-12-02; git=eed3ac6d6; run=main-guard settings env test 2026-12-02"
+}
