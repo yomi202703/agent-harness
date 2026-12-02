@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261129-152354",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Merged into t-ah-20261202-231717",
+  "summary": "Keep, for every lane after it closes, the per-round numbers needed to compare lanes: the writer's and reviewer's model, the number of rounds and cycles, and the number of outside-check and reviewer findings per round. The owner, 2026-11-29: 「結構sonnetでlane回しているけど、bareの指摘の数はやっぱ多いのかな？」, then 「ideaに入れておいて」. Observed 2026-11-29: closing a lane removes its _dev/farm/rounds/<lane>/ and _dev/farm/controller/<lane>.json, so no lane closed since the Claude writer moved to Sonnet (harness/workers/scripts/round.py CLAUDE_WRITER_MODEL, 9e4e822bb, 2026-11-26 20:00) keeps its round records; git-hooks (120906-1, 18 rounds), no-ledger, lane-leftovers and repo-reshape left none, and their PR bodies hold only the last round's acceptance. Of the 115 earlier lanes whose round records remain, the ledgers name no writer model, so Opus and Codex writers cannot be told apart; they averaged 5.0 rounds, 1.89 outside-check findings per completed check and 9.0 per lane. The one Sonnet-era lane still on disk, 043124-1, ran 6 rounds with 0 outside-check findings, held back by main's red decision checks.",
+  "summary_date": "2026-11-29"
+}
