@@ -1,0 +1,18 @@
+{
+  "id": "t-ah-20261202-231814",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261127-120906"
+  ],
+  "reason": "",
+  "summary": "2026-11-28: After this work lands, set `remote.<remote>.pushurl` to `/dev/null/push-only-through-the-pr-scripts` in the repositories set up before it that have a remote: agent-harness (`origin`), TDF (`bitbucket`) and MSprimary (`bitbucket`). Each of them has that one remote. fainas, set up with service `local`, has none (checked 2026-11-27). Setting it before the landing would stop the scripts from before the landing, which push to the remote's name.\n\n2026-11-28: After this work lands, turn off squash and rebase merging for agent-harness on GitHub (`allow_squash_merge` and `allow_rebase_merge`, both `true` on 2026-11-27), leaving merge commits only. A lane is seen as landed either way (item 2), but only a merge commit keeps on main the commit the scan read, as item 2 describes.\n\n2026-11-28: After this work lands, the owner chooses which of these repositories publish, and sets each of those up with `scripts/setup_repo.py`. Each has a remote, no `.agent-harness.json` and no local `core.hooksPath`, read 2026-11-27 under `~`, leaving out `~/Library`, `~/.local`, `_dev`, `scratch` and pytest directories: - `~/dotfiles` - `~/harness/xlsx-jsf` - `~/Projects/ivy` and its worktree `~/harness/wt-ivy-todo-1` - `~/Projects/lifeplan` - `~/Projects/lab_akatsuki_pipeline` - clones of outside projects: `~/.codex/vendor_imports/skills`, `~/.codex/.tmp/marketplaces/claude-plugins-official`, and `~/Documents/Codex/2026-10-23/git-github-com-tsxk1san-car-damage/car-damage-analysis`\n\n2026-11-29: Since the global core.hooksPath was removed, no leak scan runs before a push in the repositories set up outside agent-harness. (1) The owner's own plain git push from MSprimary, TDF, lifeplan, lab_akatsuki_pipeline and ivy scans nothing: none of them has a local core.hooksPath or a blocked pushurl (observed 2026-11-29), and setup_repo.py's blocked pushurl with pushes limited to the PR script has not been applied to them. (2) For people who do not have agent-harness, there is no tool that scans every commit to be pushed with harness/leak-check/leak_scan.sh --records-from and then pushes; only MSprimary carries a copy of the scanner. A tool for that would belong in harness/leak-check/, distributed with the scanner, rather than in one repository's scripts/push.py. Raised by the leakcheck-hooks investigation agent in MSprimary, 2026-11-29.\n\n2026-12-02: 2026-12-02: These rows all concern how pushes from the owner's repositories are guarded and which repositories publish: the leak scan before a push, the blocked pushurl, GitHub's merge methods, and choosing which repositories to set up. Merged on the owner's request of 2026-12-02: 「ideaとして残して + 別のbare系とmergeして。 他にも色々mergeしてほしい」.",
+  "summary_date": "2026-11-28",
+  "merged_from": [
+    "t-ah-20261129-192636",
+    "t-ah-20261128-201832",
+    "t-ah-20261128-201833",
+    "t-ah-20261128-201834"
+  ]
+}

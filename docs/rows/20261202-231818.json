@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261129-192636",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Merged into t-ah-20261202-231814",
+  "summary": "Since the global core.hooksPath was removed, no leak scan runs before a push in the repositories set up outside agent-harness. (1) The owner's own plain git push from MSprimary, TDF, lifeplan, lab_akatsuki_pipeline and ivy scans nothing: none of them has a local core.hooksPath or a blocked pushurl (observed 2026-11-29), and setup_repo.py's blocked pushurl with pushes limited to the PR script has not been applied to them. (2) For people who do not have agent-harness, there is no tool that scans every commit to be pushed with harness/leak-check/leak_scan.sh --records-from and then pushes; only MSprimary carries a copy of the scanner. A tool for that would belong in harness/leak-check/, distributed with the scanner, rather than in one repository's scripts/push.py. Raised by the leakcheck-hooks investigation agent in MSprimary, 2026-11-29.",
+  "summary_date": "2026-11-29"
+}
