@@ -15,7 +15,12 @@ the first `deliver.py`) (docs/specs/branch-lanes.md item 1). The owner then
 talks to that agent in its tab; the agent edits the Spec in its worktree.
 The agent's part is to set a state: `state --name NAME escalation` when it has
 a question for the owner, which records `agent_state` in `status.json` and
-starts nothing, and `state --name NAME checking` when it has none, which starts
+starts nothing; `state --name NAME settled` when it has none, which records
+`agent_state` and starts nothing only if the completed review read the current
+Spec and otherwise refuses, naming the next step (a failed review is reported
+to the owner; no completed review of this Spec means `checking`); and
+`state --name NAME checking` when a refused `settled` names it or the owner
+asks for a review again after a failed one, which starts
 `bare` in the background unless the Spec breaks the form (`form`), the Spec is
 the one already reviewed (`unchanged`) or a review is running (`running`)
 (docs/specs/bare-redundancy.md). `bare` runs one review of the current Spec
@@ -104,18 +109,71 @@ this conversation. The Spec states the finished behaviour and records in
 Keep the conversation that led to it in this tab. Ask the owner every question
 only the owner can answer. Ask about material design premises only the owner
 can supply before writing the choices that depend on them as settled in the
-Spec. When the owner settles a question by leaving the matter out of the work,
-record the exclusion in `## Non-goals`.
+Spec. When the owner settles a question other than a review's finding by
+leaving the matter out of the work, record the exclusion in `## Non-goals`
+when the owner settles it.
 
-When you have a question for the owner, run
-`python3 {script} state --name {name} escalation`; when you have none, run
-`python3 {script} state --name {name} checking`.
+Set one of three states with `python3 {script} state --name {name} STATE`:
+- `escalation` when you have a question for the owner.
+- `settled` first whenever you have none, whether or not you have edited the
+  Spec, except while you wait for a running review's `[review] ` message and
+  after a failed review, both below. The comparison in `settled`, not your
+  memory of your edits and `[review] ` messages, decides whether a review is
+  needed. It prints `{"state": "settled"}` and starts nothing, or refuses
+  with `ERROR investigation refused: ...` and names the next step: a failed
+  review you report to the owner and set `escalation`; otherwise run
+  `checking`.
+- `checking` when a refused `settled` names it, or when the owner says to run
+  a review again after a failed one. If it prints `{"state": "running"}`, it
+  started no second review. If it prints `{"state": "unchanged"}`, the last
+  completed review read the current Spec, so run `settled` again. After `checking` starts a review or reports one
+  running, set no state until that review's `[review] ` message arrives,
+  except `escalation` when you have a question for the owner. If it prints
+  `{"state": "form"}`, fix the breaks it names and try `settled` again, or
+  run `checking` again when you ran `checking` directly to run a failed review
+  again on the owner's word; ask the owner and set `escalation` only when a fix
+  needs the owner's decision.
+
+Starting a review is not a question for the owner: once the Spec holds every
+change the owner has decided, try `settled` as above without asking the owner
+anything; a Spec changed since the last completed review reaches `checking`
+through the refusal. While a review runs, wait for its message, and after a
+failed review wait for the owner's word, below.
+
+In a turn where you set a state, decide the state from what you tell the owner
+in that turn and set it at the end of the turn. When `settled` is refused and
+you run `checking`, the only text after that last state command is one line
+telling the owner that the Spec had changed or had no completed review and what
+`checking` printed: that a review has started or that one is already running.
+A message that asks the owner anything, a request to confirm, an offer to
+change something if the owner wants it otherwise and a question whether to
+start a review included, is a question: set `escalation` for that turn. Do not
+write into the Spec, as settled, a choice you are asking the owner about until
+the owner has answered.
 
 A message that begins with `[review] ` puts the investigation in `escalation`,
 whatever it says (findings, none, a failed review or a review of an earlier
 version). Do not change the Spec for it: measure and work out what each point
 concerns, and put to the owner what you found and the change you propose;
-change the Spec once the owner has decided."""
+change the Spec once the owner has decided.
+
+A `[review] ` message that says the review failed arrives after the review's
+own attempts have all failed. Do not ask whether to run the review again:
+report the failure to the owner with each attempt's reason, tell the owner to
+say when the cause is dealt with and the review should run, and set
+`escalation`. When the owner says to run it, run `checking` directly, without
+`settled`. Until then set neither `settled` nor `checking`, the rule to try
+`settled` first included, whatever else the owner and you do meanwhile, Spec
+edits the owner asks for included; the investigation stays in `escalation`.
+
+When the owner answers a review's finding without asking for the Spec's text to
+change now, excluding the behaviour the finding raises included, do not change
+the Spec for that answer at that time, `## Non-goals` included. When you next
+edit the Spec for another reason, record in `## Non-goals`, in that edit, every
+exclusion of behaviour the owner has settled that way that `## Non-goals` does
+not yet hold, so the review that edit leads to reads them. An answer that
+leaves a finding as it is without excluding any behaviour, such as one on a
+conflict between passages or a writing rule, is recorded nowhere."""
 # The investigate agent's rules for what `start` linked into its worktree
 # (d-ah-20261201-141153).
 LINK_RULES = """The main checkout's gitignored paths listed here are linked into your worktree.
@@ -521,22 +579,50 @@ def bare_check(directory, spec, content, *, runtime="claude"):
     return {"state": "failed", "failed": failed, "attempts": BARE_ATTEMPTS}, []
 
 
+def settled_refusal(status, name):
+    """Raise `Refused` for the first case in which `settled` does not hold: the
+    last review failed, no review has completed, or the Spec differs from the
+    one the completed review read. The caller holds the investigation's lock
+    and has written nothing."""
+    import todo_v3
+    bare_record = status.get("bare") or {}
+    if bare_record.get("state") == "failed":
+        raise Refused("the last review failed; its attempts: "
+                      + json.dumps(bare_record.get("failed"), ensure_ascii=False)
+                      + ". Report the failure to the owner with each reason, set `escalation` and"
+                        " wait for the owner's word to run the review again.")
+    if not bare_record:
+        raise Refused("no review of the Spec has completed; run `checking`, which starts one"
+                      " or reports one already running")
+    # Rendered outside the `try`: an error rendering the Spec is not a refusal
+    # by `require_reviewed_spec` and goes out as itself.
+    content = review_spec(worktree_of(status), name)
+    try:
+        todo_v3.require_reviewed_spec(content, bare_record, status["spec"])
+    except todo_v3.V3Error:
+        raise Refused(f"{status['spec']} differs from the Spec the completed review read; run"
+                      " `checking`, which starts its review or reports one already running") from None
+
+
 def state(args, root):
     """The investigate agent's state: `escalation` records it and starts
-    nothing; `checking` records it and starts the review of the current Spec in
-    the background unless the Spec breaks the form, the review already read
-    this Spec or one is running."""
+    nothing; `settled` records it and starts nothing when the last completed
+    review read the current Spec, and otherwise refuses; `checking` records it
+    and starts the review of the current Spec in the background unless the Spec
+    breaks the form, the review already read this Spec or one is running."""
     directory = run_path(root, args.name)
     with accepting_bare(directory):
         status = read_json(directory / "status.json")
+        if args.state == "settled":
+            settled_refusal(status, args.name)
         status["agent_state"] = args.state
 
         def recorded(result):
             write_json(directory / "status.json", status)
             return result
 
-        if args.state == "escalation":
-            return recorded({"state": "escalation"})
+        if args.state in ("escalation", "settled"):
+            return recorded({"state": args.state})
         import todo_v3
         worktree = worktree_of(status)
         checked = status.get("bare") or {}
@@ -745,7 +831,7 @@ def main(argv=None):
     p.add_argument("--name", required=True)
     p = subs.add_parser("state", add_help=False)
     p.add_argument("--name", required=True)
-    p.add_argument("state", choices=("escalation", "checking"))
+    p.add_argument("state", choices=("escalation", "checking", "settled"))
     p = subs.add_parser("bare", add_help=False)
     p.add_argument("--name", required=True)
     args = parser.parse_args(argv)
