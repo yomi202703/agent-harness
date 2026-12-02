@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261201-143446",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Merged into t-ah-20261202-231733",
+  "summary": "Add to the fixed Constraints of the investigation Spec template (scripts/investigation-spec.md, ## Constraints, which investigate.py copies into every Spec) that a Spec writes no concrete examples. The owner, 2026-12-01: 「具体例は書かない、もconstraintsにするべきかもなぁ。。。。」, then 「ideaで」. Observed: an illustrative Homebrew formula path written in an earlier version of docs/specs/farm-rebuild.md was read by the publication leak scan as a personal email and stopped that lane at cleanup, since the blob stays in the lane's history (f-ah-20261130-160022); an example list is read as exhaustive or binding by bare checks and lane writers; the main session's understanding file for the main-guard investigation (2026-12-01) itself listed example git commands. Open line to draw: illustrative examples, made-up values, paths and strings versus the grounding facts a Spec needs (real file paths and line numbers, observed output, decision and failure ids). Whether an item is an example cannot be decided by one command, so the rule is prose; whether the same rule binds the main session's understanding files is also open.",
+  "summary_date": "2026-12-01"
+}
