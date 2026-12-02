@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261202-021600",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Merged into t-ah-20261202-231848",
+  "summary": "Supervisor edge cases farm-rebuild (lane 171211-1, PR #568) landed unfixed, related to the formal verification row t-ah-20261201-225709: (1) round 29's open outside finding: harness/supervisor/farm.py Farm.resume does not check for a LANDED item, so answering a LANDED item while its landing step is still running, or after its close failed (exit 6), writes a new round entry for a lane whose PR has merged; (2) the Execution notes' Left for later (owner, cycle 21): supervisor.py send_notice writes a waiter-route notice through one fixed .tmp name onto the session's single .notice file, so a second notice to one session within one waiter poll replaces the first (round 21 item 21:1).",
+  "summary_date": "2026-12-02"
+}

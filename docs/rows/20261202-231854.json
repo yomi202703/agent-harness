@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261202-045411",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261202-031538"
+  ],
+  "reason": "Merged into t-ah-20261202-231848",
+  "summary": "In a row of its own, opened through its own investigation after this work lands, make `tests/test_closed_lanes.py` `test_a_real_lsof_listing_sees_a_process_working_in_a_lane_directory` tell a held directory apart from a listing that could not be taken: it now checks only that the kept reason contains \"open by a running process\", which \"open by a running process (cannot list open files)\" also contains, so it passes whether `lsof` is found or not (owner, round 3: b).",
+  "summary_date": "2026-12-02"
+}
