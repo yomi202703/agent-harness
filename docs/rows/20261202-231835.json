@@ -1,0 +1,21 @@
+{
+  "id": "t-ah-20261202-231831",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261126-202535"
+  ],
+  "reason": "",
+  "summary": "2026-11-28: Bring TDF into the new shape stated at the head of this Spec, by a PR the owner merges and a rerun of setup; its draft explainer build under `_dev/intro/` is left to fail on the five records it quotes (owner, 2026-11-27). How is settled in its own investigation.\n\n2026-11-28: Bring MSprimary into the new shape, by a PR the owner merges and a rerun of setup, without waiting for `deleg/labelfind-20261106002825`; the PR also replaces the global leak denylist's words in its tracked `_dev/plan/` files with placeholders, since the leak check refused setup's move of them (f-ah-20261127-121049; owner, 2026-11-27). How is settled in its own investigation.\n\n2026-11-28: Once the row carrying `bandread-land`'s work (t-ah-20261127-010535) has ended in MSprimary's queue, landed or abandoned, bring MSprimary into the new shape again, deleting the markdown records that branch brought to main (owner, 2026-11-27). How is settled in its own investigation.\n\n2026-11-28: Bring ivy into the new shape, by a PR the owner merges and a rerun of setup: the PR deletes the 50 records and `docs/TODO.jsonl` and rewrites the lines of `README.md` that call that file the queue to name `docs/rows/`, and after setup its one v2 row is written as an idea row with `todo_v3.py idea`, its v2 `body` as the summary and `p` 3, its `done` not kept (owner, 2026-11-26 and 2026-11-27). How is settled in its own investigation.\n\n2026-12-02: 2026-12-02: Bringing TDF, MSprimary and ivy into the new repository shape, each by a PR the owner merges and a rerun of setup. Merged on the owner's request of 2026-12-02: 「ideaとして残して + 別のbare系とmergeして。 他にも色々mergeしてほしい」.",
+  "summary_date": "2026-11-28",
+  "merged_from": [
+    "t-ah-20261128-031237",
+    "t-ah-20261129-173326",
+    "t-ah-20261129-173354"
+  ],
+  "failures": [
+    "f-ah-20261127-121049",
+    "f-ah-20261126-203921"
+  ]
+}
