@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261202-224737",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "Let the bare check of an investigation read the Specs of the other investigations running at the same time, so that contradictions and gaps between Specs worked in parallel are found while each investigation keeps one Spec and its own tab. Owner, 2026-12-02: 「俺さ、思ったんだけどさ、multispecをすると言うよりも、並走中のspecをbareがみれる、みたいな感じの方が良いだろうって。　同じsessionに指摘送られまくったら俺がパンクするだろうって.」 Facts: this replaces row t-ah-20261127-012131 (multi-spec: one investigation writing several Specs, adopted together into parallel lanes), dropped on 2026-12-02 after its lane 012131-1 ran 6 rounds without landing; that row came from the owner's 2026-11-27 words that work which could run in parallel, or which crosses Specs, was being forced into one Spec plus follow-ups, and that seven follow-ups of new-repo-shape were each taken up as separate investigations. Today an investigation's bare check reads only its own Spec docs/specs/NAME.md. Open: which tab gets a finding about two Specs, and whether Specs already adopted into lanes but not on main count as running.",
+  "summary_date": "2026-12-02"
+}
