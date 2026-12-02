@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261129-163426",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261129-045852"
+  ],
+  "reason": "Merged into t-ah-20261202-231921",
+  "summary": "Once this work has landed, reinstall the harness (`scripts/harnessctl.py install`) so that the installed `barecheck` skill, whose declaration this work removes, leaves each agent's skill listing. Its links (`~/.claude/skills/barecheck`, `~/.agents/skills/barecheck`) are recorded in the harness's managed-surface state, and `install_surfaces` in `scripts/harnessctl.py` removes a recorded path that no declaration renders any more.",
+  "summary_date": "2026-11-29"
+}
