@@ -1,0 +1,25 @@
+{
+  "id": "t-ah-20261129-173520",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Merged into t-ah-20261202-231938",
+  "summary": "2026-11-24: The session's statements to the owner about this machine and outside services, made without checking: publication on GitHub, what a brew package is used by, how the keychain stores a pasted token, which repositories have remotes, and what Bitbucket Cloud still offers.",
+  "summary_date": "2026-11-24",
+  "merged_from": [
+    "t-ah-20261124-165445"
+  ],
+  "failures": [
+    "f-ah-20261127-111355",
+    "f-ah-20261127-014930",
+    "f-ah-20261127-172248",
+    "f-ah-20261129-044620",
+    "f-ah-20261129-050102",
+    "f-ah-20261105-121852",
+    "f-ah-20261105-201240",
+    "f-ah-20261113-132710",
+    "f-ah-20261113-191119",
+    "f-ah-20261118-120428"
+  ]
+}
