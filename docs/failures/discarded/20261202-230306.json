@@ -1,0 +1,8 @@
+{
+  "failures": [
+    "f-ah-20261202-050457",
+    "f-ah-20261202-051052"
+  ],
+  "reason": "Owner, 2026-12-02, told that both are answered by docs/specs/settled.md, landed in ad9379dc0: 「discard」",
+  "date": "2026-12-02"
+}
