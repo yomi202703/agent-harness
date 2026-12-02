@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261202-230018",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Merged into t-ah-20261202-231733",
+  "summary": "Retire /adopt: an investigated Spec reaches its row and lane without the owner typing /adopt. Owner, 2026-11-13: 「個人的に、adoptを今後廃止しようと思っている。まだ廃止できる状態ではないが。だからそれを踏まえると、adoptだけを例外にしてそれ以外を禁止する、とかかな」. Owner, 2026-12-02, asked whose follow-up it was: 「いや今日どっかで話したんだけど、まだ何者にもなってなかったわ。」 Facts: the 2026-11-13 words were recorded only inside the idea row that became hands-off (t-ah-20261116-164632, done), whose Spec docs/specs/hands-off.md keeps /adopt as the one command a main session runs and lists no follow-up on retiring it; no row or Spec Follow-up names retiring /adopt. Today the investigate skill admits a Spec only after the owner's /adopt NAME in the main session (scripts/investigate.py adopt, harness/farm/adopt.py), and adopt refuses a Spec that differs from the one the last review read; docs/specs/settled.md (landed 2026-12-02 in ad9379dc0) adds an investigate-agent state settled for a reviewed Spec the owner leaves unchanged.",
+  "summary_date": "2026-12-02"
+}
