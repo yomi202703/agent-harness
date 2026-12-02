@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261202-225048",
+  "premise": "A repository a lane's writer sets up with `setup_repo.py --hosting local` under its round's scratch directory, to exercise its work, stays within that scratch directory and is removed with it.",
+  "source": "scripts/setup_repo.py (about line 484, registering the root in `farm.home_checkout() / farm.REPOSITORIES`)",
+  "broke": "In lane 012131-1 (rows multi-spec) on 2026-12-02, writers of rounds 1 and 3 ran `setup_repo.py --root SCRATCH/repo --hosting local`, which appended each scratch root under `_dev/farm/rounds/` to the live farm list `_dev/farm/repositories` of the agent-harness main checkout, the list the running Supervisor watches; the round's cleanup removes the scratch directory and not the line, and the main session removed the two lines by hand. The lane's own record f-ah-20261202-193718 is only on the dropped lane's branch.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-02; actor=main session; model=claude-opus-5-5; kind=observation; observed=2026-12-02; basis=lane 012131-1 round-3 worker record f-ah-20261202-193718 and the main checkout's _dev/farm/repositories; git=7eee9f8c7"
+}
