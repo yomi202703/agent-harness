@@ -1,0 +1,11 @@
+{
+  "lane": "045504-1",
+  "worktree": "~/harness/investigate-settled",
+  "contract": "contracts/045504-1.toml",
+  "contract_sha256": "d48e2626dad5a782aeade312e5271dcf917fecc0a2b275d5288bd41b9f204cea",
+  "base_commit": "fa2d136f80729052fe552c9667f0934fcc18b7c8",
+  "opened_at": "2026-12-02T09:03:54Z",
+  "row_id": "t-ah-20261202-045504",
+  "spec": "docs/specs/settled.md",
+  "admitted": "affee4c33dd8684d060c4fd597a933d732784854"
+}

@@ -486,7 +486,9 @@ def collect(root, *, now=None):
         if not ours(status, associated):
             continue
         reader.errors.extend(probe.errors)
-        shown = dict(status, name=directory.name)
+        # `agent_state` is a record of what the agent declared, read only by
+        # scripts/investigate.py (docs/specs/settled.md item 1), so it is not shown.
+        shown = dict({k: v for k, v in status.items() if k != 'agent_state'}, name=directory.name)
         if status.get('state') == 'running':
             sections['moving']['investigations'].append(shown)
         elif status.get('state') == 'completed':

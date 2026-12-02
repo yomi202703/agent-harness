@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261202-181842",
+  "premise": "`state --name NAME settled` gives the message that the Spec differs from the reviewed one, and sends the agent to `checking`, only when `require_reviewed_spec` refuses.",
+  "source": "docs/specs/settled.md Scope item 1 (the third refusal case, \"`require_reviewed_spec`, called with `review_spec` of the current Spec and the `bare` record exactly as `adopt` calls it, refuses\"); scripts/investigate.py `settled_refusal` at lane/045504-1 (2cd8a271c)",
+  "broke": "_dev/explore/settled-review3/test_render_error.py run on 2026-12-02 against 2cd8a271c: with a CRLF Spec in an investigation worktree outside any git repository and a completed `bare` record, `investigate.main([\"state\", \"--name\", \"x\", \"settled\"])` exited 1 with stderr \"ERROR investigation refused: docs/specs/x.md differs from the Spec the completed review read; run `checking`, which starts its review or reports one already running\", although `review_spec` had raised V3Error from `git hash-object` before any comparison.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-02; actor=fixing reviewer lane 045504-1 round 3; model=claude-opus-5-5; kind=observation; observed=2026-12-02; git=2cd8a271c@investigate-settled; run=lane 045504-1 round 3 review"
+}

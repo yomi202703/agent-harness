@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261202-180344",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261202-045504"
+  ],
+  "reason": "",
+  "summary": "In the investigations run after this work lands, check that the agent tries `settled`, and reaches `checking` through its refusal, without asking the owner whether to start a review once the Spec holds every change the owner decided; file each contradiction as a failure.",
+  "summary_date": "2026-12-02"
+}

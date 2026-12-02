@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261202-181232",
+  "premise": "Nothing outside scripts/investigate.py reads an investigation's `agent_state`, for a decision or for display.",
+  "source": "docs/specs/settled.md Scope item 1 (\"Nothing outside `scripts/investigate.py` reads `agent_state`, for a decision or for display\")",
+  "broke": "Reading scripts/status_view.py at lane/045504-1 (388e9c6c3) on 2026-12-02: it builds each listed investigation as `dict(status, name=...)` from the whole `_dev/explore/NAME/status.json`, `agent_state` included, appends it to the moving and waiting_owner sections, and `render` prints each item with `json.dumps`, so the recorded `agent_state` is shown to the owner.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-02; actor=fixing reviewer lane 045504-1 round 2; model=claude-opus-5-5; kind=observation; observed=2026-12-02; git=388e9c6c3@investigate-settled; run=lane 045504-1 round 2 review"
+}

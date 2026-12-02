@@ -1,0 +1,19 @@
+{
+  "id": "t-ah-20261202-045504",
+  "spec": "docs/specs/settled.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 054feabe45b824fe196fa09b2af3cb5d3ef96ce6 t-ah-20261202-045504 DONE: Landed lane 045504-1 at judged head 054feabe45b824fe196fa09b2af3cb5d3ef96ce6 (lane 045504-1)",
+  "summary": "2026-12-02: Investigation agent state for an owner answer that changes nothing: when the owner settles a bare-review finding by leaving the Spec as it is, the investigate agent reports a state other than checking, so no new review starts and the reviewed Spec stays adoptable. Owner, 2026-12-02: 「状態をもう一個追加するべきだな」「変更するものがない時にcheckingというよりも何か別のものにする、という感じ」. Today the role tells the agent to record such an exclusion in ## Non-goals, which changes the Spec and forces another review.",
+  "summary_date": "2026-12-02",
+  "merged_from": [
+    "t-ah-20261202-045441"
+  ],
+  "failures": [
+    "f-ah-20261202-045235"
+  ],
+  "session": "dbd2349a-db04-4d96-93c6-16eba676da32",
+  "runtime": "claude",
+  "note": "Reconciliation 054feabe45b824fe196fa09b2af3cb5d3ef96ce6 t-ah-20261202-045504 DONE: Landed lane 045504-1 at judged head 054feabe45b824fe196fa09b2af3cb5d3ef96ce6 (lane 045504-1)"
+}
