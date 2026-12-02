@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-20261201-153722",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Merged into t-ah-20261202-235739",
+  "summary": "2026-12-01: Retire the priority field of rows. The owner, 2026-12-01: 「あと多分今後は優先度という仕組み自体廃止すると思うよideaにしておいて。　優先度よりも、並列的にspecを考えるべきかみたいな焦点。」: the question to decide is not which row comes first but which Specs should be thought out and worked in parallel. Facts: every row carries p in 1-3 (scripts/todo_v3.py FIELDS line 41, validated at line 317); todo_v3.py idea takes --p with default 2; ready (line 867) and dump_rows (line 451) order rows by (p, id); merge (line 1523) gives the merged row the smallest p of its sources and takes no --p, and no command changes a row's p afterwards, so on 2026-12-01 the owner's wish to treat t-ah-20261201-132402 first could not be recorded as a priority. Related: idea t-ah-20261127-012131 (several Specs from one investigation, adopted together and worked in parallel).\n\n2026-12-01: 2026-12-01: How firstmate decides parallel work without priorities. Source: kunchenguid/firstmate, treehouse and no-mistakes docs fetched through the GitHub API and read on 2026-12-01; the owner: 「追記できるものは全部追記しておいて。」. AGENTS.md section 7: dispatch isolated work immediately with no concurrency cap, and serialize only for a true semantic dependency, shared mutable external state or an incompatible concurrent migration; same-file editing alone is not a reason to wait. What limits dispatch is capacity, not priority: config/project-capacity caps workers per project for a heavy test suite, a local editor stack or a device (spawn exits 75 and the item stays queued), config/lane-capacity can learn the per-lane cost from the last 30 lanes (auto), and queued work is re-checked after every teardown and heartbeat (AGENTS.md section 10). A scout task (writes a report) can be promoted to a ship task (delivers a PR).",
+  "summary_date": "2026-12-01",
+  "merged_from": [
+    "t-ah-20261201-133226"
+  ]
+}

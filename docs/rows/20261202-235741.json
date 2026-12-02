@@ -1,0 +1,23 @@
+{
+  "id": "t-ah-20261202-231954",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Merged into t-ah-20261202-235739",
+  "summary": "2026-11-24: The queue and registry tools: merge and its dependents and summary, resolve-input waiting on index.lock, docs/TODO.jsonl left beside docs/rows/, an idea row whose words cannot be understood later, and harnessctl register after a hand-edited registry.\n\n2026-12-02: 2026-12-02: A drop of a row releases none of its after rows, so the fifteen follow-ups of farm-rebuild (t-ah-20261129-173757 to 173811) stay after and no tool can take one up. Merged on the owner's request of 2026-12-02: 「ideaとして残して + 別のbare系とmergeして。 他にも色々mergeしてほしい」.",
+  "summary_date": "2026-11-24",
+  "merged_from": [
+    "t-ah-20261129-173547"
+  ],
+  "failures": [
+    "f-ah-20261202-231445",
+    "f-ah-20261127-140745",
+    "f-ah-20261103-231805",
+    "f-ah-20261104-000002",
+    "f-ah-20261112-202223",
+    "f-ah-20261114-043232",
+    "f-ah-20261116-145232",
+    "f-ah-20261119-182952"
+  ]
+}
