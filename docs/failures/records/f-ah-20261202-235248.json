@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261202-235248",
+  "premise": "Removing a repository's line from the farm list `_dev/farm/repositories` makes the running Supervisor stop watching that repository, so its directories can then be removed.",
+  "source": "The main session's removal on 2026-12-02 of two scratch repositories under `_dev/farm/rounds/012131-1/` from `_dev/farm/repositories`, which a lane writer's `setup_repo.py` had appended (f-ah-20261202-225048).",
+  "broke": "Hours later the running `serve` (pid 61393) still held open, read-only, the `_dev/farm/records/docs/rows` directories of both scratch repositories, and also `_dev/farm/controller/152936-1.json`; so after the drop of row t-ah-20261127-012131 the Supervisor's own row-material step kept `_dev/farm/rounds/012131-1` as \"open by a running process\" and wrote a leftover record, and `row_material.py closed-lanes` kept the same directory and 152936-1's files for the same reason.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-02; actor=main session; model=claude-opus-5-5; kind=observation; observed=2026-12-02; basis=lsof -p 61393 and the closed-lanes run of 2026-12-02 in the agent-harness main checkout; git=e3b87d0e1"
+}
