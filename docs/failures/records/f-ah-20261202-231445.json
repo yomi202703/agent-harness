@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261202-231445",
+  "premise": "Dropping row t-ah-20261124-171211 (farm-rebuild), whose work had landed on main by a PR the main session opened by hand, ends that row and leaves its follow-up rows reachable to be taken up as idea rows.",
+  "source": "The main session's drop of t-ah-20261124-171211 on 2026-12-02 02:22, with the reason that no tool records DONE for a lane PR the farm did not open (f-ah-20261202-021532).",
+  "broke": "scripts/todo_v3.py turns an `after` row into an idea row only when a row it depends on becomes done (about line 1311); a drop releases none. On 2026-12-02 the fifteen follow-up rows t-ah-20261129-173757 to t-ah-20261129-173811, each depending on t-ah-20261124-171211, were still `after`, so none shows among the idea rows and no tool can take one up.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-02; actor=main session; model=claude-opus-5-5; kind=observation; observed=2026-12-02; basis=row records under _dev/farm/records/docs/rows and docs/rows read on 2026-12-02; git=130429709"
+}
