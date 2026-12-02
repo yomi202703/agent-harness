@@ -1,0 +1,26 @@
+{
+  "id": "t-ah-20261202-231753",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261119-182632",
+    "t-ah-20261126-200523",
+    "t-ah-20261129-174152"
+  ],
+  "reason": "",
+  "summary": "2026-11-20: Check past changes to recorded decisions to see whether the relation was written and whether a reader can find both the earlier decision and the current one by following a live citation, looking up either ID, or starting with a keyword search that finds either unit. Use those findings to refine who records relations and when, and how readers discover them, so that finding either decision gives the reader a way to reach the other while preserving the earlier record as written.\n\n2026-12-02: Decision relations are written rarely, so new_decision.py show cannot tell that a decision was replaced. Owner, 2026-12-02: 「あとそういやrelationが全然充実していないのはglobal mdに記載ないから？」, then, told the reasons below, 「relation の直し方を idea row にする」. Facts (2026-12-02): docs/decisions holds 1135 units and 365 relations; by month units/relations were 2026-10 541/223, 2026-11 176/34, 2026-12 7/6, the six December relations all written by one investigation on 2026-12-01. The global CLAUDE.md names relations only in the repository-shape tree and as 'plus relations' in the governance table; it says to write a unit 'when reaching a decision' and says nothing of when to write a relation. harness/global/reference/governance-decisions.md says how to write one (three types, one per file) but not when, and no check reports a missing relation. Three of December's seven units were written by the /adopt admission in scripts/todo_v3.py (about line 1970, provenance basis=/adopt ...), which writes one unit and no relation; the decision's content now lives in the Spec. new_decision.py show learns that a decision was replaced only from a supersedes relation, so without one a replaced decision reads as in force. Candidate directions named to the owner: have admission write supersedes for the decisions its Spec replaces, or have a check report a new unit that touches a settled rule or default without a relation.\n\n2026-12-02: Both rows ask who writes decision relations, when, and how a reader reaches the later decision from the earlier one; the 2026-12-02 counts show relations are now rarely written. Merged on the owner's 「OK」 of 2026-12-02.\n\n2026-11-27: Make the repository's commit gate refuse a commit that rewrites or deletes a committed decision unit, relation or failure record, so a later round in a lane cannot change a record an earlier round committed there; today the pre-commit hook leaves records to the tool that writes them and the common check sees no staged change after a commit.\n\n2026-11-29: Keep a `supersedes` relation filed outside a lane from turning main's `check_superseded_citations.py` red while live files outside `docs/specs/` still cite its object without the successor, as r-ah-20261129-122021 did (f-ah-20261129-150309).\n\n2026-11-29: Keep a row record that `todo_v3.py idea` or `merge` lands on main from turning `check_superseded_citations.py` red by citing a superseded unit, as row t-ah-20261129-173103 did (f-ah-20261129-174645).\n\n2026-11-29: Make a committed deletion or rewrite of a decision unit or relation already on main fail the common check. Today `check_records.py` does not cover `docs/decisions/`, and `check_decision_records.py`'s rewrite check reads only staged changes (f-ah-20261129-174619).\n\n2026-12-02: 2026-12-02: These rows all concern keeping the decision ledger whole and readable: when relations are written, refusing a rewrite or deletion of a committed record, and keeping check_superseded_citations.py green when a relation or row is filed outside a lane. Merged on the owner's request of 2026-12-02: 「ideaとして残して + 別のbare系とmergeして。 他にも色々mergeしてほしい」.",
+  "summary_date": "2026-11-20",
+  "merged_from": [
+    "t-ah-20261202-231418",
+    "t-ah-20261127-140127",
+    "t-ah-20261129-201840",
+    "t-ah-20261129-201841",
+    "t-ah-20261129-201842"
+  ],
+  "failures": [
+    "f-ah-20261128-032306",
+    "f-ah-20261128-204130",
+    "f-ah-20261129-122131"
+  ]
+}
