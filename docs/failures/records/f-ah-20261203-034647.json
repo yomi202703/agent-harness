@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261203-034647",
+  "premise": "Once an idea row is dropped with `todo_v3.py drop`, its text can be recorded again with `todo_v3.py idea` as a new idea row.",
+  "source": "docs/specs/row-queue.md item 3 and the message of `refuse_taken_up` in scripts/todo_v3.py",
+  "broke": "In a disposable repository configured with service local, run from the code at 30a1d41c5, `todo_v3.py drop` of an idea row followed by `todo_v3.py idea` with that row's text exited 0, printed the dropped row's own id, and reported `landed: false` with reason \"nothing was committed; the idea row already exists\".",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-03; actor=lane reviewer 235739-1; model=claude-opus-5-5; kind=observation; observed=2026-12-03; git=458c19a37@investigate-row-queue; run=lane 235739-1 round 2 review"
+}

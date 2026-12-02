@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261203-004347",
+  "premise": "`todo_v3.py idea` run in a repository configured by `.agent-harness.json` commits the row on the branch the checkout names, the main checkout on a branch other than main included.",
+  "source": "scripts/todo_v3.py, the docstring of `idea` (\"committed on the branch the checkout names\") and of `record_checkout` (any checkout but one on main or a detached HEAD is `root` itself).",
+  "broke": "In a disposable configured repository whose main checkout was on branch `side`, `todo_v3.py idea --root . --summary probe`, run from the code at 84f272f0f, exited 0 and printed the row, but made no commit; the record was left under the ignored `_dev/farm/records/docs/rows/`, and the landing result was `landed: false` with reason \"selected main already holds this branch\". `admit` run in such a checkout failed at its commit with `pathspec 'docs/rows/<id>.json' did not match any file(s) known to git`.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-03; actor=lane worker 235739-1; model=claude-sonnet-5-5; kind=observation; observed=2026-12-03; git=84f272f0f@investigate-row-queue; run=lane 235739-1 rehearsal 2026-12-03"
+}

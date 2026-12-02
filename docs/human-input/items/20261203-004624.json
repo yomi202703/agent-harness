@@ -1,0 +1,20 @@
+{
+  "id": "1ed08067d7774f3a3bbf",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261202-235739"
+  ],
+  "lane": "235739-1",
+  "decision": "Round 1 of lane 235739-1 stopped at stage wait_reviewer as died: died: {'target': 'w1W:p4', 'status': 'idle', 'grace_ms': 10000, 'failure_event': 'WORKER_GONE', 'recoverable': True, 'screen': None}\nThe lane is stopped until this item is answered; the answer starts its next round in the same round directory, and that round's workers are told this stop and the answer.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id 1ed08067d7774f3a3bbf --text W`.",
+  "evidence": {
+    "exit_code": 2,
+    "stop_state": "died",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/235739-1/round-1.json",
+    "resume": "stop"
+  },
+  "created_at": "2026-12-03T00:46:24.027482+09:00",
+  "origin_writer": true,
+  "session": "dbd2349a-db04-4d96-93c6-16eba676da32",
+  "runtime": "claude"
+}

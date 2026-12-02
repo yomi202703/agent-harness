@@ -103,7 +103,14 @@ tested in its place, so a refused run is not told "no decisions root".
 Nothing about the ledger is assumed. The decisions root, the first
 `docs/decisions`, `report/decisions` or `decisions` directory holding `units/`,
 is found by walking up from the working directory, because repos put it in different places
-(`docs/decisions` here, `report/decisions` in MSprimary), and the namespace
+(`docs/decisions` here, `report/decisions` in MSprimary). For `unit`,
+`relation` and `failure` run without --root from inside a git working tree,
+the walk goes no higher than the top of that tree, and when git ignores the
+working directory there (a worker's scratch under `_dev/farm/rounds/`,
+anything under `_dev/explore/`) they refuse, before the body is read and before
+an id is claimed or anything is created: run the command from the tree itself
+or name the root with --root. Outside any git working tree the walk goes up to
+the filesystem root. The namespace
 prefix is read off the ids already in the directory rather than hardcoded, so
 a repo with its own prefix needs no argument. Both can be given outright with
 --root and --prefix.
@@ -153,8 +160,9 @@ LEDGER_DIRS = ("docs/decisions", "report/decisions", "decisions")
 MAX_STEPS = 120
 
 
-def find_root(start: Path) -> Path | None:
-    """The decisions root at or above `start`, or None.
+def find_root(start: Path, top: Path | None = None) -> Path | None:
+    """The decisions root at or above `start`, and not above `top` when it is
+    given (resolved, `start` or one of its parents), or None.
 
     A root is a directory holding `units/`, whether or not it holds
     `relations/` (git does not carry an empty directory, so a new repository's
@@ -167,6 +175,8 @@ def find_root(start: Path) -> Path | None:
             candidate = base / relative
             if (candidate / "units").is_dir():
                 return candidate
+        if base == top:
+            break
     return None
 
 
@@ -604,9 +614,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    root = args.root or find_root(Path.cwd())
+    # A record filed without --root belongs to the tree the run is in.
+    here = tree_holding(Path.cwd()) if args.kind in KINDS and args.root is None else None
+    root = args.root or find_root(Path.cwd(), here)
     if args.kind in KINDS:
         refuse_outside_filing_places(root)
+        if here is not None:
+            refuse_ignored_directory(here)
     if root is None:
         raise SystemExit(
             "no decisions root at or above the working directory "
@@ -782,6 +796,21 @@ def refuse_outside_filing_places(root: Path | None) -> None:
                 f"{lane} is a lane's worktree: it takes a record only from a run inside it whose decisions root is "
                 "inside it, with no --root outside it. A session outside that lane files from its repository's "
                 "main checkout, without a --root in a lane's worktree.")
+
+
+def refuse_ignored_directory(tree: Path) -> None:
+    """Refuse a `unit`, `relation` or `failure` run without --root from a
+    directory git ignores in `tree`, a scratch directory rather than the tree
+    whose record it would write (docs/specs/row-queue.md item 5)."""
+    here = Path.cwd().resolve()
+    done = _git(here, "check-ignore", "-q", "--", ".")
+    if done.returncode == 1:
+        return
+    if done.returncode != 0:
+        raise SystemExit(done.stderr.strip() or f"git check-ignore failed on {here}")
+    raise SystemExit(
+        f"git ignores the working directory {here} in {tree}; no id was taken and nothing was written. "
+        "Run this command from the tree itself, or name the decisions root with --root.")
 
 
 def toplevel(root: Path) -> Path | None:

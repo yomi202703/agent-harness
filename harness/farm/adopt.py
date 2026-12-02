@@ -5,10 +5,8 @@
 Supervisor then runs these commands, one step each, in the repository's main
 checkout, and `open_lane.py` after them:
 
-  check        read the selected main and refuse an adoption whose idea row
-               depends on rows not done there, or whose idea row `investigate/NAME`
-               already holds as admitted (exit 3, the reason on standard output;
-               a main that cannot be read is a failed step, exit 1)
+  check        refuse an adoption whose idea row `investigate/NAME` already
+               holds as admitted (exit 3, the reason on standard output)
   merge        merge the selected main into `investigate/NAME`
   admit        admit the bare-checked Spec on that branch with `todo_v3.py admit`,
                giving the owner's `/adopt` arguments as typed; a refused admit
@@ -49,27 +47,9 @@ class StepFailed(RuntimeError):
     """A step that failed without refusing; the Supervisor escalates it (item 3)."""
 
 
-def rows_at(root: Path, commit: str) -> list[dict]:
-    """Every row as its latest state record at `commit` holds it, in order of id."""
-    listing = V.git(root, "ls-tree", "-r", "-z", commit, "--", records.ROWS).stdout.decode()
-    entries = [line.split("\t", 1) for line in listing.split("\0") if line]
-    latest: dict[str, tuple[str, dict]] = {}
-    for meta, path in sorted(entries, key=lambda e: Path(e[1]).stem):
-        blob = meta.split()[2]
-        record = json.loads(V.git(root, "cat-file", "blob", blob).stdout.decode())
-        latest[record["id"]] = (Path(path).stem, record)
-    return [record for _, record in latest.values()]
-
-
 def check(root: Path, name: str) -> None:
     status = I.read_json(I.run_path(root, name) / "status.json")
     idea_row = status["idea_row"]
-    main = I.selected_main(root)
-    rows = {row["id"]: row for row in rows_at(root, main)}
-    unfinished = [d for d in rows[idea_row]["depends_on"] if rows[d]["status"] != "done"]
-    if unfinished:
-        raise AdoptionRefused(f"{idea_row} depends on rows not done on main: {', '.join(unfinished)};"
-                              f" /adopt {name} again once they are done")
     held = {row["id"]: row for row in records.current_rows(I.worktree_of(status))}
     if held.get(idea_row, {}).get("status") != "idea":
         raise AdoptionRefused(f"{idea_row} is already admitted on investigate/{name}: "
