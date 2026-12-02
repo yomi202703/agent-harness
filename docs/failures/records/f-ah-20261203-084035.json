@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261203-084035",
+  "premise": "When the lane's outside check stops because its bare Opus run failed, the escalation names why the run failed.",
+  "source": "The Supervisor's ESCALATION of 2026-12-03 for lane 002752-1 round 5, stage outside_check: \"died: outside_incomplete: bare Opus: Claude exited 1: \".",
+  "broke": "Nothing followed \"Claude exited 1: \". The bare run's stderr (round-5/outside-1/bare/first-stderr.txt) was empty; its stdout JSON held is_error true, api_error_status 429, api_error \"usage_limit_reached\" and result \"You've hit your 5-hour limit · resets 8:40am (Asia/Tokyo)\", after 56 turns and 6.66 USD spent on the check that was then thrown away.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-03; actor=main session; model=claude-opus-5-5; kind=observation; observed=2026-12-03; basis=_dev/farm/rounds/002752-1/round-5/outside-1/bare/first-stdout.txt and detail-outside_check-24922.json; git=f508dd803"
+}
