@@ -1,0 +1,31 @@
+{
+  "id": "t-ah-20261202-231938",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-11-24: Checking the owner's words: whether words the session quotes are verbatim in the transcript, whether a given reply approves the act it is used for, and how long investigate.py and admit take to check them.\n\n2026-11-24: The session's statements to the owner about this machine and outside services, made without checking: publication on GitHub, what a brew package is used by, how the keychain stores a pasted token, which repositories have remotes, and what Bitbucket Cloud still offers.\n\n2026-12-02: 2026-12-02: Both rows concern the session's statements that go unchecked: quoted owner words and approvals, and claims about this machine and outside services. Merged on the owner's request of 2026-12-02: 「ideaとして残して + 別のbare系とmergeして。 他にも色々mergeしてほしい」.",
+  "summary_date": "2026-11-24",
+  "merged_from": [
+    "t-ah-20261124-165352",
+    "t-ah-20261129-173520"
+  ],
+  "failures": [
+    "f-ah-20261107-170449",
+    "f-ah-20261107-220304",
+    "f-ah-20261109-003614",
+    "f-ah-20261109-010206",
+    "f-ah-20261109-170714",
+    "f-ah-20261127-111355",
+    "f-ah-20261127-014930",
+    "f-ah-20261127-172248",
+    "f-ah-20261129-044620",
+    "f-ah-20261129-050102",
+    "f-ah-20261105-121852",
+    "f-ah-20261105-201240",
+    "f-ah-20261113-132710",
+    "f-ah-20261113-191119",
+    "f-ah-20261118-120428"
+  ]
+}
