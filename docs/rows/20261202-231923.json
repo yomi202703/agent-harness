@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-20261129-045524",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Merged into t-ah-20261202-231921",
+  "summary": "2026-11-29: Remove the old delegation route's worktrees under ~/.local/state/herdr-ops/worktrees/ (deleg/* branches cut by harness/workers/scripts/_worktree.py line 169 through spawn.py --write, placed there by d-ah-20261003-094751). The owner, 2026-11-29: 「本来.localにブランチがあること自体おかしい気もするが」. Observed 2026-11-29: MSprimary still has four such worktrees; labelfind-20261106002825 (branch deleg/labelfind-20261106002825) holds 48 uncommitted changes (16 modified, 32 untracked), and MSprimary's bandread-land Spec had to take them from that folder outside any lane worktree, which drove its bare checks into hashes, stop procedures, read permissions and locale. docs/specs/work-placement.md records that delegation worktrees in other repositories have no cleanup step.\n\n2026-11-29: The owner, 2026-11-29: 「本来.localもtmpもprivateも捨てられるための場所だからね」. Work that must be kept therefore does not live there. Besides delegation worktrees, docs/specs/work-placement.md lists harness state under ~/.local/state/ (AGENT_HARNESS_STATE, default ~/.local/state/agent-harness; the Supervisor's socket, lock and live sqlite; herdr-ops runs).",
+  "summary_date": "2026-11-29",
+  "merged_from": [
+    "t-ah-20261129-045356"
+  ]
+}
