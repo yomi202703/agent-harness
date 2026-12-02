@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261202-235335",
+  "premise": "The owner's shell prompt (starship) runs no git command, so a git wrapper adds no delay to drawing the prompt.",
+  "source": "the investigate agent's explanation to the owner in investigation main-guard on 2026-12-02, given without measuring",
+  "broke": "Running `starship prompt` in a repository with a logging stand-in git first on PATH recorded 2 git calls per prompt (`config -lz --show-origin --name-only` and `for-each-ref --format %(upstream) %(upstream:track)`).",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-02; actor=investigate agent of main-guard; model=claude-opus-5-5; kind=report; observed=2026-12-02; git=c55290cf2; run=starship prompt with a logging stand-in git, investigation main-guard 2026-12-02"
+}
