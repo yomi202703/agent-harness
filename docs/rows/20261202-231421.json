@@ -1,0 +1,21 @@
+{
+  "id": "t-ah-20261202-231418",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261119-182632"
+  ],
+  "reason": "",
+  "summary": "2026-11-20: Check past changes to recorded decisions to see whether the relation was written and whether a reader can find both the earlier decision and the current one by following a live citation, looking up either ID, or starting with a keyword search that finds either unit. Use those findings to refine who records relations and when, and how readers discover them, so that finding either decision gives the reader a way to reach the other while preserving the earlier record as written.\n\n2026-12-02: Decision relations are written rarely, so new_decision.py show cannot tell that a decision was replaced. Owner, 2026-12-02: 「あとそういやrelationが全然充実していないのはglobal mdに記載ないから？」, then, told the reasons below, 「relation の直し方を idea row にする」. Facts (2026-12-02): docs/decisions holds 1135 units and 365 relations; by month units/relations were 2026-10 541/223, 2026-11 176/34, 2026-12 7/6, the six December relations all written by one investigation on 2026-12-01. The global CLAUDE.md names relations only in the repository-shape tree and as 'plus relations' in the governance table; it says to write a unit 'when reaching a decision' and says nothing of when to write a relation. harness/global/reference/governance-decisions.md says how to write one (three types, one per file) but not when, and no check reports a missing relation. Three of December's seven units were written by the /adopt admission in scripts/todo_v3.py (about line 1970, provenance basis=/adopt ...), which writes one unit and no relation; the decision's content now lives in the Spec. new_decision.py show learns that a decision was replaced only from a supersedes relation, so without one a replaced decision reads as in force. Candidate directions named to the owner: have admission write supersedes for the decisions its Spec replaces, or have a check report a new unit that touches a settled rule or default without a relation.\n\n2026-12-02: Both rows ask who writes decision relations, when, and how a reader reaches the later decision from the earlier one; the 2026-12-02 counts show relations are now rarely written. Merged on the owner's 「OK」 of 2026-12-02.",
+  "summary_date": "2026-11-20",
+  "merged_from": [
+    "t-ah-20261129-173232",
+    "t-ah-20261202-230404"
+  ],
+  "failures": [
+    "f-ah-20261128-032306",
+    "f-ah-20261128-204130",
+    "f-ah-20261129-122131"
+  ]
+}
