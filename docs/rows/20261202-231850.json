@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261201-154400",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Merged into t-ah-20261202-231848",
+  "summary": "Decide what each exit code of this harness's scripts means and use it consistently, so a caller can tell 'deferred', 'retry may succeed' and 'do not retry' apart from the code alone. The owner, 2026-12-01, after reading how firstmate and treehouse use exit codes: 「終了コードについては確かに考えたことなかったな。今何があるかもよく知らないしこれは残しておいて」. Outside practice read 2026-12-01: firstmate's spawn exits 75 when capacity defers a task and the item stays queued (deferred, not a failure); treehouse separates exit 1 (retryable) from 3 and 4 (refused; do not retry) 'so a caller that retries on it will loop', and its refusals print one word naming the reason (processes, dirty, unpushed). Observed in this tree 2026-12-01 (git grep over *.py for sys.exit(N), SystemExit(N) and exit_code=N): 2 appears 83 times, 1 and 0 13 times each, 12 twice, 5 and 3 once each; no table states what each code means. A separate vocabulary already exists in harness/workers/scripts/_worker_failure.py (WORKER_GONE, TRANSIENT_FAILURE, TERMINAL_REFUSAL, with a recoverable flag), carried in JSON output rather than in the exit code. First step: survey what the codes mean today before choosing a scheme.",
+  "summary_date": "2026-12-01"
+}
