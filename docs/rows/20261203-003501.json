@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261203-003500",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "Retire yolo: /adopt NAME yolo and the yolo field of rows. Owner, 2026-12-03, asking whether an idea to remove /adopt's yolo was recorded and told it was not, nor in any Spec's Follow-ups: 「followupにもないんだ？　ならideaにしておいて。 理由は必要性がない、から。」 (the reason: there is no need for it). Facts (2026-12-03): /adopt NAME yolo makes the admitted row yolo, and the farm merges a yolo row's hosted lane PR once it is ready, while the owner merges every other hosted lane PR; the farm already merges every ready local lane PR (skills/adopt/SKILL.md). yolo is read in scripts/todo_v3.py (14 mentions) and harness/farm/integrate.py (6 mentions). The only other record touching it is the 2026-11-20 follow-up of docs/specs/bare-check-authority.md, 'Decide whether to keep yolo investigations and, if retained, how open design questions affect when they end', which holds no owner words.",
+  "summary_date": "2026-12-03"
+}
