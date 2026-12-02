@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261203-002135",
+  "premise": "The adoption's `adopt.py close-tab` closes the investigate agent's tab recorded in the investigation's herdr ledger.",
+  "source": "harness/farm/adopt.py close_tab, which runs harness/workers/scripts/cleanup.py on `_dev/explore/NAME/herdr/ledger.json`.",
+  "broke": "On 2026-12-03 the Supervisor's adopt-close-tab step for investigation model-choice exited 1 with `cleanup.py exited 1: close_failed ... w1C:tH: ownership unconfirmed` (TERMINAL_REFUSAL). The tab w1C:tH was live and its pane held the same Claude session 9e705a3f as the ledger, but that session ran in a process started on 2026-11-30 as `claude ... --resume 9e705a3f-...`; the ledger's launched process (start_pid 88572) was gone, and `_reports.binding` confirms ownership only through the process holding the original launch line.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-03; actor=main session; model=claude-opus-5-5; kind=observation; observed=2026-12-03; basis=Supervisor ESCALATION for row t-ah-20261129-002752, herdr agent get w1C:pH and ps on 2026-12-03; git=0c9695ace"
+}
