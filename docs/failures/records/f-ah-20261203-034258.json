@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261203-034258",
+  "premise": "A lane worker the farm reports as died with WORKER_GONE (status idle, recoverable) has ended and left nothing to wait for.",
+  "source": "The Supervisor's ESCALATIONs of 2026-12-03 for lanes 235739-1 and 002752-1, round 1, stage wait_reviewer: \"died: {'status': 'idle', 'failure_event': 'WORKER_GONE', 'recoverable': True, 'screen': None}\".",
+  "broke": "Both reviewers started at 00:46 JST and their first turn answered \"You've hit your 5-hour limit · resets 3:40am\"; each session then sat idle and was reported died. At 03:40 Claude Code continued the model-choice reviewer by itself (\"Usage limit reset · Continuing automatically\") and its tab w1W:t5 showed working while its lane waited on the ESCALATION. Lane 012131-1's reviewers of rounds 5 and 6 on 2026-12-02 stopped the same way while the usage limit held.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-03; actor=main session; model=claude-opus-5-5; kind=observation; observed=2026-12-03; basis=reviewer transcripts under ~/.claude/projects for investigate-model-choice and investigate-row-queue and herdr tab list at 03:41 JST; git=8fb550521"
+}
