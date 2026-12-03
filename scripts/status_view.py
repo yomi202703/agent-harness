@@ -513,7 +513,7 @@ def collect(root, *, now=None):
     # A run keeps its ledger in RUN/ (pending.py), RUN/round-N/ (round.py),
     # another RUN/<dir>/ run, or RUN/<dir>/round-N/ when round.py is given
     # --round-dir "$RUN/rounds" (recipe-writer.md); deeper copies in worker
-    # scratch or outside material are not workers. A ledger under any
+    # scratch are not workers. A ledger under any
     # --created-file name is named by its run-owner.json (_run_state.py).
     workers_root = Path(os.environ.get('HERDR_OPS_RUNS_ROOT', Path.home() / '.local/state/herdr-ops/runs'))
     ledgers = set()

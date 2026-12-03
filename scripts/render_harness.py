@@ -42,7 +42,7 @@ ENV_REFERENCE = re.compile(r"\{env:([A-Za-z_][A-Za-z0-9_]*)\}")
 # catalogue no longer lists. Both tiers get the same pair because the owner
 # settled one model and one effort for codex exec dispatches
 # (d-ah-20261119-175814; d-ah-20261119-181603; d-ah-20261203-003916 takes the
-# five workflow roles off the pin).
+# workflow roles off the pin; d-ah-20261203-135445 leaves four).
 sys.path.insert(0, str(ROOT / "skills" / "codex-ops" / "scripts"))
 import client as codex_client  # noqa: E402
 

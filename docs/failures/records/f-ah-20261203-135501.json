@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261203-135501",
+  "premise": "The asking worker's record of a round stored before roles had a choice holds no model, so that absence tells farm.py not to resume the worker.",
+  "source": "docs/specs/bare-scope.md, Scope item 6",
+  "broke": "At 5c2d32f57^, the parent of the commit that gave roles a choice, round.py passed `--model claude-sonnet-5-5` for a Claude writer and spawn.py set the model of a Codex worker to codex-ops' pin, and round.py copied the spawned worker's `model` into record[\"writer\"] or record[\"reviewer\"]; those stored records hold a model and no provider or effort.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-03; actor=lane writer; model=claude-sonnet-5-5; kind=spec-premise; observed=2026-12-03; git=3b28de4e8@investigate-bare-scope; run=lane 104611-1 implementation"
+}

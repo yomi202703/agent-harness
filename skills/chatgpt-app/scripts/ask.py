@@ -4755,7 +4755,8 @@ def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
     app_get does not retry, ends the fetch at once (`unsettled` False).
     So does a settled conversation continued by a registered reply that
     contradicts its saved history, with
-    `fetch_conversation.refused` set (d-ah-20261013-210432, superseded by d-ah-20261019-215321). A saved proof
+    `fetch_conversation.refused` set (d-ah-20261013-210432, superseded by d-ah-20261019-215321,
+    itself by d-ah-20261203-135445). A saved proof
     or reply mark that cannot be read ends it too, with
     `fetch_conversation.unread` set: nothing is contradicted, so it is not a
     refusal (findings 34:2, 38:3).

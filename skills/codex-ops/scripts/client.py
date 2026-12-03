@@ -60,7 +60,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 # Every dispatch pins the model, except a workflow role's, which passes its
-# chosen model and effort (d-ah-20261203-003916). Other herdr panes use high
+# chosen model and effort (d-ah-20261203-003916, d-ah-20261203-135445). Other herdr panes use high
 # effort (d-ah-20261119-175814; d-ah-20261119-181603). A bare run inherits
 # ~/.codex/config.toml and nothing in the stream names the model or effort.
 MODEL = "gpt-6.2-sol"

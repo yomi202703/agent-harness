@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261203-135456",
+  "subject": "d-ah-20261203-135445",
+  "type": "supersedes",
+  "object": "d-ah-20261016-165641",
+  "description": "The outside check is removed, so no variable holds it on one agent.",
+  "extent": "whole",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; basis=docs/specs/bare-scope.md item 9; kind=owner-choice"
+}

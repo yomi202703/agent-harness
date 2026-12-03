@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The provider table, and the provider, model and effort each workflow role runs.
 
-docs/specs/model-choice.md. Each of the five roles (`investigate`, `bare`,
-`writer`, `reviewer`, `outside`) is started on the provider, model and effort
+docs/specs/model-choice.md. Each of the four roles (`investigate`, `bare`,
+`writer`, `reviewer`) is started on the provider, model and effort
 `harness/config/models.toml` names, passed to the provider by name. This
 module:
 
@@ -48,7 +48,7 @@ sys.path.insert(0, str(HERE))
 import flags  # noqa: E402
 import codex_client as cx  # noqa: E402
 
-ROLES = ("investigate", "bare", "writer", "reviewer", "outside")
+ROLES = ("investigate", "bare", "writer", "reviewer")
 KEYS = ("provider", "model", "effort")
 MODELS_PATH = "harness/config/models.toml"
 
@@ -90,7 +90,7 @@ def committed_text(root: Path) -> str:
 
 
 def parse_models(text: str) -> dict:
-    """The file's tables by role. A table other than the five roles, or a key
+    """The file's tables by role. A table other than the four roles, or a key
     other than provider, model and effort in a role's table, makes the whole
     file unreadable: every role is refused, naming it."""
     try:
@@ -99,7 +99,7 @@ def parse_models(text: str) -> dict:
         raise ChoiceRefused(f"{MODELS_PATH} is not valid TOML: {exc}", "models_unreadable")
     for name, table in data.items():
         if name not in ROLES:
-            raise ChoiceRefused(f"{MODELS_PATH} holds {name!r}, which is not one of the five roles "
+            raise ChoiceRefused(f"{MODELS_PATH} holds {name!r}, which is not one of the four roles "
                                 f"({', '.join(ROLES)})", "models_unreadable")
         if not isinstance(table, dict):
             raise ChoiceRefused(f"{MODELS_PATH}: {name!r} is not a table", "models_unreadable")
@@ -121,7 +121,7 @@ def provider_entry(role: str, name: object) -> "Provider":
 def role_choice(role: str, data: dict) -> dict:
     """{"provider", "model", "effort"} of `role` in parsed models.toml `data`."""
     if role not in ROLES:
-        raise ChoiceRefused(f"{role!r} is not one of the five roles ({', '.join(ROLES)})", "role_unknown")
+        raise ChoiceRefused(f"{role!r} is not one of the four roles ({', '.join(ROLES)})", "role_unknown")
     table = data.get(role)
     if table is None:
         raise ChoiceRefused(f"{MODELS_PATH} has no [{role}] table", "choice_missing")
@@ -547,7 +547,7 @@ class Provider:
     # Whether a check's process group and scratch can outlive the investigate agent's
     # tab, so row_material.py waits on the tab's cleanup and keeps an orphaned group's scratch.
     leaves_review_process: bool = False
-    # Read-only checks (items 4 and 5), registered by bare.py and outside_check.py: "bare", "outside".
+    # Read-only checks (items 4 and 5), registered by bare.py: "bare".
     checks: dict = field(default_factory=dict)
 
 
@@ -576,7 +576,7 @@ def get(name: str) -> Provider:
 
 
 def register_check(provider: str, kind: str, function: Callable) -> None:
-    """A read-only check of the entry: `kind` is `bare` or `outside`."""
+    """A read-only check of the entry: `kind` is `bare`."""
     get(provider).checks[kind] = function
 
 

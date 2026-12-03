@@ -25,7 +25,7 @@ whole smoke with `pin_failed` rather than failing one run.
 
 spawn.py starts no worker on a CLI default, so a `--model` or `--effort` not
 given is filled in: on Codex from codex-ops' pin, since a smoke is none of the
-five workflow roles, and on Claude from the `writer` choice of models.toml while
+four workflow roles, and on Claude from the `writer` choice of models.toml while
 that names Claude.
 """
 from __future__ import annotations

@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261203-135506",
+  "subject": "d-ah-20261203-135445",
+  "type": "supersedes",
+  "object": "d-ah-20261203-003916",
+  "description": "Removes the outside role and its two clean checks; four roles remain, chosen as before.",
+  "extent": "partial",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; basis=docs/specs/bare-scope.md item 9; kind=owner-choice"
+}

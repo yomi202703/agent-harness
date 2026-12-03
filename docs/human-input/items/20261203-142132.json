@@ -1,0 +1,20 @@
+{
+  "id": "de2ccf453e10d088aff6",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261203-104611"
+  ],
+  "lane": "104611-1",
+  "decision": "needs-decision: [key=idea-row-cite] The common check is 34/35 at aa3276b24: check_superseded_citations.py fails on docs/rows/20261203-140626.json:7, main's idea row t-ah-20261203-140624, which cites d-ah-20261019-215321 without its successor d-ah-20261203-135445 (the whole supersede Spec item 9 requires; f-ah-20261203-141949). Rows are yours to write and I may not merge. Will you (1) from the main checkout run `python3 scripts/todo_v3.py merge --row t-ah-20261203-140624 --summary \"d-ah-20261019-215321, cited above, is superseded by d-ah-20261203-135445 (lane 104611-1).\"`, and (2) then either merge the new main into lane/104611-1 yourselves or answer that I may merge it? In a throwaway clone of the lane with that merged row committed, check_superseded_citations.py passes. Nothing else is open.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id de2ccf453e10d088aff6 --text W`.",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/104611-1/round-2.json",
+    "resume": 12
+  },
+  "created_at": "2026-12-03T14:21:32.853922+09:00",
+  "origin_writer": true,
+  "session": "dbd2349a-db04-4d96-93c6-16eba676da32",
+  "runtime": "claude"
+}

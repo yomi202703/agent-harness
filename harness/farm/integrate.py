@@ -1271,8 +1271,8 @@ def pr_body(repo, lane, entry, contract, record, head, config):
     What, Check, Left out; the hosting service itself shows the changed files."""
     def section(title, lines):
         return f'## {title}\n\n' + '\n'.join(lines)
-    # The round's open items hold the reviewer's findings and the outside
-    # check's (f-ah-20261116-192444); a record from before the outside check
+    # The round's open items hold all it left unfixed, not the reviewer's
+    # findings alone (f-ah-20261116-192444); a record that holds no open items
     # has its findings only. Each finding's text already opens with "- ".
     items = record['open_items'] if isinstance(record.get('open_items'), list) else record.get('findings', [])
     findings = [(f.get('finding', '') if isinstance(f, dict) else str(f)).removeprefix('- ') for f in items]

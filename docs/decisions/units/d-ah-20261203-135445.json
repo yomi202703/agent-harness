@@ -1,0 +1,15 @@
+{
+  "id": "d-ah-20261203-135445",
+  "question": "Does any agent other than a lane round's writer and fixing reviewer read the lane's work, and what does a round need to be done?",
+  "choice": "None does. The round has no outside check: after the fixing reviewer's report is read and its tab closed, the common check runs on the reviewer's last commit, and the round is done when on that commit the reviewer's verdict is ok, the common check passed, the worktree is clean and no item is open. harness/workers/scripts/outside_check.py is removed, implementation verification is removed from harness/barecheck/scripts/bare.py so that only the investigation review remains, and the outside role is removed so that models.toml holds investigate, bare, writer and reviewer. The lane review stays, stopping a lane each third round that ended with open items. The owner, 2026-11-24, choosing among options for the lane round: 「1a」. 2026-12-01: 「いやこれbareなしpassを例外的に採用した方が良い費用対効果に見合ってない」 and 「refactorに関しても, bareを回さない方針でやりたい」. 2026-12-02: 「てかlaneからbare agentをなくす。」. 2026-12-03, told every lane outside check still ran on Opus: 「あーまずいなぁ。これ消すideaどうなった？」, and on how this divides with the formal-spec investigation: 「formalspecを正として認識してOK」.",
+  "rejected": [
+    "keep the outside check, on every lane or with exceptions per lane - several dollars a check and round after round on rare edge cases or unrequested work; of the 80 findings of a week of outside checks in five lanes (2026-11-17 to 2026-11-24) four were defects the owner would meet in normal use",
+    "also remove the lane review, part of option 1a as first offered - without it nothing ends a lane whose common check keeps failing",
+    "add a test stage, property-based or end-to-end tests, or tests by the writer in the outside check's place - the later authority takes only the bare agent out and names the test stage and end-to-end runs as later work",
+    "add a command by which the owner ends a lane's checks - the outside check was what the owner wanted to end"
+  ],
+  "unknown-then": "How many defects met in normal use reach main when only the writer, the fixing reviewer and the common check read a lane's work.",
+  "retrigger": "A defect met in normal use lands from a lane whose rounds passed, or the owner asks for another reader of a lane's work.",
+  "confirmation": "`test ! -e harness/workers/scripts/outside_check.py`",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; basis=docs/specs/bare-scope.md items 1 to 5 and the owner's words quoted there; kind=owner-choice"
+}

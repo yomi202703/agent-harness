@@ -27,7 +27,6 @@ import wait_any as A
 import cleanup
 import wait_report as A_REPORT
 import review_summary as V
-import outside_check as O
 ROUND = importlib.import_module('round')
 
 
@@ -269,13 +268,12 @@ def test_a_corrupt_idle_marker_restarts_its_hold_and_a_spawn_timeout_names_its_a
     assert value['error'].get('attempt_id') == recorded, 'the timeout envelope names the attempt cleanup.py takes'
 
 
-def test_round_closes_the_reviewer_tab_before_the_outside_check(monkeypatch, tmp_path):
-    """f-ah-20261023-023714: a finished reviewer's tab stayed open through a 6.5-hour outside check."""
+def test_round_closes_the_reviewer_tab_before_the_common_check(monkeypatch, tmp_path):
+    """f-ah-20261023-023714: a finished reviewer's tab stayed open through the hours-long check that followed."""
     monkeypatch.setattr(ROUND, 'task_text', lambda *a: 'Approved assignment')
     args = SimpleNamespace(worktree=str(tmp_path), row='row', round_dir=str(tmp_path))
     record = dict(round=1, loop_round=1, roles=['reviewer'], stage='review_summary', writer=dict(ROLE_CHOICE),
                   reviewer={**ROLE_CHOICE, 'report': 'report', 'attempt_id': 'reviewer-attempt'},
-                  outside_choice=dict(ROLE_CHOICE),
                   paths=dict(directory=str(tmp_path), ledger=str(tmp_path / 'ledger.json'),
                              task=str(tmp_path / 'task.txt')))
     calls = []
@@ -285,17 +283,15 @@ def test_round_closes_the_reviewer_tab_before_the_outside_check(monkeypatch, tmp
             return V.parse_report(b'verdict: ok\n', set())
         return {}
     monkeypatch.setattr(ROUND, 'call', child)
-    def outside(args, record, save):
-        calls.append(('outside_check',))
-        record.update(judged_commit='same', clean=True, outside=dict(complete=True, findings=[], commit='same'))
-    monkeypatch.setattr(ROUND, 'outside_check', outside)
-    monkeypatch.setattr(ROUND, 'acceptance', lambda args, record, save: record.update(
-        acceptance=dict(passed=True, commit='same', failed=[])))
+    def common_check(args, record, save):
+        calls.append(('acceptance_run',))
+        record.update(judged_commit='same', clean=True, acceptance=dict(passed=True, commit='same', failed=[]))
+    monkeypatch.setattr(ROUND, 'acceptance', common_check)
     ROUND.run(args, [], record, lambda: None, resume=True)
     order = [c[0] for c in calls]
     close = calls.index(('cleanup.py', '--created-file', str(tmp_path / 'ledger.json'),
                          '--attempt-id', 'reviewer-attempt'))
-    assert close < order.index('outside_check'), calls
+    assert close < order.index('acceptance_run'), calls
 
 
 def test_rounds_on_different_lanes_get_distinct_worker_names(monkeypatch, tmp_path):
@@ -315,44 +311,11 @@ def test_rounds_on_different_lanes_get_distinct_worker_names(monkeypatch, tmp_pa
         args = SimpleNamespace(worktree=str(tmp_path), row='row', round_dir=str(tmp_path),
                                lane=lane, timeout_ms=1000)
         record = dict(round=1, loop_round=1, roles=['writer'], stage='allocated', writer=dict(ROLE_CHOICE), reviewer={},
-                      outside_choice=dict(ROLE_CHOICE),
                       paths=dict(directory=str(tmp_path), ledger=str(tmp_path / 'ledger.json'),
                                  task=str(tmp_path / 'task.txt')))
         with pytest.raises(Spawned):
             ROUND.run(args, [], record, lambda: None, resume=False)
     assert len(set(names)) == 3, names
-
-
-def test_outside_material_names_bulk_added_records_without_their_text(tmp_path):
-    """Lane 004446-1: 2557 migrated record files made a 1 MB material the outside check never completed."""
-    repo = tmp_path / 'repo'
-    (repo / 'docs/specs').mkdir(parents=True)
-    def git(*args):
-        return subprocess.run(['git', '-C', str(repo), *args], check=True,
-                              capture_output=True, text=True).stdout.strip()
-    git('init', '-q')
-    git('config', 'user.email', 'guard@example.invalid')
-    git('config', 'user.name', 'Guard')
-    (repo / 'docs/rows').mkdir()
-    (repo / 'docs/rows/20260101-000000.json').write_text(json.dumps(dict(id='row', spec='docs/specs/s.md', status='open')) + '\n')
-    (repo / 'docs/specs/s.md').write_text('Split records into files.\n')
-    git('add', '.')
-    git('commit', '-qm', 'base')
-    base = git('rev-parse', 'HEAD')
-    (repo / 'docs/records').mkdir()
-    for index in range(O.BULK_ADDED_FILES + 1):
-        (repo / f'docs/records/{index:03}.json').write_text(f'{{"record": "body-{index}"}}\n')
-    (repo / 'tool.py').write_text('print("judged code")\n')
-    git('add', '.')
-    git('commit', '-qm', 'migrate')
-    commit = git('rev-parse', 'HEAD')
-    for reads in (False, True):
-        header, files, summary = O.material_sections(repo, base, commit, 'row', reads=reads)
-        text = header + '\n'.join(files)
-        assert 'body-0' not in text and 'docs/records/007.json' not in text
-        assert f'docs/records/: {O.BULK_ADDED_FILES + 1} files, docs/records/000.json to docs/records/020.json' in text
-        assert 'tool.py' in text
-        assert len(summary['changed']) == O.BULK_ADDED_FILES + 2
 
 
 def test_deliver_confirms_a_done_agent_whose_state_moved_after_the_prompt(monkeypatch):

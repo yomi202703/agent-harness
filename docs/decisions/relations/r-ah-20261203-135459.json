@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261203-135459",
+  "subject": "d-ah-20261203-135445",
+  "type": "supersedes",
+  "object": "d-ah-20261020-164830",
+  "description": "The outside check is removed, so it leaves no session transcripts to keep or delete.",
+  "extent": "whole",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; basis=docs/specs/bare-scope.md item 9; kind=owner-choice"
+}

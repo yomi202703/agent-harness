@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261203-141949",
+  "premise": "With contracts/chatgpt-cont-1.toml deleted by the merge of main, no live file cites d-ah-20261019-215321 without its successor, so lane 104611-1 passes the common check.",
+  "source": "UNKNOWN",
+  "broke": "At 6f6d144fe `python3 scripts/check_superseded_citations.py` exits 1 on docs/rows/20261203-140626.json:7, the current record of idea row t-ah-20261203-140624, which the same merge brought from main and whose summary cites d-ah-20261019-215321 without d-ah-20261203-135445.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-03; actor=fixing reviewer of lane 104611-1; model=claude-opus-5-5; kind=observation; observed=2026-12-03; git=6f6d144fe@investigate-bare-scope; run=lane 104611-1 round 2"
+}

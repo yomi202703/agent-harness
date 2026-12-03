@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261203-135502",
+  "premise": "The code that names five roles or the outside check as current is in round.py, providers.py, bare.py, models.toml, farm.py, harness/farm/integrate.py and scripts/status_view.py.",
+  "source": "docs/specs/bare-scope.md, Scope item 7",
+  "broke": "`git grep` at 3b28de4e8 also found \"five workflow roles\" in harness/workers/scripts/smoke_live.py and scripts/render_harness.py, and a current \"Outside checks retain native live web access\" comment in skills/codex-ops/scripts/remeasure.py.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-03; actor=lane writer; model=claude-sonnet-5-5; kind=spec-premise; observed=2026-12-03; git=3b28de4e8@investigate-bare-scope; run=lane 104611-1 implementation"
+}
