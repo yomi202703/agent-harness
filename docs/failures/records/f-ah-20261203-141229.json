@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261203-141229",
+  "premise": "Answering a lane's ESCALATION starts its next round, whose workers are told the stop and the answer and can act on it, as the notice for lane 104611-1's \"contracts/chatgpt-cont-1.toml: touches forbidden_paths\" stop says.",
+  "source": "The Supervisor's ESCALATION text (\"the answer starts its next round in the same round directory, and that round's workers are told this stop and the answer\"); harness/workers/scripts/round.py assignment() calls todo_v3.validate_lane before any worker is spawned.",
+  "broke": "On 2026-12-03 the main session answered item feb1c7ae6388b4186833 at 14:11:18 telling the lane to merge main and resolve the contract as deleted; two seconds later (14:11:20) round.py refused again with round_error \"contracts/chatgpt-cont-1.toml: touches forbidden_paths\" (stop_state terminal, new item 9bd6e05935cd7480b9be) before any worker ran, because the lane branch head still carries commit acc946df9 editing that path. No answer can let the lane's own workers undo it.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-03; actor=main-session; model=claude-opus-5-5; kind=observation; observed=_dev/farm/records/docs/human-input/items/20261203-141120.json and _dev/farm/controller/reviews/104611-1.json; basis=round.py assignment() and scripts/todo_v3.py validate_lane; git=d088eb84f"
+}
