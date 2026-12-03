@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261203-194317",
+  "premise": "The owner both decides and runs every deletion and tab close, so the main session hands the owner a one-line command for them even after the owner has asked for the deletion.",
+  "source": "The main session's report to the owner on 2026-12-03, asking the owner to run the commands that close investigation review-until-clean's tab and remove its worktree, branch and run directory.",
+  "broke": "The Authority rule of ~/.claude/CLAUDE.md says the owner decides irreversible acts and the session decides and reports everything else; it does not say the owner runs them. The owner had already said 「やっぱそれdropしてideaに戻して。」 and answered the report with 「そんな決まりあったっけ?」.",
+  "decision": "d-ah-20261108-070047",
+  "provenance": "date=2026-12-03; actor=main-session; model=claude-opus-5-5; kind=own-report; observed=owner reply 「そんな決まりあったっけ?」; basis=harness/global/CLAUDE.md Authority section; git=49bd40fc8"
+}
