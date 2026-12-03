@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261203-193355",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-12-03: From docs/specs/formal-spec.md: Measure, for the first investigations adopted after this work lands, the reviews until adoption and their findings against [M1] and [M4], before each one's row ends and its directory is removed, and the faults of its Spec its lane meets, so that the owner decides whether one review is enough.\n\n2026-12-03: Restore repeated investigation reviews: the investigate agent again repeats fix then review by itself until a review has no finding, in place of the formal-spec rule (d-ah-20261203-190208) that it starts only the first review and any further one only on the owner's word. On 2026-12-03 the keep-investigate agent told the owner that under that rule it asked the owner after every fix; that the remaining review records show earlier investigations reaching zero findings (relative-paths after 4 reviews, skill-to-harness 7, yolomode 10, farm-any-repo 11, controller-no-main 13, main-guard 45, the last counts falling such as 3, 1, 0); that before formal-spec the agent waited for the owner's judgment on each finding; and it offered to repeat fix and review until zero, asking the owner only about findings that change what the owner gets, at about 1.5 USD a review by its estimate. Owner, 2026-12-03, on that report: 「これ元にもどすideaを作っておいて。」",
+  "summary_date": "2026-12-03",
+  "merged_from": [
+    "t-ah-20261203-185645"
+  ]
+}
