@@ -1,0 +1,40 @@
+{
+  "id": "t-ah-20261203-004432",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-20261203-103745",
+  "summary": "From docs/specs/worktree-env.md, docs/specs/bare-check-authority.md.\n\n2026-11-19: Adopting from a session that is not the investigated repository's main session. On 2026-11-19 the owner typed /adopt drive-inputs in the agent-harness main session though drive-inputs was a TDF investigation; the session found ~/Projects/TDF/_dev/explore/drive-inputs and ran investigate.py adopt from TDF's main checkout, and it admitted t-ah-20261118-144621. The owner: 「そういやdriveinputsってadoptするsession間違えたけどできるんだな」, 「これバグの原因になりうる？」, then 「このしておいて.」 on recording it. Facts: adopt reads _dev/explore/NAME/status.json under the repository it runs in, so run in a repository without that investigation it stops on the missing file; nothing checks which session received /adopt. Investigation names are only distinct within one repository; on 2026-11-19 no name was in use in two repositories' _dev/explore, but if one were, the session would have to choose the repository and could adopt the other one's Spec. The investigated repository's main session did not take part in the adoption, so the lane the controller then opens is one that session has not seen started.\n\n2026-11-20: Decide whether to keep yolo investigations and, if retained, how open design questions affect when they end.\n\n2026-11-24: Refining an existing or already admitted Spec with /investigate: investigate.py brief refuses a name whose Spec exists, answer on a completed investigation of an admitted Spec, and the main checkout left unable to commit while such a Spec sits in the working tree.\n\n2026-11-24: The investigate tool's rounds and the Spec it yields: question quality, round start, the skill's described interface, flags, the Spec's Scope and Source text, and whether admission commits the snapshot the bare check reviewed.\n\n2026-12-01: Investigate running an investigation without a worktree of its own, in the main checkout, so it works with exactly what main holds and can experiment there; the owner, 2026-12-01: 「ゆくゆくinvestigate laneはworktree切られなくなる,つまり普通にmainと同じ情報を扱えるようになると見込んでいる」.\n\n2026-12-01: Add to the fixed Constraints of the investigation Spec template (scripts/investigation-spec.md, ## Constraints, which investigate.py copies into every Spec) that a Spec writes no concrete examples. The owner, 2026-12-01: 「具体例は書かない、もconstraintsにするべきかもなぁ。。。。」, then 「ideaで」. Observed: an illustrative Homebrew formula path written in an earlier version of docs/specs/farm-rebuild.md was read by the publication leak scan as a personal email and stopped that lane at cleanup, since the blob stays in the lane's history (f-ah-20261130-160022); an example list is read as exhaustive or binding by bare checks and lane writers; the main session's understanding file for the main-guard investigation (2026-12-01) itself listed example git commands. Open line to draw: illustrative examples, made-up values, paths and strings versus the grounding facts a Spec needs (real file paths and line numbers, observed output, decision and failure ids). Whether an item is an example cannot be decided by one command, so the rule is prose; whether the same rule binds the main session's understanding files is also open.\n\n2026-12-02: Retire /adopt: an investigated Spec reaches its row and lane without the owner typing /adopt. Owner, 2026-11-13: 「個人的に、adoptを今後廃止しようと思っている。まだ廃止できる状態ではないが。だからそれを踏まえると、adoptだけを例外にしてそれ以外を禁止する、とかかな」. Owner, 2026-12-02, asked whose follow-up it was: 「いや今日どっかで話したんだけど、まだ何者にもなってなかったわ。」 Facts: the 2026-11-13 words were recorded only inside the idea row that became hands-off (t-ah-20261116-164632, done), whose Spec docs/specs/hands-off.md keeps /adopt as the one command a main session runs and lists no follow-up on retiring it; no row or Spec Follow-up names retiring /adopt. Today the investigate skill admits a Spec only after the owner's /adopt NAME in the main session (scripts/investigate.py adopt, harness/farm/adopt.py), and adopt refuses a Spec that differs from the one the last review read; docs/specs/settled.md (landed 2026-12-02 in ad9379dc0) adds an investigate-agent state settled for a reviewed Spec the owner leaves unchanged.\n\n2026-12-02: 2026-12-02: These rows all concern how an investigation runs and how its Spec becomes a row: retiring /adopt, which session /adopt is typed in, refining an existing Spec, running without a worktree, yolo investigations, and the Spec template's fixed Constraints. Merged on the owner's request of 2026-12-02: 「ideaとして残して + 別のbare系とmergeして。 他にも色々mergeしてほしい」.\n\n2026-12-03: Retire yolo: /adopt NAME yolo and the yolo field of rows. Owner, 2026-12-03, asking whether an idea to remove /adopt's yolo was recorded and told it was not, nor in any Spec's Follow-ups: 「followupにもないんだ？　ならideaにしておいて。 理由は必要性がない、から。」 (the reason: there is no need for it). Facts (2026-12-03): /adopt NAME yolo makes the admitted row yolo, and the farm merges a yolo row's hosted lane PR once it is ready, while the owner merges every other hosted lane PR; the farm already merges every ready local lane PR (skills/adopt/SKILL.md). yolo is read in scripts/todo_v3.py (14 mentions) and harness/farm/integrate.py (6 mentions). The only other record touching it is the 2026-11-20 follow-up of docs/specs/bare-check-authority.md, 'Decide whether to keep yolo investigations and, if retained, how open design questions affect when they end', which holds no owner words.\n\n2026-12-03: 2026-12-03: Retiring yolo belongs with retiring /adopt. Owner, 2026-12-03, recalling what they had in mind: 「あら？なんだっけな。　そうだからadoptの時にチェックまで流してエスカレーションならinvestigateが直して再度bareみたいな流れまで考えていた気がするわ」 (at adoption the checks run through, and on an escalation the investigate agent fixes the Spec and the bare check runs again), then 「追記しておいて」. No earlier transcript since 2026-11-30 holds these words. Merged on the owner's 「追記しておいて」.",
+  "summary_date": "2026-11-19",
+  "merged_from": [
+    "t-ah-20261202-231733",
+    "t-ah-20261203-003500"
+  ],
+  "failures": [
+    "f-ah-20261126-184716",
+    "f-ah-20261104-200327",
+    "f-ah-20261106-011251",
+    "f-ah-20261107-033653",
+    "f-ah-20261108-045950",
+    "f-ah-20261106-182753",
+    "f-ah-20261109-014202",
+    "f-ah-20261109-014203",
+    "f-ah-20261109-015242",
+    "f-ah-20261107-164310",
+    "f-ah-20261107-164440",
+    "f-ah-20261105-133700",
+    "f-ah-20261103-210050",
+    "f-ah-20261104-154927",
+    "f-ah-20261107-164040",
+    "f-ah-20261107-170912",
+    "f-ah-20261109-010207",
+    "f-ah-20261109-021417",
+    "f-ah-20261109-035342",
+    "f-ah-20261117-130856",
+    "f-ah-20261120-131009",
+    "f-ah-20261120-134248",
+    "f-ah-20261120-134249",
+    "f-ah-20261120-135529",
+    "f-ah-20261120-201406"
+  ]
+}
