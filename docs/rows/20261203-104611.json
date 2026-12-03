@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261129-173801",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-20261203-104611",
+  "summary": "From docs/specs/farm-rebuild.md: Rebuild the lane round without the lane outside check (owner, 2026-11-24: 「1a」): `outside_check.py` and the lane review every third cycle leave the round; the writer adds an end-to-end test that runs the Spec's scenario through the real commands on a fixture or real repository and property-based tests of the invariants the Spec states; the reviewer reads the work against the Spec once; a lane is done when the reviewer's verdict is ok and the common check passes. Grounds: a week of lane outside checks (2026-11-17 to 2026-11-24, 80 findings in five lanes) found four defects the owner would meet in normal use, all of a kind an end-to-end run of the Spec's scenario catches, while most findings were rare edge cases or work the Spec did not ask for, reviewers rejected three, and in two lanes most later rounds existed only to fix points earlier fixes had raised.",
+  "summary_date": "2026-11-29"
+}
