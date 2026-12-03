@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261203-231108",
+  "premise": "A round's wait reports a worker died (WORKER_GONE) only when the worker has stopped working.",
+  "source": "harness/workers/scripts/round.py stage wait_writer, as reported by the Supervisor's ESCALATION for round 1 of lane 142818-1.",
+  "broke": "On 2026-12-03 at 12:29:15Z wait_any read the writer pane w1Y:p9 (herdr pane read answered unparseable, pane status idle) and the round stopped with died: WORKER_GONE, recoverable. The writer kept working: it committed ee83c7a68 at 14:03:56Z and wrote its report.md.status with a needs-decision question at 14:04:16Z, about 95 minutes after the round declared it dead.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-03; actor=main-session; model=claude-opus-5-5; kind=tool-report; observed=_dev/farm/rounds/142818-1/round-1 trace.jsonl, events.jsonl and the writer's report.md.status mtime, lane branch log; basis=timestamps; git=9be294e3f"
+}
