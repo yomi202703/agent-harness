@@ -1,0 +1,20 @@
+{
+  "id": "1407027730b169aed4b2",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261201-225709"
+  ],
+  "lane": "225709-1",
+  "decision": "needs-decision: [key=row-citation] Work is committed (a528e4bd2); scripts/check.py passes 34/35. The only failure: the supersedes relation Spec item 6 asks for (d-ah-20261203-190211 over d-ah-20261105-190431) makes check_superseded_citations.py reject docs/rows/20261203-142430.json (idea row t-ah-20261203-142429 cites the old unit), and TODO writes are yours. May I add in this lane one new state record for that row whose only change appends '; superseded by d-ah-20261203-190211' inside the citation's parentheses (checked in a scratch clone: citation and record checks then pass; recommended), or will you write it into the lane yourself?\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id 1407027730b169aed4b2 --text W`.",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/225709-1/round-1.json",
+    "resume": 12
+  },
+  "created_at": "2026-12-03T19:04:49.522666+09:00",
+  "origin_writer": true,
+  "session": "dbd2349a-db04-4d96-93c6-16eba676da32",
+  "runtime": "claude"
+}

@@ -1,0 +1,151 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 106 and seed 4189190599941760541 with 1 worker on 10 cores with 8192MB heap and 64MB offheap memory [pid: 84124] (Mac OS X 26.4.1 aarch64, Amazon.com Inc. 11.0.30 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file ~/.claude/jobs/f8c8cd81/tmp/vacuous/Review.tla
+Parsing file /private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/Naturals.tla
+Semantic processing of module Naturals
+Semantic processing of module Review
+Starting... (2026-12-02 23:50:04)
+Implied-temporal checking--satisfiability problem has 1 branches.
+Computing initial states...
+Computed 2 initial states...
+Finished computing initial states: 4 distinct states generated at 2026-12-02 23:50:04.
+Progress(11) at 2026-12-02 23:50:05: 2,444 states generated, 916 distinct states found, 0 states left on queue.
+Checking temporal properties for the complete state space with 916 total distinct states at (2026-12-02 23:50:05)
+Finished checking temporal properties in 00s at 2026-12-02 23:50:05
+Model checking completed. No error has been found.
+  Estimates of the probability that TLC did not check all reachable states
+  because two distinct states had the same fingerprint:
+  calculated (optimistic):  val = 7.6E-14
+The coverage statistics at 2026-12-02 23:50:05
+<Init line 53, col 1 to line 53, col 4 of module Review>: 4:4
+  line 54, col 6 to line 54, col 19 of module Review: 1
+  line 57, col 6 to line 57, col 40 of module Review: 4
+  line 58, col 6 to line 58, col 18 of module Review: 4
+  line 59, col 6 to line 59, col 76 of module Review: 4
+  line 60, col 6 to line 60, col 19 of module Review: 4
+  line 61, col 6 to line 61, col 77 of module Review: 4
+<Edit line 63, col 1 to line 63, col 4 of module Review>: 135:810
+  line 64, col 6 to line 64, col 19 of module Review: 1240
+  |line 64, col 6 to line 64, col 12 of module Review: 970
+  |line 64, col 16 to line 64, col 19 of module Review: 970
+  line 65, col 6 to line 65, col 21 of module Review: 270
+  |line 65, col 6 to line 65, col 10 of module Review: 748
+  |line 65, col 14 to line 65, col 21 of module Review: 748
+  line 66, col 32 to line 66, col 40 of module Review: 810
+  line 66, col 15 to line 66, col 28 of module Review: 270
+  line 67, col 6 to line 67, col 23 of module Review: 810
+  line 68, col 6 to line 68, col 66 of module Review: 810
+<Checking line 76, col 1 to line 76, col 8 of module Review>: 180:510
+  line 77, col 6 to line 77, col 19 of module Review: 1420
+  |line 77, col 6 to line 77, col 12 of module Review: 970
+  |line 77, col 16 to line 77, col 19 of module Review: 970
+  line 78, col 6 to line 78, col 36 of module Review: 1198
+  |line 78, col 8 to line 78, col 35 of module Review: 748
+  ||line 78, col 8 to line 78, col 18 of module Review: 748
+  ||line 78, col 23 to line 78, col 35 of module Review: 174
+  line 79, col 6 to line 79, col 18 of module Review: 1132
+  |line 79, col 6 to line 79, col 11 of module Review: 682
+  |line 79, col 15 to line 79, col 18 of module Review: 682
+  line 84, col 13 to line 84, col 54 of module Review: 510
+  line 85, col 13 to line 85, col 78 of module Review: 510
+  |line 85, col 21 to line 85, col 78 of module Review: 510
+  ||line 85, col 24 to line 85, col 54 of module Review: 510
+  |||line 85, col 24 to line 85, col 38 of module Review: 510
+  |||line 85, col 43 to line 85, col 54 of module Review: 60
+  ||line 85, col 61 to line 85, col 68 of module Review: 60
+  ||line 85, col 75 to line 85, col 78 of module Review: 450
+  line 86, col 13 to line 89, col 44 of module Review: 510
+  |line 86, col 23 to line 89, col 44 of module Review: 510
+  ||line 86, col 26 to line 88, col 81 of module Review: 510
+  |||line 86, col 29 to line 86, col 44 of module Review: 510
+  |||line 87, col 29 to line 88, col 81 of module Review: 218
+  ||||line 87, col 32 to line 87, col 47 of module Review: 218
+  ||||line 88, col 32 to line 88, col 81 of module Review: 112
+  |||||line 88, col 32 to line 88, col 65 of module Review: 112
+  |||||line 88, col 70 to line 88, col 81 of module Review: 44
+  ||line 89, col 29 to line 89, col 32 of module Review: 126
+  ||line 89, col 39 to line 89, col 44 of module Review: 384
+  line 81, col 23 to line 83, col 71 of module Review: 450
+  |line 81, col 26 to line 81, col 36 of module Review: 450
+  ||line 71, col 3 to line 72, col 35 of module Review: 450
+  |||line 71, col 6 to line 71, col 36 of module Review: 450
+  |||line 72, col 6 to line 72, col 35 of module Review: 172
+  ||line 81, col 35 to line 81, col 35 of module Review: 450
+  |line 81, col 43 to line 81, col 54 of module Review: 278:556
+  |line 82, col 28 to line 83, col 71 of module Review: 172
+  ||line 82, col 29 to line 82, col 65 of module Review: 172
+  |||line 82, col 32 to line 82, col 44 of module Review: 172
+  |||line 82, col 51 to line 82, col 57 of module Review: 60
+  |||line 82, col 64 to line 82, col 65 of module Review: 112
+  ||line 83, col 33 to line 83, col 71 of module Review: 172:344
+  line 90, col 6 to line 90, col 56 of module Review: 510
+<Record line 93, col 1 to line 93, col 6 of module Review>: 149:504
+  line 94, col 6 to line 94, col 19 of module Review: 1222
+  |line 94, col 6 to line 94, col 11 of module Review: 970
+  |line 94, col 16 to line 94, col 19 of module Review: 970
+  line 96, col 8 to line 96, col 81 of module Review: 504
+  line 95, col 20 to line 95, col 26 of module Review: 252
+  line 97, col 6 to line 97, col 19 of module Review: 504
+  line 98, col 6 to line 98, col 63 of module Review: 504
+<Dispose line 101, col 1 to line 101, col 7 of module Review>: 350:384
+  line 102, col 6 to line 102, col 16 of module Review: 1204
+  |line 102, col 6 to line 102, col 11 of module Review: 970
+  line 104, col 11 to line 104, col 57 of module Review: 234
+  |line 104, col 12 to line 104, col 36 of module Review: 468
+  ||line 104, col 12 to line 104, col 16 of module Review: 468
+  ||line 104, col 21 to line 104, col 36 of module Review: 234
+  |line 104, col 42 to line 104, col 57 of module Review: 384
+  ||line 104, col 42 to line 104, col 45 of module Review: 234
+  ||line 104, col 50 to line 104, col 57 of module Review: 234
+  line 105, col 11 to line 105, col 65 of module Review: 384
+  line 103, col 18 to line 103, col 24 of module Review: 234
+  line 106, col 6 to line 106, col 71 of module Review: 384
+<Adopt line 112, col 1 to line 112, col 5 of module Review>: 98:120
+  line 113, col 6 to line 113, col 19 of module Review: 1090
+  |line 113, col 6 to line 113, col 12 of module Review: 970
+  |line 113, col 16 to line 113, col 19 of module Review: 970
+  line 109, col 6 to line 109, col 20 of module Review: 868
+  |line 109, col 6 to line 109, col 13 of module Review: 748
+  |line 109, col 17 to line 109, col 20 of module Review: 748
+  line 110, col 6 to line 110, col 51 of module Review: 88
+  |line 110, col 6 to line 110, col 18 of module Review: 182
+  |line 110, col 24 to line 110, col 35 of module Review: 126
+  ||line 110, col 25 to line 110, col 35 of module Review: 94
+  |line 110, col 40 to line 110, col 50 of module Review: 102
+  ||line 110, col 40 to line 110, col 45 of module Review: 70
+  line 115, col 6 to line 115, col 20 of module Review: 120
+  line 116, col 6 to line 116, col 22 of module Review: 120
+  line 117, col 6 to line 117, col 61 of module Review: 120
+<Ended line 119, col 1 to line 119, col 5 of module Review>: 0:222
+  line 119, col 10 to line 119, col 24 of module Review: 1192
+  |line 119, col 10 to line 119, col 16 of module Review: 970
+  |line 119, col 21 to line 119, col 24 of module Review: 970
+  line 119, col 29 to line 119, col 42 of module Review: 222
+<TypeOK line 44, col 1 to line 44, col 6 of module Review>
+  line 45, col 3 to line 51, col 20 of module Review: 916
+<AdoptedModelPassed line 129, col 1 to line 129, col 18 of module Review>
+  line 129, col 23 to line 129, col 60 of module Review: 916
+  |line 129, col 23 to line 129, col 37 of module Review: 916
+  |line 129, col 42 to line 129, col 60 of module Review: 222
+<AdoptedWasReviewed line 132, col 1 to line 132, col 18 of module Review>
+  line 132, col 23 to line 132, col 60 of module Review: 916
+  |line 132, col 23 to line 132, col 37 of module Review: 916
+  |line 132, col 42 to line 132, col 60 of module Review: 222
+<AdoptedBlockingKept line 133, col 1 to line 133, col 19 of module Review>
+  line 133, col 24 to line 133, col 74 of module Review: 916
+  |line 133, col 24 to line 133, col 38 of module Review: 916
+  |line 133, col 44 to line 133, col 73 of module Review: 222
+  ||line 133, col 44 to line 133, col 57 of module Review: 222
+  ||line 133, col 62 to line 133, col 73 of module Review: 52
+<NoReviewOverOpenFindings line 134, col 1 to line 134, col 24 of module Review>
+  line 134, col 29 to line 134, col 77 of module Review: 916
+  |line 134, col 29 to line 134, col 42 of module Review: 916
+  |line 134, col 47 to line 134, col 77 of module Review: 226
+  ||line 134, col 49 to line 134, col 76 of module Review: 226
+  |||line 134, col 49 to line 134, col 59 of module Review: 226
+  |||line 134, col 64 to line 134, col 76 of module Review: 30
+End of statistics.
+2444 states generated, 916 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 11.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 5 and the 95th percentile is 3).
+Finished in 00s at (2026-12-02 23:50:05)

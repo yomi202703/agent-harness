@@ -1,0 +1,7 @@
+['Good', 'Ends', 'Each', 'Up']  -> exit 0 unreached=[] never=[]
+['Good', 'Empty']  -> exit 0 unreached=['Empty'] never=[]
+['Bad']  -> refused: form ['Bad']
+['Trick']  -> refused: form ['Trick']
+['Each'] P={} -> exit 77 unreached=['Each'] never=[]
+Review -> exit 0 unreached=[] never=[]
+Review, as written -> refused: form ['GoodIsAdopted']

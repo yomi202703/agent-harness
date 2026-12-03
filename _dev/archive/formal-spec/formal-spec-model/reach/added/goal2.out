@@ -1,0 +1,23 @@
+('formal-spec-model/Investigation', 'GoodContentBecomesAdoptable') reached 2 of 2 [] max s 2.6
+('v2/Investigation', 'GoodContentIsAdopted') reached 4 of 4 [] max s 3.4
+('v3/Review', 'GoodIsAdopted') reached 4 of 4 [] max s 3.7
+('other/Guard', 'Handled') reached 1 of 1 [] max s 3.3
+('other/Case', 'Handled') reached 1 of 1 [] max s 3.5
+('model-A/model', 'AnsweredWaitResumes') reached 5 of 7 [('case_fix', 0, 2.7), ('model', 0, 2.0)] max s 2.9
+('model-A/model', 'OpenRowEventuallyStarts') reached 7 of 7 [] max s 2.1
+('model-A/model', 'CallSeen') reached 1 of 1 [] max s 1.9
+('model-C/model', 'L1_ResetTerminates') reached 4 of 4 [] max s 2.0
+('model-C/model', 'L2_CasEnds') reached 4 of 4 [] max s 4.2
+('model-C/model', 'L2b_CasPublishes') reached 4 of 4 [] max s 5.4
+('model-C/model', 'A_AnswerCommitted') reached 4 of 4 [] max s 4.8
+('runlock/model', 'NoLostCall') reached 1 of 1 [] max s 4.1
+('model-A/model', 'AllRowsDone') reached 7 of 7 [] max s 4.7
+('model-A/model', 'CaseLaneContinues') reached 3 of 3 [] max s 3.8
+('model-A/model', 'EventuallyQuiet') reached 7 of 7 [] max s 4.2
+('model-C/model', 'L3_RequestEventuallyCommitted') reached 4 of 4 [] max s 3.1
+('model-C/model', 'A_LandingCompletes') reached 4 of 4 [] max s 5.3
+('model-C/model', 'A_EscStable') reached 4 of 4 [] max s 5.2
+('model-C/model', 'A_RowStable') reached 4 of 4 [] max s 5.2
+('formal-spec-model/LaneRound', 'LaneEnds') reached 2 of 2 [] max s 4.0
+('v2/RowEnd', 'RowEndFinishes') reached 3 of 3 [] max s 3.1
+22 properties 82 runs

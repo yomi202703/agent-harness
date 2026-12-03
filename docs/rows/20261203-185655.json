@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261203-185652",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/formal-spec.md: Check by a script, before a review runs, whether a Spec overrides a decision unit it does not name.",
+  "summary_date": "2026-12-03"
+}

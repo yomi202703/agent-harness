@@ -1688,29 +1688,23 @@ def land_row(root: Path, tree: Path, kind: str = "idea") -> dict:
     return land_records.land_quietly(tree)
 
 
-def require_completed_review(root: Path, name: str | None, path: str, prepared: str):
-    from investigate import run_path
+def require_completed_review(root: Path, name: str | None):
+    """Refuse a new Spec unless a review of its investigation has completed and
+    none is running; the Spec may have been edited since."""
+    from investigate import adoption_refusal, run_path
     if not name:
         raise V3Error("a new Spec requires --investigation NAME")
     try:
         # An investigation runs in the main checkout, whichever checkout admits it.
-        status = json.loads((run_path(records.main_checkout(root), name) / "status.json").read_text(encoding="utf-8"))
+        directory = run_path(records.main_checkout(root), name)
+        status = json.loads((directory / "status.json").read_text(encoding="utf-8"))
+        if not isinstance(status, dict):
+            raise ValueError("status.json holds no object")
+        refusal = adoption_refusal(directory, status, name)
     except (OSError, ValueError, RuntimeError) as exc:
         raise V3Error(f"investigation {name!r} is unavailable: {exc}") from exc
-    if not isinstance(status, dict) or status.get("state") != "completed":
-        raise V3Error(f"investigation {name!r} must be completed")
-    bare = status.get("bare", {})
-    if not isinstance(bare, dict):
-        raise V3Error(f"investigation {name!r} has a malformed bare check")
-    if bare.get("state") == "failed":
-        raise V3Error(f"investigation {name!r} has a failed bare check")
-    require_reviewed_spec(prepared.encode("utf-8"), bare, path)
-
-
-def require_reviewed_spec(content: bytes, bare: dict, path: str):
-    if hashlib.sha256(content).hexdigest() != bare.get("spec_sha256"):
-        raise V3Error(f"{path} differs from the Spec the review read; "
-                      "adopt after a review of the current Spec completes")
+    if refusal:
+        raise V3Error(refusal)
 
 
 def investigated_spec(root: Path, name: str) -> str:
@@ -1801,8 +1795,7 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
         breaks = spec_form_breaks(prepared)
         if breaks:
             raise V3Error(f"{path} breaks the Spec form: " + "; ".join(breaks))
-        # Verify the draft read for admission, after the investigation branch took main.
-        require_completed_review(root, investigation, path, prepared)
+        require_completed_review(root, investigation)
     # A readmission whose Spec changed since its last admission is a corrected
     # hand-off: it closes the lane that holds the row (section 5.4).
     revised = False
@@ -1891,7 +1884,7 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
             admitting = caller_identity()
         except (OSError, ValueError) as error:
             raise V3Error(f"cannot establish admitting session: {error}") from error
-        require_completed_review(root, investigation, path, prepared)
+        require_completed_review(root, investigation)
         if not basis.strip():
             raise V3Error("a new row requires --investigation NAME with --adopt-args TEXT")
         idea = None

@@ -1,0 +1,56 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 110 and seed 9030492153511699430 with 1 worker on 10 cores with 7282MB heap and 64MB offheap memory [pid: 5797] (Mac OS X 26.4.1 aarch64, Amazon.com Inc. 11.0.30 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file _dev/explore/formal-spec-model/LaneRound.tla
+Parsing file /private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/Naturals.tla
+Semantic processing of module Naturals
+Semantic processing of module LaneRound
+Starting... (2026-12-02 03:46:34)
+Implied-temporal checking--satisfiability problem has 1 branches.
+Computing initial states...
+Finished computing initial states: 2 distinct states generated at 2026-12-02 03:46:34.
+Error: Invariant DoneMeansCodeKeepsModel is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ testTouched = FALSE
+/\ codeOK = FALSE
+/\ round = 1
+/\ testOK = FALSE
+/\ item = "none"
+/\ stage = "writer"
+
+State 2: <Writer line 34, col 3 to line 37, col 51 of module LaneRound>
+/\ testTouched = FALSE
+/\ codeOK = FALSE
+/\ round = 1
+/\ testOK = FALSE
+/\ item = "none"
+/\ stage = "modeltest"
+
+State 3: <ModelTest line 42, col 3 to line 47, col 32 of module LaneRound>
+/\ testTouched = FALSE
+/\ codeOK = FALSE
+/\ round = 1
+/\ testOK = FALSE
+/\ item = "none"
+/\ stage = "reviewer"
+
+State 4: <Reviewer line 52, col 3 to line 62, col 32 of module LaneRound>
+/\ testTouched = FALSE
+/\ codeOK = FALSE
+/\ round = 1
+/\ testOK = FALSE
+/\ item = "none"
+/\ stage = "judge"
+
+State 5: <Judge line 70, col 3 to line 82, col 46 of module LaneRound>
+/\ testTouched = FALSE
+/\ codeOK = FALSE
+/\ round = 1
+/\ testOK = FALSE
+/\ item = "none"
+/\ stage = "done"
+
+28 states generated, 22 distinct states found, 12 states left on queue.
+The depth of the complete state graph search is 5.
+The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 4 and the 95th percentile is 4).
+Finished in 00s at (2026-12-02 03:46:34)

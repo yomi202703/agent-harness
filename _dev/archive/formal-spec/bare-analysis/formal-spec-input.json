@@ -1,0 +1,156 @@
+[
+ {
+  "id": "formal-spec#1",
+  "run": 1,
+  "finding": "TLC v1.7.4 stores its metadata in SPEC-directory/states unless -metadir is given (TLC.java usage text), so running TLC on docs/specs/NAME/*.tla as written creates docs/specs/NAME/states/, contradicting the rule that the model directory holds only *.tla and *.cfg (and the check_repo_shape.py admission in item 6); the Spec should say where TLC's metadata goes, e.g. under _dev/explore/NAME/.",
+  "passage": "TLA+ modules (`*.tla`) and TLC configurations (`*.cfg`). Each",
+  "line": 52
+ },
+ {
+  "id": "formal-spec#2",
+  "run": 1,
+  "finding": "Item 9 defines a round's open items as only failing acceptance tests and unfixed reviewer findings, which conflicts with item 10 (failing model tests go to the reviewer as open items) and item 11 (a reviewer commit that changes a model test fails the round as an open item).",
+  "passage": "its open items are each failing acceptance test with its output and every",
+  "line": 190
+ },
+ {
+  "id": "formal-spec#3",
+  "run": 1,
+  "finding": "The script that checks the model-test translation is a new file the work creates but the Scope names no path for it, against the rule that Scope names the relevant files.",
+  "passage": "it stands for. A script checks the translation, and the stage does not",
+  "line": 220
+ },
+ {
+  "id": "formal-spec#4",
+  "run": 1,
+  "finding": "Open question: in what machine-readable form does `## Model` state the correspondence of each variable and action to code, given that todo_v3.py must check every variable and action has a counterpart and item 10's script must check that each rule calls the named operation; without a settled format these two checks cannot be built consistently.",
+  "passage": "bounds under which TLC checked it. It also holds the correspondence of",
+  "line": 71
+ },
+ {
+  "id": "formal-spec#5",
+  "run": 1,
+  "finding": "Open question: how does todo_v3.py find the model's variables and the actions of the next-state relation (Next may be reached through SPECIFICATION, nested disjunctions, \\E quantifiers or parameterised operators), and must it read the plural cfg keywords INVARIANTS and PROPERTIES, which TLC v1.7.4 ModelConfig also accepts; this decides whether the form check needs SANY/java or a hand-written parser and whether it can miss or invent names.",
+  "passage": "that names a property no configuration checks, or that leaves a variable",
+  "line": 85
+ },
+ {
+  "id": "formal-spec#6",
+  "run": 1,
+  "finding": "Open question: is 'every abstract state within the configuration's bounds' the reachable states (e.g. TLC -dump) or the whole type domain, and how are TLC's printed values (functions, records, sets) parsed into Python; the type domain can be infeasibly large for real models while reachable-only misses exactly the non-model states buggy code can reach.",
+  "passage": "- each Python invariant agrees with its TLA+ invariant on every abstract",
+  "line": 228
+ },
+ {
+  "id": "formal-spec#7",
+  "run": 1,
+  "finding": "Item 8 defines a missing java or jar only as a refusal of `state ... checking`, but item 10's translation check also runs TLC in the lane worktree; the Spec leaves open how the lane obtains and verifies the pinned jar and what the stage does when java or the jar is missing.",
+  "passage": "reported a deadlock with its trace and exit code 11. A missing `java` or",
+  "line": 173
+ },
+ {
+  "id": "formal-spec#8",
+  "run": 1,
+  "finding": "Open question: may a configuration disable deadlock checking (CHECK_DEADLOCK FALSE / -deadlock) or must designs that terminate (a lane ending done) add an explicit terminal stuttering step; TLC reports a terminating state as a deadlock, and item 3 refuses any deadlock, so this decides whether every terminating design's model is refused.",
+  "passage": "of describing them again. The properties always include progress:",
+  "line": 78
+ },
+ {
+  "id": "formal-spec#9",
+  "run": 1,
+  "finding": "Open question: may a configuration that checks a temporal PROPERTY also use SYMMETRY, VIEW or a state CONSTRAINT to keep within the 5-minute limit; TLC's liveness checking under symmetry or state constraints can miss or invent violations, which would undermine the progress guarantee the bare check is told to trust.",
+  "passage": "temporal `PROPERTY` in some configuration that says the design reaches",
+  "line": 80
+ },
+ {
+  "id": "formal-spec#10",
+  "run": 1,
+  "finding": "Open question: how does a rule treat an action whose TLA+ enabling condition is false (Hypothesis precondition that never draws it, versus calling the code and asserting it refuses or stutters), and how are the model's crash actions realised in-process; the refusal and crash paths are the main cases the model exists to cover.",
+  "passage": "- each rule is one action of the model's next-state relation, and calls",
+  "line": 209
+ },
+ {
+  "id": "formal-spec#11",
+  "run": 1,
+  "finding": "Open question: which Hypothesis settings the kept model tests use (seed/derandomize, example database, max_examples, stateful_step_count, deadline), since random-seeded stateful tests run by scripts/check.py can fail nondeterministically on later commits and their run time decides whether the 60-second-per-file bound holds.",
+  "passage": "model-test author's files are kept tests that `scripts/check.py` runs.",
+  "line": 241
+ },
+ {
+  "id": "formal-spec#12",
+  "run": 1,
+  "finding": "Open question: is a TLC run that passes the 5-minute total killed at the limit or allowed to finish before refusing; TLC has no built-in timeout, the measured widened bounds took up to 18 minutes, and TLC runs on every `checking` call.",
+  "passage": "A violated property, a deadlock, a parse or semantic error, or a check",
+  "line": 99
+ },
+ {
+  "id": "formal-spec#13",
+  "run": 1,
+  "finding": "Open question: which agent family and model runs the model-test author session, now that the Opus/Codex alternation is removed; this decides the cost and independence of the tests from the writer.",
+  "passage": "pane is closed and before the first fixing reviewer, a model-test author:",
+  "line": 203
+ },
+ {
+  "id": "formal-spec#14",
+  "run": 2,
+  "finding": "Item 1 requires every design that terminates to have a terminal stuttering action `Ended` as a disjunct of `Next`. But item 2 requires each action of `Next` to have a table row naming a code operation (`path::function` or `path command`) at a path that exists, and item 3 refuses a table that leaves out an action of `Next`. `Ended` stands for no operation of the code, so a conforming model cannot get a valid `## Model` table; the Spec needs to say which kind and `code` entry `Ended` gets, or exempt it.",
+  "passage": "   - gives a design that terminates an explicit terminal stuttering action",
+  "line": 78
+ },
+ {
+  "id": "formal-spec#15",
+  "run": 2,
+  "finding": "Open question: how does the stage rerun the kept tests 'with random seeds and ten times the kept number of examples'? Item 11 has each test file set `derandomize=True` and `max_examples` explicitly. Hypothesis documents that explicitly passed settings win over a loaded profile, and its seed logic applies `derandomize` before the global `--hypothesis-seed`, so neither a profile nor the pytest seed option can override those settings. The Spec has to say how the files take their settings (for example, a profile or environment variable they read) so that `scripts/check.py` and the stage get different values. Otherwise the 'ten times, random seeds' run is not achievable as written.",
+  "passage": "    The stage also runs the tests against the writer's code with random",
+  "line": 282
+ },
+ {
+  "id": "formal-spec#16",
+  "run": 2,
+  "finding": "Open question: what limits the total run time of model tests? The Spec bounds each model-test file at 60 seconds and claims this keeps all of `scripts/check.py` near 5 minutes. Model tests are kept for every lane whose Spec has a model, so they add up: about five model-bearing Specs already reach the 5-minute limit. A per-file limit does not bound the total, so the Spec needs to decide whether there is an overall budget and what happens when it is exceeded.",
+  "passage": "    `max_examples` and `stateful_step_count` set so that each file runs",
+  "line": 292
+ },
+ {
+  "id": "formal-spec#17",
+  "run": 2,
+  "finding": "Item 10's agreement check needs `scripts/tlc.py` to list every state that satisfies `TypeOK`. TLC can generate states from a predicate only when each variable is first constrained in the form `x = e` or `x \\in S`; a `TypeOK` written with, for example, `x \\subseteq S` or a quantified formula cannot be enumerated. Item 1 sets no shape for `TypeOK`, so the Spec should decide whether to require an enumerable form (and refuse other forms in item 3) or to state another way of enumerating these states.",
+  "passage": "   - defines `TypeOK`, the type of every variable;",
+  "line": 75
+ },
+ {
+  "id": "formal-spec#18",
+  "run": 2,
+  "finding": "Open question: how does a `PROPERTY` check drive the system to progress? A `PROPERTY` holds in TLC only under the model's fairness, but Hypothesis draws rules at random with no fairness, and runs end after `stateful_step_count` steps. A check that the promised outcome happens 'within a stated number of steps' will then fail spuriously or have to be weakened until it means nothing. The Spec should say how the test makes progress once no crash is drawn, for example a final deterministic phase that keeps taking the enabled fair actions.",
+  "passage": "    - each `PROPERTY` becomes a bounded check that what it promises happens",
+  "line": 260
+ },
+ {
+  "id": "formal-spec#19",
+  "run": 2,
+  "finding": "Open question: how is a `crash` reproduced in the test? A crash that 'raises an exception injected at the point the table names' still runs Python `finally` blocks, context managers and `atexit`-style cleanup, so locks and temporary files are released in a way a real process kill would not allow. Crash faults like the work-placement trial's 'a crash before it finishes loses it' can then pass the model test. The Spec should decide whether a crash must run the code in a subprocess killed at that point, or accept and record this limit.",
+  "passage": "    - a `crash` action raises an exception injected at the point the table",
+  "line": 253
+ },
+ {
+  "id": "formal-spec#20",
+  "run": 2,
+  "finding": "'A commit of the fixing reviewer's that changes a model test' is an open item, and a round is done only when no item is open, but the Spec never says what closes that item (a revert, the model-test author accepting the change, or the owner). If nothing closes it, one such commit leaves the lane unable to finish.",
+  "passage": "   - a commit of the fixing reviewer's that changes a model test;",
+  "line": 226
+ },
+ {
+  "id": "formal-spec#21",
+  "run": 2,
+  "finding": "When a later round runs the model-test author on a reviewer's finding, the Spec does not say whether `scripts/check_model_tests.py` and the random ten-times run must pass again. Item 10 defines both only for the stage in loop round 1. Without them, a rewritten test that mistranslates the model can pass acceptance, which is the failure the owner's 2026-12-02 TLC check was meant to rule out.",
+  "passage": "    9). A reviewer that judges a model test to translate the model wrongly",
+  "line": 300
+ },
+ {
+  "id": "formal-spec#22",
+  "run": 2,
+  "finding": "The Spec does not say whose checkout receives `_dev/archive/formal-spec/bare-findings.md`. The Constraints have the work done in the lane's worktree, and `_dev/` material is not committed and is removed with the row's material (item 12). If the analysis is written in the lane worktree, it is lost when the row ends; the Spec should name the main checkout, as it does for `_dev/farm/kept/`, or say how the analysis survives.",
+  "passage": "    short analysis to `_dev/archive/formal-spec/bare-findings.md`. For each",
+  "line": 327
+ }
+]

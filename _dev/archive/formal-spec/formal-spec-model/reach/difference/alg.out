@@ -1,0 +1,13 @@
+run 8 findings 10 previous 1 since run 7 1
+run 9 findings 8 previous 6 since run 7 6
+run 10 findings 11 previous 3 since run 7 10
+run 13 findings 3 previous 2 since run 7 3
+run 14 findings 5 previous 2 since run 7 5
+run 15 findings 4 previous 2 since run 7 4
+run 16 findings 2 previous 1 since run 7 2
+run 17 findings 1 previous 0 since run 7 1
+run 18 findings 5 previous 0 since run 7 5
+run 19 findings 2 previous 0 since run 7 2
+run 20 findings 2 previous 1 since run 7 1
+53 {'difflib': 18, 'difflib-junk': 18, 'myers': 18, 'minimal': 18, 'patience': 18, 'histogram': 18} fixed baseline 40
+sentences in the difference {'difflib': [24, 183, 36, 80, 32, 38, 26, 15, 71, 39, 92], 'difflib-junk': [24, 186, 36, 80, 33, 38, 26, 15, 71, 39, 92], 'myers': [24, 188, 36, 83, 32, 38, 26, 14, 71, 40, 94], 'minimal': [24, 186, 36, 82, 32, 38, 26, 14, 71, 40, 92], 'patience': [24, 186, 42, 82, 32, 38, 26, 14, 71, 40, 113], 'histogram': [24, 186, 39, 82, 32, 38, 26, 14, 71, 40, 94]}

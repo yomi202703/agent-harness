@@ -1,0 +1,282 @@
+[
+ {
+  "id": "settled#1",
+  "run": 1,
+  "finding": "The refusal message is wrong in one of the two cases it covers: when no review has completed, the command says the Spec differs from the Spec the last completed review read, but there is no such review to compare against. The message should cover the no-completed-review case separately.",
+  "passage": "   review has completed, it refuses: it exits non-zero with a message that the",
+  "line": 13
+ },
+ {
+  "id": "settled#2",
+  "run": 1,
+  "finding": "The command and the brief use different reference points: the command compares against the last *completed* review, but the brief tells the agent to compare against \"the last review\". These disagree when the latest review failed or is still running, so the brief can send the agent to `settled` when the command refuses it, or the reverse.",
+  "passage": "   - `settled` when it has none and the Spec is the one the last review read,",
+  "line": 26
+ },
+ {
+  "id": "settled#3",
+  "run": 1,
+  "finding": "Open choice: what should `settled` do while a review is running, or after a review newer than the last completed one has failed? `status.json` holds a single `bare` record, so it may have no completed review at that moment. If `settled` were accepted then, the Spec would be declared settled before the running review reports findings. The Spec only covers the `accepting_bare` window.",
+  "passage": "   the last completed review in `status.json` (`bare`, state `completed`).",
+  "line": 10
+ },
+ {
+  "id": "settled#4",
+  "run": 1,
+  "finding": "Missing premise: the Spec does not say whether `spec_sha256` is computed from exactly the bytes `review_spec` renders (same encoding and newline handling), or whether that rendering depends only on the Spec file. GitHub marks an approval stale when the merge base changes even if the diff does not. In the same way, if the rendering pulls in anything outside the Spec, or the hash inputs differ, `settled` would refuse an unchanged Spec.",
+  "passage": "   last review read it. It compares the sha256 of the current Spec, rendered",
+  "line": 8
+ },
+ {
+  "id": "settled#5",
+  "run": 1,
+  "finding": "Missing premise: the Spec promises that `settled` accepts exactly what `adopt`'s `require_reviewed_spec` accepts, but it neither says what `require_reviewed_spec` checks nor whether `settled` calls it. If `settled` reimplements the hash comparison, the two can drift apart (for example, if `require_reviewed_spec` also checks the review's state or findings), and the promise breaks.",
+  "passage": "   (`accepting_bare`). A Spec `settled` accepts is one `adopt`'s",
+  "line": 17
+ },
+ {
+  "id": "settled#6",
+  "run": 1,
+  "finding": "Open choice: what reads `agent_state`, and does a recorded `settled` stop applying once the Spec is edited afterwards? `adopt` explicitly does not read it, and nothing clears it, so any display or consumer can show `settled` for a Spec the last review never read. Gerrit, for comparison, marks votes as outdated when a new patch set does not qualify to carry them over.",
+  "passage": "   When they are equal, it records `agent_state` `settled` in `status.json`,",
+  "line": 11
+ },
+ {
+  "id": "settled#7",
+  "run": 1,
+  "finding": "Open choice: does `settled` read, compare and write `status.json` under the same lock or atomic update that the other states and `accepting_bare` use? Without that, a `checking` or an ending investigation running at the same time can interleave with it: the `accepting_bare` refusal becomes a check-then-act race, and the `agent_state` write could overwrite a newly started review's record.",
+  "passage": "   the other two states, it is refused while the investigation is ending",
+  "line": 16
+ },
+ {
+  "id": "settled#8",
+  "run": 1,
+  "finding": "Open choice: how is the agent supposed to tell whether the Spec differs from the one the last review read? It cannot compute the `review_spec` hash itself. The brief does not tell it to try `settled` and fall back to `checking` when refused, so the agent has to guess between the two.",
+  "passage": "   - `checking` when it has none and the Spec differs from the one the last",
+  "line": 22
+ },
+ {
+  "id": "settled#9",
+  "run": 1,
+  "finding": "Writing-rule violation: Scope item 3 replaces the module docstring's two-state description and the `state` subcommand's two choices, but it does not say those old versions are removed or name them, as the rules require for replaced text and behaviour.",
+  "passage": "3. The module docstring of `scripts/investigate.py` describes the three",
+  "line": 37
+ },
+ {
+  "id": "settled#10",
+  "run": 1,
+  "finding": "Writing-rule violation: Scope item 2 narrows the brief's existing rule about recording owner-settled questions in `## Non-goals`, but it neither says the old, unrestricted wording is removed nor names it. Only the two-state instruction is named as removed.",
+  "passage": "   included. The brief's rule to record in `## Non-goals` a question the",
+  "line": 32
+ },
+ {
+  "id": "settled#11",
+  "run": 2,
+  "finding": "Open premise: the brief directs `settled` after the owner leaves every finding as it is, but the Spec never states that `require_reviewed_spec` accepts a Spec whose completed review had findings; settle whether it does, because if it refuses such Specs, `settled` always refuses in this case and the agent falls back to `checking` and runs the same review again, which is the step this work exists to skip.",
+  "passage": "     owner answered every finding by leaving the Spec as it is; when",
+  "line": 28
+ },
+ {
+  "id": "settled#12",
+  "run": 2,
+  "finding": "Open choice: the brief sends the agent to `checking` whenever `settled` refuses, including when the refusal is because a review is running (`bare_running`), even though item 1 makes `settled` report which case refused it; settle what the agent does on that refusal, because `checking` could then start a second review or be refused itself.",
+  "passage": "     `settled` refuses, the agent runs `checking`;",
+  "line": 29
+ },
+ {
+  "id": "settled#13",
+  "run": 2,
+  "finding": "The words \"or has had none\" are ambiguous: \"none\" can mean either no `[review]` message or no question for the owner, and the two readings give the agent different instructions about when to run `checking`.",
+  "passage": "     `[review] ` message, or has had none. Starting a review is never a",
+  "line": 31
+ },
+ {
+  "id": "settled#14",
+  "run": 2,
+  "finding": "Item 2 replaces the brief's Non-goals rule wording, but the check for `.md` files outside `docs/specs/` and `_dev/` covers only files that describe \"the agent's states\"; the Spec does not say whether any such `.md` file describes the old Non-goals rule, so it does not name every file to rewrite as the writing rules require for replaced text.",
+  "passage": "   No `.md` file outside `docs/specs/` and `_dev/` describes the agent's",
+  "line": 60
+ },
+ {
+  "id": "settled#15",
+  "run": 3,
+  "finding": "Under this rule, owner answers that leave a review's finding as it is reach `## Non-goals` only when the agent later edits the Spec for another reason. If the owner answers every finding that way, the agent goes straight to `settled` (lines 30-32) and makes no edit, so those exclusions never reach the Spec that `adopt` accepts. The worker can only add Execution notes to that Spec, and review findings stay in `bare-history.json`. Question to settle: must a `settled` Spec carry those exclusions, for example by recording them and running `checking`? Or is it acceptable for the adopted Spec to leave out exclusions the owner decided? This matters because the implementing worker, reading only the Spec, may build what the owner excluded.",
+  "passage": "`## Non-goals` included. When the agent next edits the Spec for another",
+  "line": 52
+ },
+ {
+  "id": "settled#16",
+  "run": 3,
+  "finding": "The deferred exclusions have to survive from the owner's answer until some later edit, but nothing records them: `settled` records no answer or decision anywhere (line 85), and the Spec is not edited meanwhile. So they exist only in the agent's conversation. Claude Code compaction summaries are known to drop specific decisions. Question to settle: where are the exclusions waiting to be recorded kept between turns, so that compaction or a resumed session does not lose them? This matters because a lost exclusion silently never reaches `## Non-goals`.",
+  "passage": "reason, it records in `## Non-goals`, in that edit, each exclusion the",
+  "line": 53
+ },
+ {
+  "id": "settled#17",
+  "run": 3,
+  "finding": "The refusal only has to say which case refused it, in an unspecified form (stream, wording, exit code). Yet the brief makes the agent branch on that case: it waits when a review is running and runs `checking` otherwise (lines 33-35). Question to settle: should each refusal case have a fixed, machine-readable signal, such as a distinct exit code or a JSON `reason` like the success output? This matters because the agent's choice between waiting and starting a review depends on reading free text correctly.",
+  "passage": "non-zero, leaves `status.json` unchanged and says which case refused it,",
+  "line": 11
+ },
+ {
+  "id": "settled#18",
+  "run": 3,
+  "finding": "Scope adds a third `agent_state` value but says nothing about any existing code that reads `agent_state` (for example, a status listing or the code that updates it when a review's message is delivered, line 78). It also does not say who `settled` is meant for. Question to settle: which readers of `agent_state` exist, and how must each treat `settled`? This matters because code written for exactly two values may mishandle or hide the new one, and the Spec names only `scripts/investigate.py` as changed.",
+  "passage": "When none of these refuses, it records `agent_state` `settled` in",
+  "line": 19
+ },
+ {
+  "id": "settled#19",
+  "run": 3,
+  "finding": "Line 42 says the agent sets the state last in its turn, which implies every turn ends by setting a state. But when `settled` is refused because a review is running, the brief tells the agent to set no other state and wait (lines 33-34). So that turn ends with no state set, and its owner message was written expecting `settled`. The Spec should settle whether such a turn ends with no state, and what it tells the owner.",
+  "passage": "The agent sets the state last in its turn, after writing what it tells the",
+  "line": 42
+ },
+ {
+  "id": "settled#20",
+  "run": 3,
+  "finding": "Because the state is set only after the owner-facing message is written (line 42), a `settled` refused for a reason other than a running review makes the agent run `checking` after a message already written on the assumption that the Spec was settled. The owner is then told the Spec is settled in the same turn that starts a review. Question to settle: must the agent check `settled` before writing to the owner, or correct its message after the fallback?",
+  "passage": "for another reason, the agent runs `checking`;",
+  "line": 35
+ },
+ {
+  "id": "settled#21",
+  "run": 3,
+  "finding": "Scope item 2's brief behaviour (choosing `settled` vs `checking` vs `escalation`, and deferring exclusions) can only be observed by running a live investigate agent after this work lands. The Spec has no `## Follow-ups` item for that run, while the Constraints require measuring everything that becomes measurable. Question to settle: should a Follow-up run a real investigation to confirm the agent follows the new brief? This matters because the Non-goals rule out any mechanical check (line 79), so a live run is the only check on the agent's choice.",
+  "passage": "2. The investigate agent's brief (`ROLE` in `scripts/investigate.py`) tells",
+  "line": 27
+ },
+ {
+  "id": "settled#22",
+  "run": 4,
+  "finding": "The brief says the agent sets the state last in its turn, after writing what it tells the owner, but when `settled` is refused the brief has the agent run the refusal's next step and then tell the owner in one line what happened (for example, that it started a review), which can only be written after a state command has run, so the two ordering rules contradict each other.",
+  "passage": "   The agent sets the state last in its turn, after writing what it tells the",
+  "line": 50
+ },
+ {
+  "id": "settled#23",
+  "run": 4,
+  "finding": "The refusal cases overlap: a running review normally has a `bare` record whose state is not `completed`, and the Spec does not say which message wins. Question to settle: is `bare_running` checked first, and which message does a stale record (state not `completed`, no review process alive) get? This matters because the two messages send the agent to opposite next steps: wait, or run `checking`.",
+  "passage": "   - `status.json` records no review, or its `bare` record's state is not",
+  "line": 15
+ },
+ {
+  "id": "settled#24",
+  "run": 4,
+  "finding": "Open choice: `settled` is accepted as soon as the `bare` record is `completed` and its hash matches, even if `notify` has not yet delivered that review's `[review] ` message, so the agent can record `settled` on a Spec whose findings neither it nor the owner has seen. Question to settle: should `settled` also require that the completed review's message has been delivered? This matters because `settled` is meant to say that no finding is left open.",
+  "passage": "   When none of these refuses, it records `agent_state` `settled` in",
+  "line": 23
+ },
+ {
+  "id": "settled#25",
+  "run": 4,
+  "finding": "Missing premise: the claim that every Spec `settled` accepts is one `adopt` accepts only holds if `adopt` refuses nothing beyond `require_reviewed_spec` (for example, not while a review is running and not for other lane or status conditions). Question to settle: what are `adopt`'s full refusal conditions? This matters because the Follow-up expects `/adopt` to be accepted at once after `settled`.",
+  "passage": "   record of what the agent declared. Because it calls the same",
+  "line": 30
+ },
+ {
+  "id": "settled#26",
+  "run": 4,
+  "finding": "The three refusal cases, the unchanged `status.json` on refusal and the accepted path can all be tested now, as the measurement Constraint requires, but Scope names no test file and no test of `state settled`. Question to settle: which test file covers these cases? Without one, the guarantee that `settled` matches `adopt` is never measured.",
+  "passage": "   `status.json` as it does for the other two states, it refuses, exits",
+  "line": 10
+ },
+ {
+  "id": "settled#27",
+  "run": 4,
+  "finding": "The single Follow-up item bundles two separate checks: that leaving a finding as it is leads to `settled` and an immediate `/adopt`, and that the agent runs `checking` without asking. This breaks the rule of one top-level item per piece of work.",
+  "passage": "- In the investigations run after this work lands, check that an owner's",
+  "line": 126
+ },
+ {
+  "id": "settled#28",
+  "run": 5,
+  "finding": "The Non-goals item says an exclusion the owner settled by leaving a review's finding as it is 'stays … in the finding kept in `bare-history.json`', but the next Non-goals item says `settled` 'records no finding, answer or decision anywhere', so `bare-history.json` holds only the reviewer's finding and nowhere records that the owner settled it as an exclusion; the two passages conflict about where the owner's decision lives.",
+  "passage": "  Spec, in the conversation and in the finding kept in `bare-history.json`.",
+  "line": 109
+ },
+ {
+  "id": "settled#29",
+  "run": 5,
+  "finding": "Open premise: the brief has the agent record, at its next edit, 'each exclusion the owner has settled that way since the Spec was last reviewed', but nothing records those answers (settled records no answer or decision), so the conversation is the only source. The question to settle is whether losing them when the conversation is summarized or the session is resumed is acceptable, or whether they need a durable record. It matters because a lost exclusion never reaches `## Non-goals`, and the next review raises the same finding again.",
+  "passage": "   reason, it records in `## Non-goals`, in that edit, each exclusion the",
+  "line": 74
+ },
+ {
+  "id": "settled#30",
+  "run": 5,
+  "finding": "Open choice: the brief says to set `checking` whenever the agent has edited the Spec since the last `[review] ` message, which also holds in a turn while the review that edit started is still running. Only `settled` has a 'review is running, wait' refusal. The question to settle is what the agent sets in such a turn when it has made no new edit (wait, `checking`, or nothing). It matters because the brief as written can start a second review, or hit an unspecified refusal, while the first is still running.",
+  "passage": "   - `checking` when it has none and has edited the Spec since the last",
+  "line": 56
+ },
+ {
+  "id": "settled#31",
+  "run": 5,
+  "finding": "Open choice: success prints `{\"state\": \"settled\"}` on stdout, but the Spec does not say where the three refusal messages go (stdout or stderr) or in what form (plain text or JSON with a case field). The question to settle is their channel and format. It matters because the agent's next step depends on telling the three cases apart, and the format should match how `escalation` and `checking` report refusals.",
+  "passage": "   in this order and refused for the first that holds, with a refusal message",
+  "line": 12
+ },
+ {
+  "id": "settled#32",
+  "run": 5,
+  "finding": "`## Non-goals` holds exclusions only, but this item also states positive behaviour ('`agent_state` changes only when the agent sets a state or a review's message is delivered'), and that is a claim about what the system does, not an exclusion.",
+  "passage": "  after it; `agent_state` changes only when the agent sets a state or a",
+  "line": 98
+ },
+ {
+  "id": "settled#33",
+  "run": 6,
+  "finding": "There is a timing gap in how `settled` detects a running review. `bare_running` stays true until the review's process group exits, and that happens after the `[review] ` message has been delivered. If the agent reacts to the delivered message by running `settled` before the process group exits, `settled` refuses it as running and tells it to wait for a `[review] ` message that has already arrived and will not come again, so the investigation stalls. The question to settle is whether `bare_running` should stop holding once the message is delivered, or whether this refusal should tell the agent to retry.",
+  "passage": "group lives, delivery of its `[review] ` message included, so a review",
+  "line": 28
+ },
+ {
+  "id": "settled#34",
+  "run": 6,
+  "finding": "Open choice: when `settled` is refused because a review is running, the agent sets no other state, so `agent_state` keeps whatever an earlier turn wrote, possibly `escalation`, even though the agent has no question. In the same situation `checking` would record `checking` and start nothing. The question to settle is what `agent_state` should show while the agent waits, because the record is meant to show what the agent declared and would otherwise wrongly show that the owner has a question to answer.",
+  "passage": "running, the agent sets no other state and ends the turn;",
+  "line": 57
+ },
+ {
+  "id": "settled#35",
+  "run": 6,
+  "finding": "Open choice: the recorded `settled` does not say which Spec it was set for, and per Non-goals nothing clears it after a later edit. Comparable designs tie an approval to the content that was approved; GitHub, for example, records the diff at approval time and dismisses stale approvals. The question to settle is whether `settled` should also store the `spec_sha256` it accepted. Without it, a later reader of `status.json` cannot tell a current `settled` from a stale one.",
+  "passage": "When none of these refuses, it records `agent_state` `settled` in",
+  "line": 33
+ },
+ {
+  "id": "settled#36",
+  "run": 6,
+  "finding": "Open premise: \"since the Spec was last reviewed\" does not say whether it counts from when a review read the Spec or from when its `[review] ` message arrived. Suppose the owner leaves a finding as it is while a later review is already running on an earlier edit. Depending on the reading, that exclusion is either recorded in the next edit or silently never recorded, which lets the next review raise the same finding again. The question to settle is which point in time this phrase means.",
+  "passage": "owner has settled that way since the Spec was last reviewed, so the review",
+  "line": 79
+ },
+ {
+  "id": "settled#37",
+  "run": 7,
+  "finding": "Open choice: the Spec does not say whether a persistently failing review is ever reported to the owner; settle whether a review failure stops the automatic restart or is escalated after a cap, because as written a failure's `[review] ` message leads the agent to run `settled`, which is refused as 'no completed review' and names `checking`, which starts another review, and 'starting a review is never a question for the owner', so a non-transient failure (auth, quota, crash) restarts reviews unattended without bound (common agent-retry guidance classifies failures and escalates to a human when retries run out).",
+  "passage": "   as running. A failed review whose process has ended is refused as no",
+  "line": 31
+ },
+ {
+  "id": "settled#38",
+  "run": 7,
+  "finding": "Missing premise: the Spec states that no code reads `agent_state` to decide anything but does not say what reads it for display or listing (the Supervisor, status views, `notify`); settle whether each reader accepts the new value `settled`, because a reader that lists or maps only `escalation`/`checking` would mishandle or drop rows in the new state.",
+  "passage": "   it. No code reads `agent_state` to decide anything: `state` and the",
+  "line": 39
+ },
+ {
+  "id": "settled#39",
+  "run": 7,
+  "finding": "Open choice: the brief separates a review's finding answered by 'leaving the matter as it is' (deferred, not written now) from a question 'settled by leaving the matter out of the work' (written to `## Non-goals` now), but a review finding that says the Spec leaves some behaviour open can be answered either way; settle which rule applies when the owner answers a review's finding by excluding the behaviour, because one rule edits the Spec and forces `checking` while the other allows `settled`.",
+  "passage": "   When the owner answers a review's finding by leaving the matter as it is,",
+  "line": 77
+ },
+ {
+  "id": "settled#40",
+  "run": 7,
+  "finding": "Open choice: the agent must record in `## Non-goals` 'every exclusion the owner has settled that way', but many review findings the owner leaves as they are (internal conflicts, documentation mismatches, writing-rule violations) are not exclusions of behaviour; settle what, if anything, the agent records for such findings, because writing them into `## Non-goals` would break the rule that it holds exclusions only, while skipping them leaves the next review free to raise them again.",
+  "passage": "   reason, it records in `## Non-goals`, in that edit, every exclusion the",
+  "line": 80
+ }
+]

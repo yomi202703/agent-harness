@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261203-185651",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/formal-spec.md: Check by a script, before a review runs, whether each lane a Spec's Preconditions rely on has landed.",
+  "summary_date": "2026-12-03"
+}

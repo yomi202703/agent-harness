@@ -1,0 +1,346 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Warning: Please run the Java VM which executes TLC with a throughput optimized garbage collector by passing the "-XX:+UseParallelGC" property.
+(Use the -nowarning option to disable this warning.)
+Running breadth-first search Model-Checking with fp 51 and seed 7233035473478208237 with 1 worker on 10 cores with 8192MB heap and 64MB offheap memory [pid: 9901] (Mac OS X 26.4.1 aarch64, Amazon.com Inc. 11.0.30 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file _dev/explore/formal-spec-model/v5/Settle.tla
+Parsing file /private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmptsfnkdx4/Naturals.tla
+Semantic processing of module Naturals
+Semantic processing of module Settle
+Starting... (2026-12-03 14:40:08)
+Implied-temporal checking--satisfiability problem has 1 branches.
+Computing initial states...
+Computed 2 initial states...
+Finished computing initial states: 3 distinct states generated at 2026-12-03 14:40:08.
+Progress(19) at 2026-12-03 14:40:09: 19,275 states generated, 5,478 distinct states found, 0 states left on queue.
+Checking temporal properties for the complete state space with 5478 total distinct states at (2026-12-03 14:40:09)
+Error: Temporal properties were violated.
+
+Error: The following behavior constitutes a counter-example:
+
+State 1: <Initial predicate>
+/\ fails = 0
+/\ edits = 0
+/\ agent = "idle"
+/\ review = "none"
+/\ snap = "t1"
+/\ latest = [s |-> "none", open |-> FALSE, blocks |-> FALSE, kept |-> FALSE]
+/\ failed = FALSE
+/\ kills = 0
+
+State 2: <Act line 52, col 3 to line 60, col 30 of module Settle>
+/\ fails = 0
+/\ edits = 0
+/\ agent = "waiting"
+/\ review = "t1"
+/\ snap = "t1"
+/\ latest = [s |-> "none", open |-> FALSE, blocks |-> FALSE, kept |-> FALSE]
+/\ failed = FALSE
+/\ kills = 0
+
+State 3: <Edit line 38, col 3 to line 42, col 55 of module Settle>
+/\ fails = 0
+/\ edits = 1
+/\ agent = "waiting"
+/\ review = "t1"
+/\ snap = "t3"
+/\ latest = [s |-> "none", open |-> FALSE, blocks |-> FALSE, kept |-> FALSE]
+/\ failed = FALSE
+/\ kills = 0
+
+State 4: <Fail line 76, col 3 to line 79, col 45 of module Settle>
+/\ fails = 1
+/\ edits = 1
+/\ agent = "ownerword"
+/\ review = "none"
+/\ snap = "t3"
+/\ latest = [s |-> "none", open |-> FALSE, blocks |-> FALSE, kept |-> FALSE]
+/\ failed = TRUE
+/\ kills = 0
+
+State 5: <Rerun line 64, col 3 to line 67, col 60 of module Settle>
+/\ fails = 1
+/\ edits = 1
+/\ agent = "waiting"
+/\ review = "t3"
+/\ snap = "t3"
+/\ latest = [s |-> "none", open |-> FALSE, blocks |-> FALSE, kept |-> FALSE]
+/\ failed = TRUE
+/\ kills = 0
+
+State 6: <Edit line 38, col 3 to line 42, col 55 of module Settle>
+/\ fails = 1
+/\ edits = 2
+/\ agent = "waiting"
+/\ review = "t3"
+/\ snap = "t2"
+/\ latest = [s |-> "none", open |-> FALSE, blocks |-> FALSE, kept |-> FALSE]
+/\ failed = TRUE
+/\ kills = 0
+
+State 7: <Record line 70, col 3 to line 73, col 44 of module Settle>
+/\ fails = 1
+/\ edits = 2
+/\ agent = "idle"
+/\ review = "none"
+/\ snap = "t2"
+/\ latest = [s |-> "t3", open |-> TRUE, blocks |-> FALSE, kept |-> FALSE]
+/\ failed = FALSE
+/\ kills = 0
+
+State 8: <Act line 52, col 3 to line 60, col 30 of module Settle>
+/\ fails = 1
+/\ edits = 2
+/\ agent = "waiting"
+/\ review = "t2"
+/\ snap = "t2"
+/\ latest = [s |-> "t3", open |-> TRUE, blocks |-> FALSE, kept |-> FALSE]
+/\ failed = FALSE
+/\ kills = 0
+
+State 9: <Kill line 83, col 3 to line 86, col 60 of module Settle>
+/\ fails = 1
+/\ edits = 2
+/\ agent = "waiting"
+/\ review = "none"
+/\ snap = "t2"
+/\ latest = [s |-> "t3", open |-> TRUE, blocks |-> FALSE, kept |-> FALSE]
+/\ failed = FALSE
+/\ kills = 1
+
+State 10: <Asked line 89, col 3 to line 92, col 68 of module Settle>
+/\ fails = 1
+/\ edits = 2
+/\ agent = "idle"
+/\ review = "none"
+/\ snap = "t2"
+/\ latest = [s |-> "t3", open |-> TRUE, blocks |-> FALSE, kept |-> FALSE]
+/\ failed = FALSE
+/\ kills = 1
+
+State 11: <Act line 52, col 3 to line 60, col 30 of module Settle>
+/\ fails = 1
+/\ edits = 2
+/\ agent = "waiting"
+/\ review = "t2"
+/\ snap = "t2"
+/\ latest = [s |-> "t3", open |-> TRUE, blocks |-> FALSE, kept |-> FALSE]
+/\ failed = FALSE
+/\ kills = 1
+
+State 12: <Fail line 76, col 3 to line 79, col 45 of module Settle>
+/\ fails = 2
+/\ edits = 2
+/\ agent = "ownerword"
+/\ review = "none"
+/\ snap = "t2"
+/\ latest = [s |-> "t3", open |-> TRUE, blocks |-> FALSE, kept |-> FALSE]
+/\ failed = TRUE
+/\ kills = 1
+
+State 13: <Rerun line 64, col 3 to line 67, col 60 of module Settle>
+/\ fails = 2
+/\ edits = 2
+/\ agent = "waiting"
+/\ review = "t2"
+/\ snap = "t2"
+/\ latest = [s |-> "t3", open |-> TRUE, blocks |-> FALSE, kept |-> FALSE]
+/\ failed = TRUE
+/\ kills = 1
+
+State 14: <Kill line 83, col 3 to line 86, col 60 of module Settle>
+/\ fails = 2
+/\ edits = 2
+/\ agent = "waiting"
+/\ review = "none"
+/\ snap = "t2"
+/\ latest = [s |-> "t3", open |-> TRUE, blocks |-> FALSE, kept |-> FALSE]
+/\ failed = TRUE
+/\ kills = 2
+
+State 15: <Edit line 38, col 3 to line 42, col 55 of module Settle>
+/\ fails = 2
+/\ edits = 3
+/\ agent = "waiting"
+/\ review = "none"
+/\ snap = "t3"
+/\ latest = [s |-> "t3", open |-> TRUE, blocks |-> FALSE, kept |-> FALSE]
+/\ failed = TRUE
+/\ kills = 2
+
+State 16: <Asked line 89, col 3 to line 92, col 68 of module Settle>
+/\ fails = 2
+/\ edits = 3
+/\ agent = "idle"
+/\ review = "none"
+/\ snap = "t3"
+/\ latest = [s |-> "t3", open |-> TRUE, blocks |-> FALSE, kept |-> FALSE]
+/\ failed = TRUE
+/\ kills = 2
+
+State 17: <Act line 52, col 3 to line 60, col 30 of module Settle>
+/\ fails = 2
+/\ edits = 3
+/\ agent = "ownerword"
+/\ review = "none"
+/\ snap = "t3"
+/\ latest = [s |-> "t3", open |-> TRUE, blocks |-> FALSE, kept |-> FALSE]
+/\ failed = TRUE
+/\ kills = 2
+
+Back to state 16: <Rerun line 64, col 3 to line 67, col 60 of module Settle>
+
+Finished checking temporal properties in 00s at 2026-12-03 14:40:09
+The coverage statistics at 2026-12-03 14:40:09
+<Init line 25, col 1 to line 25, col 4 of module Settle>: 6:6
+  line 26, col 6 to line 26, col 19 of module Settle: 2
+  line 28, col 6 to line 28, col 18 of module Settle: 6
+  line 29, col 6 to line 29, col 76 of module Settle: 6
+  line 30, col 6 to line 30, col 19 of module Settle: 6
+  line 31, col 6 to line 31, col 19 of module Settle: 6
+<Edit line 37, col 1 to line 37, col 4 of module Settle>: 1383:6640
+  line 38, col 6 to line 38, col 21 of module Settle: 3320
+  |line 38, col 6 to line 38, col 10 of module Settle: 6035
+  |line 38, col 14 to line 38, col 21 of module Settle: 6035
+  line 39, col 32 to line 39, col 40 of module Settle: 6640
+  line 39, col 15 to line 39, col 28 of module Settle: 3320
+  line 40, col 6 to line 40, col 23 of module Settle: 6640
+  line 41, col 6 to line 41, col 57 of module Settle: 6640
+  |line 41, col 15 to line 41, col 57 of module Settle: 6640
+  ||line 41, col 18 to line 41, col 34 of module Settle: 6640
+  ||line 41, col 53 to line 41, col 57 of module Settle: 6316
+  line 42, col 6 to line 42, col 55 of module Settle: 6640
+<Act line 51, col 1 to line 51, col 3 of module Settle>: 792:1216
+  line 52, col 6 to line 52, col 19 of module Settle: 7248
+  |line 52, col 6 to line 52, col 10 of module Settle: 6032
+  line 53, col 6 to line 53, col 60 of module Settle: 1216
+  line 54, col 9 to line 54, col 45 of module Settle: 1486
+  |line 54, col 9 to line 54, col 17 of module Settle: 1486
+  ||line 33, col 14 to line 33, col 78 of module Settle: 1486
+  |||line 33, col 14 to line 33, col 28 of module Settle: 1486
+  |||line 33, col 34 to line 33, col 77 of module Settle: 484
+  ||||line 33, col 34 to line 33, col 46 of module Settle: 484
+  ||||line 33, col 51 to line 33, col 77 of module Settle: 339
+  |||||line 33, col 51 to line 33, col 62 of module Settle: 339
+  |||||line 33, col 67 to line 33, col 77 of module Settle: 231
+  |line 54, col 23 to line 54, col 44 of module Settle: 289
+  line 55, col 13 to line 55, col 30 of module Settle: 216
+  line 55, col 35 to line 55, col 50 of module Settle: 216
+  line 56, col 14 to line 56, col 43 of module Settle: 1270
+  line 57, col 13 to line 57, col 30 of module Settle: 0
+  line 57, col 35 to line 57, col 50 of module Settle: 0
+  line 58, col 14 to line 58, col 19 of module Settle: 1270
+  line 59, col 13 to line 59, col 32 of module Settle: 409
+  line 59, col 37 to line 59, col 52 of module Settle: 409
+  line 60, col 11 to line 60, col 21 of module Settle: 1452
+  |line 60, col 12 to line 60, col 21 of module Settle: 861
+  ||line 34, col 15 to line 34, col 42 of module Settle: 861
+  |||line 34, col 15 to line 34, col 25 of module Settle: 861
+  |||line 34, col 30 to line 34, col 42 of module Settle: 434
+  line 46, col 6 to line 46, col 19 of module Settle: 591
+  line 46, col 26 to line 46, col 43 of module Settle: 0
+  line 46, col 48 to line 46, col 63 of module Settle: 0
+  line 47, col 11 to line 47, col 19 of module Settle: 591
+  |line 35, col 14 to line 35, col 62 of module Settle: 591
+  ||line 35, col 14 to line 35, col 28 of module Settle: 591
+  ||line 35, col 34 to line 35, col 61 of module Settle: 63
+  line 47, col 26 to line 47, col 40 of module Settle: 0
+  line 47, col 45 to line 47, col 60 of module Settle: 0
+  line 48, col 8 to line 48, col 43 of module Settle: 591
+<Rerun line 63, col 1 to line 63, col 5 of module Settle>: 456:507
+  line 64, col 6 to line 64, col 24 of module Settle: 6535
+  |line 64, col 6 to line 64, col 10 of module Settle: 6028
+  line 65, col 6 to line 65, col 16 of module Settle: 1014
+  |line 65, col 7 to line 65, col 16 of module Settle: 507
+  ||line 34, col 15 to line 34, col 42 of module Settle: 507
+  |||line 34, col 15 to line 34, col 25 of module Settle: 507
+  |||line 34, col 30 to line 34, col 42 of module Settle: 146
+  line 46, col 6 to line 46, col 19 of module Settle: 507
+  line 46, col 26 to line 46, col 43 of module Settle: 0
+  line 46, col 48 to line 46, col 63 of module Settle: 0
+  line 47, col 11 to line 47, col 19 of module Settle: 507
+  |line 35, col 14 to line 35, col 62 of module Settle: 507
+  ||line 35, col 14 to line 35, col 28 of module Settle: 507
+  ||line 35, col 34 to line 35, col 61 of module Settle: 109
+  |||line 35, col 34 to line 35, col 46 of module Settle: 109
+  |||line 35, col 51 to line 35, col 61 of module Settle: 72
+  line 47, col 26 to line 47, col 40 of module Settle: 73
+  line 47, col 45 to line 47, col 60 of module Settle: 73
+  line 48, col 8 to line 48, col 43 of module Settle: 434
+  line 67, col 6 to line 67, col 60 of module Settle: 507
+<Record line 69, col 1 to line 69, col 6 of module Settle>: 432:6058
+  line 70, col 6 to line 70, col 19 of module Settle: 9054
+  |line 70, col 6 to line 70, col 11 of module Settle: 6025
+  |line 70, col 16 to line 70, col 19 of module Settle: 6025
+  line 71, col 25 to line 71, col 93 of module Settle: 6058
+  line 71, col 15 to line 71, col 21 of module Settle: 3029
+  line 72, col 6 to line 72, col 57 of module Settle: 6058
+  line 73, col 6 to line 73, col 44 of module Settle: 6058
+<Fail line 75, col 1 to line 75, col 4 of module Settle>: 504:1839
+  line 76, col 6 to line 76, col 19 of module Settle: 7863
+  |line 76, col 6 to line 76, col 11 of module Settle: 6024
+  |line 76, col 16 to line 76, col 19 of module Settle: 6024
+  line 76, col 24 to line 76, col 39 of module Settle: 1839
+  |line 76, col 24 to line 76, col 28 of module Settle: 3028
+  |line 76, col 32 to line 76, col 39 of module Settle: 3028
+  line 77, col 6 to line 77, col 23 of module Settle: 1839
+  line 78, col 6 to line 78, col 61 of module Settle: 1839
+  line 79, col 6 to line 79, col 45 of module Settle: 1839
+<Kill line 82, col 1 to line 82, col 4 of module Settle>: 792:2018
+  line 83, col 6 to line 83, col 19 of module Settle: 8040
+  |line 83, col 6 to line 83, col 11 of module Settle: 6022
+  |line 83, col 16 to line 83, col 19 of module Settle: 6022
+  line 83, col 24 to line 83, col 39 of module Settle: 2018
+  |line 83, col 24 to line 83, col 28 of module Settle: 3026
+  |line 83, col 32 to line 83, col 39 of module Settle: 3026
+  line 84, col 6 to line 84, col 23 of module Settle: 2018
+  line 85, col 6 to line 85, col 19 of module Settle: 2018
+  line 86, col 6 to line 86, col 60 of module Settle: 2018
+<Asked line 88, col 1 to line 88, col 5 of module Settle>: 720:794
+  line 89, col 6 to line 89, col 10 of module Settle: 794
+  line 90, col 6 to line 90, col 22 of module Settle: 6814
+  |line 90, col 6 to line 90, col 10 of module Settle: 6020
+  line 90, col 27 to line 90, col 39 of module Settle: 4612
+  |line 90, col 27 to line 90, col 32 of module Settle: 3818
+  |line 90, col 36 to line 90, col 39 of module Settle: 3818
+  line 91, col 6 to line 91, col 20 of module Settle: 794
+  line 92, col 6 to line 92, col 68 of module Settle: 794
+<Dispose line 94, col 1 to line 94, col 7 of module Settle>: 216:432
+  line 34, col 15 to line 34, col 25 of module Settle: 6288
+  |line 34, col 15 to line 34, col 20 of module Settle: 6018
+  line 34, col 30 to line 34, col 42 of module Settle: 2244
+  |line 34, col 30 to line 34, col 35 of module Settle: 1974
+  line 97, col 11 to line 97, col 35 of module Settle: 270
+  |line 97, col 11 to line 97, col 15 of module Settle: 540
+  |line 97, col 20 to line 97, col 35 of module Settle: 432
+  ||line 97, col 20 to line 97, col 23 of module Settle: 270
+  ||line 97, col 28 to line 97, col 35 of module Settle: 270
+  line 98, col 11 to line 98, col 65 of module Settle: 432
+  line 96, col 18 to line 96, col 24 of module Settle: 270
+  line 99, col 6 to line 99, col 67 of module Settle: 432
+<KeepAfter line 101, col 1 to line 101, col 9 of module Settle>: 180:1785
+  line 102, col 6 to line 102, col 17 of module Settle: 7803
+  |line 102, col 7 to line 102, col 17 of module Settle: 6018
+  line 102, col 22 to line 102, col 34 of module Settle: 5829
+  |line 102, col 22 to line 102, col 27 of module Settle: 4044
+  line 102, col 39 to line 102, col 50 of module Settle: 5274
+  |line 102, col 40 to line 102, col 50 of module Settle: 3489
+  line 103, col 6 to line 103, col 44 of module Settle: 1785
+  line 104, col 6 to line 104, col 67 of module Settle: 1785
+<TypeOK line 18, col 1 to line 18, col 6 of module Settle>
+  line 19, col 3 to line 23, col 58 of module Settle: 5478
+<SettledIsAdoptable line 113, col 1 to line 113, col 18 of module Settle>
+  line 113, col 23 to line 113, col 52 of module Settle: 5478
+  |line 113, col 23 to line 113, col 39 of module Settle: 5478
+  |line 113, col 44 to line 113, col 52 of module Settle: 216
+  ||line 33, col 14 to line 33, col 78 of module Settle: 216
+  |||line 33, col 14 to line 33, col 28 of module Settle: 216
+  |||line 33, col 34 to line 33, col 77 of module Settle: 216
+  ||||line 33, col 34 to line 33, col 46 of module Settle: 216
+  ||||line 33, col 51 to line 33, col 77 of module Settle: 108
+<NoOwnerWordWhileRunning line 114, col 1 to line 114, col 23 of module Settle>
+  line 114, col 28 to line 114, col 63 of module Settle: 5478
+  |line 114, col 28 to line 114, col 46 of module Settle: 5478
+  |line 114, col 51 to line 114, col 63 of module Settle: 504
+End of statistics.
+19275 states generated, 5478 distinct states found, 0 states left on queue.
+Finished in 01s at (2026-12-03 14:40:09)

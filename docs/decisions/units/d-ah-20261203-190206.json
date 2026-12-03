@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261203-190206",
+  "question": "By what does an investigation's review judge a Spec, and does it search for how comparable work is designed?",
+  "choice": "By one fixed checklist, harness/barecheck/reference/checklist.md, which the investigate agent is given too: it reports only what the checklist's opening paragraph counts as a finding. It no longer searches the web for comparable designs or asks for every material choice the Spec leaves open. The web is used to check the Spec's statements of outside tools and services against their current official documentation.",
+  "rejected": [
+    "keep the search for comparable designs and the request for every choice left open - the second drew most findings and the first few, at the accepted cost that a design nobody in the investigation thought of is not raised",
+    "have the review read the earlier findings and the owner's answers, or a second turn that reconsiders the first - both go against the decision that the review reads no earlier findings or rulings, at the accepted cost that a settled finding can come back",
+    "run several review turns and merge their findings - it costs as many times more and leaves the owner more to decide"
+  ],
+  "unknown-then": "Whether findings become fewer. Trial reviews with the checklist's questions did not give fewer findings than the review of the day.",
+  "retrigger": "Reviews keep following one another, or a design nobody in the investigation thought of turns out to have been needed.",
+  "confirmation": "`grep -c \"checklist\" harness/barecheck/scripts/bare.py harness/barecheck/reference/check.md` prints a count above 0 for both files",
+  "provenance": "date=2026-12-02; actor=owner; model=claude-sonnet-5-5; basis=owner 2026-12-02 「最も本質的な課題といえば、bareの指摘が止まらないことでは、あるんだけどね。」, 「できるだけ専門用語を使うべき、なんだよな。フォーマット側は」, 「調べてから」 then 「OK」, and 2026-12-03 「OK」 to the questions' wording and to what counts as a finding; note=Of 462 findings of five investigations' checks, 108 repeated earlier ones, the largest kind of the rest was an undecided design case, and by keyword count 263 asked to settle something left open while 15 rested on how comparable work is designed. Of 64 findings of one investigation read against the checklist's questions, 61 would still be findings, and five trial reviews gave 12, 5, 6, 2 and 9 findings where the earlier review had given 11, 5 and 2 on the first three, so the checklist alone makes findings no fewer. The labels of the questions come from ISO/IEC/IEEE 29148, ISO/IEC 25010 and the USENIX SRE Design Review Checklist; kind=policy"
+}

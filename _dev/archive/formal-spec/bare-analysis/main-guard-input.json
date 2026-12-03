@@ -1,0 +1,786 @@
+[
+ {
+  "id": "main-guard#1",
+  "run": 1,
+  "finding": "Scope item 3 refuses every non-inspection git typed by any session when the Supervisor cannot be reached. That includes a lane's writing git in its own linked worktree, which the Non-goals say is not refused for sessions other than a main session.",
+  "passage": "- when the Supervisor cannot be reached, the call is refused, and the",
+  "line": 46
+ },
+ {
+  "id": "main-guard#2",
+  "run": 1,
+  "finding": "Codex's macOS Seatbelt base policy allows process-info only for processes in the same sandbox and has no network-outbound rule. A wrapper running under a sandboxed Codex command may therefore be unable to read the `codex` ancestor that is outside the sandbox, or to connect to the Supervisor socket. Item 2 would then fail to judge the git, or item 3 would refuse it as Supervisor-unreachable. The Spec needs to say which sandbox mode Codex sessions run in, or how the wrapper behaves under it.",
+  "passage": "ancestors from the process table, parent first. The git was typed by an",
+  "line": 19
+ },
+ {
+  "id": "main-guard#3",
+  "run": 1,
+  "finding": "When Claude Code's Bash sandbox is enabled on macOS, sandboxed commands can use only the Unix socket paths listed in `sandbox.network.allowUnixSockets`. Without that setting, the wrapper's query to the Supervisor socket is blocked, and item 3 would refuse all writing git from such sessions as if no Supervisor ran. The Spec does not settle whether sessions run sandboxed or whether the socket path must be allowed.",
+  "passage": "socket, what the calling session is; the Supervisor identifies it from",
+  "line": 33
+ },
+ {
+  "id": "main-guard#4",
+  "run": 1,
+  "finding": "Item 3 compares the output of `rev-parse --absolute-git-dir --git-common-dir` directly. `--absolute-git-dir` prints a canonical absolute path, but `--git-common-dir` can print a path relative to the working directory, such as `.git`, unless `--path-format=absolute` comes before it. A literal comparison would never match, so main worktrees would not be detected.",
+  "passage": "`rev-parse --absolute-git-dir --git-common-dir` with the call's own",
+  "line": 42
+ },
+ {
+  "id": "main-guard#5",
+  "run": 1,
+  "finding": "Open question: what does the wrapper do for a non-main session's writing git when its own `rev-parse` fails because the call names no repository, as with `git clone` or `git init` outside a repository, or `-C` pointing at a missing path? Should the call pass or be refused? This decides whether lanes and investigations can create or clone repositories at all.",
+  "passage": "is refused when the working tree git would use is a repository's main",
+  "line": 40
+ },
+ {
+  "id": "main-guard#6",
+  "run": 1,
+  "finding": "Open question: item 3's rule refuses writing git in any repository's main worktree, and that covers a fresh clone or a repository that a lane or investigation creates with `git init`. Is that intended? The Constraints contemplate a repository the work itself creates, and a worker typing `git commit` there would be refused.",
+  "passage": "is refused when the working tree git would use is a repository's main",
+  "line": 40
+ },
+ {
+  "id": "main-guard#7",
+  "run": 1,
+  "finding": "Item 5 defines inspection commands as changing no index, then lists `status` unconditionally. git's documentation says `status` refreshes the index and writes it out by default unless `--no-optional-locks` is given.",
+  "passage": "commands that change no local branch, tag, `HEAD`, stash, index, working",
+  "line": 68
+ },
+ {
+  "id": "main-guard#8",
+  "run": 1,
+  "finding": "Item 5 says inspection commands change no working tree, yet it lists `archive`, `diff`, `log` and `show` with no form restriction. Their `-o`/`--output=<file>` options write a file wherever they point, including inside the working tree.",
+  "passage": "`merge-base`, `for-each-ref`, `show-ref`, `archive`, `check-ignore`,",
+  "line": 74
+ },
+ {
+  "id": "main-guard#9",
+  "run": 1,
+  "finding": "Item 5 restricts `fetch` only by a refspec that names a local destination. A `fetch` with no command-line refspec uses the configured `remote.<name>.fetch` refspecs, which say which local refs to update. Does the wrapper check the configured refspecs too? If it does not, a plain `git fetch` in a repository whose configuration maps into `refs/heads/` changes local branches while passing as an inspection command.",
+  "passage": "without a refspec that names a local destination and without",
+  "line": 77
+ },
+ {
+  "id": "main-guard#10",
+  "run": 1,
+  "finding": "Open question: under item 2's rule, any non-shell process between the shell and git leaves the git unjudged, such as `env`, `timeout`, `xargs`, `nohup` or `make`. A typed `timeout 60 git push` or `env FOO=1 git commit` from a main session would run unasked. These are neither scripts nor interpreters as the Non-goals exclude, so should they count as part of the typed command?",
+  "passage": "sessions by) and every one of them is a shell: `sh`, `bash`, `zsh` or",
+  "line": 22
+ },
+ {
+  "id": "main-guard#11",
+  "run": 1,
+  "finding": "Open question: item 5 classifies by subcommand and form only and does not say how global options before the subcommand are treated. Options such as `-c core.pager=…`, `-c core.fsmonitor=…` or `--config-env` make an inspection command like `git -c core.pager='…' log` run an arbitrary command, and a git started by that command has a non-shell ancestor (git) and runs unjudged. Which global options does the wrapper accept on an inspection command?",
+  "passage": "`--update-head-ok` (owner, 2026-12-01: 「OK」). A subcommand or form the wrapper does not know is not",
+  "line": 78
+ },
+ {
+  "id": "main-guard#12",
+  "run": 1,
+  "finding": "Open question: git the owner types through a session's own shell, such as Claude Code's `!` Bash mode in a main session, has the same shell-then-`claude` ancestry as git the agent typed, so item 3 refuses it. Item 2 exempts only the owner's git in a terminal no runtime started. Is refusing the owner's in-session git intended?",
+  "passage": "run by the Supervisor and its steps, and git the owner types in a",
+  "line": 28
+ },
+ {
+  "id": "main-guard#13",
+  "run": 1,
+  "finding": "Item 4 marks a main session from the working directory of the runtime process at bind time, but the Preconditions confirm that behaviour only for `claude`. Codex's `--cd`/`-C` sets the agent's working directory, which need not be the process's working directory, so a Codex main session started with `--cd <main checkout>` might not be marked. Is the binding cwd a reliable signal for Codex sessions?",
+  "passage": "directory of the runtime process it binds the session to, read when it",
+  "line": 58
+ },
+ {
+  "id": "main-guard#14",
+  "run": 2,
+  "finding": "Item 5 rejects `-c`, `--config-env` and `--exec-path` because a setting can make git run another program, but git also takes the same settings from the environment (GIT_CONFIG_COUNT/GIT_CONFIG_KEY_<n>/GIT_CONFIG_VALUE_<n> and GIT_EXEC_PATH), so a typed `GIT_CONFIG_COUNT=1 ... git status` still counts as an inspection command; the Spec should settle whether those variables also make a call not an inspection command.",
+  "passage": "`--no-optional-locks` (a `-c`, `--config-env` or `--exec-path` makes the",
+  "line": 89
+ },
+ {
+  "id": "main-guard#15",
+  "run": 2,
+  "finding": "`grep` is listed as an inspection command with no option limits, yet `git grep -O<pager>` runs a program named on the command line, which is the reason item 5 itself gives for rejecting `-c`.",
+  "passage": "`ls-files`, `ls-tree`, `cat-file`, `grep`, `blame`, `describe`,",
+  "line": 92
+ },
+ {
+  "id": "main-guard#16",
+  "run": 2,
+  "finding": "The Spec says `-o` writes a file, but for listed commands `ls-files` and `grep` the `-o` option means `--others` and `--only-matching` and writes nothing, so read-only calls such as `git ls-files -o` from a main session would be refused.",
+  "passage": "with `--output` or `-o`, which write a file; and `fetch`, which writes",
+  "line": 96
+ },
+ {
+  "id": "main-guard#17",
+  "run": 2,
+  "finding": "The `fetch` rule doesn't settle how three cases are judged: a command-line refspec with no destination (the common `git fetch origin main`, short for `main:`, where the configured refspec only decides where refs are stored), `--refmap`, which replaces the configured mapping, and `--tags`, which writes local `refs/tags/*`; each case decides whether a common fetch from a main session is allowed.",
+  "passage": "destination of its refspecs, those on its command line and, when there",
+  "line": 98
+ },
+ {
+  "id": "main-guard#18",
+  "run": 2,
+  "finding": "The configured-main-worktree test takes the top folder from `--show-toplevel`, but with `--git-dir` and no `--work-tree` git treats the current directory as the top, so a lane's `git --git-dir=<main>/.git commit` run elsewhere writes main's index and branch without being refused (and `-c core.worktree=` is not passed to the check either); the Spec should settle whether the test should look at the repository behind the common directory instead.",
+  "passage": "(`-C`, `--git-dir`, `--work-tree`) and working directory: the git",
+  "line": 50
+ },
+ {
+  "id": "main-guard#19",
+  "run": 2,
+  "finding": "Item 4 marks a session as main when it starts at the top of any repository's main worktree, while item 3 limits other sessions' refusals to repositories holding `.agent-harness.json`; the Spec should settle whether main sessions are also limited to configured repositories, because otherwise every writing git is refused for a session the owner starts at the top of an unrelated repository.",
+  "passage": "binds that process, is the top of a repository's main worktree (its git",
+  "line": 76
+ },
+ {
+  "id": "main-guard#20",
+  "run": 2,
+  "finding": "Codex's macOS sandbox lets a sandboxed command read process info only for processes in the same sandbox, and the `codex` process is outside it, while `kern.proc.pid.*` system values stay readable; the Spec should state that the fallback reads ancestors that way, because otherwise it never sees `codex`, treats the git as not typed by an agent, and the sandbox message in item 3 can never appear.",
+  "passage": "Codex's sandbox, from the kernel's process information. The git was typed",
+  "line": 23
+ },
+ {
+  "id": "main-guard#21",
+  "run": 2,
+  "finding": "Every git call on the machine, including those from the landing scripts, `integrate.py` and the runtimes' own git, now pays for the wrapper start-up and an ancestor walk with `ps` before running, and the Spec doesn't say how much delay is acceptable or what the wrapper is written in, which decides whether heavy git users slow down noticeably.",
+  "passage": "1. An executable `harness/git-guard/git` stands in front of git for every",
+  "line": 5
+ },
+ {
+  "id": "main-guard#22",
+  "run": 2,
+  "finding": "This Non-goals item states behaviour (\"is refused alike\") and how the owner works (\"the owner types writing git in a terminal\"), but the writing rules allow Non-goals to hold exclusions only.",
+  "passage": "`!` mode, is not told from git the agent typed and is refused alike; the",
+  "line": 161
+ },
+ {
+  "id": "main-guard#23",
+  "run": 3,
+  "finding": "The Spec contradicts itself on shell scripts: item 2 says git run by \"a Python or other script\" runs without asking the Supervisor, and the Non-goals say git run inside a script or interpreter is not judged, but the item's own ancestor rule judges a shell script's git as typed. A script run as `./x.sh` or `bash x.sh` shows up as `bash`/`sh`, which the rule counts as a shell, so its git would be refused.",
+  "passage": "   shell between, git run by a Python or other script",
+  "line": 36
+ },
+ {
+  "id": "main-guard#24",
+  "run": 3,
+  "finding": "The Spec does not confirm that a shell process sits between `codex` and the git a Codex session types, and this can be checked by running it. Codex runs a command as `<shell> -lc <cmd>`, and zsh (and bash/dash) replace themselves with the last command of `-c` instead of forking. A plain `git commit` typed in Codex may therefore have `codex` as its direct parent, which item 2 treats as \"git the runtime process starts itself\" and lets through unjudged.",
+  "passage": "   by an agent session when there is at least one ancestor before the first",
+  "line": 30
+ },
+ {
+  "id": "main-guard#25",
+  "run": 3,
+  "finding": "Item 5 lists `fetch` as an inspection command, i.e. one that changes no stash, but by default fetch ends with `git maintenance run --auto`. Once its thresholds are exceeded, that runs gc housekeeping, and gc's reflog expiry removes entries older than 90 days from every ref, `refs/stash` included. To settle: is this accepted (like the `status` index refresh), or must fetch carry `--no-auto-maintenance` to pass?",
+  "passage": "   writes remote-tracking refs, tags and objects, without",
+  "line": 111
+ },
+ {
+  "id": "main-guard#26",
+  "run": 3,
+  "finding": "The owner chose Python based on about 25 ms of start-up per git call, but the Spec doesn't state the full per-call cost or how many git calls the scripts make. Every call, including each git a landing or investigation script runs, also pays for the ctypes/sysctl ancestor walk. Typed writing calls add a Supervisor round trip and two extra real-git runs (`rev-parse`, `worktree list`). The question is whether the choice still holds at that total cost, multiplied by the script-heavy git volume.",
+  "passage": "   「Python」, knowing that Python's start-up adds about 25 ms to every git",
+  "line": 6
+ },
+ {
+  "id": "main-guard#27",
+  "run": 3,
+  "finding": "The Spec doesn't say what the wrapper does when its own judgement fails: the ancestor walk breaks (an ancestor has exited, or `KERN_PROCARGS2` is denied for another user's process), the wrapper throws an exception, or the harness checkout is missing. This needs settling because the symlink sits in front of every git on `PATH`, landing scripts included. Failing closed would block all git, and failing open would let typed writes through.",
+  "passage": "   ancestors, parent first, from the kernel (`proc_pidinfo` for the parent,",
+  "line": 22
+ },
+ {
+  "id": "main-guard#28",
+  "run": 3,
+  "finding": "The Spec doesn't decide whether the wrapper replaces itself with the real git (exec) or runs it as a child. This matters for \"its exit status is then that git's\": a child killed by a signal (SIGPIPE in `git log | head`, or Ctrl-C) can't pass that status on without re-raising the signal. It also affects signal delivery to interactive git (editor, pager, `add -p`).",
+  "passage": "   environment, unless item 3 refuses the call; its exit status is then",
+  "line": 14
+ },
+ {
+  "id": "main-guard#29",
+  "run": 4,
+  "finding": "Item 5 says inspection commands change no configuration, yet it lists `fetch` and excludes only `--update-head-ok`. Git's documentation says `fetch --set-upstream` writes `branch.<name>.merge` and `branch.<name>.remote`, so a typed `git fetch --set-upstream origin main` would pass as an inspection command, even from a main session, while changing configuration.",
+  "passage": "`ls-files` and `grep` writes nothing and passes); and `fetch`, which",
+  "line": 128
+ },
+ {
+  "id": "main-guard#30",
+  "run": 4,
+  "finding": "Items 1 and 3 disagree on whether an inspection command contacts the Supervisor. Item 3 has the wrapper ask the Supervisor for every git an agent session typed and only then exempt inspection commands, while item 1 says only typed git that is not an inspection command pays for the Supervisor's answer. The Spec needs to settle whether inspection commands skip the Supervisor entirely, which decides their cost and whether a hung Supervisor can delay `git status`.",
+  "passage": "3. For git an agent session typed, the wrapper asks the Supervisor, over its",
+  "line": 64
+ },
+ {
+  "id": "main-guard#31",
+  "run": 4,
+  "finding": "The Spec covers a Supervisor socket that cannot be connected to (refuse) and failures before judging (run the real git), but not a connection that succeeds and then gets no answer, a late answer or a malformed one. Settle whether that case refuses the call, runs git, or waits, and whether there is a timeout, because otherwise a stalled Supervisor could hang every typed writing git or quietly let it through.",
+  "passage": "- when the Supervisor's socket cannot be connected to, the call is",
+  "line": 89
+ },
+ {
+  "id": "main-guard#32",
+  "run": 4,
+  "finding": "Codex's sandbox refuses the Supervisor's socket every time, not only while the Supervisor is down, so every non-inspection git that a sandboxed Codex session types is refused in every repository. That includes a non-main session's commit in its own linked worktree, which the per-repository rule and Non-goals otherwise allow. Codex's official configuration offers a Unix-socket allowlist that could admit the Supervisor's socket. Settle whether sandboxed Codex sessions (workers, investigations) need writing git and whether to allowlist the socket instead of always refusing.",
+  "passage": "refused. When the connection is refused for want of permission, as",
+  "line": 90
+ },
+ {
+  "id": "main-guard#33",
+  "run": 4,
+  "finding": "Item 2 judges git that Codex runs for itself as typed, so in a main Codex session item 3 will refuse Codex's own non-inspection git. That covers the plugin sync's `reset --hard`/`clone`/`clean` under `~/.codex`, and also Codex's ghost-snapshot git (`read-tree`, `add --all`, `write-tree`, `commit-tree`, `restore`) if current Codex still runs it. The Spec does not say whether breaking these Codex features in main sessions is accepted or whether Codex's own git should be told apart.",
+  "passage": "for itself, such as its plugin sync's `fetch`, `reset --hard`, `clean`",
+  "line": 47
+ },
+ {
+  "id": "main-guard#34",
+  "run": 4,
+  "finding": "The non-main check judges the repository around the call's working directory, not the repository the command writes. A `git clone` or `git init` typed by a non-main session whose working directory is inside a configured main checkout (for example under `_dev/`) makes `rev-parse` find the main repository, so it is refused even though it creates a new repository. Settle whether clone and init are judged by their target instead.",
+  "passage": "where it runs, from passing. A call for which that `rev-parse` fails, such as `git clone` or",
+  "line": 83
+ },
+ {
+  "id": "main-guard#35",
+  "run": 4,
+  "finding": "Commands not on item 5's closed list are refused for main sessions. That includes common read-only calls such as `git --version`, `git help`, `git ls-remote`, `git reflog` (show), `git shortlog`, `git remote get-url` and reading `git symbolic-ref`, as well as any alias. Settle whether the list should cover these, because main sessions routinely type them.",
+  "passage": "names none (owner, 2026-12-01: 「OK」). A subcommand or form the wrapper does not know is not an",
+  "line": 136
+ },
+ {
+  "id": "main-guard#36",
+  "run": 4,
+  "finding": "Item 4 marks a main session by the runtime process's working directory, read when the Supervisor binds it, possibly after a restart. The Preconditions confirm that this directory stays where the session started only for `claude`, not for `codex`. Whether a Codex runtime's working directory stays fixed needs confirming, because it decides whether Codex main sessions are marked at all.",
+  "passage": "4. The Supervisor marks a session as a main session when the working",
+  "line": 105
+ },
+ {
+  "id": "main-guard#37",
+  "run": 4,
+  "finding": "Item 6 deletes `main_commit_guard.py` and its `hooks.toml` entry but does not say what removes the hook registration already installed in the runtimes' settings. Settle whether `harnessctl.py install` removes stale hook entries; otherwise sessions keep calling a deleted script, which fails on every matching call.",
+  "passage": "6. `harness/hooks/main_commit_guard.py` and its `main-commit-guard` entry in",
+  "line": 138
+ },
+ {
+  "id": "main-guard#38",
+  "run": 4,
+  "finding": "The Preconditions say farm-rebuild has landed on main, but the only support quoted is the owner's ordering instruction 「farm-rebuild の後」 (\"after farm-rebuild\"), not evidence that it landed. Confirm on main that the row is done; if it is not, the dependency does not belong in Preconditions.",
+  "passage": "start the Supervisor with `supervisor.py start`, has landed on main",
+  "line": 148
+ },
+ {
+  "id": "main-guard#39",
+  "run": 5,
+  "finding": "Item 1 says the real git's reads are paid only by typed calls that are not inspection commands. Item 5 conflicts with this: before the wrapper can call a `fetch` an inspection, it has to read the fetching remote's configured `remote.<name>.fetch`, and that read needs git or a config parse on every typed fetch.",
+  "passage": "   2026-12-01); only git an agent session typed, which is not an",
+  "line": 17
+ },
+ {
+  "id": "main-guard#40",
+  "run": 5,
+  "finding": "Item 5 tests 'the fetching remote's' configured refspecs as if there were always one named remote. To settle: which remote or remotes the wrapper checks for a bare `git fetch`, which uses the current branch's upstream remote or `origin`; for `--all` or `fetch.all=true`; for `--multiple`; and for a `remotes.<group>` name. It also needs to settle whether `-c` overrides of `remote.<name>.fetch` count. Without this, the wrapper may call a fetch an inspection when it actually writes local branches, or refuse ordinary fetches.",
+  "passage": "   command line, by a `--refmap` and by the fetching remote's configured",
+  "line": 154
+ },
+ {
+  "id": "main-guard#41",
+  "run": 5,
+  "finding": "Landing runs `harnessctl.py install --replace`, which places the wrapper right away, but restarting the Supervisor is left to Follow-ups. Until that restart, the running Supervisor does not understand the wrapper's question. During that window, every typed writing git from every session is refused, possibly after a 5-second wait each time, including commits by lane workers running at the time. To settle: is that window acceptable, or should installing the wrapper wait for a Supervisor that answers, or should the wrapper treat a Supervisor that does not know the request differently?",
+  "passage": "   `harness/farm/integrate.py` `install_harness` runs it once landing",
+  "line": 163
+ },
+ {
+  "id": "main-guard#42",
+  "run": 5,
+  "finding": "Item 4 records the main mark only at a session's first binding and says a later read after a Supervisor restart does not change it. It does not say what happens to sessions the earlier Supervisor already bound with no mark. To settle: are those bindings read again on the first restart after this work? If not, the main session running at landing time is never marked and can still write to every other repository.",
+  "passage": "   (今と同じ)」). The mark is kept in the registry from that first binding,",
+  "line": 123
+ },
+ {
+  "id": "main-guard#43",
+  "run": 5,
+  "finding": "The Follow-up check cannot show that main sessions are marked. Under item 3's second branch, a typed `git pull --ff-only` in the main checkout of a configured repository is refused for any session, marked or not. Only a writing git outside a configured main worktree, or `whoami`'s output, would show that the mark works.",
+  "passage": "  that a typed `git pull --ff-only` is refused and a typed `git status` is",
+  "line": 237
+ },
+ {
+  "id": "main-guard#44",
+  "run": 5,
+  "finding": "Scope relies on a Supervisor that is not on main: `supervisor.py start`, `whoami`, `process_table` and the registry's roles. The farm-rebuild lane rewrites that file, so the premises read on 2026-12-01 (for example that the registry kept a role only for workers) cannot be confirmed for the code this lane will change. Also, a condition on when the work starts is not an exclusion, so it does not belong in Non-goals. Under the rules, landed work belongs in Preconditions once it is on main.",
+  "passage": "- This work is not started before the farm-rebuild work (row",
+  "line": 223
+ },
+ {
+  "id": "main-guard#45",
+  "run": 5,
+  "finding": "The Spec checked Codex's own git (the plugin sync) but never confirms that Claude Code runs its own git, such as cloning and re-cloning plugin marketplaces, with no shell in between. To settle: does Claude Code ever put a shell between itself and that git? If it does, the git counts as typed and is refused in a main session (`clone` is not exempt there), and plugin and marketplace updates break.",
+  "passage": "   Any other git, among them git `claude` starts itself with no shell",
+  "line": 52
+ },
+ {
+  "id": "main-guard#46",
+  "run": 5,
+  "finding": "Git run by any shell script counts as typed, but the Spec only checked this repository's shell scripts. To settle: should outside shell-script tools an agent runs be refused in main sessions? Homebrew's bash-based `brew update`, for example, runs `fetch`/`reset`. Under item 3 their writing git would be refused in main sessions, which goes beyond the owner's 「打った git だけ」.",
+  "passage": "   `./x.sh`, counts as typed as well; no tracked shell script of this",
+  "line": 50
+ },
+ {
+  "id": "main-guard#47",
+  "run": 6,
+  "finding": "The Non-goals item that says the work is not started before farm-rebuild lands is a condition on when the work starts, not something the work does not do, so it breaks the rule that `## Non-goals` holds exclusions only; it also says itself that it will later move to Preconditions.",
+  "passage": "- This work is not started before the farm-rebuild work (row",
+  "line": 237
+ },
+ {
+  "id": "main-guard#48",
+  "run": 6,
+  "finding": "Scope rests on Supervisor code that is not on main: item 3 names `supervisor.py start`, which only the unlanded farm-rebuild work adds, and items 3–4 rely on how `whoami` identifies peers and on the registry's worker-only roles in a `supervisor.py` that farm-rebuild rewrites. These main-branch premises are left to be \"read again\" later instead of confirmed now, so this Scope cannot be delivered or checked until farm-rebuild lands and is a Precondition.",
+  "passage": "     `python3 ~/harness/agent-harness/harness/supervisor/supervisor.py start`",
+  "line": 105
+ },
+ {
+  "id": "main-guard#49",
+  "run": 6,
+  "finding": "Passing a call when the Supervisor 'does not know the wrapper's question', while refusing when 'the answer cannot be read', assumes that the Supervisor running at landing (farm-rebuild's version, not on main) sends a reply to an unknown request that the wrapper can tell apart from a garbled or missing one. The question to settle is what that reply looks like. It matters because if no such reply exists, every typed writing git from every session is refused until the Supervisor restarts, instead of passing.",
+  "passage": "   - when the Supervisor answers but does not know the wrapper's question,",
+  "line": 115
+ },
+ {
+  "id": "main-guard#50",
+  "run": 6,
+  "finding": "The claim that the exec'd git has 'the signals' of git does not hold for a plain Python exec: Python sets SIGPIPE to ignored at start-up, and an ignored signal stays ignored across exec. The real git, its pager, its hooks and their children would then run with SIGPIPE ignored, unless the wrapper resets SIGPIPE to SIG_DFL before it execs.",
+  "passage": "   the exit status and the signals are that git's. Every git call pays the",
+  "line": 15
+ },
+ {
+  "id": "main-guard#51",
+  "run": 6,
+  "finding": "Item 6 removes `main_commit_guard.py` but leaves its entry in the installed hook settings until `install --replace` runs. The question to settle is what that entry's command does once the file is gone. `python3 <missing file>` exits 2, and Claude Code treats exit 2 from a PreToolUse hook as a block, so every matched Bash call in every running Claude Code session could be blocked. If the install fails, which the Follow-up allows for, the main session could not run the install through Bash either.",
+  "passage": "   writing git and item 3 refuses it. The installed hook settings drop the",
+  "line": 175
+ },
+ {
+  "id": "main-guard#52",
+  "run": 6,
+  "finding": "Item 2 treats git that Claude Code runs for itself as not judged because `claude` is its parent. But Claude Code runs shell-form hook commands (and similar configured commands) through `sh -c`, so git written directly in such a command string has a `-c` shell under `claude` and is judged as typed. The question to settle is whether any harness hook or status command runs non-inspection git this way. It matters because such git would be refused in a main session, and in every session whenever the Supervisor is down.",
+  "passage": "   `git -c core.hooksPath=/dev/null ...`) had `claude` as its parent in a",
+  "line": 56
+ },
+ {
+  "id": "main-guard#53",
+  "run": 6,
+  "finding": "Every typed non-inspection git from every session, including a lane worker's `git commit` in its own worktree, now waits for the Supervisor and is refused after 5 seconds. The Spec does not say whether the Supervisor answers its socket while it runs long steps such as landing or integration. This matters because a Supervisor that serves requests one at a time would make worker commits fail for as long as such a step runs.",
+  "passage": "   - when the Supervisor's socket cannot be connected to, or no whole",
+  "line": 96
+ },
+ {
+  "id": "main-guard#54",
+  "run": 6,
+  "finding": "Item 4 marks any session that is not a worker as a main session when it starts at the top of any repository's main worktree. The question to settle is whether investigation and check sessions started at the top of a clone they made are registered as workers. If not, they are marked main and all their writing git is refused, which contradicts item 3's intent that writes in a repository a lane or an investigation made are not refused.",
+  "passage": "   directory is the common directory), and the session is not a worker. The",
+  "line": 127
+ },
+ {
+  "id": "main-guard#55",
+  "run": 6,
+  "finding": "Item 4 reads the runtime process's working directory to set the main mark, and it reads that directory late for bindings with no recorded mark. The Precondition confirmed only that Bash `cd` leaves `claude`'s directory unchanged, but Claude Code now has a `/cd` command that moves the session to another directory. The question to settle is whether `/cd` changes the process's working directory. It matters because a session that used `/cd` before its mark is read would be marked, or left unmarked, by the directory it moved to rather than where it started.",
+  "passage": "   among others, does not change it. A binding with no mark recorded, such",
+  "line": 136
+ },
+ {
+  "id": "main-guard#56",
+  "run": 7,
+  "finding": "Item 6 assumes a running Claude Code session keeps the hooks it started with, but the current Claude Code hooks documentation says the file watcher normally picks up direct edits to hook settings. If so, once `install --replace` drops the `main-commit-guard` entry, sessions started before landing lose that hook immediately rather than keeping it. That leaves them unguarded until the Supervisor is restarted (the unknown-operation pass of item 3), and it removes the stated reason for the second Follow-up's wait.",
+  "passage": "in the main checkout, a Claude Code session keeps running the hooks it",
+  "line": 210
+ },
+ {
+  "id": "main-guard#57",
+  "run": 7,
+  "finding": "The refusal message in item 3 names `supervisor.py start`, a command that is not on main. Non-goals says the farm-rebuild work adds it and has not landed. Preconditions does not record that landing, so Scope relies on outside work that has not been done. The Supervisor premises (the `handle`/`connection` reply to unknown operations, the stall record behind the 5-second timeout, and how sessions are bound) were read from code that farm-rebuild rewrites.",
+  "passage": "`python3 ~/harness/agent-harness/harness/supervisor/supervisor.py start`",
+  "line": 122
+ },
+ {
+  "id": "main-guard#58",
+  "run": 7,
+  "finding": "A Non-goals item holds a status and a plan rather than an exclusion: the Spec is to be finished after farm-rebuild lands, its premises read again, and Preconditions updated. Under the writing rules, Non-goals holds exclusions only, and landed work Scope relies on belongs in Preconditions.",
+  "passage": "this Spec is finished after that work lands (owner, 2026-12-01:",
+  "line": 287
+ },
+ {
+  "id": "main-guard#59",
+  "run": 7,
+  "finding": "Open question: should a git whose parent is `codex` count as typed only when that `codex` process is a bound session? Under item 2's rule it counts whenever `codex` is the parent. That rule also catches git run by Codex subcommands the owner starts from a terminal. The official reference documents one: `codex apply` writes to the working tree with `git apply`. Run in a configured main checkout, it matches no session, so item 3's second bullet refuses it. This contradicts item 2's promise that git the owner types in a terminal runs at once.",
+  "passage": "Codex session types is often `codex`'s own child; the git Codex runs",
+  "line": 53
+ },
+ {
+  "id": "main-guard#60",
+  "run": 7,
+  "finding": "Open question: which interpreter does the wrapper run under, with which flags (for example a pinned path and isolated mode, so `PYTHONPATH`/`PYTHONHOME` or an active venv's `python3` cannot change it)? The run-the-real-git fallback only covers errors the wrapper's own code can catch. A missing or broken interpreter, a syntax error, or a failing import in `harness/git-guard/git` would break every git on the machine, including the landing scripts needed to repair it.",
+  "passage": "reads of item 3. When the wrapper fails before it has judged a call, as",
+  "line": 24
+ },
+ {
+  "id": "main-guard#61",
+  "run": 8,
+  "finding": "Item 3's refusal message tells the user to run `supervisor.py start`, and item 4 changes how the Supervisor binds sessions, but both rely on the farm-rebuild work. That work rewrites `supervisor.py` and adds `start`, and the Spec says it is still in lane 171211-1 and not on main (owner: 「landing を待って仕上げる」). The Spec has no Precondition saying that work has landed and no `## Next step of` naming row t-ah-20261124-171211. A lane started now would edit the old `supervisor.py` and print a command that does not exist. To settle: does this Spec wait for farm-rebuild to land (then record that as a Precondition), or is it the next step of that row?",
+  "passage": "`python3 ~/harness/agent-harness/harness/supervisor/supervisor.py start`",
+  "line": 140
+ },
+ {
+  "id": "main-guard#62",
+  "run": 8,
+  "finding": "A session only counts as a main session if the Supervisor has bound it, and an unbound `codex` process's own git always runs. The Spec never states that the Supervisor binds every main session the owner starts, whether Claude Code or Codex, or how it binds them. Item 6 removes `main_commit_guard.py`, which item 4 says refuses a commit in every repository today. If a main session is left unbound, it loses that guard in repositories `setup_repo.py` has not configured. A Codex session whose `zsh -lc git commit` replaces its shell with git would also pass even in a configured main checkout. To settle: does the Supervisor bind every Claude Code and Codex session the owner starts at a repository's top, and how?",
+  "passage": "4. The Supervisor marks a session as a main session when the working",
+  "line": 166
+ },
+ {
+  "id": "main-guard#63",
+  "run": 8,
+  "finding": "Item 1 says git is run by `/usr/bin/git` 'as the landing scripts' repair needs' when the wrapper fails before its own code runs. The Spec never defines that repair. It also does not say whether the work must make any landing or repair script call `/usr/bin/git` instead of the `git` found on `PATH`. To settle: which script is the repair, and does it already use the full path or is changing it part of the Scope? If neither, a missing `python3` stops every landing script's git, including the install that would repair the wrapper.",
+  "passage": "path, `/usr/bin/git`, as the landing scripts' repair needs. The owner chose this over a Claude Code hook and over a git",
+  "line": 36
+ },
+ {
+  "id": "main-guard#64",
+  "run": 8,
+  "finding": "Item 2 infers what process sits between a running Codex session and the git it types from `codex sandbox` and from bare `zsh -lc` and `bash -lc` runs. It does not report reading the process chain of a real Codex session's shell tool, such as the harness's pane workers, which run with `--dangerously-bypass-approvals-and-sandbox`. If that tool puts any other process between `codex` and git (a PTY or exec helper that is neither a listed shell nor `codex`), every git that session types goes unjudged. This can be checked by running a command in such a session without changing anything, so it should be confirmed before the Spec relies on it.",
+  "passage": "and a command `codex sandbox` ran had `codex` as its parent, so the git a",
+  "line": 60
+ },
+ {
+  "id": "main-guard#65",
+  "run": 9,
+  "finding": "Feasibility: the script runs under `python3 -I`, and Python's documentation says isolated mode does not put the script's directory on `sys.path`, so a plain `import` of 'a module beside it' fails every time. Because a load failure falls back to the real git, a launcher built that way would let every call through with no sign of a problem. The question to settle is how the launcher finds the module: by an explicit file path, and from the directory of `~/.local/bin/git` or of the resolved `harness/git-guard/` target.",
+  "passage": "judging code from a module beside it and runs the real git when loading",
+  "line": 35
+ },
+ {
+  "id": "main-guard#66",
+  "run": 9,
+  "finding": "Conflict: item 1 says that when the module's judging 'before a verdict' raises, the real git runs. Item 3 says that a failed connection, a timeout or an unreadable Supervisor answer refuses the call. Errors in the socket exchange, such as a refused connection, a timeout or a JSON decode error, are raised during judging and before a verdict, so the two rules give opposite results for the same failure. The question to settle is which errors fail closed and which fail open.",
+  "passage": "that module, or its judging before a verdict, raises, so a syntax or import error there falls",
+  "line": 36
+ },
+ {
+  "id": "main-guard#67",
+  "run": 9,
+  "finding": "Open choice: when the wrapper hits its own error, it silently runs the real git. A guard broken by a bad module, a ctypes change or an unreadable ancestor then looks the same as a working one, and only the Follow-up check would show it. The question to settle is whether a fallback should leave a trace, such as a line on stderr or a log record, so that a disabled guard is noticed. This matters because the guard is meant to prevent mistakes and would otherwise stop working without anyone knowing.",
+  "passage": "reads of item 3. When the wrapper fails before it has judged a call, as",
+  "line": 24
+ },
+ {
+  "id": "main-guard#68",
+  "run": 9,
+  "finding": "Writing rule: Scope must name the relevant files, but the judging module the launcher loads is described only as 'a module beside it'. Its path, for example something under `harness/git-guard/`, is never given.",
+  "passage": "kernel reads). The executable holds only a short launcher: it loads the",
+  "line": 34
+ },
+ {
+  "id": "main-guard#69",
+  "run": 9,
+  "finding": "Missing premise: the Spec lists only Codex's plugin-sync git (under `~/.codex`) as git Codex runs for itself. Codex also runs git in the session's working directory: its ghost-snapshot and undo tooling builds a temporary index and runs `write-tree` and `commit-tree`. When a bound Codex session's working directory is a configured main checkout, item 3 would refuse those calls. The question to settle, and to measure now under the Constraints, is which git `codex` 0.171.0 or 0.172.0 runs for itself in the working directory, and whether refusing it there breaks Codex features or is acceptable.",
+  "passage": "for itself, such as its plugin sync's `fetch`, `reset --hard`, `clean`",
+  "line": 75
+ },
+ {
+  "id": "main-guard#70",
+  "run": 9,
+  "finding": "Writing rule violation: a replacing Spec must name every `.md` file outside `docs/specs/` and `_dev/` that describes the old version. Item 6 also leaves out `docs/decisions/`, so any decision record there that describes the `main-commit-guard` hook is neither named nor checked.",
+  "passage": "`docs/decisions/`, `docs/specs/` and `_dev/` describes that hook (read",
+  "line": 258
+ },
+ {
+  "id": "main-guard#71",
+  "run": 9,
+  "finding": "Writing rule violation: Non-goals must hold exclusions only, but this item also states positive behaviour: an unbound Claude Code session's typed git 'is judged as a caller no session matches'. That belongs in item 3.",
+  "passage": "judged as a caller no session matches (item 3) (owner, 2026-12-01:",
+  "line": 330
+ },
+ {
+  "id": "main-guard#72",
+  "run": 9,
+  "finding": "Writing rule violation: this Non-goal states positive behaviour, namely that a late-marked session that moved with `/cd` 'is marked by the directory it is in then'. That is a behaviour of item 4's marking, not an exclusion.",
+  "passage": "directory it is in then, not by where it started (owner, 2026-12-01:",
+  "line": 336
+ },
+ {
+  "id": "main-guard#73",
+  "run": 10,
+  "finding": "Item 5 omits git add from the commands that pass when GIT_INDEX_FILE names a temporary index, but Codex's ghost-snapshot code (codex_git ghost_commits.rs) runs `add --all` and `add --force` with that temporary index between `read-tree` and `write-tree`. Codex's own git is judged when its process is bound (item 2), so a Codex session in a configured repository's main worktree would have every snapshot refused. Its /undo restore (`restore --source … --worktree --staged`, a real write) would be refused there too. To settle: should `add` pass when it uses a temporary index, and is losing Codex /undo in main checkouts acceptable?",
+  "passage": "   they write objects only, are `write-tree`, `commit-tree`, and `read-tree`",
+  "line": 270
+ },
+ {
+  "id": "main-guard#74",
+  "run": 10,
+  "finding": "On macOS, KERN_PROCARGS2 can only read the arguments of the caller's own user's processes; for another user's process, such as launchd (pid 1) or cron, it fails (EINVAL). Ordinary git that is not typed by an agent can therefore reach the 'an ancestor cannot be read' fault, for example `sh -c 'git …'` run from a LaunchAgent or cron, or a git orphaned to launchd. That fault falls back and is reported to the Supervisor on every call. To settle: should an ancestor whose arguments can't be read count as a non-agent ancestor (the walk stops, not typed) rather than a reported fault? Otherwise routine calls flood the Supervisor's fault record and each pays up to the 1-second report timeout.",
+  "passage": "   the `KERN_PROCARGS2` sysctl for the arguments), without starting `ps`,",
+  "line": 70
+ },
+ {
+  "id": "main-guard#75",
+  "run": 10,
+  "finding": "The same `harnessctl.py install --replace` that places `~/.local/bin/git` also drops the main-commit-guard hook entry. The running Supervisor still answers 'unsupported operation', which the wrapper passes (item 3), until someone restarts it as a Follow-up. Between landing and that restart, a main session's typed `git commit` is not guarded at all. To settle: should the hook entry stay until the Supervisor answers the new question, or should the install or landing restart the Supervisor? Without one of these, the work's central guarantee lapses for an open-ended window.",
+  "passage": "   is a writing git and item 3 refuses it. The installed hook settings drop",
+  "line": 281
+ },
+ {
+  "id": "main-guard#76",
+  "run": 10,
+  "finding": "Writing-rule violation: a Spec that replaces behaviour must name every `.md` file outside `docs/specs/` and `_dev/` that describes the old version. Item 6 also exempts `docs/decisions/`, so any file there that describes the main-commit-guard hook goes unnamed and unrewritten.",
+  "passage": "   `docs/decisions/`, `docs/specs/` and `_dev/` describes that hook (read",
+  "line": 294
+ },
+ {
+  "id": "main-guard#77",
+  "run": 10,
+  "finding": "Item 1 says that, beyond start-up and the ancestor read, only a typed `fetch` pays a read of the repository. But item 5's rule for `read-tree` depends on whether GIT_INDEX_FILE differs from `<git dir>/index`, and finding the git dir takes a real-git call (honouring -C/--git-dir), so typed `read-tree` pays one too. Item 5 also leaves unclear whether the GIT_INDEX_FILE condition covers `write-tree` and `commit-tree` or only `read-tree`. To settle: which commands carry that condition, and how is the git dir found for it?",
+  "passage": "   2026-12-01); a typed `fetch` pays also a read of the repository's",
+  "line": 21
+ },
+ {
+  "id": "main-guard#78",
+  "run": 10,
+  "finding": "The fallback report's last resort is a file in the Supervisor's inbox under `~/.local/state`. Codex's sandbox (workspace-write or read-only) denies writes there, as it already denies the socket, and the Spec does not say what happens when that write fails too. A recurring guard fault would also leave one inbox file per git call, including every call from the landing scripts. To settle: should a failed inbox write be dropped silently, and should repeated faults be rate-limited or coalesced?",
+  "passage": "   left in the Supervisor's `inbox` directory as `submit` leaves one.",
+  "line": 36
+ },
+ {
+  "id": "main-guard#79",
+  "run": 11,
+  "finding": "Item 5 lets Codex's undo snapshot through only through `read-tree`, `write-tree` and `commit-tree`. Codex's published ghost-commit code (`codex_git/ghost_commits.rs`) also runs `git add --all` and `git add --force` with `GIT_INDEX_FILE` set to its temporary index, and `add` is not an inspection command. So a bound Codex session's snapshot fails in a configured main worktree, and fails anywhere while the Supervisor is down. That misses the owner's 「一時 index なら通す」 unless `add` (and `update-index`) on a temporary index are also allowed.",
+  "passage": "   they write objects only, are `write-tree` and `commit-tree`, and",
+  "line": 278
+ },
+ {
+  "id": "main-guard#80",
+  "run": 11,
+  "finding": "Open premise: 'compared after resolving' doesn't say what a relative `GIT_INDEX_FILE` is resolved against. Git resolves it against the top of the working tree (which `--work-tree` and `core.worktree` can move), not the current directory, according to the git mailing list and git-annex's code. If the wrapper resolves it against the current directory, `GIT_INDEX_FILE=.git/index git read-tree X` typed in a subdirectory of the main checkout would pass as a temporary index and overwrite the main index. The Spec should settle that the wrapper resolves it the way git does, or refuses any relative value.",
+  "passage": "   options and working directory), the two compared after resolving: Codex keeps, for its",
+  "line": 283
+ },
+ {
+  "id": "main-guard#81",
+  "run": 11,
+  "finding": "Open choice: the wrapper decides 'typed' by the first `claude` or `codex` ancestor, but the Supervisor finds the calling session separately, 'from the peer process as `whoami` does'. With nested runtimes, such as a `codex exec` started under a main Claude session's shell, the two can pick different processes. An unbound inner `codex` that item 2 would pass could then be judged as the outer main session, or the reverse. The Spec should settle whether the wrapper sends the pid of the runtime it stopped at, so both sides judge the same process.",
+  "passage": "   is; the Supervisor identifies it from the peer process as `whoami` does",
+  "line": 142
+ },
+ {
+  "id": "main-guard#82",
+  "run": 11,
+  "finding": "Open choice: the Spec doesn't say whether the fault entries are saved with the registry so they survive the Supervisor restart in Follow-ups and any later one. The owner moved this record to the Supervisor because it should persist. It also doesn't say what makes two reports 'one kind of fault' (the fault class alone, or also the subcommand). That decides whether `audit` still shows the fault after a restart and how many entries a recurring failure leaves.",
+  "passage": "   `harness/supervisor/supervisor.py` keeps the reports of one kind of",
+  "line": 40
+ },
+ {
+  "id": "main-guard#83",
+  "run": 11,
+  "finding": "The inspection list leaves out read-only commands that change none of the things item 5 lists: `diff-tree`, `diff-index`, `diff-files`, `show-branch`, `merge-tree` (writes objects only, like `write-tree`), `notes list`/`show` and `submodule status`. A main session's typed read-only git is then refused, which goes against the owner's 「読むだけの git 以外すべて」. These calls are also refused while the Supervisor is down. The Spec should settle whether these belong on the list.",
+  "passage": "   stat information is not counted as a change. They are, whatever global",
+  "line": 255
+ },
+ {
+  "id": "main-guard#84",
+  "run": 11,
+  "finding": "Open choice: the Spec doesn't say how the wrapper judges an unqualified refspec destination such as `main:main` or `main:origin/main`. Git expands such a name against the refs that already exist, so `origin/main` can become `refs/remotes/origin/main` or `refs/heads/origin/main`, and the git-fetch documentation doesn't define the rule. Judging only literal `refs/remotes/` and `refs/tags/` prefixes refuses some harmless fetches; guessing the expansion could let a fetch that writes a local branch, the very thing to prevent, pass as an inspection command.",
+  "passage": "   `git fetch`, `--all`, `--multiple` and a group are judged alike), lies under `refs/remotes/` or `refs/tags/`; a",
+  "line": 275
+ },
+ {
+  "id": "main-guard#85",
+  "run": 12,
+  "finding": "The premise that Claude Code's sandbox is off rests only on `~/.claude/settings.json` lacking `sandbox`, but Claude Code's sandboxing documentation says `/sandbox` saves the mode to the project's `.claude/settings.local.json` and that managed settings or `--settings` can enable it. Settle whether those sources were checked or are ruled out. A sandboxed Claude Code session may not reach the Supervisor's socket, so item 3 would refuse every writing git it types, a lane's commits included.",
+  "passage": "  is not enabled on this machine (`~/.claude/settings.json` has no",
+  "line": 328
+ },
+ {
+  "id": "main-guard#86",
+  "run": 12,
+  "finding": "The Spec does not say what the Supervisor answers, or what the wrapper then does, when the runtime pid the wrapper sends is not, or is no longer, an ancestor of the peer process (for example because an intermediate shell exited between the walk and the check). Settle whether that answer is a refusal, an unreadable answer, or a pass. The walk and the check read the process tree at different moments, and the verdict decides whether such calls slip through.",
+  "passage": "   at; the Supervisor, having checked that this process is an ancestor of",
+  "line": 145
+ },
+ {
+  "id": "main-guard#87",
+  "run": 12,
+  "finding": "A typed `git commit … &` (or `nohup git … &`) whose `-c` shell exits before the wrapper's walk, which starts only after the roughly 25 ms of Python start-up, is reparented to launchd (pid 1, root). The walk then ends there and judges the call not typed, so it runs even from a main session. Settle whether a walk that reaches pid 1 through a reparented typed command should count as not typed. Backgrounding is an ordinary agent mistake, not a deliberate bypass, so the Non-goals do not cover it.",
+  "passage": "   owner's user, so the walk ends at such a process, the git is not typed,",
+  "line": 85
+ },
+ {
+  "id": "main-guard#88",
+  "run": 12,
+  "finding": "The Spec measured only Python 3.14 and leaves open the oldest `python3` that the launcher and `guard.py` must run under. Settle this, because the `python3` found on PATH by some caller (for example a process whose PATH reaches the Command Line Tools `/usr/bin/python3`) may be older. A syntax error there falls back to running the real git unjudged on every call, under item 1's fault rule.",
+  "passage": "   the `python3` on `PATH` as the harness hooks in `~/.claude/settings.json`",
+  "line": 51
+ },
+ {
+  "id": "main-guard#89",
+  "run": 12,
+  "finding": "The owner accepted about 25 ms of Python start-up per git call, but the Spec does not consider callers that make many git calls: the landing scripts, harness Python scripts, and the Supervisor's own git reads for item 4's marks, which also go through the wrapper and run in a process whose replies have a 5-second budget. Settle whether such callers keep going through the wrapper or call the real git directly. The cost multiplies with the number of calls, and Supervisor latency feeds item 3's timeout refusals.",
+  "passage": "   in front of every git, the landing scripts' included, and guards against",
+  "line": 49
+ },
+ {
+  "id": "main-guard#90",
+  "run": 12,
+  "finding": "Codex's published snapshot code (`ghost_commits.rs`) restores for `/undo` with `git restore --source <commit> --worktree --staged` on the real index. That is not an inspection command, so in a configured main checkout the snapshot passes but `/undo` itself is refused, and while the Supervisor is down it is refused everywhere. Settle whether that outcome is intended, since item 5 admits the temporary-index snapshot precisely to support `/undo`.",
+  "passage": "   Codex keeps, for its `/undo`, a snapshot of the working tree as a commit",
+  "line": 301
+ },
+ {
+  "id": "main-guard#91",
+  "run": 12,
+  "finding": "The writing rules exempt only `docs/specs/` and `_dev/` from the `.md` files that the work removing an old version must name, but this Follow-up also leaves out `docs/decisions/`. Any `docs/decisions/` file that describes `main-commit-guard` would therefore go unnamed when the hook is removed.",
+  "passage": "  「登録だけ先に外す」). No Markdown file outside `docs/decisions/`,",
+  "line": 415
+ },
+ {
+  "id": "main-guard#92",
+  "run": 13,
+  "finding": "Open choice: item 2 treats a git whose parent is launchd as typed with no runtime known, but item 3's exchange is defined only as sending the pid of the runtime the walk stopped at and checking that it is an ancestor of the peer. The Spec does not say what the wrapper sends in this case, whether it asks the Supervisor at all, or whether such a git is refused when the Supervisor is down. Settle whether the wrapper asks without a pid or decides from the repository alone, because that decides if an orphaned git outside every configured repository is refused while no Supervisor runs.",
+  "passage": "the git is taken as typed with no runtime known, judged in item 3 as a",
+  "line": 96
+ },
+ {
+  "id": "main-guard#93",
+  "run": 13,
+  "finding": "Missing premise: the only check behind the pid-1 rule is that no LaunchAgent or crontab entry runs git. Any program whose own git outlives it also ends up under launchd, such as a harness script that starts git without waiting for it or a runtime that exits first, and its git would then be judged as typed. That conflicts with item 2's rule that git run by programs runs at once without asking. Settle whether such programs exist here and whether they are accepted, because their git would need a Supervisor answer and could be refused while none runs.",
+  "passage": "caller no session matches; no LaunchAgent in `~/Library/LaunchAgents`",
+  "line": 97
+ },
+ {
+  "id": "main-guard#94",
+  "run": 13,
+  "finding": "Mismatch with Codex's current approval documentation: the approval policies it lists are `on-request`, `never` and a granular policy. `on-failure`, which re-ran a failed sandboxed command outside the sandbox after approval, has been removed, and approval is asked before an action that leaves the sandbox. So a refused git is rerun outside only if the model asks for escalation, and never under `-a never`. The Spec's claim that such a session reruns a refused command on the owner's approval needs a premise naming the approval policy it relies on.",
+  "passage": "session the owner starts in its sandbox reruns a refused command",
+  "line": 211
+ },
+ {
+  "id": "main-guard#95",
+  "run": 13,
+  "finding": "Writing-rule problem: the rule exempts only `docs/specs/` and `_dev/` from the `.md` files a replacing Spec must name. This Follow-up's check also leaves out `docs/decisions/`, which implies files there describe the hook. Removing the hook later would then leave those files unnamed for rewriting or removal.",
+  "passage": "「登録だけ先に外す」). No Markdown file outside `docs/decisions/`,",
+  "line": 433
+ },
+ {
+  "id": "main-guard#96",
+  "run": 13,
+  "finding": "Missing premise behind the owner's choice of Python: the choice cites about 25 ms of start-up, but every git call also imports `ctypes` and loads `guard.py` by file path, and the Spec's own measurement of `python3 -I -S -c pass` is 32 ms. The real cost of a call that passes straight through (an interpreter importing `ctypes` and loading a file) can be measured now, and the Constraints ask for that. It matters because every git call pays this cost, including the 20 calls of `todo_v3.py ready`.",
+  "passage": "「Python」, knowing that Python's start-up adds about 25 ms to every git",
+  "line": 6
+ },
+ {
+  "id": "main-guard#97",
+  "run": 14,
+  "finding": "Item 2 judges any git whose parent is launchd (pid 1), including 'a program's git that outlives the program', by the repository and refuses it in a configured main worktree, which contradicts the Non-goal that git run inside a program item 2 does not name 'is not judged, whoever runs it' (line 402): a Python script or an owner's script running `(git commit &)` and exiting is a program other than those item 2 names, yet Scope judges and can refuse its git.",
+  "passage": "   program is judged so too, and accepted: no LaunchAgent in",
+  "line": 106
+ },
+ {
+  "id": "main-guard#98",
+  "run": 14,
+  "finding": "Open question: when a background `-c` shell exits partway through the walk (after its pid is read from the git's parent but before its `KERN_PROCARGS2` read, or after a pid is reused), should that count as the pid-1 case or as a fault of the wrapper's own? As item 1 is written, a failed kernel read of an own-user process runs the real git as not typed and reports a fault, so the `git commit ... &` case this rule exists for passes whenever the shell dies within the ~25–30 ms the wrapper takes to start; this matters because whether that case is caught then depends on timing, not on what was typed.",
+  "passage": "   git's own parent is `launchd` (pid 1), a `-c` shell may have ended",
+  "line": 98
+ },
+ {
+  "id": "main-guard#99",
+  "run": 14,
+  "finding": "The Python interpreter sets SIGPIPE and SIGXFSZ to SIG_IGN unconditionally when it starts (Python's subprocess docs list SIGPIPE, SIGXFZ and SIGXFSZ as the signals it restores for children), so the caller's own disposition is lost before the launcher runs. Resetting both to SIG_DFL therefore changes behaviour for a caller that had deliberately ignored SIGPIPE (e.g. `trap '' PIPE`), contradicting 'the exit status and the signals are that git's'. The question to settle is whether that difference is accepted, because such a git then dies by signal instead of getting EPIPE.",
+  "passage": "   ignored across `exec`, so the wrapper sets both back to their default",
+  "line": 22
+ },
+ {
+  "id": "main-guard#100",
+  "run": 14,
+  "finding": "Open question: should Codex's `/undo` restore pass? Codex's published ghost-commit code restores with `git restore --source <commit> --worktree --staged -- <path>` on the real index, run by the codex process with no shell between, so under item 2 (Codex's own git judged as typed) and item 3 it is refused in a configured repository's main worktree, and refused everywhere when the Supervisor does not answer. Letting the temporary-index snapshot through for `/undo` (「一時 index なら通す」) therefore does not make `/undo` work in those cases; this matters for any Codex session the owner runs in a main checkout.",
+  "passage": "   Codex keeps, for its `/undo`, a snapshot of the working tree as a commit",
+  "line": 328
+ },
+ {
+  "id": "main-guard#101",
+  "run": 14,
+  "finding": "Codex's current security docs say the `workspace-write` sandbox already protects `<writable_root>/.git` as read-only and that Unix sockets are governed by an allowlist (`unix_sockets` allow rules, or `dangerously_allow_all_unix_sockets`), so the measured `Operation not permitted` reflects the current configuration, not a fixed property of the sandbox. The open question is whether the harness's Codex configuration allowlists the Supervisor socket or not; this matters because it decides whether sandboxed sessions get real verdicts and whether item 1's fault reports from inside the sandbox are dropped, and because the sandbox's own `.git` protection already blocks most writing git there.",
+  "passage": "     Codex's sandbox refuses it (`Operation not permitted` under",
+  "line": 208
+ },
+ {
+  "id": "main-guard#102",
+  "run": 15,
+  "finding": "The first Follow-up cannot show that the wrapper refuses anything: it checks that a main session's typed `git commit` in a scratch repository is refused while the `main-commit-guard` hook is still registered, and that hook already refuses commits in every repository (item 4) before the command reaches git. Settle which check isolates the wrapper, for example a writing git the hook does not cover such as `git reset` or `git switch`, or running the check after the hook entry is removed. This matters because the second Follow-up removes the hook on the strength of this check.",
+  "passage": "typed `git commit` in a scratch repository outside every configured main",
+  "line": 447
+ },
+ {
+  "id": "main-guard#103",
+  "run": 15,
+  "finding": "Item 2's evidence that no configured hook or status line puts git directly in a `-c` command string covers only `~/.claude/settings.json`, `~/.codex/hooks.json` and plugin `hooks.json`. Codex's current hooks documentation also loads hooks from `~/.codex/config.toml` and from the repository-level `<repo>/.codex/` files, and runs every source it finds. Claude Code also reads hooks from project `.claude/settings.json` and `.claude/settings.local.json`. A git written inline in any of those would be judged as typed and could be refused, so the premise needs those locations read too.",
+  "passage": "`~/.codex/hooks.json` and the installed plugins' `hooks.json` runs a",
+  "line": 157
+ },
+ {
+  "id": "main-guard#104",
+  "run": 15,
+  "finding": "The Spec says a sandboxed Codex session reruns a refused command outside the sandbox only under `on-request`. Codex's current approvals documentation also offers a `granular` approval policy, set in config, that can keep sandbox-escalation prompts interactive. A `granular` setting can therefore also let a refused git run outside the sandbox. The claim is narrower than the documentation.",
+  "passage": "outside it only under the approval policy `on-request`, when its",
+  "line": 232
+ },
+ {
+  "id": "main-guard#105",
+  "run": 15,
+  "finding": "The temporary-index exception (letting `read-tree`, `add` and `update-index` pass for every caller) rests on Codex keeping `/undo` ghost snapshots. Codex's upstream history has a commit titled \"drop undo from the docs\" (#8431), and the current docs no longer describe `/undo`; strings in the binary do not show the feature still runs. Settle, by running 0.171.0/0.172.0, whether snapshots are still taken, and if so how `/undo` now restores the working tree. This matters because without snapshots the exception only widens the inspection set, and an undo restore in a configured main checkout would be refused.",
+  "passage": "Codex keeps, for its `/undo`, a snapshot of the working tree as a commit",
+  "line": 338
+ },
+ {
+  "id": "main-guard#106",
+  "run": 15,
+  "finding": "The guard on Claude Code rests on an undocumented detail: Claude Code's Bash tool keeps a `-c` shell between `claude` and git. If an auto-update makes that shell exec a single command directly, typed git gets `claude` as its parent, is classed as Claude Code's own git, and passes without a check and without any fault report. Settle how that kind of break would be noticed, for example an `audit` check or a test run after each Claude Code update. This matters because the guard would then fail open silently.",
+  "passage": "typed after them, and, under `claude`, there is at least one. Under",
+  "line": 124
+ },
+ {
+  "id": "main-guard#107",
+  "run": 15,
+  "finding": "The repository read passes on only `-C`, `--git-dir`, `--work-tree` and `-c`. Git's other global options that change which repository or working tree is used, `--bare` and `--config-env` (for example `core.worktree`), are dropped. The `rev-parse` can then judge a different repository from the one the call writes. Settle whether every global option git honours for repository discovery is passed on, given that item 5 already has to parse all global options.",
+  "passage": "call's own global options (`-C`, `--git-dir`, `--work-tree`, `-c`) and",
+  "line": 192
+ },
+ {
+  "id": "main-guard#108",
+  "run": 15,
+  "finding": "A `codex` process's own git, such as plugin sync's `reset --hard`, `clean` and `clone` under `~/.codex`, is refused whenever no Supervisor answer comes, and always inside Codex's sandbox. The Spec does not say whether breaking Codex's own housekeeping in those windows is accepted. Settle it, because the owner's 「登録済みのときだけ」 ruling covered `codex apply` passing when unbound, not Codex's internal git failing when the Supervisor is down.",
+  "passage": "「登録済みのときだけ」). When no answer comes, such a call is refused as",
+  "line": 146
+ },
+ {
+  "id": "main-guard#109",
+  "run": 16,
+  "finding": "Item 3 refuses any call when the Supervisor reports that the runtime is not, or no longer is, an ancestor of the wrapper. That contradicts the Non-goal that, while the Supervisor answers, a session other than a main session is not refused writing git outside a configured main worktree. A lane session's `git commit … &` in its own linked worktree hits this when its `-c` shell exits between the wrapper's walk and the Supervisor's check. Question to settle: should such an answer fall back to the repository-only judgement that item 2 gives the `launchd` case, instead of refusing?",
+  "passage": "longer is, the Supervisor says so and the call is refused), so the wrapper and the",
+  "line": 190
+ },
+ {
+  "id": "main-guard#110",
+  "run": 16,
+  "finding": "Open question: if the wrapper fails while the Supervisor itself runs git, can the fallback report deadlock? The Supervisor's git also goes through the wrapper, for example the main-worktree read that item 4 needs at bind and start. On a fault, the wrapper sends a report to the Supervisor's own socket and waits up to 1 s. If the Supervisor runs that git synchronously on its asyncio loop, it cannot answer until the timeout. While the fault persists, every such git call becomes a 1 s loop hold. Those holds can push other wrappers' 5 s questions into refusals. Settle whether the Supervisor's git runs off its loop, or whether the wrapper skips the report, or sends it without waiting, when the Supervisor is the caller.",
+  "passage": "itself with the standard library and a timeout of one second; the real",
+  "line": 41
+ },
+ {
+  "id": "main-guard#111",
+  "run": 16,
+  "finding": "Missing premise: does the Supervisor bind every `codex exec` an agent starts? Settle whether Codex's SessionStart hook runs `supervisor_signal.py` under `codex exec` outside a herdr pane. Codex's hooks documentation does not say whether hooks fire in exec mode. This matters because the walk stops at the nearest `codex`. An unbound `codex exec` started from a main Claude session's shell would therefore let its child `git commit` in a configured main checkout pass. That bypasses the main-session guard, and the Constraints require measuring this now.",
+  "passage": "`codex` is judged only when that `codex` process is one the Supervisor",
+  "line": 140
+ },
+ {
+  "id": "main-guard#112",
+  "run": 16,
+  "finding": "Writing-rule violation: this Non-goal goes beyond an exclusion. It also prescribes later work: re-running the first Follow-up's check after each Claude Code update. That work belongs in `## Follow-ups`, and the first Follow-up describes only a single check after landing, not a repeated one.",
+  "passage": "run as Claude Code's own git does (item 2). The check the first",
+  "line": 437
+ }
+]

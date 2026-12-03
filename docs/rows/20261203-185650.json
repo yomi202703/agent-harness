@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261203-185647",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/formal-spec.md: Have a stage before the lane's first fixing reviewer write property-based tests of the Spec's state transition tables, under time limits on those tests ([M7], [M8]).",
+  "summary_date": "2026-12-03"
+}

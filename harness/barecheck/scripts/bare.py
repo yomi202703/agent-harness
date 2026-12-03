@@ -4,9 +4,10 @@
 scripts/investigate.py calls this in its own process: `investigation_prompt`
 builds what is sent and `check_investigation` runs it on the `bare` choice it
 passes. The prompt is the "Investigation review" part of
-harness/barecheck/reference/check.md followed by the Spec writing rules and the
-current Spec, sent in one fresh turn with web tools and an answer form whose
-findings hold their sentence and passage.
+harness/barecheck/reference/check.md followed by the checklist of
+harness/barecheck/reference/checklist.md, the Spec writing rules and the current
+Spec, sent in one fresh turn with web tools and an answer form whose findings
+hold their sentence and passage.
 
 Claude runs the chosen model and effort, named by `--model` and `--effort`, with
 the owner's settings, MCP servers, instruction discovery and slash commands off
@@ -35,6 +36,7 @@ import flags  # noqa: E402
 import providers  # noqa: E402
 
 CHECK = Path(__file__).resolve().parents[1] / "reference/check.md"
+CHECKLIST = CHECK.with_name("checklist.md")
 TOOLS = ["WebSearch", "WebFetch"]
 
 
@@ -58,10 +60,15 @@ class Unreadable(Exception):
     """A call that completed with no answer in the answer form."""
 
 
+def checklist():
+    """The checklist an investigation's agent and review judge a Spec by."""
+    return CHECKLIST.read_text(encoding="utf-8").strip()
+
+
 def investigation_prompt(spec, content, rules):
-    """The investigation review text, Spec rules and complete current Spec."""
+    """The investigation review text, checklist, Spec rules and complete current Spec."""
     review = CHECK.read_text(encoding="utf-8").split("\n## Investigation review\n", 1)[1].strip() + "\n"
-    return (review + "\n# The Spec writing rules\n\n" + rules
+    return (review + "\n# The checklist\n\n" + checklist() + "\n\n# The Spec writing rules\n\n" + rules
             + f"\n\n# The current Spec at {spec}\n\n" + content)
 
 

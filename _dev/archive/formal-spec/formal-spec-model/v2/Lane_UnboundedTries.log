@@ -1,0 +1,131 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 66 and seed -2073125509694684682 with 1 worker on 10 cores with 7282MB heap and 64MB offheap memory [pid: 65685] (Mac OS X 26.4.1 aarch64, Amazon.com Inc. 11.0.30 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file _dev/explore/formal-spec-model/v2/LaneRound.tla
+Parsing file /private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/Naturals.tla
+Semantic processing of module Naturals
+Semantic processing of module LaneRound
+Starting... (2026-12-02 05:26:31)
+Implied-temporal checking--satisfiability problem has 1 branches.
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-02 05:26:31.
+Progress(12) at 2026-12-02 05:26:31: 1,066 states generated, 265 distinct states found, 0 states left on queue.
+Checking temporal properties for the complete state space with 265 total distinct states at (2026-12-02 05:26:31)
+Error: Temporal properties were violated.
+
+Error: The following behavior constitutes a counter-example:
+
+State 1: <Initial predicate>
+/\ testAbs = FALSE
+/\ tries = 0
+/\ items = {}
+/\ codeOK = FALSE
+/\ testInv = FALSE
+/\ round = 1
+/\ edited = FALSE
+/\ stage = "writer"
+
+State 2: <Writer line 56, col 3 to line 59, col 64 of module LaneRound>
+/\ testAbs = FALSE
+/\ tries = 0
+/\ items = {}
+/\ codeOK = TRUE
+/\ testInv = FALSE
+/\ round = 1
+/\ edited = FALSE
+/\ stage = "author"
+
+State 3: <AuthorWrites line 65, col 3 to line 82, col 32 of module LaneRound>
+/\ testAbs = TRUE
+/\ tries = 0
+/\ items = {}
+/\ codeOK = TRUE
+/\ testInv = TRUE
+/\ round = 1
+/\ edited = FALSE
+/\ stage = "reviewer"
+
+State 4: <Reviewer line 88, col 3 to line 96, col 49 of module LaneRound>
+/\ testAbs = TRUE
+/\ tries = 0
+/\ items = {"finding"}
+/\ codeOK = TRUE
+/\ testInv = TRUE
+/\ round = 1
+/\ edited = FALSE
+/\ stage = "judge"
+
+State 5: <Judge line 102, col 3 to line 118, col 58 of module LaneRound>
+/\ testAbs = TRUE
+/\ tries = 0
+/\ items = {"finding"}
+/\ codeOK = TRUE
+/\ testInv = TRUE
+/\ round = 2
+/\ edited = FALSE
+/\ stage = "reviewer"
+
+State 6: <Reviewer line 88, col 3 to line 96, col 49 of module LaneRound>
+/\ testAbs = TRUE
+/\ tries = 0
+/\ items = {"finding"}
+/\ codeOK = TRUE
+/\ testInv = TRUE
+/\ round = 2
+/\ edited = FALSE
+/\ stage = "judge"
+
+State 7: <Judge line 102, col 3 to line 118, col 58 of module LaneRound>
+/\ testAbs = TRUE
+/\ tries = 0
+/\ items = {"finding"}
+/\ codeOK = TRUE
+/\ testInv = TRUE
+/\ round = 3
+/\ edited = FALSE
+/\ stage = "reviewer"
+
+State 8: <Reviewer line 88, col 3 to line 96, col 49 of module LaneRound>
+/\ testAbs = TRUE
+/\ tries = 0
+/\ items = {"testfinding"}
+/\ codeOK = FALSE
+/\ testInv = TRUE
+/\ round = 3
+/\ edited = TRUE
+/\ stage = "judge"
+
+State 9: <Judge line 102, col 3 to line 118, col 58 of module LaneRound>
+/\ testAbs = TRUE
+/\ tries = 0
+/\ items = {"edit", "accept", "testfinding"}
+/\ codeOK = FALSE
+/\ testInv = TRUE
+/\ round = 4
+/\ edited = TRUE
+/\ stage = "author"
+
+State 10: <AuthorWrites line 65, col 3 to line 82, col 32 of module LaneRound>
+/\ testAbs = TRUE
+/\ tries = 0
+/\ items = {}
+/\ codeOK = FALSE
+/\ testInv = FALSE
+/\ round = 4
+/\ edited = FALSE
+/\ stage = "author"
+
+State 11: <AuthorWrites line 65, col 3 to line 82, col 32 of module LaneRound>
+/\ testAbs = FALSE
+/\ tries = 0
+/\ items = {}
+/\ codeOK = FALSE
+/\ testInv = FALSE
+/\ round = 4
+/\ edited = FALSE
+/\ stage = "author"
+
+Back to state 10: <AuthorWrites line 65, col 3 to line 82, col 32 of module LaneRound>
+
+Finished checking temporal properties in 00s at 2026-12-02 05:26:31
+1066 states generated, 265 distinct states found, 0 states left on queue.
+Finished in 00s at (2026-12-02 05:26:31)

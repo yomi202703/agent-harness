@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261203-190213",
+  "subject": "d-ah-20261203-190208",
+  "type": "supersedes",
+  "object": "d-ah-20261129-163427",
+  "description": "In the adopted bare-redundancy Spec, the agent no longer starts a review whenever the Spec has changed since the last one.",
+  "extent": "partial",
+  "provenance": "date=2026-12-03; actor=owner; kind=policy"
+}

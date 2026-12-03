@@ -1,0 +1,104 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 82 and seed -4171227004943193261 with 1 worker on 10 cores with 7282MB heap and 64MB offheap memory [pid: 99734] (Mac OS X 26.4.1 aarch64, Amazon.com Inc. 11.0.30 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file _dev/explore/formal-spec-model/v4/Review.tla
+Parsing file /private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/Naturals.tla
+Semantic processing of module Naturals
+Semantic processing of module Review
+Starting... (2026-12-03 14:03:22)
+Computing initial states...
+Computed 2 initial states...
+Finished computing initial states: 4 distinct states generated at 2026-12-03 14:03:22.
+Error: Invariant NoWayBack is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ results = [m1 |-> "none", m2 |-> "none"]
+/\ atAdopt = [s |-> <<>>, open |-> FALSE, blocks |-> FALSE, kept |-> FALSE]
+/\ edits = 0
+/\ adopted = <<>>
+/\ review = <<>>
+/\ envs = 0
+/\ snap = <<"t1", "m1">>
+/\ latest = [s |-> <<>>, open |-> FALSE, blocks |-> FALSE, kept |-> FALSE]
+/\ hist = "none"
+
+State 2: <Checking line 82, col 3 to line 95, col 62 of module Review>
+/\ results = [m1 |-> "pass", m2 |-> "none"]
+/\ atAdopt = [s |-> <<>>, open |-> FALSE, blocks |-> FALSE, kept |-> FALSE]
+/\ edits = 0
+/\ adopted = <<>>
+/\ review = <<"t1", "m1">>
+/\ envs = 0
+/\ snap = <<"t1", "m1">>
+/\ latest = [s |-> <<>>, open |-> FALSE, blocks |-> FALSE, kept |-> FALSE]
+/\ hist = "none"
+
+State 3: <Edit line 69, col 3 to line 73, col 72 of module Review>
+/\ results = [m1 |-> "pass", m2 |-> "none"]
+/\ atAdopt = [s |-> <<>>, open |-> FALSE, blocks |-> FALSE, kept |-> FALSE]
+/\ edits = 1
+/\ adopted = <<>>
+/\ review = <<"t1", "m1">>
+/\ envs = 0
+/\ snap = <<"t1", "m2">>
+/\ latest = [s |-> <<>>, open |-> FALSE, blocks |-> FALSE, kept |-> FALSE]
+/\ hist = "none"
+
+State 4: <Record line 99, col 3 to line 104, col 53 of module Review>
+/\ results = [m1 |-> "pass", m2 |-> "none"]
+/\ atAdopt = [s |-> <<>>, open |-> FALSE, blocks |-> FALSE, kept |-> FALSE]
+/\ edits = 1
+/\ adopted = <<>>
+/\ review = <<>>
+/\ envs = 0
+/\ snap = <<"t1", "m2">>
+/\ latest = [s |-> <<"t1", "m1">>, open |-> TRUE, blocks |-> TRUE, kept |-> FALSE]
+/\ hist = "none"
+
+State 5: <Dispose line 108, col 3 to line 113, col 71 of module Review>
+/\ results = [m1 |-> "pass", m2 |-> "none"]
+/\ atAdopt = [s |-> <<>>, open |-> FALSE, blocks |-> FALSE, kept |-> FALSE]
+/\ edits = 1
+/\ adopted = <<>>
+/\ review = <<>>
+/\ envs = 0
+/\ snap = <<"t1", "m2">>
+/\ latest = [s |-> <<"t1", "m1">>, open |-> FALSE, blocks |-> TRUE, kept |-> FALSE]
+/\ hist = "changed"
+
+State 6: <Edit line 69, col 3 to line 73, col 72 of module Review>
+/\ results = [m1 |-> "pass", m2 |-> "none"]
+/\ atAdopt = [s |-> <<>>, open |-> FALSE, blocks |-> FALSE, kept |-> FALSE]
+/\ edits = 2
+/\ adopted = <<>>
+/\ review = <<>>
+/\ envs = 0
+/\ snap = <<"t1", "m1">>
+/\ latest = [s |-> <<"t1", "m1">>, open |-> FALSE, blocks |-> TRUE, kept |-> FALSE]
+/\ hist = "changed"
+
+State 7: <KeepAfter line 116, col 3 to line 119, col 77 of module Review>
+/\ results = [m1 |-> "pass", m2 |-> "none"]
+/\ atAdopt = [s |-> <<>>, open |-> FALSE, blocks |-> FALSE, kept |-> FALSE]
+/\ edits = 2
+/\ adopted = <<>>
+/\ review = <<>>
+/\ envs = 0
+/\ snap = <<"t1", "m1">>
+/\ latest = [s |-> <<"t1", "m1">>, open |-> FALSE, blocks |-> TRUE, kept |-> TRUE]
+/\ hist = "changed"
+
+State 8: <Adopt line 126, col 3 to line 130, col 67 of module Review>
+/\ results = [m1 |-> "pass", m2 |-> "none"]
+/\ atAdopt = [s |-> <<"t1", "m1">>, open |-> FALSE, blocks |-> TRUE, kept |-> TRUE]
+/\ edits = 2
+/\ adopted = <<"t1", "m1">>
+/\ review = <<>>
+/\ envs = 0
+/\ snap = <<"t1", "m1">>
+/\ latest = [s |-> <<"t1", "m1">>, open |-> FALSE, blocks |-> TRUE, kept |-> TRUE]
+/\ hist = "changed"
+
+1786 states generated, 757 distinct states found, 210 states left on queue.
+The depth of the complete state graph search is 8.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 5 and the 95th percentile is 4).
+Finished in 00s at (2026-12-03 14:03:22)

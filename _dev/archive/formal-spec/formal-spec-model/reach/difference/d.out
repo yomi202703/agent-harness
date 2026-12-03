@@ -1,0 +1,59 @@
+   8 - - - - The Spec never defines a "completed review" and has no state table for
+   8 - - - - Item 7's diff, the dispose rule in T1, T3 and T5, and item 8's "the sn
+   8 - - - - T1, T3 and T5 compare "the snapshot" with the review's snapshot, but `
+   8 - - - item The literal-text check does not say whether a passage may span the Spe
+   8 - - - - Item 8 makes `scripts/todo_v3.py admit` refuse when there is no graded
+   8 - - - - Item 8 leaves open what `scripts/todo_v3.py admit` does with a Spec th
+   8 - - sentence item The downgrade rule keeps a finding `major` whenever it claims to raise
+   8 - - - - A finding id's N is its one-based position in the run, but item 7 late
+   8 - - - - Item 1 tells the review to judge the characteristics "in that standard
+   8 - - - - The last bullet of item 7 replaces the message sent to the agent's tab
+run 8: 10 findings, inside by lines 0, by words 0; text at several places 0; changed lines 66/575, words 231/5260
+   9 - - - - Item 6 refuses `changed`, `excluded` and `deferred` for a finding whos
+   9 line - sentence item Item 5 refuses every configuration that checks no `PROPERTY`, while it
+   9 line word sentence item Open choice: the Spec never fixes the JVM stack and heap sizes (`-Xss`
+   9 line word sentence item Open choice: a call kills "a recorded group still running" from `statu
+   9 line word sentence item Open choice: the 5-minute limit covers the whole model check and a con
+   9 line word sentence item Missing premise: a snapshot's RUN is "one more than the number of entr
+   9 line - - item Missing premise: the Stickiness answer asserts the Spec form check run
+   9 line word sentence item Open choice: item 7 grades `minor` (needing no disposition) every new 
+run 9: 8 findings, inside by lines 7, by words 5; text at several places 0; changed lines 422/715, words 1998/6719
+   10 - - - - Conflict: item 7 sends the review the findings of entries written befo
+   10 - - - - Conflict: item 8 keeps today's requirement that the investigation's st
+   10 line - sentence item Open question: the stored verdict is 'looked up before anything else o
+   10 line word sentence item Feasibility: every configuration must check a progress `PROPERTY`, but
+   10 line word sentence item Mismatch with the source: in TLA+ tools v1.7.4, EC.ExitStatus.errorCon
+   10 - - - - Ambiguity: item 5 says it 'first copies the current files' and also 'f
+   10 - - - - The Spec's own answer for System modes and states leaves out state mac
+   10 - - - - Open choice: the review model alone assigns `major`/`minor`, and the `
+   10 - - - - Missing premise: downgrading every `major` finding outside the differe
+   10 - - - - The second Follow-up asks to confirm a graded review 'on each runtime 
+   10 - - - - [M10] classifies main-guard runs 1 to 16, while [M11] counts 24 main-g
+run 10: 11 findings, inside by lines 3, by words 2; text at several places 0; changed lines 64/728, words 280/6923
+   13 line - - item Item 8 contradicts itself on model files: `admit` "commits what it com
+   13 - - sentence item The Spec leaves open which `SPECIFICATION` formulas are admissible: fa
+   13 - - sentence item The Spec leaves open what makes a configuration's bounds large enough:
+run 13: 3 findings, inside by lines 1, by words 0; text at several places 0; changed lines 250/900, words 909/9139
+   14 - - - item Mismatch with the pinned tool: TLC v1.7.4 catches out-of-memory errors
+   14 line word sentence item Open choice: how does a model write several actors of one kind that ow
+   14 line - sentence item Open choice: should the added checks also refuse a progress property w
+   14 - - - - Item 10 contradicts itself on a non-blocking finding whose settlement 
+   14 - - - - Item 2 has `start` write a `## Checklist` with every label of the chec
+run 14: 5 findings, inside by lines 2, by words 1; text at several places 0; changed lines 105/938, words 495/9575
+   15 line - sentence item The 5-minute limit covers all configurations together, yet a stop at t
+   15 line word sentence item Item 4 lets S be any identifier whose value no step changes, which adm
+   15 line - - item The Spec leaves open who removes a run's temporary directory, with TLC
+   15 - - - - The convergence rule rests on an unstated premise that one single-turn
+run 15: 4 findings, inside by lines 3, by words 1; text at several places 0; changed lines 146/969, words 519/9978
+   16 - - - - Item 4 requires every configuration to check a progress property but n
+   16 line word sentence item T38 says the record is removed whenever the run ends, with no conditio
+run 16: 2 findings, inside by lines 1, by words 1; text at several places 0; changed lines 90/994, words 404/10283
+   17 - - - - Open choice: what does each checklist QUESTION actually ask? Item 1 fi
+run 17: 1 findings, inside by lines 0, by words 0; text at several places 0; changed lines 35/1005, words 166/10444
+   18 - - - - Item 4 does not settle whether "them" covers all three PROPERTY forms 
+   18 - - - - Open choice: should a script also refuse a safety property that passes
+   18 - - - - The difference is defined by raw lines although Specs are hard-wrapped
+   18 - - - - A passage counts as inside the difference when any occurrence of its t
+   18 - - - - The premise that blocking findings shrink with each round of edits is 
+run 18: 5 findings, inside by lines 0, by words 0; text at several places 0; changed lines 109/1067, words 743/11034
+[49, 17, 10, 0] sentence 17 item 22

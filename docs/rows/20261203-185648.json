@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261203-185645",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/formal-spec.md: Measure, for the first investigations adopted after this work lands, the reviews until adoption and their findings against [M1] and [M4], before each one's row ends and its directory is removed, and the faults of its Spec its lane meets, so that the owner decides whether one review is enough.",
+  "summary_date": "2026-12-03"
+}

@@ -1,0 +1,16 @@
+sound: pass, exit 0, sets ['P'], never owed [], never taken [], [] 0.9s
+goal met wherever the condition holds: vacuous, exit 0, sets ['P'], never owed ['Same'], never taken [], [] 1.0s
+goal met at the start, later not: vacuous, exit 0, sets ['P'], never owed ['Start'], never taken [], [] 0.9s
+only a step property: refused before TLC
+another property's goal: refused before TLC
+one actor: fails, exit 10, sets ['P'], never owed ['End'], never taken [], ['Error: Assumption line 3, col 8 to line 3, col 26 of module Q_Added is fals'] 1.0s
+one actor, fairness of Next: fails, exit 10, sets ['P'], never owed ['End'], never taken [], ['Error: Assumption line 3, col 8 to line 3, col 26 of module Q_Added is fals'] 0.9s
+fairness of no step: fails, exit 12, sets ['P'], never owed [], never taken [], ['Error: Invariant Fair_0 is violated by the initial state:'] 0.9s
+no fairness: refused before TLC
+[M13]: pass, exit 0, sets [], never owed [], never taken [], [] 1.2s
+[M4]: pass, exit 0, sets [], never owed [], never taken [], [] 1.0s
+[M7]: pass, exit 0, sets [], never owed [], never taken [], [] 1.4s
+[M9], the step only a variant takes removed: pass, exit 0, sets ['Runs'], never owed [], never taken [], [] 1.2s
+[M9]: vacuous, exit 0, sets ['Runs'], never owed [], never taken ['CopyRest'], [] 1.0s
+out of memory while checking progress: too large, exit 3, sets [], never owed [], never taken [], [] 126.2s
+out of memory while evaluating a step: too large, exit 3, sets [], never owed [], never taken [], [] 3.1s

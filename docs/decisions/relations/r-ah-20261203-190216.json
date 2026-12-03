@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261203-190216",
+  "subject": "d-ah-20261203-190211",
+  "type": "supersedes",
+  "object": "d-ah-20261105-190431",
+  "description": "No Spec is checked by a formal model, in place of a TLA+ model for every Spec that describes steps or state.",
+  "extent": "whole",
+  "provenance": "date=2026-12-03; actor=owner; kind=policy"
+}
