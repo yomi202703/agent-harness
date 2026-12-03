@@ -250,10 +250,10 @@ configures none.
 
 Each workflow role runs the provider, model and effort
 `harness/config/models.toml` names for it (docs/specs/model-choice.md). The
-roles are `investigate` (the investigate agent), `bare` (every bare check),
-`writer` and `reviewer` (a lane round's workers) and `outside` (a lane's outside
-checks). By default every role runs on Claude: `writer` on Sonnet and the other
-four on Opus, all at `high`. A role is moved by editing the file; it is read as
+roles are `investigate` (the investigate agent), `bare` (the investigation's
+review), and `writer` and `reviewer` (a lane round's workers). By default every
+role runs on Claude: `writer` on Sonnet and the other three on Opus, all at
+`high`. A role is moved by editing the file; it is read as
 committed on the local `main` of the harness checkout whose scripts start the
 role, so an edit takes effect once it lands, and no flag, setting or environment
 variable moves one. A lane round keeps the choices it was allocated with. Every

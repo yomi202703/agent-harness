@@ -178,7 +178,7 @@ def live_checks(bin, work):
         except cx.CodexOpsError as exc:
             return exc.run, exc
 
-    # Outside checks retain native live web access without a shell tool.
+    # WEB_NO_SHELL retains native live web access without a shell tool.
     # Probe both a fresh turn and resume, repeating all access arguments.
     shellless_thread = None
     for label in ("fresh", "resume"):

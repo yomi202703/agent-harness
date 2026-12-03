@@ -1,0 +1,20 @@
+{
+  "id": "f4ea7c98218ea31229c8",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261203-104611"
+  ],
+  "lane": "104611-1",
+  "decision": "needs-decision: [key=contract-cite] Spec item 9 supersedes d-ah-20261019-215321 as a whole, so the common check now fails (34/35, scripts/check_superseded_citations.py) only on contracts/chatgpt-cont-1.toml:1, a comment that cites it without the successor, and this lane may not edit contracts/**. May I add \"d-ah-20261203-135445\" to that comment line (as 533cb1337 did earlier), or will you change it yourself? Everything else is committed at 72db14252.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id f4ea7c98218ea31229c8 --text W`.",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/104611-1/round-1.json",
+    "resume": 12
+  },
+  "created_at": "2026-12-03T13:59:20.849735+09:00",
+  "origin_writer": true,
+  "session": "dbd2349a-db04-4d96-93c6-16eba676da32",
+  "runtime": "claude"
+}

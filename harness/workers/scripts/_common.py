@@ -204,7 +204,8 @@ def compose_brief(report: str, task: str, writer: bool, attempt_id: str, spec_ta
     ) + task
 
 
-# d-ah-20261010-161500 R1/R3 as amended by d-ah-20261013-124703: the round's
+# d-ah-20261010-161500 R1/R3 as amended by d-ah-20261013-124703 (partly
+# superseded by d-ah-20261203-135445): the round's
 # reviewer is a writer in the lane worktree that fixes what it finds and
 # reports only what it left unfixed; the read-only reviewer stays for callers
 # outside the round.

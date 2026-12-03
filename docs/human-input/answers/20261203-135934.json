@@ -1,0 +1,5 @@
+{
+  "input": "f4ea7c98218ea31229c8",
+  "answer": "Yes, add it in this lane. Change only the comment on line 1 of contracts/chatgpt-cont-1.toml so it names the successor (\"superseded by d-ah-20261019-215321, then d-ah-20261203-135445\" or the form check_superseded_citations.py accepts), as 533cb1337 did; touch no other line of contracts/**. The main session makes no commit for it.",
+  "closed_at": "2026-12-03T13:59:34.139785+09:00"
+}

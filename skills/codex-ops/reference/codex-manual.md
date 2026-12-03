@@ -52,10 +52,10 @@ The measurement ledger behind `../scripts/client.py`, for whoever changes the cl
 
 ## 3. Model, effort, and the receipt
 
-- The shared pin is `gpt-6.2-sol` (d-ah-20261119-175814, d-ah-20261119-181603, d-ah-20261203-003916). The local catalogue on
+- The shared pin is `gpt-6.2-sol` (d-ah-20261119-175814, d-ah-20261119-181603, d-ah-20261203-003916, d-ah-20261203-135445). The local catalogue on
   2026-11-19 lists a 500000-token context window, a 95% effective ceiling, and
-  both `medium` and `high` effort. The five workflow roles (the investigate
-  agent, bare checks, a lane's writer, reviewer and outside checks) do not run on
+  both `medium` and `high` effort. The four workflow roles (the investigate
+  agent, bare checks, a lane's writer and reviewer) do not run on
   the pin: on Codex each runs the model and effort `harness/config/models.toml`
   chooses for it, at standard speed (docs/specs/model-choice.md). Every other
   dispatch runs on the pin.

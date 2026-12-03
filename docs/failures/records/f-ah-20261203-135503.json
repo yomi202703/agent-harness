@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261203-135503",
+  "premise": "docs/specs/formal-spec.md is there to be read as the authority on what the investigation's review reads, finds and delivers.",
+  "source": "docs/specs/bare-scope.md, Scope, the owner's words and Non-goals",
+  "broke": "`cat docs/specs/formal-spec.md` in the lane worktree at 3b28de4e8 reported No such file or directory.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-03; actor=lane writer; model=claude-sonnet-5-5; kind=spec-premise; observed=2026-12-03; git=3b28de4e8@investigate-bare-scope; run=lane 104611-1 implementation"
+}

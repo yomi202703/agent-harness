@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261203-135732",
+  "premise": "Lane 104611-1 can record the Spec's supersedes relations and pass the common check while its contract forbids editing contracts/**.",
+  "source": "docs/specs/bare-scope.md, Scope item 9, with contracts/104611-1.toml forbidden_paths",
+  "broke": "With the whole supersede of d-ah-20261019-215321 recorded, `python3 scripts/check.py` passed 34/35; check_superseded_citations.py reported contracts/chatgpt-cont-1.toml:1, which cites d-ah-20261019-215321 without its successor, and that file is under a forbidden path.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-03; actor=lane writer; model=claude-sonnet-5-5; kind=spec-premise; observed=2026-12-03; git=3b28de4e8@investigate-bare-scope; run=lane 104611-1 implementation"
+}

@@ -1,0 +1,11 @@
+{
+  "lane": "104611-1",
+  "worktree": "~/harness/investigate-bare-scope",
+  "contract": "contracts/104611-1.toml",
+  "contract_sha256": "b0975e7772f347d01d519f7ef363a942d571d619a20618cd3d8d1140189e6669",
+  "base_commit": "75ac1b15ba84b574165a89eb14c2030427e5012e",
+  "opened_at": "2026-12-03T04:48:43Z",
+  "row_id": "t-ah-20261203-104611",
+  "spec": "docs/specs/bare-scope.md",
+  "admitted": "709aced72310ef49696d4983a4f2a2acab40843f"
+}

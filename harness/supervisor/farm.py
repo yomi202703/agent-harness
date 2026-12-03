@@ -879,8 +879,8 @@ class Farm:
             if (item.get('type') == 'ESCALATION' and item.get('lane') == lane and isinstance(evidence, dict)
                     and evidence.get('kind') == REVIEW and evidence.get('cycle') == cycle):
                 return item
-        decision = (f'Lane review: lane {lane} has run {cycle} cycles (rounds that handed their outside check on to be '
-                    'fixed). Read its round records in the directories listed and look for a loop: whether the same '
+        decision = (f'Lane review: lane {lane} has run {cycle} cycles (rounds that ended with open items). '
+                    'Read its round records in the directories listed and look for a loop: whether the same '
                     'point is being raised again; if so, which choice is right; whether the point, or the implementation '
                     'itself, is needed at all. Record your judgment by answering this item; it reaches every later '
                     "worker of the lane. If you want the owner's view, ask the owner yourself before you answer. "
@@ -1235,7 +1235,7 @@ class Farm:
             if self.asked_before_reboot(record):
                 self.brief_answer(root, lane, item, f"Round {record['round']} crossed a reboot at stage "
                                   f"{record['stage']} while its worker's question was open: {item['decision']}", words)
-            elif 'outside_choice' not in record:
+            elif not self.asking_choice(record):
                 # Stored before docs/specs/model-choice.md: its worker is not resumed (item 3). round.py
                 # refuses the round, and the next round's workers are told the answer.
                 self.brief_answer(root, lane, item, item['decision'], words)
@@ -1254,6 +1254,13 @@ class Farm:
             return json.loads(self.judgments(root, lane).read_text())
         except FileNotFoundError:
             return dict(lane=lane, judgments=[])
+
+    def asking_choice(self, record):
+        """Whether the asking worker's record holds a provider, model and effort.
+        A round stored before roles had a choice may name a model alone."""
+        asking = next(record[role] for role in record['roles']
+                      if record[role].get('attempt_id') == record['question']['attempt_id'])
+        return all(asking.get(key) for key in ('provider', 'model', 'effort'))
 
     def asked_before_reboot(self, record):
         import _reports as P
