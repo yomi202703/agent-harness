@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261129-173811",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-20261203-194525",
+  "summary": "From docs/specs/farm-rebuild.md: Give deleting merged branches, finished worktrees and abandoned lanes on the owner's word one command the session can run: such deletions were refused by the auto-mode classifier (f-ah-20261109-152407, f-ah-20261110-151923, f-ah-20261110-003436, f-ah-20261110-122425; folded into this investigation's row and carried as a Follow-up, owner, 2026-11-24: 「OK」).",
+  "summary_date": "2026-11-29"
+}
