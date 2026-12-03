@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261129-173809",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-20261203-094227",
+  "summary": "From docs/specs/farm-rebuild.md: Tell the main session once of a sleep, a network return or an API error, which every session meets at once, and let it act for all of them (owner, 2026-11-25: 「どれかがスリープやapierrorなら全セッションでそうだと思う ...mainが一括で対応できる事案」): today the Supervisor reconciles every session on each return (493 times from 2026-11-20 to 2026-11-25, against 704 sleeps in `pmset -g log` from 2026-11-18), and each worker's failure is classified on its own.",
+  "summary_date": "2026-11-29"
+}

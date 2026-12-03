@@ -1,0 +1,16 @@
+{
+  "id": "t-ah-20261203-094227",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-11-29: From docs/specs/farm-rebuild.md: Tell the main session once of a sleep, a network return or an API error, which every session meets at once, and let it act for all of them (owner, 2026-11-25: 「どれかがスリープやapierrorなら全セッションでそうだと思う ...mainが一括で対応できる事案」): today the Supervisor reconciles every session on each return (493 times from 2026-11-20 to 2026-11-25, against 704 sleeps in `pmset -g log` from 2026-11-18), and each worker's failure is classified on its own.\n\n2026-12-03: the claude.ai 5-hour usage limit stopped lane workers and a lane's bare outside check, and the Supervisor reported them as died (WORKER_GONE idle) or as 'Claude exited 1: ' with no reason, though the usage limit is met by every session at once and resets at a stated time.",
+  "summary_date": "2026-11-29",
+  "merged_from": [
+    "t-ah-20261129-173809"
+  ],
+  "failures": [
+    "f-ah-20261203-034258",
+    "f-ah-20261203-084035"
+  ]
+}
