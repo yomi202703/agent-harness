@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261203-231125",
+  "premise": "The farm's lane workspace does not close with the last lane tab, because the tab herdr makes with the workspace is left open.",
+  "source": "harness/farm/workspace.py lane_workspace docstring.",
+  "broke": "On 2026-12-03 at 14:05:48Z cleanup of lane 142818-1's round 1 closed the writer's tab in the recorded lane workspace w1Y, and the next herdr tab list answered workspace_not_found; round 2 then stopped at spawn_writer with 'tab create failed: code=workspace_not_found ... workspace w1Y not found'.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-03; actor=main-session; model=claude-opus-5-5; kind=tool-report; observed=_dev/farm/rounds/142818-1 trace.jsonl cleanup events and the Supervisor ESCALATION for round 2; basis=trace timestamps; git=9be294e3f"
+}
