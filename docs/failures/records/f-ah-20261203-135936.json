@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261203-135936",
+  "premise": "`investigate.py state --name main-guard checking` only records the investigation's state and starts no review; a review of the edited Spec starts only when the owner types `/barecheck main-guard`.",
+  "source": "The main-guard investigation agent's own reports to the owner on 2026-12-03, which told the owner after the command had run that the Spec was not yet under review and to type `/barecheck main-guard`; they leaned on the investigation's start brief of 2026-12-01 (\"A bare check of the Spec starts only when the owner types `/barecheck main-guard`\").",
+  "broke": "On 2026-12-03 the agent's own `checking` commands started the reviews: after a failed review, one at 13:50:01 +0900, before the owner had said to run it again, and one at 13:57:56 +0900. `scripts/investigate.py` on main documents that `state --name NAME checking` starts `bare` in the background, and its modes hold no `idle`, which the `/barecheck` skill runs. The agent saw it when the owner asked for the state `checking` and the command printed `{\"state\": \"running\"}`.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-03; actor=investigate agent main-guard; model=claude-opus-5-5; kind=self-observed; observed=2026-12-03; git=943536490"
+}
