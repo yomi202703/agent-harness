@@ -64,6 +64,16 @@ def run(cmd, cwd, *, input=None, env=None, timeout=600):
                           capture_output=True, env=env or ENV, timeout=timeout)
 
 
+def selected_git():
+    """The git PATH selects, looking past harness/git-guard/git: a shim that
+    execs the guard is what the guard would hand the call back to."""
+    for directory in ENV['PATH'].split(os.pathsep):
+        found = shutil.which(os.path.join(directory or '.', 'git'))
+        if found and b'agent-harness:git-guard-script' not in Path(found).read_bytes()[:256]:
+            return found
+    raise AssertionError('no git on PATH')
+
+
 def git(repo, *args, input=None):
     p = run(['git', *args], repo, input=input)
     assert p.returncode == 0, (args, p.stderr)
@@ -317,7 +327,7 @@ def submodules(work, baseline, evidence):
     # Real command failures and malformed probe responses via a read-only shim.
     shims = work / 'fault-shims'
     shims.mkdir()
-    real_git = shutil.which('git')
+    real_git = selected_git()
     if os.path.realpath(real_git) == '/usr/bin/git':
         selected = run(['/usr/bin/xcode-select', '--print-path'], work)
         assert selected.returncode == 0, result(selected)

@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261203-193206",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/main-guard.md: Once `~/.claude/settings.json` no longer names `harness/hooks/main_commit_guard.py`, delete that file. Deleted earlier, it would block every Bash call of the running sessions that still run it (f-ah-20261112-211115).",
+  "summary_date": "2026-12-03"
+}

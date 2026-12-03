@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261203-193205",
+  "question": "Which implementation specification did the owner adopt?",
+  "choice": "Adopt docs/specs/main-guard.md as the implementation authority; SHA-256 b8a8562df5b46418fa1d9775f1509ab6450d75749c6ff536b8a6e193342f508f.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-12-03; actor=owner; model=UNKNOWN; basis=/adopt main-guard yolo; note=Agent sessions' git is limited to listed commands in configured repositories; kind=spec"
+}

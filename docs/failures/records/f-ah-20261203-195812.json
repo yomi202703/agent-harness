@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261203-195812",
+  "premise": "The first git on PATH that is not a copy of the guard is the real git, so handing a call to it ends the call.",
+  "source": "docs/specs/main-guard.md Scope item 1 (\"the real git, the first `git` on `PATH` that is not a copy of this script\")",
+  "broke": "With the guard first on PATH, harness/leak-check/tests/no_writes.py took shutil.which(\"git\") (the guard), put a shell shim ahead of it on PATH that execs that path, and the scan under the shim never ended: subprocess.TimeoutExpired after 600 seconds.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-03; actor=claude; model=claude-sonnet-5-5; kind=observed; observed=2026-12-03; git=e59c6986e@investigate-main-guard; run=lane 142633-1 round 1"
+}

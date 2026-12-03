@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261203-195811",
+  "premise": "The harness scripts outside the list in main-guard Scope item 4 run only listed git in configured repositories.",
+  "source": "docs/specs/main-guard.md Scope item 4 (\"The other scripts of the harness run only listed git in configured repositories (read 2026-12-03 on main, 49bd40fc8) and keep the mark.\")",
+  "broke": "Reading the call path on base e59c6986e: harness/workers/scripts/round.py calls _spec.landing_input, which loads harness/farm/integrate.py and calls publish_ready in the round process with the main worktree as repo; it runs git push there for hosted services and git update-ref there for local hosting, and neither is listed for the main worktree.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-03; actor=claude; model=claude-sonnet-5-5; kind=observed; observed=2026-12-03; git=e59c6986e@investigate-main-guard; run=lane 142633-1 round 1"
+}

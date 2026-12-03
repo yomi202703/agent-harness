@@ -1,0 +1,281 @@
+#!/usr/bin/env -S python3 -I -S
+# agent-harness:git-guard-script  (marks every copy; the real-git search skips them)
+"""git, limited to listed commands for agent sessions (docs/specs/main-guard.md).
+
+A call is judged when AGENT_HARNESS_GIT_GUARD is non-empty and the repository
+it runs in holds `.agent-harness.json` at the top of its main worktree. A
+judged call runs only when its subcommand is listed for the worktree it uses;
+every call that is not refused is replaced by the real git. The guard is
+against an agent's mistaken git, not against a way around it.
+
+Standard library only, Python 3.9 or later.
+"""
+import os
+import signal
+import sys
+
+MARK = "AGENT_HARNESS_GIT_GUARD"
+SELF_MARKER = b"agent-harness:git-guard-script"
+CONFIG = ".agent-harness.json"
+OWNER = "「私が結局避けたいのはmainが直接commitすることなんですよね。」 (owner, 2026-11-16)"
+
+# The lists, by subcommand name. Options and arguments are not looked at, save
+# for the reading forms below.
+READING = (
+    "status log shortlog show diff diff-tree diff-index diff-files range-diff grep blame describe "
+    "ls-files ls-tree ls-remote cat-file rev-parse rev-list name-rev merge-base cherry for-each-ref "
+    "show-ref show-branch check-ignore check-attr check-ref-format count-objects fsck var "
+    "verify-commit verify-tag archive patch-id interpret-trailers help version"
+).split()
+OBJECTS_ONLY = "hash-object write-tree commit-tree merge-tree".split()
+ALSO_MAIN = "fetch worktree branch tag clone init".split()
+MAIN = tuple(READING + OBJECTS_ONLY + ALSO_MAIN)
+LINKED_ONLY = tuple(
+    ("add rm mv commit restore reset clean apply am format-patch read-tree update-index "
+     "checkout switch merge rebase cherry-pick revert bisect "
+     "pull push").split()
+)
+ANY_FORM_LINKED = ("stash", "remote", "config")
+READING_FORMS = {
+    "config": "get, list, --get*, --list, -l, or one name and no value",
+    "remote": "nothing or -v, show, get-url",
+    "stash": "list, show",
+    "reflog": "nothing or an option first, show, list, exists",
+    "symbolic-ref": "one name and no target",
+}
+
+# git's global options that take their value as the next word.
+VALUED_GLOBALS = frozenset(
+    "-C -c --git-dir --work-tree --namespace --config-env --attr-source --shallow-file --super-prefix".split()
+)
+# Global options at which git prints and exits without running a subcommand.
+PRINTING_GLOBALS = frozenset("--exec-path --html-path --man-path --info-path".split())
+RENAMED_GLOBALS = {"-v": "version", "--version": "version", "-h": "help", "--help": "help"}
+
+# `git config` options that choose what is read and how it is printed.
+CONFIG_SWITCHES = frozenset(
+    "global system local worktree includes all regexp fixed-value null name-only show-origin show-scope "
+    "show-names".split()
+)
+CONFIG_VALUED = frozenset("file blob type default value url".split())
+CONFIG_TYPES = frozenset("bool int bool-or-int bool-or-str path expiry-date".split())
+CONFIG_ACTIONS = frozenset("--get --get-all --get-regexp --get-urlmatch --get-color --get-colorbool --list".split())
+SYMBOLIC_REF_OPTIONS = frozenset("-q --quiet --short --recurse --no-recurse".split())
+
+
+def split_call(argv):
+    """(global options, subcommand or None, the arguments after it)."""
+    index = 0
+    while index < len(argv):
+        word = argv[index]
+        if word in RENAMED_GLOBALS:
+            return argv[:index], RENAMED_GLOBALS[word], argv[index + 1:]
+        if word in PRINTING_GLOBALS or word.startswith("--list-cmds="):
+            return argv[:index], None, []
+        if not word.startswith("-"):
+            return argv[:index], word, argv[index + 1:]
+        index += 2 if word in VALUED_GLOBALS else 1
+    return argv, None, []
+
+
+def config_option(word):
+    """(whether a `git config` option only reads or prints, whether the next word is its value)."""
+    if word.startswith("--"):
+        name, joined, _ = word[2:].partition("=")
+        if name in CONFIG_VALUED:
+            return True, not joined
+        if joined:
+            return False, False
+        if name.startswith("no-"):
+            return name[3:] in CONFIG_SWITCHES | CONFIG_VALUED | {"type"}, False
+        return name in CONFIG_SWITCHES or name in CONFIG_TYPES, False
+    # A short cluster, as -lz, -f FILE or -fFILE.
+    for position, letter in enumerate(word[1:], 1):
+        if letter in "ft":
+            return True, position == len(word) - 1
+        if letter not in "lz":
+            return False, False
+    return len(word) > 1, False
+
+
+def reading_config(args):
+    # git takes `get` and `list` as subcommands only as the first word; their
+    # options may follow. Otherwise it stops reading options at the first
+    # non-option, so a later `--global` is a value that would be written.
+    subcommand = bool(args) and args[0] in ("get", "list")
+    index, action, positionals = 1 if subcommand else 0, subcommand, []
+    while index < len(args):
+        word = args[index]
+        if word == "--":
+            positionals += args[index + 1:]
+            break
+        if not word.startswith("-") or word == "-":
+            if not subcommand:
+                positionals += args[index:]
+                break
+        elif not subcommand and word in CONFIG_ACTIONS:
+            action = True
+        elif not subcommand and "l" in word and set(word[1:]) <= {"l", "z"}:
+            action = True
+        else:
+            reads, takes_next = config_option(word)
+            if not reads:
+                return False
+            index += takes_next
+        index += 1
+    # A name holds a dot, which keeps words such as `edit` out of this form.
+    return action or (len(positionals) == 1 and "." in positionals[0])
+
+
+def reading_form(subcommand, args):
+    """Whether a call of one of the five subcommands is in a reading form."""
+    if subcommand == "config":
+        return reading_config(args)
+    if subcommand == "remote":
+        return args in ([], ["-v"]) or args[0] in ("show", "get-url")
+    if subcommand == "stash":
+        return bool(args) and args[0] in ("list", "show")
+    if subcommand == "reflog":
+        return not args or args[0].startswith("-") or args[0] in ("show", "list", "exists")
+    if subcommand == "symbolic-ref":
+        end = args.index("--") if "--" in args else len(args)
+        options = [word for word in args[:end] if word.startswith("-")]
+        names = [word for word in args[:end] if not word.startswith("-")] + args[end + 1:]
+        return len(names) == 1 and set(options) <= SYMBOLIC_REF_OPTIONS
+    return False
+
+
+def is_copy(path):
+    """Whether `path` is this script or a copy of it, from this tree or another."""
+    try:
+        if os.path.samefile(path, __file__):
+            return True
+        with open(path, "rb") as handle:
+            return SELF_MARKER in handle.read(256)
+    except OSError:
+        return False
+
+
+def real_git():
+    for directory in os.environ.get("PATH", os.defpath).split(os.pathsep):
+        candidate = os.path.join(directory or ".", "git")
+        if os.path.isfile(candidate) and os.access(candidate, os.X_OK) and not is_copy(candidate):
+            return candidate
+    return None
+
+
+def configured_worktree(git, options):
+    """'main' or 'linked' for a call in a configured repository, else None."""
+    import subprocess
+
+    def ask(*words):
+        # The call's own directory, environment and global options.
+        done = subprocess.run([git, *options, *words], stdin=subprocess.DEVNULL, capture_output=True)
+        return os.fsdecode(done.stdout).rstrip("\n").split("\n") if done.returncode == 0 else None
+
+    found = ask("rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir")
+    if found is None:
+        return None
+    git_dir, common = found
+    in_main = os.path.samefile(git_dir, common)
+    top = None
+    if os.path.basename(common) == ".git":
+        top = os.path.dirname(common)
+    else:
+        # A submodule names its worktree in its configuration; a repository
+        # made with --separate-git-dir is found from its main worktree only.
+        set_to = ask("config", "--file", os.path.join(common, "config"), "--get", "core.worktree")
+        if set_to:
+            top = os.path.join(common, set_to[0])
+        elif in_main:
+            shown = ask("rev-parse", "--show-toplevel")
+            top = shown[0] if shown else None
+    if top is None or not os.path.exists(os.path.join(top, CONFIG)):
+        return None
+    return "main" if in_main else "linked"
+
+
+def listing(worktree):
+    names = list(MAIN)
+    limited = list(READING_FORMS)
+    if worktree == "linked":
+        names += [*LINKED_ONLY, *ANY_FORM_LINKED]
+        limited = [name for name in limited if name not in ANY_FORM_LINKED]
+    forms = "; ".join(f"{name} ({READING_FORMS[name]})" for name in limited)
+    return f"{' '.join(names)}; a call with no subcommand; and, in their reading forms only: {forms}"
+
+
+def refusal(subcommand, worktree):
+    where, whose = (("the main worktree", "the main worktree's list") if worktree == "main"
+                    else ("a linked worktree", "the linked worktrees' list"))
+    text = (f"git-guard: refused `git {subcommand}` in {where} of a repository configured by {CONFIG}: "
+            f"{whose} applied, and it does not list this call.\n"
+            f"It holds: {listing(worktree)}.\n")
+    if worktree == "main":
+        scripts = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))),
+                               "scripts")
+        text += (
+            "A main session does not commit itself; a commit is made by the script that writes or carries "
+            f"what is committed. A decision or failure record, `python3 {scripts}/new_decision.py "
+            "unit|relation|failure`, which commits and lands it; the records left in the main checkout, "
+            f"`python3 {scripts}/records.py carry`; an idea row, `python3 {scripts}/todo_v3.py idea "
+            "--summary TEXT`. Other work is committed in a lane or investigation worktree by the session "
+            f"started there. {OWNER}\n"
+        )
+    return text
+
+
+def judge(argv, git):
+    """The refusal of this call, or None when it runs."""
+    if not os.environ.get(MARK):
+        return None
+    options, subcommand, args = split_call(argv)
+    # What the main worktree's list holds runs everywhere, so git is not asked.
+    if subcommand is None or subcommand in MAIN:
+        return None
+    if subcommand in READING_FORMS and reading_form(subcommand, args):
+        return None
+    worktree = configured_worktree(git, options)
+    if worktree is None:
+        return None
+    if worktree == "linked" and (subcommand in LINKED_ONLY or subcommand in ANY_FORM_LINKED):
+        return None
+    return refusal(subcommand, worktree)
+
+
+def say(text):
+    """Write to standard error as UTF-8, whatever the locale; a closed one is let be."""
+    try:
+        os.write(2, text.encode("utf-8", "backslashreplace"))
+    except OSError:
+        pass
+
+
+def main(argv):
+    if signal.getsignal(signal.SIGINT) is signal.default_int_handler:
+        signal.signal(signal.SIGINT, signal.SIG_DFL)
+    git = real_git()
+    if git is None:
+        say("git-guard: no real git on PATH\n")
+        return 127
+    try:
+        refused = judge(argv, git)
+    except Exception as error:
+        fault = " ".join(f"{type(error).__name__}: {error}".split())
+        say(f"git-guard: fault before judging, running git unjudged: {fault}\n")
+        refused = None
+    if refused is not None:
+        say(refused)
+        return 128
+    # Python ignores these two at start; git and what it starts get the default.
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+    signal.signal(signal.SIGXFSZ, signal.SIG_DFL)
+    try:
+        os.execv(git, [git, *argv])
+    except OSError as error:
+        say(f"git-guard: cannot run {git}: {error}\n")
+        return 126
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
