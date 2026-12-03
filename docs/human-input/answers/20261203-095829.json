@@ -1,0 +1,5 @@
+{
+  "input": "ae598e35c2a0b9f2e0cb",
+  "answer": "Rerun. Round 8 started at 09:41:49 JST with the lane's scripts from before it merged main c6223f060 (row-queue, which removes the row field p; merged into the lane at 09:43:26 as 01f220075). Main's rows now hold records without p, which only that older scripts/todo_v3.py refuses. The next round loads the lane's current scripts, which read them; nothing in the lane's own work needs to change for this stop.",
+  "closed_at": "2026-12-03T09:58:29.516449+09:00"
+}

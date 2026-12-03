@@ -1235,6 +1235,11 @@ class Farm:
             if self.asked_before_reboot(record):
                 self.brief_answer(root, lane, item, f"Round {record['round']} crossed a reboot at stage "
                                   f"{record['stage']} while its worker's question was open: {item['decision']}", words)
+            elif 'outside_choice' not in record:
+                # Stored before docs/specs/model-choice.md: its worker is not resumed (item 3). round.py
+                # refuses the round, and the next round's workers are told the answer.
+                self.brief_answer(root, lane, item, item['decision'], words)
+                flags = ['--resume']
             else:
                 return self.deliver(root, lane, row, hkey, item, record, words, old_key)
         elif resume == 'blocked':

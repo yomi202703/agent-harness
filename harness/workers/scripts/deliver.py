@@ -35,15 +35,22 @@ import review_summary as V  # noqa: E402
 import _reports as P
 import _start as S  # noqa: E402
 import _spec
+import providers
 
 VERB = "deliver"
 DEFAULT_TIMEOUT_MS = 15000
 DEFAULT_PROMPT_TIMEOUT_MS = 30000
 
 
+def queues_later_prompts(kind) -> bool:
+    entry = providers.PROVIDERS.get(kind)
+    return entry is not None and entry.later_prompt == "codex-queue"
+
+
 def send_prompt(target: str, text: str, timeout_ms: int, entry: dict | None = None) -> dict:
-    """A later prompt: Codex requires its thread; other kinds use typed keys."""
-    if entry and entry.get("kind") == "codex":
+    """A later prompt, by the route of the worker's provider: a thread queue
+    (Codex, which requires its thread) or herdr's agent prompt (typed keys)."""
+    if entry and queues_later_prompts(entry.get("kind")):
         if not entry.get("codex_thread"):
             # Typed Enter can leave Codex's composer unsent even while the
             # worker is working, so its status cannot confirm this prompt.
@@ -138,7 +145,7 @@ def _launch(args, selected: dict, text: str, delivery: "Delivery", measure: dict
             error("occupied", f"pane {pane}'s shell is not idle (foreground {busy}); nothing sent, "
                   "the entry stays deferred, so deliver can be rerun", event=F.TRANSIENT_FAILURE, extra=measure)
         try:
-            S.write_script(script, [kind, *selected.get("agent_argv", []), line])
+            S.write_script(script, [providers.get(kind).executable, *selected.get("agent_argv", []), line])
         except FileExistsError:
             error("launch_script_exists", f"{script} already exists for a deferred entry; nothing sent",
                   exit_code=2, extra=measure)
@@ -189,7 +196,7 @@ def _launch(args, selected: dict, text: str, delivery: "Delivery", measure: dict
         # still leaves a started entry: wait_any watches it and no rerun launches it again.
         record_start(args.created_file, args.attempt_id, **fields)
         selected.update(fields)
-        if kind == "codex" and seen["confirmed_by"] == "process_argv":
+        if queues_later_prompts(kind) and seen["confirmed_by"] == "process_argv":
             # Only a launch tied to its process names the pane's thread.
             with C.stage("codex_thread"):
                 thread = S.find_codex_thread(brief_path, selected["submitted_epoch"])
@@ -515,7 +522,7 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
         after = evidence()
         return after is not None and after != before and (after[0] or after[1] is not None)
 
-    if (selected and selected.get("kind") == "codex" and not selected.get("codex_thread")
+    if (selected and queues_later_prompts(selected.get("kind")) and not selected.get("codex_thread")
             and selected.get("brief_file") and selected.get("submitted_epoch") is not None):
         # A launch confirmed by its report, or one whose lookup ran out, still
         # names its thread by the brief path; one probe, its rollout is written by now.

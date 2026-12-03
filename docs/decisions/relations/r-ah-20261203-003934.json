@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261203-003934",
+  "subject": "d-ah-20261203-003916",
+  "type": "supersedes",
+  "object": "d-ah-20261026-125053",
+  "description": "Replaces bare Opus as the Claude outside check with the outside role's chosen Claude model and effort.",
+  "extent": "partial",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; basis=docs/specs/model-choice.md item 7; kind=spec"
+}

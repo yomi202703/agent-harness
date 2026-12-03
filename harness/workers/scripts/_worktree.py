@@ -61,20 +61,6 @@ def git(cwd: str | Path, *args: str, check: bool = True) -> subprocess.Completed
     return proc
 
 
-def workflow_runtime(cwd: str | Path) -> str:
-    """The repository's runtime choice, shared by its linked worktrees."""
-    key = "agent-harness.workflowRuntime"
-    result = git(cwd, "config", "--local", "--get", key, check=False)
-    if result.returncode == 1 and not result.stderr:
-        return "auto"
-    if result.returncode:
-        raise ValueError(f"git config {key}: {result.stderr.strip()}")
-    runtime = result.stdout.strip()
-    if runtime not in ("auto", "codex"):
-        raise ValueError(f"{key} must be auto or codex, got {runtime!r}")
-    return runtime
-
-
 def repo_root(cwd: str | Path) -> Path | None:
     proc = git(cwd, "rev-parse", "--show-toplevel", check=False)
     if proc.returncode != 0:

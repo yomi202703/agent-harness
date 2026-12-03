@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261203-002054",
+  "spec": null,
+  "status": "after",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261129-002752"
+  ],
+  "reason": "",
+  "summary": "Investigate adding agy (Antigravity CLI) as a third provider of the provider table, for the roles where it can run. This investigation measured agy 1.5.19 on 2026-11-29 and found, among others: - in a herdr pane, agy stops on a folder-trust prompt in every folder and worktree it has not seen, even under a trusted parent, while print mode (`-p`) asks nothing; - in `--input-format stream-json`, a prompt given with `-p` is dropped, and the prompt goes on stdin; - a message longer than about 190 KB is cut without notice (185,000 bytes reached it whole, 200,000 did not); - print mode offers no page-fetch tool, though `init` lists `read_url_content`, so it reads the web only through `search_web`; - a model name with an effort suffix refuses a different `--effort`; - permission rules live in `~/.gemini/antigravity-cli/settings.json`, and a check can run under a HOME of its own holding a `Library` link. The same investigation decides whether agy may be the `investigate` provider. The owner put agy out of this work on 2026-11-29 (「agy流石にキモすぎるな」, 「followupsにするかぁ」), having earlier asked for it as a candidate (「サブスク系claude, サブスク系codex, サブスク系agy」).",
+  "summary_date": "2026-12-03"
+}

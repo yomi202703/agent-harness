@@ -21,6 +21,7 @@ import _run_state as R
 import _reports as P
 import _worker_failure as F
 import spawn
+import smoke_live
 import deliver
 import wait_any as A
 import cleanup
@@ -59,6 +60,16 @@ def worker(tmp_path, name='writer'):
     return entry
 
 
+CHOSEN = ['--model', 'claude-opus-5-5', '--effort', 'high']
+ROLE_CHOICE = dict(provider='claude', model='claude-opus-5-5', effort='high')
+
+
+@pytest.fixture(autouse=True)
+def offered(monkeypatch):
+    """No Supervisor answers here: every choice counts as offered."""
+    monkeypatch.setattr(spawn.providers, 'require_offered', lambda role, choice: None)
+
+
 def agent(entry, status='done', **changes):
     return dict(exit=0, json={'result': {'agent': dict(
         {'name': entry['name'], 'pane_id': entry['pane_id'], 'tab_id': entry['tab_id'],
@@ -89,7 +100,7 @@ def test_a_refused_tab_create_withdraws_its_dispatch_and_a_timeout_keeps_it(monk
         return subprocess.CompletedProcess(argv, exit_code, json.dumps(body), '')
 
     monkeypatch.setattr(C, '_herdr_process', herdr)
-    args = ['--name', 'guard-worker', '--kind', 'claude', '--cwd', str(tmp_path), '--created-file', str(path), '--']
+    args = ['--name', 'guard-worker', '--kind', 'claude', '--cwd', str(tmp_path), '--created-file', str(path), *CHOSEN]
     code, value = invoke(spawn.main, args)
     assert code != 0 and value['error']['code'] == 'error'
     assert not C.load_ledger(str(path))['dispatches'], 'a definite refusal created no tab'
@@ -98,7 +109,7 @@ def test_a_refused_tab_create_withdraws_its_dispatch_and_a_timeout_keeps_it(monk
     assert code == 0 and value['result']['tab_id'] == 'guard-tab'
 
     answers['tab'] = 'timeout'
-    timed = args[:-1] + ['--attempt-number', '2', '--']
+    timed = args + ['--attempt-number', '2']
     code, value = invoke(spawn.main, timed)
     assert code != 0 and value['error']['code'] == 'error'
     calls = len(events)
@@ -124,7 +135,7 @@ def test_a_tab_create_herdr_could_not_launch_withdraws_its_dispatch(monkeypatch,
         return subprocess.CompletedProcess(argv, 0, json.dumps(body), '')
 
     monkeypatch.setattr(C, '_herdr_process', herdr)
-    args = ['--name', 'guard-worker', '--kind', 'claude', '--cwd', str(tmp_path), '--created-file', str(path), '--']
+    args = ['--name', 'guard-worker', '--kind', 'claude', '--cwd', str(tmp_path), '--created-file', str(path), *CHOSEN]
     code, value = invoke(spawn.main, args)
     assert code != 0 and value['error']['code'] == 'error'
     assert not C.load_ledger(str(path))['dispatches'], 'a herdr that could not run created no tab'
@@ -218,7 +229,7 @@ def test_a_recorded_dispatch_on_a_cleaned_ledger_is_refused_as_the_cleaned_ledge
         raise AssertionError(argv)
 
     monkeypatch.setattr(C, '_herdr_process', boundary)
-    args = ['--name', 'guard-worker', '--kind', 'claude', '--cwd', str(tmp_path), '--created-file', str(path), '--']
+    args = ['--name', 'guard-worker', '--kind', 'claude', '--cwd', str(tmp_path), '--created-file', str(path), *CHOSEN]
     with pytest.raises(Interrupted):
         spawn.main(args)
     C.write_ledger(str(path), dict(C.load_ledger(str(path)), cleaned_at=C.now_iso()))
@@ -252,7 +263,7 @@ def test_a_corrupt_idle_marker_restarts_its_hold_and_a_spawn_timeout_names_its_a
         raise AssertionError(argv)
     monkeypatch.setattr(C, '_herdr_process', boundary)
     code, value = invoke(spawn.main, ['--name', 'guard-worker', '--kind', 'claude', '--cwd', tmp_path,
-                                      '--created-file', path, '--start-now', '--'])
+                                      '--created-file', path, '--start-now', *CHOSEN])
     assert value['error']['code'] == 'timeout', value
     recorded = C.load_ledger(str(path))['created'][0]['attempt_id']
     assert value['error'].get('attempt_id') == recorded, 'the timeout envelope names the attempt cleanup.py takes'
@@ -262,8 +273,9 @@ def test_round_closes_the_reviewer_tab_before_the_outside_check(monkeypatch, tmp
     """f-ah-20261023-023714: a finished reviewer's tab stayed open through a 6.5-hour outside check."""
     monkeypatch.setattr(ROUND, 'task_text', lambda *a: 'Approved assignment')
     args = SimpleNamespace(worktree=str(tmp_path), row='row', round_dir=str(tmp_path))
-    record = dict(round=1, loop_round=1, roles=['reviewer'], stage='review_summary', writer={},
-                  reviewer={'report': 'report', 'attempt_id': 'reviewer-attempt'},
+    record = dict(round=1, loop_round=1, roles=['reviewer'], stage='review_summary', writer=dict(ROLE_CHOICE),
+                  reviewer={**ROLE_CHOICE, 'report': 'report', 'attempt_id': 'reviewer-attempt'},
+                  outside_choice=dict(ROLE_CHOICE),
                   paths=dict(directory=str(tmp_path), ledger=str(tmp_path / 'ledger.json'),
                              task=str(tmp_path / 'task.txt')))
     calls = []
@@ -302,7 +314,8 @@ def test_rounds_on_different_lanes_get_distinct_worker_names(monkeypatch, tmp_pa
     for lane in ('docs-clear-1', 'docs-clear-ivy', 'docs-clear-1'):
         args = SimpleNamespace(worktree=str(tmp_path), row='row', round_dir=str(tmp_path),
                                lane=lane, timeout_ms=1000)
-        record = dict(round=1, loop_round=1, roles=['writer'], stage='allocated', writer={'kind': 'codex'}, reviewer={},
+        record = dict(round=1, loop_round=1, roles=['writer'], stage='allocated', writer=dict(ROLE_CHOICE), reviewer={},
+                      outside_choice=dict(ROLE_CHOICE),
                       paths=dict(directory=str(tmp_path), ledger=str(tmp_path / 'ledger.json'),
                                  task=str(tmp_path / 'task.txt')))
         with pytest.raises(Spawned):
@@ -402,3 +415,28 @@ def test_a_later_text_to_a_submitted_launch_is_sent_once_the_launch_is_confirmed
         "the launch's own brief is never submitted again"
     code, value = run('[main session] hello', 'blocked')
     assert code != 0 and sent == [], 'an unconfirmed launch is refused with nothing sent'
+
+
+@pytest.mark.parametrize('kind', ['claude', 'codex'])
+def test_a_live_smoke_given_no_model_names_one_to_spawn(monkeypatch, tmp_path, kind):
+    """The default smoke ended at spawn.py's choice_missing; a Codex one runs on codex-ops' pin."""
+    monkeypatch.setenv('HERDR_OPS_LIVE', '1')
+    monkeypatch.setattr(spawn.flags.codex_client, 'check_version', lambda *a, **k: '1.2.3')
+    monkeypatch.setattr(spawn.providers, 'committed_choice', lambda role, root=None: dict(ROLE_CHOICE))
+    asked = []
+    monkeypatch.setattr(spawn.providers, 'require_offered', lambda role, choice: asked.append(choice))
+    monkeypatch.setattr(C, '_herdr_process', lambda argv, timeout: subprocess.CompletedProcess(
+        argv, 1, json.dumps({'error': {'code': 'workspace_not_found', 'message': 'no such workspace'}}), ''))
+    refused = []
+
+    def step(run_dir, script, args, record_as=None):
+        if script != 'spawn':
+            return dict(exit=0, stdout={'result': {}})
+        code, value = invoke(spawn.main, args)
+        refused.append(value['error']['code'])
+        return dict(exit=code, stdout=value)
+    monkeypatch.setattr(smoke_live, 'step', step)
+    invoke(smoke_live.main, ['--out', tmp_path / 'out', '--runs', '1', '--kind', kind])
+    assert refused == ['error'], 'spawn.py went on to its first herdr call'
+    pin = spawn.flags.codex_client
+    assert asked == [ROLE_CHOICE if kind == 'claude' else dict(provider='codex', model=pin.MODEL, effort=pin.TUI_EFFORT)]

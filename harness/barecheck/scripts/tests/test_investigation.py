@@ -47,8 +47,11 @@ def interrupted(argv, *, cwd, env, timeout, input):
 
 codex_client.check_version = lambda bin: None
 codex_client._subprocess_runner = interrupted
+investigate.providers.committed_choice = lambda role, root=None: {
+    "provider": "codex", "model": "gpt-5.6-sol", "effort": "high"}
+investigate.providers.require_offered = lambda *args, **kwargs: None
 investigation = Path(sys.argv[1])
-investigate.bare_check(investigation, "docs/specs/example.md", b"## Scope\\n", runtime="codex")
+investigate.bare_check(investigation, "docs/specs/example.md", b"## Scope\\n")
 """,
             str(investigation),
             str(observed),
@@ -89,6 +92,7 @@ def test_codex_review_omits_checkout_skills_with_project_tmpdir(tmp_path, monkey
     monkeypatch.setenv("CODEX_HOME", str(owner))
     investigation = repo / "_dev/explore/example"
     investigation.mkdir(parents=True)
+    (investigation / "status.json").write_text("{}")
 
     def review(argv, *, cwd, env, timeout, input):
         prompt = subprocess.check_output(
@@ -102,9 +106,10 @@ def test_codex_review_omits_checkout_skills_with_project_tmpdir(tmp_path, monkey
         return 0, "\n".join(map(json.dumps, events)), ""
 
     monkeypatch.setattr(codex_client, "_subprocess_runner", review)
-    record, _ = investigate.bare_check(
-        investigation, "docs/specs/example.md", b"## Scope\n", runtime="codex"
-    )
+    monkeypatch.setattr(investigate.providers, "committed_choice", lambda role, root=None: {
+        "provider": "codex", "model": "gpt-5.6-sol", "effort": "high"})
+    monkeypatch.setattr(investigate.providers, "require_offered", lambda *args, **kwargs: None)
+    record, _ = investigate.bare_check(investigation, "docs/specs/example.md", b"## Scope\n")
     assert record["state"] == "completed", record
 
 

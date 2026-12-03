@@ -130,8 +130,19 @@ print(json.dumps(dict(result=result)))
     spec.loader.exec_module(r)
     ledger = tmp_path / 'run' / 'ledger.json'
     ledger.parent.mkdir()
+    # The real spawn.py runs as a child; what the provider offers is not what
+    # this guards, and no Supervisor answers here.
+    stand_in = ('import os, runpy, sys; sys.argv = sys.argv[1:]; sys.path.insert(0, os.path.dirname(sys.argv[0])); '
+                'import providers; providers.require_offered = lambda *a, **k: None; '
+                'runpy.run_path(sys.argv[0], run_name="__main__")')
+    def run_child(script, opts):
+        proc = subprocess.run([sys.executable, '-c', stand_in, str(r.SCRIPTS / script), *map(str, opts)],
+                              capture_output=True, text=True)
+        return proc.returncode, proc.stdout
+    monkeypatch.setattr(r, 'run_child', run_child)
     args = SimpleNamespace(worktree=str(lane), row='row')
-    record = dict(round=number, loop_round=number+offset, **{role: dict(kind='claude')})
+    record = dict(round=number, loop_round=number+offset,
+                  **{role: dict(provider='claude', model='claude-opus-5-5', effort='high')})
     result = r.spawn_worker(args, record, role, 'worker-' + role, ledger)
     entry = json.loads(ledger.read_text())['created'][0]
     assert entry['role'] == role and entry['round'] == number and entry['loop_round'] == number+offset

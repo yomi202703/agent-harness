@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261129-002752",
+  "spec": "docs/specs/model-choice.md",
+  "status": "open",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "Choose each worker's model explicitly and remove the runtime exceptions around it. The owner, 2026-11-29, seeing a lane reviewer run on Opus: 「本来、とかじゃなくなるようにしたいんだよな。そういう無駄な実装が増えているように感じる。やりたいのはmodel自体を変える、既定でsonnet & bare opus、というかんじが良いだろうって。pausedとかも全部削除だな。そういう例外みたいなのをなくす作業が必要だろう。codexの枠がどうとかではないんだよね。」 Today a lane's reviewer is meant to be the other runtime than its writer (harness/workers/scripts/round.py:1110), but while _dev/farm/codex-paused exists (since 2026-11-08, f-ah-20261107-225425) C.family turns every Codex worker and outside check into Claude (harness/workers/scripts/_common.py:696-703); the farm passes no model, so Claude workers run on ~/.claude/settings.json's default (opus). The pause and pairing are read in _common.py, _worktree.py, round.py, outside_check.py and scripts/investigate.py. Wanted: workers default to Sonnet, bare checks run on Opus, chosen by name rather than by fallback, with the pause file and the cross-runtime pairing exceptions removed.",
+  "summary_date": "2026-11-29",
+  "session": "dbd2349a-db04-4d96-93c6-16eba676da32",
+  "runtime": "claude"
+}

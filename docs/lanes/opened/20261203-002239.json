@@ -1,0 +1,11 @@
+{
+  "lane": "002752-1",
+  "worktree": "~/harness/investigate-model-choice",
+  "contract": "contracts/002752-1.toml",
+  "contract_sha256": "b80f6581e96a6e75561851e77b79cc56d735400d36578f5febf0d6dae24d4e52",
+  "base_commit": "0c9695acebafe4f6727a1c3413afd0fa41f48636",
+  "opened_at": "2026-12-02T15:22:39Z",
+  "row_id": "t-ah-20261129-002752",
+  "spec": "docs/specs/model-choice.md",
+  "admitted": "8a96ed290dadda57b451697af4445b83131abce4"
+}

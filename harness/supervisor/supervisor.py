@@ -40,7 +40,7 @@ import store as registry_store  # noqa: E402
 # late_tie_seconds: watched time after a wake fault during which a working
 # of that binding is still tied to the attempt (item 10).
 DEFAULTS = dict(reconcile_seconds=30, herdr_seconds=5, wake_seconds=60, stall_seconds=900, late_tie_seconds=60,
-                history_limit=500, event_retention_seconds=30 * 86400, monitor_seconds=60)
+                history_limit=500, event_retention_seconds=30 * 86400, monitor_seconds=60, models_seconds=3600)
 # Scheduled work the Supervisor owns (docs/specs/supervisor-owns.md item 1):
 # monitor.py once every monitor_seconds, and these launchd jobs it replaced
 # are booted out and their installed plist files removed when it starts.
@@ -523,6 +523,9 @@ class Supervisor:
         # since it started, and the requests their answers or withdrawals
         # name. A record file is written once and never rewritten (item 6).
         self.queue_seen, self.queue_closed = {}, {}
+        # Per provider, in this process's memory only: the last read of what it
+        # offers, or only why that read was unreadable (model-choice item 1).
+        self.model_lists = {}
         self.settings = DEFAULTS | (settings or {})
         self.registry.trim = self.trim
         self.generation = uuid.uuid4().hex
@@ -1400,6 +1403,10 @@ class Supervisor:
             return dict(state=self.s, running=self.start, answering=True, lock_held=True, process_identity_verified=True, **audit_sections(self.s, self.directory))
         if op == 'show':
             return dict(text=self.show(message['key'], pid))
+        if op == 'model_lists':
+            if not self.model_lists:
+                raise ValueError('this Supervisor has read no list of what the providers offer')
+            return dict(lists=self.model_lists)
         event = message.get('event_id')
         if event and event in self.s['events']:
             return dict(duplicate=True)
@@ -1749,6 +1756,51 @@ class Resident:
         # Set only by SIGTERM or SIGINT, the stop that tells nobody (item 6).
         self.stopped = False
         self.last_rotation = 0
+        # The hourly model job (harness/supervisor/models_job.py) and the end of
+        # its first list read, which a model_lists request waits for.
+        self.models = self.models_task = None
+        self.last_models = 0
+        self.lists_ready = asyncio.Event()
+
+    @property
+    def lists(self):
+        return self.engine.model_lists
+
+    def start_models(self):
+        """The job is scheduled as monitor.py is: its production commands without
+        --config, else only the commands the file names (`model_job`)."""
+        commands = self.scheduled('model_job', 'production')
+        if not commands:
+            self.lists_ready.set()
+            return
+        import models_job
+        if commands == 'production':
+            commands = models_job.default_commands()
+        self.models = models_job.Job(self, commands, checkout=self.farm_checkout(),
+                                     limits=self.config.get('model_job_limits'))
+
+    async def run_models(self):
+        try:
+            await self.models.run()
+            self.engine.fault('models', 'pass')
+        except Exception as error:
+            self.engine.fault('models', 'pass', f'{type(error).__name__}: {error}')
+            self.serve_error(f'model job: {type(error).__name__}: {error}')
+        finally:
+            # A pass that ended without a read leaves no request waiting.
+            self.lists_ready.set()
+        with self.stalls.part('save'):
+            self.engine.registry.save()
+        self.mark('models')
+
+    def schedule_models(self, now):
+        # One pass at a time; the next starts an interval after the previous one
+        # started, or as soon as it ends when that is later.
+        if not self.models or (self.models_task and not self.models_task.done()):
+            return
+        if now - self.last_models >= self.engine.settings['models_seconds']:
+            self.last_models = now
+            self.models_task = self.spawn('run_models', self.run_models())
 
     def mark(self, cause, op=None):
         """Set `changed`, keeping what set it for the pass that reads it."""
@@ -1868,10 +1920,13 @@ class Resident:
         self.farm_thread.start()
 
     async def send_one(self, session, work, text):
+        """Whether the notice was sent."""
         try:
             await asyncio.to_thread(send_notice, self.engine.directory, session, work, text)
         except Exception as exc:
             self.serve_error(f'notice to {session["key"]} failed: {type(exc).__name__}: {exc}')
+            return False
+        return True
 
     def stop_farm(self):
         if self.farm:
@@ -2443,6 +2498,9 @@ class Resident:
             message = json.loads(raw)
             if self.stalls.active is not None:
                 self.stalls.active.op = message.get('op')
+            if message.get('op') == 'model_lists':
+                # Answered once the first read since this start has ended.
+                await self.lists_ready.wait()
             began = time.perf_counter()
             try:
                 # The caller waits for this reply, so its chain is in the table.
@@ -2455,7 +2513,7 @@ class Resident:
             finally:
                 handled = time.perf_counter() - began
             response = dict(ok=True, **result)
-            if message.get('op') not in {'audit', 'identity', 'whoami'}:
+            if message.get('op') not in {'audit', 'identity', 'whoami', 'model_lists'}:
                 self.mark('request', message.get('op'))
         except (OSError, ValueError, KeyError, TypeError, asyncio.TimeoutError,
                 subprocess.SubprocessError) as error:
@@ -2576,6 +2634,8 @@ class Resident:
             os.chmod('control.sock', 0o600)
         sock.listen(128)
         sock.setblocking(False)
+        # Before the socket answers, so no model_lists request finds no job yet.
+        self.start_models()
         server = await asyncio.start_unix_server(
             lambda reader, writer: Timed(self.stalls, 'connection', self.connection(reader, writer)), sock=sock)
         loop = asyncio.get_running_loop()
@@ -2583,6 +2643,8 @@ class Resident:
         try:
             self.start_lock_watch()
             self.begin_pass('start')
+            # Its first pass starts before anything else is read: starts wait on its lists.
+            self.schedule_models(e.clock())
             with part('watch_files'):
                 self.watch_files()
             with part('reconcile'):
@@ -2640,6 +2702,7 @@ class Resident:
                     e.tick(e.watching and not gap)
                 with part('schedule_monitor'):
                     self.schedule_monitor(now)
+                    self.schedule_models(now)
                 with part('reserve'):
                     for attempt in list(e.s['attempts'].values()):
                         if attempt['phase'] in {'ended', 'timed_out'} and attempt['id'] not in self.followups:
@@ -2663,6 +2726,11 @@ class Resident:
             await asyncio.to_thread(self.stop_farm)
             self.files.close()
             server.close()
+            # Before the connections are waited for: a model_lists request waits on this job's first read.
+            if self.models_task:
+                self.models_task.cancel()
+                await asyncio.gather(self.models_task, return_exceptions=True)
+            self.lists_ready.set()
             await server.wait_closed()
             if self.subscription_task:
                 self.subscription_task.cancel()
@@ -2730,6 +2798,9 @@ def audit_sections(state, directory):
         usage_limit_holds=[dict(session=d['session'], notice=d['notice'], reset_at=d.get('reset_at'))
             for d in deliveries.values() if d.get('reset_at') and not d['confirmed']],
         usage_reads=state.get('usage', {}),
+        model_tries=list(state.get('model_tries', {}).values()),
+        # Each fault of the model job with the reason last met (model-choice item 6).
+        model_faults=[dict(command=k, **v) for k, v in state.get('model_reports', {}).items()],
         unprocessed_inbox=[p.name for p in (Path(directory) / 'inbox').glob('*.json')],
         refused_inbox=state.get('inbox_refused', [])[-10:])
 

@@ -22,6 +22,11 @@ more commits ahead with nothing uncommitted, the committed file carries the
 input, and the main tree's HEAD and status are what they were. The branch is
 then closed with `worktrees.py close --discard`, which is part of the stage. `pin_check` is a precondition, not a counted stage: it aborts the
 whole smoke with `pin_failed` rather than failing one run.
+
+spawn.py starts no worker on a CLI default, so a `--model` or `--effort` not
+given is filled in: on Codex from codex-ops' pin, since a smoke is none of the
+five workflow roles, and on Claude from the `writer` choice of models.toml while
+that names Claude.
 """
 from __future__ import annotations
 
@@ -37,6 +42,8 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _worker_failure as P  # noqa: E402
 import _common as C  # noqa: E402
+import codex_client  # noqa: E402
+import providers  # noqa: E402
 
 VERB = "smoke_live"
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -221,6 +228,26 @@ def close_writers(run_dir: str, repo: str, cleaned: dict) -> list[str]:
     return problems
 
 
+def fill_choice(args: argparse.Namespace) -> None:
+    """The model and effort spawn.py requires, where the caller named none."""
+    if args.model and args.effort:
+        return
+    if args.kind == "codex":
+        choice = {"model": codex_client.MODEL, "effort": codex_client.TUI_EFFORT}
+    elif args.kind == "claude":
+        try:
+            choice = providers.committed_choice("writer")
+        except providers.ChoiceRefused as exc:
+            C.emit_error(VERB, exc.code, f"{exc}; pass --model and --effort", exit_code=2)
+        if choice["provider"] != args.kind:
+            C.emit_error(VERB, "choice_missing", f"the writer role runs on {choice['provider']}; "
+                         "pass --model and --effort for a Claude smoke", exit_code=2)
+    else:
+        return
+    args.model = args.model or choice["model"]
+    args.effort = args.effort or choice["effort"]
+
+
 def write_summary(out: str, summary: dict) -> None:
     tmp = os.path.join(out, "summary.json.tmp")
     with open(tmp, "w", encoding="utf-8") as fh:
@@ -244,6 +271,7 @@ def main(argv: list[str] | None = None) -> None:
     C.require_herdr_env()
     if os.environ.get("HERDR_OPS_LIVE") != "1":
         C.emit_error(VERB, "not_live", "set HERDR_OPS_LIVE=1 to run the live smoke", exit_code=2)
+    fill_choice(args)
 
     out = os.path.abspath(args.out)
     repo = None

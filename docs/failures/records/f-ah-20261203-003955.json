@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261203-003955",
+  "premise": "Removing tests/test_codex_workflow.py::test_codex_workflow_keeps_all_roles_on_codex with the Codex-only mode drops only the guard of that mode and of codex-paused.",
+  "source": "docs/specs/model-choice.md item 8.",
+  "broke": "The test also asserted that an investigation review's CODEX_HOME holds no global AGENTS.md, the assertion its EVIDENCE.jsonl line records as RED for f-ah-20261120-151837; no other test in the tree asserts it.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-03; actor=lane writer; model=claude-sonnet-5-5; kind=spec-premise; observed=2026-12-03; git=8480aa1f8@investigate-model-choice; run=lane 002752-1 round 1"
+}

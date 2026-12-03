@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261203-003924",
+  "subject": "d-ah-20261203-003916",
+  "type": "supersedes",
+  "object": "d-ah-20261005-002700",
+  "description": "Moves the codex update from each Codex pane start to the Supervisor's hourly job; the TUI's update prompt stays off.",
+  "extent": "partial",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; basis=docs/specs/model-choice.md item 7; kind=spec"
+}

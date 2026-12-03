@@ -1,8 +1,10 @@
 """Agent argv builders imported by spawn.py. Not a CLI.
 
-Codex argv comes from codex-ops (codex_client.tui_args).
-Claude gets the worker settings of docs/specs/escalation.md item 7, and
-`--model` and `--effort` when the caller supplies them.
+Codex argv comes from codex-ops (codex_client.tui_args), with the model and
+effort of the role's choice in place of codex-ops' pin.
+Claude gets the settings every Claude role carries (docs/specs/model-choice.md
+item 1), the worker settings of docs/specs/escalation.md item 7 for a lane
+worker, and `--model` and `--effort` as chosen.
 """
 from __future__ import annotations
 
@@ -12,17 +14,12 @@ import codex_client  # scripts/codex_client.py -> ../../codex-ops/scripts/client
 
 CodexOpsError = codex_client.CodexOpsError
 
-def codex_args(model: str | None = None, effort: str | None = None) -> list[str]:
-    # codex-ops builds the argv and pins the model and effort
-    # (d-ah-20261119-175814; d-ah-20261119-181603).
-    # A caller may restate the pin but not change it. Both refusals, and the
-    # binary's, are CodexOpsError.
-    if ((model is not None and model != codex_client.MODEL)
-            or (effort is not None and effort != codex_client.TUI_EFFORT)):
-        raise codex_client.CodexOpsError(
-            "argument", f"codex runs codex-ops' pin {codex_client.MODEL}/{codex_client.TUI_EFFORT}, "
-            f"not {model or codex_client.MODEL}/{effort or codex_client.TUI_EFFORT}")
-    return codex_client.tui_args()
+
+def codex_args(model: str, effort: str) -> list[str]:
+    # codex-ops builds the argv; the role's choice takes the place of its pin
+    # (docs/specs/model-choice.md item 3). Both refusals, and the binary's,
+    # are CodexOpsError.
+    return codex_client.tui_args(choice={"model": model, "effort": effort})
 
 
 # A Claude Code worker does not end its turn to wait (docs/specs/escalation.md
@@ -35,31 +32,44 @@ CLAUDE_WORKER_ENV = {
 }
 CLAUDE_DENIED_TOOLS = ("Monitor", "Agent", "Workflow")
 
-
-def claude_args(model: str | None = None, effort: str | None = None) -> list[str]:
-    # The observed default is auto mode. A model id and an effort level,
-    # when the caller passes them, are `--model` and `--effort`, passed as
-    # given. The denied tools are one `=` word: the spaced form takes every
-    # later word, the prompt among them.
-    argv = ["--settings", json.dumps({"env": CLAUDE_WORKER_ENV}),
-            "--disallowedTools=" + ",".join(CLAUDE_DENIED_TOOLS)]
-    if model:
-        argv += ["--model", model]
-    if effort:
-        argv += ["--effort", effort]
-    return argv
+# What every Claude role carries in its `--settings` (docs/specs/model-choice.md
+# item 1): fast mode off entirely, `ultrathink` and the dynamic workflows
+# (the `Workflow` tool, the `ultracode` keyword and setting) turned off.
+CLAUDE_ROLE_ENV = {
+    "CLAUDE_CODE_DISABLE_FAST_MODE": "1",
+    "CLAUDE_CODE_DISABLE_ULTRATHINK": "1",
+    "CLAUDE_CODE_DISABLE_WORKFLOWS": "1",
+}
 
 
-def args_for(
-    kind: str,
-    model: str | None = None,
-    effort: str | None = None,
-) -> list[str]:
-    if kind == "codex":
-        # Omitted model and effort land on codex-ops' pin.
-        return codex_args(model, effort)
-    if kind == "claude":
-        return claude_args(model, effort)
-    if model or effort:
-        raise ValueError("kind")
-    return []
+def claude_role_settings(*, available_model: str | None = None, worker_env: dict | None = None) -> dict:
+    """The `--settings` object of a Claude role.
+
+    `fastMode` false and `switchModelsOnFlag` false (a request Claude flags is
+    not moved to another model) beside the role env. `available_model`, the
+    role's own model, becomes an `availableModels` allowlist holding only it,
+    which a pane worker and the Supervisor's try carry so that Claude Code
+    shows no model-switching choice and a chosen id the allowlist does not
+    match shows as another model in the transcript. The Supervisor's list read
+    and a `-p` check pass none.
+    """
+    settings = {"env": {**(worker_env or {}), **CLAUDE_ROLE_ENV},
+                "fastMode": False, "switchModelsOnFlag": False}
+    if available_model:
+        settings["availableModels"] = [available_model]
+    return settings
+
+
+def claude_args(model: str, effort: str, *, worker: bool = True) -> list[str]:
+    # The observed default is auto mode. The model id and the effort level are
+    # `--model` and `--effort`, passed as given. The denied tools are one `=`
+    # word: the spaced form takes every later word, the prompt among them.
+    # A lane worker also carries the worker env and denies Monitor, Agent and
+    # Workflow; the investigate agent (`worker=False`) keeps every tool but
+    # Workflow, which CLAUDE_CODE_DISABLE_WORKFLOWS removes.
+    settings = claude_role_settings(available_model=model,
+                                    worker_env=CLAUDE_WORKER_ENV if worker else None)
+    argv = ["--settings", json.dumps(settings)]
+    if worker:
+        argv.append("--disallowedTools=" + ",".join(CLAUDE_DENIED_TOOLS))
+    return argv + ["--model", model, "--effort", effort]

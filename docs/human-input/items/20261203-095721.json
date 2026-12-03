@@ -1,0 +1,20 @@
+{
+  "id": "ae598e35c2a0b9f2e0cb",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261129-002752"
+  ],
+  "lane": "002752-1",
+  "decision": "Round 8 of lane 002752-1 stopped at stage cleanup as died: landing_input: t-ah-20261129-173809: expected six required v3 fields and optional session/hold; missing=['p'], extra=[]\nThe lane is stopped until this item is answered; the answer starts its next round in the same round directory, and that round's workers are told this stop and the answer.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id ae598e35c2a0b9f2e0cb --text W`.",
+  "evidence": {
+    "exit_code": 2,
+    "stop_state": "died",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/002752-1/round-8.json",
+    "resume": "stop"
+  },
+  "created_at": "2026-12-03T09:57:21.470861+09:00",
+  "origin_writer": true,
+  "session": "dbd2349a-db04-4d96-93c6-16eba676da32",
+  "runtime": "claude"
+}
