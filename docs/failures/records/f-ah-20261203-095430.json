@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261203-095430",
+  "premise": "The fourteen scripts docs/specs/main-guard.md item 2 (the investigation's draft) lists as \"read 2026-12-02 across `scripts/`, `harness/` and `skills/*/scripts/`\" are the harness's entry points that can run a writing git in a main checkout, `harness/farm/controller.py` among them, and `scripts/todo_v3.py` `drop` itself runs `push --delete`, `update-ref -d` and `close_lane.py`.",
+  "source": "The main-guard investigation agent's own draft Spec, item 2, written 2026-12-02 18:15 +0900 in the worktree investigate-main-guard, whose base is 1271dae0a.",
+  "broke": "On 2026-12-03 `harness/farm/controller.py` was not on agent-harness main (88adb79e6): PR #568 (a7ed898c3), landed 2026-12-02 01:55 +0900, before the list was written, had removed it. `harness/farm/follow.py` `follow-main`, which runs `integrate.follow_remote` in the main checkout, was there and was not in the list, and `todo_v3.py` `drop` only wrote a state record.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-03; actor=investigate agent main-guard; model=claude-opus-5-5; kind=self-observed; observed=2026-12-03; git=88adb79e6"
+}
