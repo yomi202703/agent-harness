@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261203-095812",
+  "premise": "A lane round can read main's row records with the scripts it started with until it ends.",
+  "source": "The Supervisor's ESCALATION of 2026-12-03 for lane 002752-1 round 8, stage cleanup: \"landing_input: t-ah-20261129-173809: expected six required v3 fields and optional session/hold; missing=['p'], extra=[]\".",
+  "broke": "Round 8's round.py (pid 8500) began at 09:41:49 JST from the lane worktree, whose scripts/todo_v3.py still required the field p; row-queue (c6223f060, which removes p) had landed at 09:41:31 and the lane merged it only at 09:43:26 (01f220075). At 09:42 the main session's `todo_v3.py merge` wrote a record of t-ah-20261129-173809 without p, and at 09:57 the round's PR readiness step read main's rows with the scripts it had loaded and stopped on that record.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-03; actor=main session; model=claude-opus-5-5; kind=observation; observed=2026-12-03; basis=_dev/farm/rounds/002752-1/trace.jsonl, git reflog of main, git log of lane/002752-1; git=c31041716"
+}
