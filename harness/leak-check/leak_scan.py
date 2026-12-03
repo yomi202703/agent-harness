@@ -47,10 +47,26 @@ def enum_error(reason):
     sys.exit(2)
 
 
+def selected_git():
+    """The git PATH selects, looking past harness/git-guard/git, which only hands on to it."""
+    for directory in os.environ.get('PATH', os.defpath).split(os.pathsep):
+        found = shutil.which(os.path.join(directory or '.', 'git'))
+        if not found:
+            continue
+        try:
+            with open(found, 'rb') as handle:
+                if b'agent-harness:git-guard-script' in handle.read(256):
+                    continue
+        except OSError:
+            pass
+        return found
+    return ''
+
+
 # Apple's /usr/bin/git is an xcrun launcher, which can write a tool lookup
 # cache even for read-only Git commands. Resolve the selected tool without
 # invoking that launcher; preserve any other Git selected through PATH.
-if sys.platform == 'darwin' and os.path.realpath(shutil.which('git') or '') == '/usr/bin/git':
+if sys.platform == 'darwin' and os.path.realpath(selected_git()) == '/usr/bin/git':
     selected = subprocess.run(['/usr/bin/xcode-select', '--print-path'], capture_output=True)
     if selected.returncode:
         enum_error('git toolchain を解決できない')

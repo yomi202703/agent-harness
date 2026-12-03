@@ -44,6 +44,12 @@ REQUIRED_COMMANDS = (
 # Where xlsx_visual.py and build_docs.py look for soffice when it is not on PATH.
 SOFFICE_APP = Path("/Applications/LibreOffice.app/Contents/MacOS/soffice")
 ENV_REFERENCE = re.compile(r"\{env:([A-Za-z_][A-Za-z0-9_]*)\}")
+# The mark harness/git-guard/git judges by. Its one declaration is the [env]
+# table of harness/config/settings.toml (docs/specs/main-guard.md item 3).
+GUARD_MARK = "AGENT_HARNESS_GIT_GUARD"
+CODEX_SET_HEADER = re.compile(
+    r"(?m)^[ \t]*\[[ \t]*shell_environment_policy[ \t]*\.[ \t]*set[ \t]*\][ \t]*(?:#.*)?$"
+)
 
 
 @dataclass(frozen=True)
@@ -157,6 +163,73 @@ def replace_managed_mcp_block(text: str, block: str) -> str:
     return (stripped + "\n\n" if stripped else "") + suffix
 
 
+def place_codex_mark(text: str, value: str) -> str:
+    """Codex configuration text whose [shell_environment_policy.set] holds the mark.
+
+    Every other key stays as it is. It raises when the mark cannot be placed so
+    that it reaches Codex's commands: the table is written in a TOML form this
+    does not edit, or the policy's include_only patterns leave the mark out.
+    Codex applies include_only after `set`, and reads `*` and `?` in a pattern,
+    ignoring case (measured with `codex sandbox`, codex-cli 0.173.0).
+    """
+    def refuse(reason: str) -> SkillError:
+        return SkillError(
+            f"cannot place {GUARD_MARK} in Codex's [shell_environment_policy.set]: {reason}"
+        )
+
+    try:
+        parsed = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as error:
+        raise refuse(f"the Codex configuration is invalid TOML: {error}") from error
+    policy = parsed.get("shell_environment_policy", {})
+    if not isinstance(policy, dict) or not isinstance(policy.get("set", {}), dict):
+        raise refuse("the policy is written in another TOML form")
+    include = policy.get("include_only", [])
+    if include and not (isinstance(include, list) and any(
+        re.fullmatch(
+            "".join({"*": ".*", "?": "."}.get(char, re.escape(char)) for char in str(pattern)),
+            GUARD_MARK,
+            re.IGNORECASE,
+        )
+        for pattern in include
+    )):
+        raise refuse(f"the policy's include_only patterns leave it out: {include!r}")
+    if policy.get("set", {}).get(GUARD_MARK) == value:
+        return text
+    line = f"{GUARD_MARK} = {json.dumps(value)}"
+    header = CODEX_SET_HEADER.search(text)
+    if header:
+        following = re.compile(r"(?m)^[ \t]*\[").search(text, header.end())
+        end = following.start() if following else len(text)
+        body, replaced = re.subn(
+            rf"""(?m)^[ \t]*(["']?){GUARD_MARK}\1[ \t]*=.*$""",
+            lambda _: line, text[header.end():end],
+        )
+        if not replaced:
+            body = "\n" + line + (body or "\n")
+        result = text[:header.end()] + body + text[end:]
+    elif "set" not in policy:
+        stripped = text.rstrip()
+        result = (stripped + "\n\n" if stripped else "") + f"[shell_environment_policy.set]\n{line}\n"
+    else:
+        raise refuse("the table is written in another TOML form")
+    expected = tomllib.loads(text)
+    expected.setdefault("shell_environment_policy", {}).setdefault("set", {})[GUARD_MARK] = value
+    try:
+        placed = tomllib.loads(result)
+    except tomllib.TOMLDecodeError as error:
+        raise refuse("the table is written in another TOML form") from error
+    if placed != expected:
+        raise refuse("the table is written in another TOML form")
+    return result
+
+
+def codex_with_mark(text: str, claude_settings: dict[str, Any]) -> str:
+    """`text` with the mark Claude's declared env carries, if it declares one."""
+    value = claude_settings.get("env", {}).get(GUARD_MARK)
+    return place_codex_mark(text, value) if value else text
+
+
 def parse_semantic_version(text: str) -> tuple[int, int, int] | None:
     match = re.search(r"\b(\d+)\.(\d+)\.(\d+)\b", text)
     if not match:
@@ -250,6 +323,13 @@ class HarnessManager:
                 "claude/global",
                 self.repo / "harness" / "global" / "CLAUDE.md",
                 self.home / ".claude" / "CLAUDE.md",
+            ),
+            # Stands in front of git for agent sessions (docs/specs/main-guard.md);
+            # removing this link puts the real git back for every caller.
+            SurfaceEntry(
+                "bin/git",
+                self.repo / "harness" / "git-guard" / "git",
+                self.home / ".local" / "bin" / "git",
             ),
             # statusline.py imports quota_common as a sibling, which resolves
             # only because the dest is a symlink and Python takes sys.path[0] from
@@ -519,7 +599,9 @@ class HarnessManager:
             if codex_config_path.is_file()
             else ""
         )
-        merged_codex_config = replace_managed_mcp_block(codex_config, codex_mcp)
+        merged_codex_config = codex_with_mark(
+            replace_managed_mcp_block(codex_config, codex_mcp), claude_settings
+        )
         native_plans = skill_policy.native_plans(
             context, skill_modes,
             documents={'claude': merged_settings, 'codex': merged_codex_config},
@@ -654,6 +736,13 @@ class HarnessManager:
             atomic_write_json(txdir / "manifest.json", manifest)
             raise
 
+    def check_codex_mark(self) -> None:
+        """Fail before any change when the mark cannot reach Codex's commands."""
+        _, claude_settings, _, codex_mcp, _ = self._mutable_expected()
+        path = skill_policy.client('codex').path(self.home)
+        text = path.read_text(encoding="utf-8") if path.is_file() else ""
+        codex_with_mark(replace_managed_mcp_block(text, codex_mcp), claude_settings)
+
     def _discard_journal(self, group: dict) -> None:
         """A committed group's journal has no further use: the tree is in git."""
         for key in ("skill_transaction", "surface_transaction"):
@@ -678,6 +767,7 @@ class HarnessManager:
         path = self.repo / 'registry.toml'
         if path.read_text() != original:
             raise SkillError('registry changed while preparing the skill operation')
+        self.check_codex_mark()
         # Durable recovery record precedes the first source mutation, including
         # constructor/render/validation failures and process death in those stages.
         group = self._prepare_group(registry_edit={
@@ -723,6 +813,7 @@ class HarnessManager:
             raise SkillError(
                 "skill validation failed: " + json.dumps(validation, ensure_ascii=False)
             )
+        self.check_codex_mark()
         denylist_messages = move_leak_denylist(self.repo, dry_run)
         context = self.skills.identity_context()
         group = prepared_group or self._prepare_group(dry_run=dry_run)
@@ -1397,4 +1488,6 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    # Its git goes beyond what the git guard lists (docs/specs/main-guard.md item 4).
+    os.environ.pop("AGENT_HARNESS_GIT_GUARD", None)
     raise SystemExit(main())

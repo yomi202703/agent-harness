@@ -1300,6 +1300,10 @@ def publish_ready(repo, lane, record, fetch=True):
     and the caller's retry resumes here. With `fetch` false (a round's publish,
     which takes no turn) main is read from the ref already held (`tracked_main`).
     """
+    # The lane runner (harness/workers/scripts/round.py) calls this in its own
+    # process, which keeps the git guard's mark, and the push and the PR ref
+    # written here are this script's (docs/specs/main-guard.md item 4).
+    os.environ.pop("AGENT_HARNESS_GIT_GUARD", None)
     try:
         return _publish_ready(repo, lane, record, fetch=fetch)
     except (SystemExit, subprocess.SubprocessError) as exc:
@@ -1611,4 +1615,6 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    # Its git goes beyond what the git guard lists (docs/specs/main-guard.md item 4).
+    os.environ.pop("AGENT_HARNESS_GIT_GUARD", None)
     sys.exit(main())

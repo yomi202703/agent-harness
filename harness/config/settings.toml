@@ -42,10 +42,17 @@ disableSkillShellExecution = true
 # not listed below is drift and install removes it. That is why the table read
 # empty until 2026-07-30: nothing was meant to be here.
 #
-# CLAUDE_AUTOCOMPACT_PCT_OVERRIDE is the one entry, and it is here rather than
-# in the live settings.json for exactly the reason above: a hand-placed value
-# in a key the harness owns is popped by the next install, which is how the
-# first attempt at this vanished without anyone noticing. It sets auto
+# Two entries are declared, here rather than in the live settings.json for
+# exactly the reason above: a hand-placed value in a key the harness owns is
+# popped by the next install.
+#
+# AGENT_HARNESS_GIT_GUARD marks the commands an agent session runs, which is
+# what harness/git-guard/git judges (docs/specs/main-guard.md). It is also the
+# one declaration of the mark for Codex: install writes this entry alone into
+# [shell_environment_policy.set] of ~/.codex/config.toml.
+#
+# CLAUDE_AUTOCOMPACT_PCT_OVERRIDE is here for the reason above too: the first
+# attempt at it, placed by hand, vanished without anyone noticing. It sets auto
 # compaction to 30 per cent of the window (about 300K on opus[1m]) instead of
 # the default window - 13000 (about 987K), which 66 of 67 recorded compactions
 # never reached. The value read as 45 in d-ah-20260730-023 (superseded by d-ah-20260730-041) while the continuity
@@ -55,6 +62,7 @@ disableSkillShellExecution = true
 # testPctOverride inside the binary and a future release may drop it, which
 # would show up as compaction no longer firing.
 [env]
+AGENT_HARNESS_GIT_GUARD = "1"
 CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "30"
 
 # The registration, not the script: harnessctl already installs statusline.py

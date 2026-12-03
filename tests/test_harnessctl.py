@@ -56,6 +56,7 @@ targets = ["claude", "codex"]
             "harness/agents/claude/demo.md": "---\nname: demo\n---\n",
             "harness/agents/codex/demo.toml": 'name = "demo"\n',
             "harness/quota/quota_common.py": "CLAUDE_PCT_FIELD = 'used_percentage'\n",
+            "harness/git-guard/git": "raise SystemExit(0)\n",
             "harness/quota/statusline.py": "raise SystemExit(0)\n",
             "harness/quota/agent-quota.py": "raise SystemExit(0)\n",
             "harness/quota/governor.py": "raise SystemExit(0)\n",

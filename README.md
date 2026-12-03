@@ -23,6 +23,10 @@ rather than injected into every session as prose.
 - `harness/config/mcp.toml`: secret-free shared MCP declarations.
 - `harness/config/surfaces.toml`: supported capabilities and hook events per client.
 - `harness/machines/`: path, interpreter, and device overlays for each PC.
+- `harness/git-guard/git`: stands in front of git as `~/.local/bin/git`. In a
+  repository holding `.agent-harness.json`, an agent session's git runs only
+  the subcommands listed for the worktree it is in
+  (`docs/specs/main-guard.md`). Removing that link puts the real git back.
 - `scripts/harnessctl.py`: transactional install and audit.
 
 Machine-local settings, credentials, transcripts, telemetry, caches, and
@@ -184,7 +188,12 @@ permissions and other UI settings are rejected from the declaration. Managed
 skills' ON/OFF entries in `skillOverrides` are projected separately from the
 registry; foreign entries and enabled presentation modes such as `name-only`
 are preserved. Native UI changes to managed ON/OFF state are reported as drift
-and reconciled on install, rather than imported into the registry. Existing
+and reconciled on install, rather than imported into the registry. The
+`AGENT_HARNESS_GIT_GUARD` entry of the declared `env` is also written, that
+entry alone, into `[shell_environment_policy.set]` of `~/.codex/config.toml`,
+whose other keys stay as they are, so that Codex's commands carry it. Install
+fails before it changes anything when that table is written in another TOML
+form or the policy's `include_only` patterns leave the mark out. Existing
 Claude local OFF overrides affecting the invocation directory are cleared on
 install; when the common switch is OFF, all managed local presentation overrides
 are removed. Foreign overrides stay intact. Run install or the live check from

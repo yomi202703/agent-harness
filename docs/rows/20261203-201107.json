@@ -1,0 +1,20 @@
+{
+  "id": "t-ah-20261201-142633",
+  "spec": "docs/specs/main-guard.md",
+  "status": "done",
+  "depends_on": [],
+  "reason": "Reconciliation 1b34e02844d28e837e89fba6c296592ef33e6240 t-ah-20261201-142633 DONE: Landed lane 142633-1 at judged head 1b34e02844d28e837e89fba6c296592ef33e6240 (lane 142633-1)",
+  "summary": "From docs/specs/hands-off.md.\n\n2026-11-16: Make the Supervisor registry mark which session is a repository's main session, so that a check can tell a main session from another session started inside a main checkout, such as an explainer worker under `_dev/explainer/`, which `main_commit_guard.py` judging by `CLAUDE_PROJECT_DIR` counts as a main session.\n\n2026-12-01: Refuse every git command a main session types that moves the main checkout's main, not only git commit. The owner, 2026-12-01, seeing an MSprimary main session report that it had typed git pull --ff-only on main: 「これって制御されていないんだっけ？」, then 「ideaにしておいて.」. Facts: harness/hooks/main_commit_guard.py refuses only the commit subcommand and passes every other git subcommand; the global layer's Authority line (d-ah-20261108-070047) gives landing on main, merge and fast-forward to the owner in prose only, with no enforcer; the landing scripts (land_records.py and the farm) fast-forward main themselves through git run inside a script, which the guard does not see and must keep passing. Commands that can move main when typed in the main checkout include pull, merge, reset, rebase, cherry-pick, revert, am, update-ref, branch -f and checkout/switch -B. Failure f-ah-20261201-142104.\n\n2026-12-01: 2026-12-01: One guard on what a main session's own git may do to main. The owner, 2026-12-01: 「これって制御されていないんだっけ？」「ideaにしておいて.」「これ今やるか。 他に何かあるんだったらmergeして」. Two parts that meet in harness/hooks/main_commit_guard.py: (1) refuse every git command a main session types that moves the main checkout's main, not only commit, while git run inside the landing scripts and the farm keeps passing; (2) tell a main session from another session started inside a main checkout (such as an explainer worker under _dev/explainer/), which the guard, judging by CLAUDE_PROJECT_DIR alone, counts as a main session, so widening (1) would refuse that session's legitimate git too.",
+  "summary_date": "2026-11-16",
+  "merged_from": [
+    "t-ah-20261201-142441",
+    "t-ah-20261116-191741"
+  ],
+  "failures": [
+    "f-ah-20261201-142104"
+  ],
+  "session": "dbd2349a-db04-4d96-93c6-16eba676da32",
+  "runtime": "claude",
+  "yolo": true,
+  "note": "Reconciliation 1b34e02844d28e837e89fba6c296592ef33e6240 t-ah-20261201-142633 DONE: Landed lane 142633-1 at judged head 1b34e02844d28e837e89fba6c296592ef33e6240 (lane 142633-1)"
+}

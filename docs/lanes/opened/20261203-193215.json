@@ -1,0 +1,11 @@
+{
+  "lane": "142633-1",
+  "worktree": "~/harness/investigate-main-guard",
+  "contract": "contracts/142633-1.toml",
+  "contract_sha256": "e4f7f6dc506facf5187c43875adaa0e6df3b4b5f1b378e9a18c2cf9a7e3eae99",
+  "base_commit": "49bd40fc87c0542ce0234bcd77dbd6cb24722c13",
+  "opened_at": "2026-12-03T10:32:15Z",
+  "row_id": "t-ah-20261201-142633",
+  "spec": "docs/specs/main-guard.md",
+  "admitted": "23156acfb6286d06914497904ffeeca15944214e"
+}
