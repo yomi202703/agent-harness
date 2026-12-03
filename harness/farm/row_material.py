@@ -7,10 +7,10 @@ worktree, branch, Claude Code project directory and temporary tree, round
 directories, the farm's per-lane state, review record and answer files,
 PR journal, lane-run index and the herdr-ops runs it lists,
 remote branch and open PR, and the Supervisor's work records for them; and the
-investigation whose `status.json` names the row as `idea_row`, with its
-branch `investigate/NAME` and worktree with that worktree's Claude Code
-project directory when it was never adopted (docs/specs/branch-lanes.md item
-7), its untracked Spec, its bare checks' Claude Code project directories and
+investigation whose `status.json` names the row as `idea_row`, with the
+branch `investigate/NAME` and worktree its adoption made, or that it had from
+its start, with that worktree's Claude Code project directory when no lane
+took them (docs/specs/branch-lanes.md item 7), its draft or untracked Spec, its bare checks' Claude Code project directories and
 temporary trees (listed in its `bare-clones.txt`), their Codex scratch
 directories (listed in `bare-codex-scratch.txt`), and its herdr-ops run.
 
@@ -35,6 +35,15 @@ Material no record ties to a row is never touched, and rows that ended before
 this existed are never traced back: only an ending this process sees is
 handled.
 
+An investigation that works in the main checkout has no branch and no
+worktree until its adoption (docs/specs/keep-investigate.md item 14). The tab
+of a lane's kept agent is closed, and its lane tests removed, before any check
+for a process that holds the lane's material; a tab left open is reported and
+stops nothing (item 1). `stop-investigation` removes the same investigation
+material, and a contract already written for its lane, of an investigation
+given up while its idea row stays an idea; `--summary` is then added to that
+row (item 12).
+
 `closed-lanes` removes, in one run, what lanes closed earlier left and no
 removal above takes (docs/specs/lane-leftovers.md item 2): the round
 directories, controller files, answer files, herdr-ops run directories and
@@ -49,6 +58,7 @@ runs for the `github` and `local` services only.
 
 Usage: row_material.py remove --repo REPO --row ROW [--row ROW ...] [--stop PID:START ...]
        row_material.py retry --repo REPO
+       row_material.py stop-investigation --repo REPO --name NAME [--summary TEXT]
        row_material.py closed-lanes --repo REPO --dry-run --plan FILE
        row_material.py closed-lanes --repo REPO --plan FILE
 """
@@ -58,6 +68,7 @@ import argparse
 import bisect
 from contextlib import ExitStack, contextmanager
 import datetime as dt
+import fcntl
 import importlib.util
 import json
 import os
@@ -69,12 +80,14 @@ import stat
 import subprocess
 import sys
 import time
+import tomllib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.append(str(ROOT / "harness/workers/scripts"))
+sys.path.append(str(HERE))
 import investigation_lock  # noqa: E402
 from mutation_guard import atomic_write_json  # noqa: E402
 import records  # noqa: E402
@@ -89,6 +102,7 @@ BARE_CLONES = "bare-clones.txt"
 BARE_CODEX_SCRATCH = "bare-codex-scratch.txt"
 TERMINAL = ("done", "dropped")
 STOP_GRACE_S = 10.0
+WATCHER_GRACE_S = 60.0  # A delivery it is making ends first.
 
 
 def _load(name: str):
@@ -434,6 +448,7 @@ class Removal:
     def discard_tabs(self, ledger: Path) -> subprocess.CompletedProcess[str] | None:
         if not ledger.is_file():
             return None
+        self.bind_investigation(ledger)
         done = subprocess.run([sys.executable, str(HERDR_OPS / "cleanup.py"), "--created-file",
                                str(ledger), "--discard-unfinished"], capture_output=True, text=True,
                               stdin=subprocess.DEVNULL)
@@ -441,6 +456,31 @@ class Removal:
             self.keep(ledger, "herdr worker tabs not closed: "
                       + ((done.stdout or done.stderr).strip().splitlines() or [""])[-1][:300])
         return done
+
+    def bind_investigation(self, ledger: Path):
+        """Bind an investigation's own ledger entry to its agent's live session
+        first, so an agent resumed in another pane, or after a reboot, is closed
+        too (docs/specs/keep-investigate.md item 1)."""
+        if ledger.parent.name != "herdr" or ledger.parent.parent.parent != self.main / EXPLORE:
+            return
+        try:
+            status = json.loads((ledger.parent.parent / "status.json").read_text(encoding="utf-8"))
+            attempt = status["herdr"]["attempt_id"]
+            import investigate
+            investigate.bind_session(str(ledger), attempt)
+        except (OSError, ValueError, KeyError, TypeError, RuntimeError, subprocess.SubprocessError):
+            pass  # The cleanup below reports what it could not close.
+
+    def end_kept(self, lane: str):
+        """The lane ends: its test run, its agent's tab and its states go first,
+        so no check for a holding process finds them."""
+        import kept
+        try:
+            problem = kept.end(self.main, lane)
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+            problem = f"the kept agent of lane {lane} was not ended: {exc}"
+        if problem:
+            print(f"row-material: {self.row}: {problem}", file=sys.stderr)
 
     def read_worker_ids(self, ledger: Path):
         try:
@@ -460,6 +500,7 @@ class Removal:
                 self.keep(f"process group {group}", f"working for row {self.row} and did not stop")
 
     def stop_lane(self, lane: str):
+        self.end_kept(lane)
         for ledger in self.lane_ledgers(lane):
             self.read_worker_ids(ledger)
             self.discard_tabs(ledger)
@@ -475,7 +516,24 @@ class Removal:
             for pid in stop(targets):
                 self.keep(f"pid {pid}", f"working for lane {lane} and did not stop")
 
+    def await_watcher(self, directory: Path):
+        """Wait for `investigate.py watch`, which ends by itself once the
+        investigation is ending and until then holds `watch.lock` open there."""
+        try:
+            stream = (directory / "watch.lock").open("rb")
+        except FileNotFoundError:
+            return
+        with stream:
+            deadline = time.monotonic() + WATCHER_GRACE_S
+            while time.monotonic() < deadline:
+                try:
+                    fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    return
+                except BlockingIOError:
+                    time.sleep(0.2)
+
     def stop_investigation(self, directory: Path, status: dict, table) -> tuple[bool, bool]:
+        self.await_watcher(directory)
         name = directory.name
         review_pids = set()
         for pid, (_, args) in table.items():
@@ -706,7 +764,8 @@ class Removal:
         status_path = directory / "status.json"
         try:
             status = json.loads(status_path.read_text(encoding="utf-8"))
-            spec = status.get("spec")
+            # With a draft, a Spec of that name in the checkout is not its own.
+            spec = None if status.get("draft") else status.get("spec")
         except (OSError, ValueError, AttributeError):
             status, spec = {}, None
         tab_pending = False
@@ -918,6 +977,75 @@ class Removal:
         for item in self.kept:
             print(f"row-material: {self.row}: kept {item['path']} ({item['reason']}); "
                   f"remove it with: {self.command}", file=stream)
+
+
+class GivenUp(Removal):
+    """The removal of an investigation given up, its idea row kept: its
+    material and no lane of the row."""
+
+    def __init__(self, repo: Path, name: str, row: str):
+        super().__init__(repo, row)
+        self.name = name
+        self.command = shlex.join([sys.executable, str(HERE / "row_material.py"), "stop-investigation",
+                                   "--repo", str(self.main), "--name", name, "--row", row])
+        self.retry_command = self.command
+
+    def lanes(self) -> list[dict]:
+        return []
+
+    def investigations(self) -> list[Path]:
+        directory = self.main / EXPLORE / self.name
+        return [directory] if (directory / "status.json").is_file() else []
+
+    def remove_material(self, pins: ExitStack, shared_lanes=()):
+        super().remove_material(pins, shared_lanes)
+        self.contracts()
+
+    def contracts(self):
+        """A contract already written for the lane that did not open."""
+        opened = {lane.get("lane") for lane in records.lanes(self.main)}
+        for path in sorted(records.target(self.main, "contracts").glob("*.toml")):
+            try:
+                contract = tomllib.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            relative = path.relative_to(self.main).as_posix()
+            if (contract.get("row_id") == self.row and contract.get("lane") not in opened
+                    and _git(self.main, "ls-files", "--error-unmatch", "--", relative).returncode):
+                self.remove_path(path)
+
+
+def stop_investigation(repo: Path, name: str, summary: str | None, row: str | None = None) -> int:
+    """Remove the investigation `state stopped` gave up, report it on standard
+    output, and add what is to be kept to its idea row."""
+    main = records.main_checkout(repo).resolve()
+    status_path = main / EXPLORE / name / "status.json"
+    # A run again after the removal finds no status.json: its row is the given
+    # one, and what is left is the summary.
+    if status_path.exists() or not row:
+        try:
+            status = json.loads(status_path.read_text(encoding="utf-8"))
+            row = status["idea_row"]
+        except (OSError, ValueError, KeyError) as exc:
+            print(f"row-material: investigation {name} is unavailable: {exc}")
+            return 2
+        if not status.get("stopping"):
+            print(f"row-material: investigation {name} was not given up, nothing removed")
+            return 2
+    removal = GivenUp(main, name, row).run()
+    removal.report(sys.stdout)
+    code = 1 if removal.kept else 0
+    if summary:
+        import todo_v3 as V
+        try:
+            with V.record_checkout(main) as tree:
+                V.add_to_idea(tree, row, summary)
+                landed = V.land_row(main, tree)
+            print(f"row-material: {row}: added to the idea row: {json.dumps(landed, ensure_ascii=False)}")
+        except Exception as exc:  # The words are the owner's: report them rather than lose them.
+            print(f"row-material: {row}: not added to the idea row ({exc}); the text was:\n{summary}")
+            code = 1
+    return code
 
 
 def remove_rows(repo: Path, rows, *, shared_lanes=(), steps=()) -> list:
@@ -1639,6 +1767,11 @@ def main(argv=None) -> int:
                         help="a Supervisor step's launch to stop first: its process id and start time")
     again = sub.add_parser("retry", help="retry the material kept by earlier removals")
     again.add_argument("--repo", default=".")
+    given_up = sub.add_parser("stop-investigation", help="remove an investigation given up, keeping its idea row")
+    given_up.add_argument("--repo", default=".")
+    given_up.add_argument("--name", required=True)
+    given_up.add_argument("--row", help="its idea row, for a run after its status.json is gone")
+    given_up.add_argument("--summary", help="what is to be kept of what the investigation learned")
     closed = sub.add_parser("closed-lanes", help="remove what lanes closed earlier left")
     closed.add_argument("--repo", default=".")
     closed.add_argument("--dry-run", action="store_true",
@@ -1648,6 +1781,8 @@ def main(argv=None) -> int:
     repo = Path(args.repo).resolve()
     if args.command == "closed-lanes":
         return ClosedLanes(repo, args.plan, args.dry_run).run()
+    if args.command == "stop-investigation":
+        return stop_investigation(repo, args.name, args.summary, args.row)
     if args.command == "remove":
         main_tree = records.main_checkout(repo)
         live = [r for r in args.row if row_status(main_tree, r) not in TERMINAL]

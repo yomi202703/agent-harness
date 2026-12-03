@@ -37,6 +37,8 @@ import uuid
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import store as registry_store  # noqa: E402
+sys.path.append(str(ROOT / 'harness/farm'))
+import kept as kept_agent  # noqa: E402
 # late_tie_seconds: watched time after a wake fault during which a working
 # of that binding is still tied to the attempt (item 10).
 DEFAULTS = dict(reconcile_seconds=30, herdr_seconds=5, wake_seconds=60, stall_seconds=900, late_tie_seconds=60,
@@ -60,7 +62,7 @@ _CWD_LOCK = threading.Lock()
 FINISHED_WORK = frozenset({'result', 'retired', 'died'})
 # The fields of a queue record a notice keeps (supervisor-stall item 7).
 NOTICE_FIELDS = frozenset({'id', 'type', 'recipient', 'rows', 'lane', 'session', 'runtime', 'provider',
-                           'origin_writer', 'status', 'decision', 'request'})
+                           'origin_writer', 'status', 'decision', 'request', 'kept'})
 # Faults about one work item's files; they go when the work does.
 WORK_FAULTS = frozenset({'status_file', 'report', 'status', 'process'})
 
@@ -313,6 +315,9 @@ def handoff(notice, destination):
     ownership = ' This session admitted the row.' if origin is not None and origin == destination else ''
     # Quoted, so a path or id with shell words stays one argument (item 14).
     command = shlex.join(['python3', f'{ROOT}/harness/supervisor/supervisor.py', 'show', notice['key']])
+    if record.get('kept'):
+        ownership += (f' It went to the investigate agent of {record["kept"]} first, which did not answer it: '
+                      'this session answers it in that agent\'s place.')
     return (f'The agent-harness Supervisor sends this request to this session.{ownership}\n'
             f'Notice key: {notice["key"]}; type: {record.get("type")}; recipient: {record.get("recipient", "owner")}.\n'
             f'In this turn, run `{command}` to read the request. Then, if the recipient is the owner, '
@@ -622,8 +627,10 @@ class Supervisor:
             return found
         # A step of an adoption (`adopt.py admit` running `todo_v3.py admit`)
         # runs under its launch, in a session of its own: it is named as the
-        # session whose process handed the adoption over, from the ancestry
-        # `investigate.py adopt` recorded in the request (item 3). Only an
+        # session the request names, the one that started the investigation
+        # (docs/specs/keep-investigate.md item 2), or else as the session whose
+        # process handed the adoption over, from the ancestry recorded in the
+        # request (item 3). Only an
         # adoption's own steps: a round or landing entry carries the same
         # request while its lane is held, and a run it starts records
         # `started_by` as null (item 2).
@@ -634,6 +641,10 @@ class Supervisor:
                     and str(entry.get('name', '')).startswith('adopt-')):
                 request = self.registry.store.get('requests', entry['request']) or {}
                 if request.get('kind') == 'adopt':
+                    if request.get('session') and (origin := origin_of(request)):
+                        runtime, native = origin.split(':', 1)
+                        return dict(self.s['sessions'].get(origin) or dict(runtime=runtime, native=native),
+                                    key=origin)
                     found = self.bound(request.get('caller') or [])
                     if found:
                         return found
@@ -992,9 +1003,9 @@ class Supervisor:
             for name, record in new[R.INPUT_ITEMS]:
                 seen.add((R.INPUT_ITEMS, name))
                 # A notice keeps only what the Supervisor uses (item 7).
-                kept = {k: v for k, v in record.items() if k in NOTICE_FIELDS}
-                kept['status'] = closed.get(record['id']) or record.get('status', 'pending')
-                records.append(kept)
+                held = {k: v for k, v in record.items() if k in NOTICE_FIELDS}
+                held['status'] = closed.get(record['id']) or record.get('status', 'pending')
+                records.append(held)
             if repository not in self.s['migrations']:
                 # Every v3 queue has the one writer, todo_v3.py, whose old admit
                 # read only CLAUDE_CODE_SESSION_ID (item 6).
@@ -1042,7 +1053,8 @@ class Supervisor:
                 self.s['notices'][key] = notice
                 if not origin and not broadcast:
                     self.fault(key, 'origin', 'new record has no valid runtime-qualified origin')
-                if origin and record.get('type') in {'ESCALATION', 'LANDED'}:
+                if (origin and record.get('type') in {'ESCALATION', 'LANDED'}
+                        and not self.with_agent(R.main_checkout(Path(repository)), record)):
                     self.delivery(notice, origin)
             # A new answer or withdrawal resolves the notice it names (item 16).
             for directory in (R.INPUT_ANSWERS, R.INPUT_WITHDRAWALS):
@@ -1050,6 +1062,26 @@ class Supervisor:
                     self.forget_notice(repository + '#' + str(record.get('input')))
             self.fault(repository, 'queue')
             self.registry.save()
+
+    @staticmethod
+    def with_agent(home, record):
+        """Whether an item is still the kept agent's to answer, so no session
+        is woken for it (docs/specs/keep-investigate.md item 2)."""
+        if not record.get('kept') or not record.get('lane'):
+            return False
+        data = kept_agent.load(home, record['lane'])
+        if not data or data.get('closed'):
+            return False
+        return data['items'].get(record['id'], {}).get('state') != 'main'
+
+    def kept_main(self, repository, identity):
+        """The kept agent does not answer the item: it goes to the session it
+        was raised for. One not yet read is delivered when it is."""
+        for notice in list(self.s['notices'].values()):
+            if (notice['record'].get('id') == identity and notice.get('origin')
+                    and notice['record'].get('type') in {'ESCALATION', 'LANDED'}):
+                self.delivery(notice, notice['origin'])
+        self.registry.save()
 
     def forget_notice(self, key):
         """A resolved notice leaves the registry with its deliveries and their
@@ -1895,6 +1927,10 @@ class Resident:
             self.engine.fault(target, kind, reason)
             self.engine.registry.save()
 
+        def kept_main(repository, identity):
+            self.engine.kept_main(repository, identity)
+            self.mark('farm')
+
         def identify(chain):
             # Read in the farm thread from the JSON row `serve` commits, on the
             # farm's own registry connection.
@@ -1905,7 +1941,7 @@ class Resident:
         self.farm = farm_module.Farm(directory, self.farm_checkout(), notify=on_loop(notice), enroll=on_loop(enroll),
                                      submit=on_loop(submit_message), fault=on_loop(fault),
                                      precise_start=precise_start, row_origin=row_origin, identify=identify,
-                                     python=sys.executable)
+                                     kept_main=on_loop(kept_main), python=sys.executable)
 
         def run_farm():
             # An exception outside one piece of the farm's work ends `serve` with exit 1 (item 5).
@@ -2903,6 +2939,9 @@ def answer(directory, identity, words):
     item = next((i for i in V.input_records(root) if i.get('id') == identity), None)
     if not item or item.get('type') not in ('ESCALATION', 'LANDED') or item.get('status') != 'pending':
         print(f'{identity}: no pending ESCALATION or LANDED item of the repository {root}.', file=sys.stderr)
+        return 1
+    if kept_agent.holds_answer(root, item):
+        print(f'{identity}: refused, a run of the lane tests goes on; answer when the run has ended.', file=sys.stderr)
         return 1
     try:
         told = registry_store.hand_over(directory, dict(kind='answer', repository=str(root), id=identity, text=words))

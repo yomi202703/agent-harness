@@ -16,6 +16,13 @@ one line `finding: path:line sentence` and carries no severity. Done (exit 0)
 only when, on the judged commit, the reviewer's verdict is ok, acceptance
 passed, the worktree is clean and no item is open.
 
+A lane with a kept agent (docs/specs/keep-investigate.md) stops a round before
+its PR opens for its lane tests, the owner's look or a correction of the Spec:
+the record then holds `lane_stop`, and --go-on takes that same round up again
+once its item is answered, spawning nobody (lane_stage.py). The lane tests run
+on every ready round, and an amendment of the Spec is an open item until a
+reviewer that started after it has reported.
+
 After exit 0, --rejoin-main COMMIT starts another fixing-reviewer round in
 the same directory. Its generated task asks the reviewer to merge that main
 commit, resolve conflicts and pass earlier overlapping rows' acceptance.
@@ -97,6 +104,7 @@ import _reports as P
 import _worker_failure as F
 import _worktree as W
 import _spec as S
+import lane_stage
 import providers
 import wait_any as A
 
@@ -197,8 +205,8 @@ def items_of(record):
     return record["open_items"] if isinstance(record.get("open_items"), list) else record["findings"]
 
 
-ITEM_KEYS = ("source", "test", "output")
-UNLOCATED = ("acceptance", "worktree", "verdict", "rejoin")
+ITEM_KEYS = ("source", "test", "output", "amendment")
+UNLOCATED = ("acceptance", "worktree", "verdict", "rejoin", "lane-test", "amendment")
 
 
 def prior_findings(previous, include_closed=False):
@@ -333,6 +341,10 @@ def task_text(args, previous, record):
     record["judgments"] = [j.get("item") for j in judgments]
     if judgments:
         text += "\n" + R.judgments_text(judgments)
+    amended = lane_stage.told(args)
+    if amended:
+        text += "\n" + amended
+    record["amendments_told"] = lane_stage.amendment_count(args)
     return text
 
 
@@ -541,6 +553,7 @@ def run(args, previous, record, save, resume=False):
     ledger = Path(record["paths"]["ledger"])
     task = Path(record["paths"]["task"])
     registry = directory / "prior-findings.json"
+    told = record.get("amendments_told", 0)
     task.write_text(task_text(args, previous, record), encoding="utf-8")
     first_role = (worker_role(record["stage"]) or ("reviewer" if record["stage"] == "pane_close"
                   else record["stage"])) if resume else roles(record)[0]
@@ -567,6 +580,9 @@ def run(args, previous, record, save, resume=False):
             name = record[role].setdefault(DISPATCH_NAME,
                 f"{role[0]}-{lane}-r{record['round']}-{uuid.uuid4().hex[:12]}")
             save()  # persist the dispatch identity before entering spawn
+            lane_stage.place_references(args)
+            if role == "reviewer":
+                record[role]["amendments"] = lane_stage.amendment_count(args)
             # Both workers write: the reviewer fixes what it finds in the lane worktree.
             entry = spawn_worker(args, record, role, name, ledger)
             record[role].update({key: entry.get(key) for key in
@@ -587,6 +603,15 @@ def run(args, previous, record, save, resume=False):
                         break
                     call("deliver.py", "--target", record[role]["pane_id"], "--created-file", ledger,
                          "--answer-id", answer["answer_id"])
+        if (resume and role == first_role and record["stage"] == "wait_" + role
+                and lane_stage.amendment_count(args) > told and not published_report(ledger, record[role])):
+            # A worker resumed after an amendment is told what was amended.
+            try:
+                call("deliver.py", "--target", record[role]["pane_id"], "--created-file", ledger,
+                     "--attempt-id", record[role]["attempt_id"], "--text", lane_stage.told(args))
+            except Refusal as exc:
+                if not exc.error.get("prompt_sent"):
+                    raise
         if record["stage"] == "deliver_" + role:
             # Delivery follows its spawn; an answered needs_decision always
             # resumes at the wait stage.
@@ -620,6 +645,7 @@ def run(args, previous, record, save, resume=False):
         record.update(review_verdict=summary["verdict"], checks=summary["checks"], diffstat=summary["diffstat"],
                       findings=annotate(summary["findings"], previous), closed_items=summary.get("closed_items", []),
                       rejected_closures=summary.get("rejected_closures", []))
+        lane_stage.note_returned(args, record, prior_findings(previous))
         if "closed" not in record["reviewer"] and record["reviewer"].get("attempt_id"):
             # The reviewer's report is sealed and validated; its tab does not stay
             # open through acceptance (f-ah-20261023-023714).
@@ -630,10 +656,19 @@ def run(args, previous, record, save, resume=False):
     if record["stage"] == "acceptance_run":
         acceptance(args, record, save)
         judge(args, previous, record)
+        lane_stage.end_of_round(args, record)
         record["stage"] = "cleanup"
         save()
     record["verdict"] = round_verdict(record)
-    if S.row(args.worktree, args.row) and record["verdict"] == "ok":
+    open_pr(args, record, save)
+    record["cleanup"] = call("cleanup.py", "--created-file", ledger)
+    record.update(stage="complete", stop_state=None, exit_code=EXITS[record["verdict"]])
+    save()
+
+
+def open_pr(args, record, save):
+    """Open or update the lane's PR for a ready round that does not stop."""
+    if S.row(args.worktree, args.row) and record["verdict"] == "ok" and not record.get("lane_stop"):
         try:
             record["human_input"] = S.landing_input(args.worktree, args.lane, record["judged_commit"], record)
         except (OSError, ValueError) as exc:
@@ -642,9 +677,24 @@ def run(args, previous, record, save, resume=False):
             refuse("landing_input", str(exc),
                    F.TRANSIENT_FAILURE)
         save()
-    record["cleanup"] = call("cleanup.py", "--created-file", ledger)
-    record.update(stage="complete", stop_state=None, exit_code=EXITS[record["verdict"]])
+
+
+def go_on(args, record, path):
+    """Take up the round that stopped for its lane's kept agent. A failure
+    leaves the record as it was, so the lane's next round judges again."""
+    if not record or record["stage"] != "complete" or not record.get("lane_stop"):
+        refuse("round_go_on", "the last round did not stop for its lane's kept agent")
+    def save():
+        R.atomic_json(path, record)
+    try:
+        lane_stage.go_on(args, record)
+        record["verdict"] = round_verdict(record)
+        record["exit_code"] = EXITS[record["verdict"]]
+        open_pr(args, record, lambda: None)
+    except (OSError, ValueError, KeyError, TypeError, W.WorktreeError) as exc:
+        refuse("round_go_on", str(exc), F.TRANSIENT_FAILURE)
     save()
+    return record
 
 
 def head_of(worktree):
@@ -785,6 +835,7 @@ def judge(args, previous, record):
     if not record.get("clean", False):
         items.append({"source": "worktree", "finding": "the worktree is not clean at the judged commit; "
                       "commit or remove the changes"})
+    lane_stage.judge_amendments(args, record, items, prior_findings(previous))
     number = loop_round(record)
     for index, item in enumerate(items, 1):
         item["id"] = f"{number}:{index}"
@@ -937,14 +988,15 @@ def history(directory):
         raise refusal
 
 
-ARG_DEFAULTS = {"rejoin_main": None, "round_offset": 0}
+ARG_DEFAULTS = {"rejoin_main": None, "round_offset": 0, "go_on": False}
 
 
 def writer_again(last):
     """The round after a stopped round whose writer had not published its
     report has the writer again (docs/specs/escalation.md item 5; this
     narrows d-ah-20261013-124703, a writer works loop round 1 only, which
-    d-ah-20261203-135445 leaves standing)."""
+    d-ah-20261203-135445, partly
+    superseded by d-ah-20261203-224914, leaves standing)."""
     if not last or not last.get("stop_state") or "writer" not in roles(last):
         return False
     ledger = last["paths"].get("ledger")
@@ -961,6 +1013,7 @@ def drive(args, directory):
             if not hasattr(args, name):
                 setattr(args, name, default)
         previous = history(directory)
+        lane_stage.restore_if_marked(args)
         identity = dict(lane=args.lane, branch=args.branch, base=args.base,
                         row=args.row, worktree=args.worktree)
         # Stopped rounds stay recorded as stopped; a plain invocation after a
@@ -973,6 +1026,8 @@ def drive(args, directory):
             if loop_round(old) != args.round_offset + old["round"]:
                 refuse("round_identity", "--round-offset differs from the directory's loop rounds")
         last = previous[-1] if previous else None
+        if args.go_on:
+            return go_on(args, last, directory / f"round-{last['round']}.json" if last else None)
         record = last if last and last["stage"] != "complete" and last.get("stop_state") != "terminal" else None
         if args.rejoin_main and (args.resume or record or not previous or last.get("exit_code") != 0):
             refuse("round_rejoin", "--rejoin-main requires the last round to have exited 0, without --resume")
@@ -1102,6 +1157,7 @@ def main(argv=None):
     recovery = parser.add_mutually_exclusive_group()
     recovery.add_argument("--resume", action="store_true")
     recovery.add_argument("--rejoin-main", metavar="COMMIT")
+    recovery.add_argument("--go-on", action="store_true")
     parser.add_argument("--round-offset", type=int, default=0)
     parser.add_argument("--judgments", default="",
                         help="the controller's per-lane record; its judgments and answers join the workers' briefs")

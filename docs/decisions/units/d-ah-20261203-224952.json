@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261203-224952",
+  "question": "May a Spec hold illustrative examples?",
+  "choice": "No. The Constraints every Spec carries say that it writes no made-up value, path, name or text that stands for a kind of thing; a real path, observed output, the owner's words and a record's id are not examples.",
+  "rejected": [
+    "leave examples to the writer's judgment - the owner wants them ruled out"
+  ],
+  "unknown-then": "Whether the review reads a real value it cannot tell from a made-up one.",
+  "retrigger": "A lane builds to an example as if it were the requirement, or reviews keep raising real values as examples.",
+  "confirmation": "`grep -n 'writes no illustrative example' scripts/investigation-spec.md`",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; basis=docs/specs/keep-investigate.md item 13 and the owner's words 「具体例は書かない、もconstraintsにするべきかもなぁ。。。。」; kind=owner-choice"
+}

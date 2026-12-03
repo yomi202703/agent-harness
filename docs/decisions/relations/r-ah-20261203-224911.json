@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261203-224911",
+  "subject": "d-ah-20261203-224908",
+  "type": "supersedes",
+  "object": "d-ah-20261110-150140",
+  "description": "The lane review goes to the kept agent, and to the main session only when the agent does not answer it.",
+  "extent": "partial",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; kind=owner-choice"
+}

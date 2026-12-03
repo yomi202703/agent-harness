@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261203-224922",
+  "question": "How is a requirement that only the owner's eye can decide checked?",
+  "choice": "The Spec lists only such things under `### Judged by the owner`. The lane stops before its PR opens, the kept agent shows the owner the work beside the references, and it is changed through lane tests or amendments until the owner accepts it with investigate.py accept.",
+  "rejected": [
+    "a test compares the work with a reference picture - being the same in each pixel does not show that a design is good",
+    "the owner chooses tests or a look for a whole lane - a design has both kinds of requirement, as a limit on text beside a look that is wanted",
+    "always make tests - a UI design has no right answer"
+  ],
+  "unknown-then": "How many looks a lane takes before the owner accepts it.",
+  "retrigger": "The owner asks to skip the look, or finds the list holds what a test can decide.",
+  "confirmation": "`grep -n 'Judged by the owner' scripts/investigate.py`",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; basis=docs/specs/keep-investigate.md item 15 and the owner's words 「テストを作る、に関しても絶対に作る、ではなく選べる方が良いかなって思った。たとえばuiデザインとかは正解なんてないからね。」 and 「a」; kind=owner-choice"
+}

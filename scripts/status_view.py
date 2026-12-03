@@ -353,6 +353,18 @@ def lane_states(reader, root, lanes, inputs):
     return states
 
 
+def with_agent(reader, root, item):
+    """Whether the item is still its lane's kept agent's to answer."""
+    if not item.get('kept') or not item.get('lane'):
+        return False
+    path = root / '_dev/farm/controller/kept' / f"{item['lane']}.json"
+    if not path.exists():
+        return False
+    held = reader.object(path)
+    state = (held.get('items') or {}).get(item.get('id'), {}).get('state')
+    return not held.get('closed') and state != 'main'
+
+
 def collect(root, *, now=None):
     root = Path(root).resolve()
     now = now or datetime.now().astimezone()
@@ -391,6 +403,7 @@ def collect(root, *, now=None):
     sections = {
         'waiting_owner': {'requests': [], 'stale_counts': {}, 'investigations': []},
         'waiting_main': {'requests': [], 'stale_counts': {}},
+        'waiting_agent': {'requests': [], 'stale_counts': {}},
         'moving': {'lanes': [], 'investigations': [], 'workers': []},
         'stopped': {'items': []},
     }
@@ -415,6 +428,10 @@ def collect(root, *, now=None):
                    else 'waiting_main' if is_escalation and item.get('recipient') == 'session' else None)
         if section is None:
             continue
+        # An item with a lane's kept agent waits for that investigation's
+        # agent, not for the main session (docs/specs/keep-investigate.md item 2).
+        if section == 'waiting_main' and with_agent(reader, root, item):
+            section = 'waiting_agent'
         created = instant(item.get('created_at'))
         origin = 'created_at' if created else 'unknown'
         if not created and item.get('id') in legacy:
@@ -486,10 +503,14 @@ def collect(root, *, now=None):
         if not ours(status, associated):
             continue
         reader.errors.extend(probe.errors)
-        # `agent_state` is a record of what the agent declared, read only by
-        # scripts/investigate.py (docs/specs/settled.md item 1), so it is not shown.
+        # `agent_state` is the investigation's state under the owner's go-ahead
+        # (docs/specs/keep-investigate.md): not shown, but it says whether the
+        # owner is waited for.
         shown = dict({k: v for k, v in status.items() if k != 'agent_state'}, name=directory.name)
-        if status.get('state') == 'running':
+        agent_state = status.get('agent_state')
+        if agent_state in ('adopted', 'ended'):
+            continue  # its lane is shown with the lanes
+        if status.get('state') == 'running' or agent_state in ('reviewing', 'fixing', 'adopting'):
             sections['moving']['investigations'].append(shown)
         elif status.get('state') == 'completed':
             latest, questions = status.get('round', 0), status.get('owner_questions', 0)
@@ -497,14 +518,14 @@ def collect(root, *, now=None):
                 reader.error(path, 'round and owner_questions must be integers')
                 continue
             # A started later round answers the older round's questions
-            # (Finished 2); it does not touch the /adopt wait.
+            # (Finished 2); it does not touch the wait for the go-ahead.
             later = [p for p in reader.glob(directory, 'round-*')
                      if re.fullmatch(r'round-\d+', p.name) and int(p.name[6:]) > latest]
             waits = []
             if questions > 0 and not later:
                 waits.append('owner-questions')
             if not associated:
-                waits.append('adopt')
+                waits.append('go-ahead')
             if waits:
                 sections['waiting_owner']['investigations'].append(dict(shown, waits_for=waits))
 
@@ -619,6 +640,7 @@ def render(result):
     lines = [f"As of {result['generated_at']}; session {result['session'] or 'unassigned'}"]
     for name, label in [('waiting_owner', 'Waiting for the owner (私待ち)'),
                         ('waiting_main', 'Waiting for main (main 待ち)'),
+                        ('waiting_agent', 'Waiting for an investigation agent (調査エージェント待ち)'),
                         ('moving', 'Moving (動いているもの)'), ('stopped', 'Stopped (止まっているもの)')]:
         lines.append(label)
         section = result['sections'][name]

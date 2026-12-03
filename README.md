@@ -75,8 +75,9 @@ repository. The merge runs the repository's common check on the local PR
 candidate. If main has advanced, run `open` again from the source branch.
 
 A worktree gets gitignored paths of the main checkout linked in each time a
-writing agent is spawned into it, a lane's writer and reviewer among them, and
-an investigation's worktree gets them when the investigation starts.
+writing agent is spawned into it, a lane's writer and reviewer among them. An
+investigation works in the main checkout and gets no links at its start; the
+worktree its adoption makes is a lane's.
 A repository declares them in a committed file at its root, `.worktree-links`,
 written in `.gitignore` syntax and read from the main checkout. A repository
 without it gets this default list:
@@ -280,7 +281,7 @@ python3 harness/workers/scripts/providers.py --check harness/config/models.toml
 A start whose choice is not offered, or that gets no answer from the Supervisor,
 is refused with the reason named; a round in flight stops the same way.
 
-From a Codex session that adopted a Spec, run
+From a Codex session that started an investigation, run
 `python3 AGENT_HARNESS/harness/supervisor/supervisor.py wait` in the repository to
 wait for a lane notification.
 
@@ -296,6 +297,17 @@ when it is unavailable. `show <absolute queue repository>#<queue id>` reads a
 request and confirms only a live, matching runtime caller after a hand-off.
 `whoami` reads that caller's recorded identity and session links without
 confirming a request. It fails when the resident cannot identify the caller.
+
+A lane whose investigation agent is still open is that agent's to watch until
+the lane closes. The lane review, a worker's `needs_decision`, a stop for a
+correction of the Spec and the requests for lane tests and for the owner's look
+are delivered into the agent's tab as `[lane] ` messages; one the agent does
+not answer reaches the session that started the investigation, which answers in
+its place. Every other item, such as a `blocked` worker, a round stopped by a
+usage limit, a tool error or a reboot, a refused round, a failed step and
+`LANDED`, goes to that session as before. Such a lane opens its PR only after
+the agent's lane tests pass and, where the Spec lists something under
+`### Judged by the owner`, the owner has accepted the work.
 
 `supervisor.py start` starts the `serve` of the checkout it runs from, with the
 pinned Python 3.14, in a session of its own, and says so once `serve` holds
@@ -365,7 +377,7 @@ These checks do not claim a real idle AI session woke, or a logout/login test.
 
 The main session follows this on the owner's word, reading it before the merge of
 the PR that brings the Supervisor-run farm, in this order. From the end of step 1
-until step 6 no session runs `/adopt` or a plain `close_lane.py`.
+until step 6 no session adopts a Spec or runs a plain `close_lane.py`.
 
 1. Before the merge, disable the launchd-run Supervisor's job so no login loads it,
    and end it, so that it starts no controller pass; leave the installed plist in

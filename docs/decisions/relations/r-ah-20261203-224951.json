@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261203-224951",
+  "subject": "d-ah-20261203-224947",
+  "type": "supersedes",
+  "object": "d-ah-20261107-040043",
+  "description": "spec-guard also refuses an investigate agent's writes elsewhere in the main checkout, and no longer passes its edit of a Spec there.",
+  "extent": "partial",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; kind=owner-choice"
+}

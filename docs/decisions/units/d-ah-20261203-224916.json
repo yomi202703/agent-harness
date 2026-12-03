@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261203-224916",
+  "question": "Are the tests a lane's agent makes for it kept after the lane?",
+  "choice": "No. They stay under the investigation's directory, run in the lane's worktree from a copy, are never committed and are removed when the lane closes.",
+  "rejected": [
+    "keep them on main as a standing guarantee of the Spec - a large debt: the next large change would meet many errors and could not go on, and suites made that way had to be deleted on 2026-11-08"
+  ],
+  "unknown-then": "Whether something a lane test showed breaks later with no guard that would see it.",
+  "retrigger": "A behaviour a lane test covered breaks on main.",
+  "confirmation": "`grep -n 'lane-tests' harness/farm/kept.py`",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; basis=docs/specs/keep-investigate.md item 6 and the owner's words 「このテストは永劫残すものであるならかなり大きな負債となる.」, 「ずっと保証していると次の大きな実装の時に大量にエラーが出て前に進めなくなるのも事実」 and 「2a」; kind=owner-choice"
+}

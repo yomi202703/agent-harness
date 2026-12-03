@@ -7,6 +7,8 @@ rule or a false statement, the case is the passage itself. A preference
 for another design, the lack of a detail that changes no outcome, and
 the absence of what `## Non-goals` excludes or `## Follow-ups` leaves for
 later are not findings; a Scope that contradicts either section is one.
+What stands under `### Judged by the owner` is verified by the owner's look at
+the work, so that it has no measurable criterion is no finding.
 
 ## Characteristics
 

@@ -1,0 +1,5 @@
+{
+  "input": "1fcb6616fc803b190f44",
+  "answer": "The recorded lane workspace w1Y no longer exists in herdr; harness/farm/workspace.py records a new one when the recorded one is gone. Start the round again. The writer's earlier question [key=stale-row-citations] was answered (a): add in the lane one dated note to each of rows t-ah-20261203-142147 and t-ah-20261203-193355 naming the successor unit, as a new state record keeping the row id, leaving old records untouched.",
+  "closed_at": "2026-12-03T23:06:21.481141+09:00"
+}

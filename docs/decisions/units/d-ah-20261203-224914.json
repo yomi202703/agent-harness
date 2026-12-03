@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261203-224914",
+  "question": "Who tests a lane's finished work against the owner's words and the Spec before its PR opens?",
+  "choice": "The kept agent, once: when a round is first ready it makes property-based and end-to-end lane tests, each resting on a quoted ground, which are run on the reviewer's last commit; a failed test that shows a real bug is an open item for the writer and fixing reviewer, and a wrong one is corrected or removed by the agent. A round of such a lane is done only once the lane tests pass.",
+  "rejected": [
+    "no reader but the writer and the fixing reviewer - nothing then tests the work against the owner's words",
+    "the agent looks at every round - its cost",
+    "a fresh agent for each test stage - it would not hold the conversation that is a test's ground"
+  ],
+  "unknown-then": "How many defects the lane tests find that the writer, the reviewer and the common check do not.",
+  "retrigger": "A defect met in normal use lands from a lane whose lane tests passed, or the tests cost more than they find.",
+  "confirmation": "`test -e harness/workers/scripts/lane_tests.py`",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; basis=docs/specs/keep-investigate.md items 3 to 5 and the owner's words 「barecheckの代替みたいなものと捉えていいだろう。」, 「テストも正式に行えるつまり正しいテストを作成し実行（propertybasedtesting, e2etestingなど）」 and 「テストが悪いのか本当のバグかを見分ける必要がある。」; kind=owner-choice"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261203-224937",
+  "question": "Can an idea be put back once it is taken up or dropped?",
+  "choice": "Yes. The state stopped removes an investigation and keeps its idea row as an idea, and todo_v3.py reopen makes a dropped row that never held a Spec, and was not merged, an idea again.",
+  "rejected": [
+    "keep a dropped row closed for good - the owner wants taking ideas up and putting them back to be flexible"
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was stated with the choice.",
+  "retrigger": "A reopened row confuses what a row's history says.",
+  "confirmation": "`grep -n 'def reopen' scripts/todo_v3.py`",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; basis=docs/specs/keep-investigate.md item 12 and the owner's words 「ideaを拾ったりやっぱやめようってしたりをかなり柔軟にできるようにしたいんだよね。」; kind=owner-choice"
+}

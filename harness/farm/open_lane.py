@@ -36,8 +36,8 @@ which git ignores, and the contract is loaded, hashed and checked there
 record, the worktree and the branch back with it, so a refused open leaves
 nothing.
 
-With `--existing`, `--worktree` is an investigation's worktree, whose branch
-holds the row's admission (docs/specs/branch-lanes.md item 4): no worktree or
+With `--existing`, `--worktree` is the worktree an adoption made for its
+investigation, whose branch holds the row's admission (docs/specs/branch-lanes.md item 4): no worktree or
 branch is cut. The row is read from that branch, the lane's base is the main
 commit the branch last joined, and once every check has passed the branch is
 renamed `lane/LANE`; the worktree stays where it is and the open record names
@@ -277,7 +277,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--contract", help="default: contracts/<lane>.toml")
     parser.add_argument("--repo", default=".")
     parser.add_argument("--existing", action="store_true",
-                        help="--worktree is an investigation's worktree whose branch becomes the lane's")
+                        help="--worktree is the adoption's worktree, whose branch becomes the lane's")
     parser.add_argument("--now", help="ISO8601, for tests")
     parser.add_argument(
         "--independent-of", nargs="*", required=True, metavar="LANE",

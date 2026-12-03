@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261203-224918",
+  "subject": "d-ah-20261203-224916",
+  "type": "constrained-by",
+  "object": "d-ah-20261014-120258",
+  "description": "Tests made from Specs had outgrown the check; a kept test is only a guard.",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; kind=owner-choice"
+}

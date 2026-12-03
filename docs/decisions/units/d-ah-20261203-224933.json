@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261203-224933",
+  "question": "Can an investigation take up a Spec that already exists under its name?",
+  "choice": "No. investigate.py start refuses a name whose Spec the selected main or an open lane holds, saying that a change to landed work takes a Spec of its own under a new name and, for an open lane with a kept agent, that the Spec is corrected through it.",
+  "rejected": [
+    "rewrite a finished Spec and adopt it again under its own name - its row is finished, and the Spec would no longer say what was adopted then"
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was stated with the choice.",
+  "retrigger": "Work needs to continue under a landed Spec's name.",
+  "confirmation": "`grep -n 'def held_name' scripts/investigate.py`",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; basis=docs/specs/keep-investigate.md item 10 and the owner's words 「正直全部やってもいいんだけどね。」, 「ん？いやこのspec内で,ではなく？」 and 「a」; kind=owner-choice"
+}

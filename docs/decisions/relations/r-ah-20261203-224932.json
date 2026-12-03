@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261203-224932",
+  "subject": "d-ah-20261203-224929",
+  "type": "supersedes",
+  "object": "d-ah-20261113-171916",
+  "description": "docs/specs/yolomode.md is replaced: yolo is removed.",
+  "extent": "whole",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; kind=owner-choice"
+}

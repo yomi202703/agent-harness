@@ -9,6 +9,13 @@ only the lanes it opened (the adoption request that opened a lane stays, unfinis
 until the lane is closed, its row dropped or its PR read closed), which step each
 is running or waits to run, and the requests handed over to it.
 
+For a lane with a kept agent (docs/specs/keep-investigate.md) it also runs the
+steps that carry an investigation and its items: `investigate-watch` (the turns
+of an investigation the owner has approved), `investigate-opened` (the message
+that its lane is open), `kept-item` (one item for the kept agent) and
+`investigate-stop` (the removal of an investigation given up). They take no turn,
+and one left without an exit status, as by a reboot, is started again.
+
 Entry fields: repository, lane, row, request, name, argv, cwd, status
 ('waiting', 'started', 'escalated'), turns (the turns of the repository the entry
 belongs to: its own key for the first step of a turn), due, ctx, pid, start, exit,
@@ -39,6 +46,8 @@ LANE_REFS = 'refs/heads/lane/'  # open_lane.py LANE_REF_PREFIX
 ROOT = HERE.parents[1]
 for _path in (ROOT / 'scripts', ROOT / 'harness/workers/scripts', ROOT):
     sys.path.insert(0, str(_path))
+sys.path.append(str(ROOT / 'harness/farm'))
+import kept  # noqa: E402
 import records  # noqa: E402
 import todo_v3 as V  # noqa: E402
 
@@ -51,6 +60,11 @@ LANE_START = 'lane-start'
 PR_READ_SECONDS = 60
 CAP = 1024  # the bytes of a step's output an ESCALATION carries (`_common.STDOUT_CAP`)
 EXIT_CANDIDATE, EXIT_FETCH, EXIT_UNMERGED, EXIT_PREPARATION = 5, 8, 9, 10
+CARRIERS = ('investigate-watch', 'investigate-opened', 'kept-item', 'investigate-stop')
+CARRIER_RESTART_SECONDS = 15
+# The steps whose answer, when one failed, starts a round of the lane.
+ROUND_STEPS = ('round', 'deliver', 'selected-main')
+LANE_STOPS = (kept.TESTS, kept.LOOK, kept.CORRECTION)
 
 
 def kept_after_close(entry) -> bool:
@@ -102,12 +116,13 @@ class Fatal(BaseException):
 
 class Farm:
     def __init__(self, directory, checkout, *, notify, enroll, submit, fault, precise_start, row_origin,
-                 identify=None, python=sys.executable):
+                 identify=None, kept_main=None, python=sys.executable):
         self.directory = Path(directory)
         # None: a run with a config naming no checkout drives no repository and serves only requests.
         self.checkout = Path(checkout).resolve() if checkout else None
         self.notify, self.enroll, self.submit_message, self.fault = notify, enroll, submit, fault
         self.precise_start, self.row_origin, self.identify = precise_start, row_origin, identify
+        self.kept_main = kept_main
         self.python, self.clock = python, time.time
         self.procs = {}      # entry key -> (Popen, start): launches this serve holds as children
         self.drops_seen = {}  # drop-record directory -> names read since the start
@@ -281,6 +296,8 @@ class Farm:
             item = self.item(root, request['id'])
             if item:
                 return self.origin_of_item(item)
+        if request.get('kind') in ('notice', 'stop-investigation'):
+            return self.origin_of_item(request)
         return None
 
     def origin_of_item(self, item):
@@ -321,6 +338,22 @@ class Farm:
             self.serve_adopt(key, request)
         elif kind == 'answer':
             self.serve_answer(key, request)
+        elif kind == 'watch':
+            root, name = request['repository'], request['investigation']
+            self.apply(add=[] if self.watched(root, name) else [self.watch_entry(root, name)],
+                       delete_requests=[key])
+        elif kind == 'notice':
+            origin = self.request_origin(request)
+            self.store.delete('requests', key)
+            if origin:
+                self.notify(origin, request['repository'], request['text'])
+            else:
+                self.err(f"farm: no session to tell about {request['repository']}: {request['text']}")
+        elif kind == 'stop-investigation':
+            self.serve_stop(key, request)
+        elif kind == 'kept-main':
+            self.store.delete('requests', key)
+            self.to_main(request['repository'], request['id'])
         else:
             raise ValueError(f'unsupported request {kind}')
 
@@ -410,6 +443,9 @@ class Farm:
             if self.lane_closed(entry):
                 self.lane_gone(entry)
                 return
+        if entry['name'] == 'adopt-close-tab':
+            # Held from before: adoption closes no tab (item 1).
+            return self.on_adopt_admit(key, entry, 0)
         argv = [str(a) for a in self.resolve(entry)]
         # The command line resolved at the turn is kept in the entry, which every
         # ESCALATION of it and a drop's notice name (items 5 and 8).
@@ -535,6 +571,8 @@ class Farm:
         a new one; once answered or withdrawn, the same condition is a new item."""
         root = Path(root)
         rows = [row] if row else []
+        if tree and not Path(tree).is_dir():
+            tree = None  # An adoption's worktree is made by its second step.
         blob = self.spec_blob(root, row, tree)
         with V.queue_lock(root):
             source = self.row_record(root, row, tree)
@@ -559,7 +597,16 @@ class Farm:
                     item['session'] = source['session']
                     if origin := self.row_origin(source):
                         item['runtime'] = origin.split(':', 1)[0]
+                data = kept.load(root, lane) if lane else None
+                if data and not data.get('closed') and kept.kind_of(evidence):
+                    # It goes to the kept agent, and to the session above only
+                    # once the agent does not answer it (item 2).
+                    item['kept'] = data['investigation']
+                    with kept.locked(root, lane) as current:
+                        current['items'].setdefault(identity, {'state': 'new'})
                 V.write_input(root, records.INPUT_ITEMS, {k: v for k, v in item.items() if k != 'status'})
+        if item.get('kept') and item.get('status', 'pending') == 'pending':
+            self.carry(root, row, lane, item['id'])
         return item
 
     def escalate_step(self, key, entry, code, why=None, resume='step', extra=None):
@@ -578,6 +625,8 @@ class Farm:
                         exit_code=code, output_file=str(self.out(key)), error_file=str(self.err_file(key)),
                         stdout=tail(self.out(key)), stderr=tail(self.err_file(key)), **(extra or {}))
         tree = entry['ctx'].get('worktree') if entry['name'].startswith(('adopt', 'open')) else None
+        if entry['name'] in ROUND_STEPS:
+            evidence['starts_round'] = True
         item = self.escalate(entry['repository'], entry.get('row'), entry.get('lane'),
                              ['step', entry['name'], argv, status], text, evidence, tree=tree,
                              request=self.request_of(entry))
@@ -588,6 +637,8 @@ class Farm:
         entry = self.store.get('steps', key)
         if entry is None or entry['status'] == 'escalated':
             return
+        if entry['name'] in CARRIERS and key not in self.procs:
+            return self.apply(remove=[key], add=[self.again(entry, self.clock() + CARRIER_RESTART_SECONDS)])
         resume = 'stop' if entry['name'] == 'round' else 'step'
         # Rows still to remove after this step (then_rows) were not started, as
         # its exit was never acted on: its answer's rerun carries them (item 8).
@@ -604,6 +655,8 @@ class Farm:
     # ---- the exit of a step
 
     def act(self, key, entry, code):
+        if entry['name'] == 'adopt-close-tab':
+            return self.on_adopt_admit(key, entry, 0)
         handler = getattr(self, 'on_' + entry['name'].replace('-', '_'))
         handler(key, entry, code)
         rows = entry['ctx'].get('then_rows')
@@ -648,18 +701,22 @@ class Farm:
         argv = [self.python, HERE.parent / 'farm/adopt.py', command, '--repo', root,
                 '--investigation', request['investigation']]
         if command == 'admit':
-            argv += ['--args', request['args']]
+            argv += ['--words', request.get('words') or f"/adopt {request.get('args', '')}"]
         return self.make('adopt-' + command, argv, root, row=request['row'], request=key, turn=turn,
                          ctx=dict(worktree=request['worktree'], **extra))
 
     def refuse_adoption(self, key, entry, request):
         """An adoption step's refusal (exit 3): it admits nothing, ends the
-        adoption and reaches the idea row's origin session as a notice with the
-        step's whole output (item 3; a refused admit's leak-scan hits head it)."""
+        adoption and reaches the investigation's agent with the step's whole
+        output (a refused admit's leak-scan hits head it), or, with no agent to
+        take it, the origin session as a notice."""
+        import investigation_states
         origin = self.row_origin_of(Path(request['repository']), request['row'], request['worktree'], request)
         reason = self.stdout_of(key).strip()
-        self.apply(remove=[key], delete_requests=[entry['request']])
-        if origin:
+        taken = investigation_states.refused(Path(request['repository']), request['investigation'], reason)
+        self.apply(remove=[key], delete_requests=[entry['request']],
+                   add=[self.watch_entry(request['repository'], request['investigation'])] if taken else [])
+        if origin and not taken:
             self.notify(origin, request['repository'], f"The adoption of {request['investigation']} was refused: {reason}")
 
     def on_adopt_check(self, key, entry, code):
@@ -667,19 +724,24 @@ class Farm:
         if request is None:
             return self.apply(remove=[key])
         if code == 0:
-            nxt = self.adopt_step(request, 'merge', entry['request'], turn=entry['turns'][0])
+            nxt = self.adopt_step(request, 'worktree', entry['request'], turn=entry['turns'][0])
             return self.apply(remove=[key], add=[nxt])
         if code == 3:
             return self.refuse_adoption(key, entry, request)
         self.fail(key, entry, code)
 
-    def on_adopt_merge(self, key, entry, code):
+    def on_adopt_worktree(self, key, entry, code):
         request = self.request_of(entry)
         if request is None:
             return self.apply(remove=[key])
+        if code == 3:
+            return self.refuse_adoption(key, entry, request)
         if code != 0:
             return self.fail(key, entry, code)
         self.apply(remove=[key], add=[self.adopt_step(request, 'admit', entry['request'])])
+
+    # The name of a step held from before.
+    on_adopt_merge = on_adopt_worktree
 
     def on_adopt_admit(self, key, entry, code):
         request = self.request_of(entry)
@@ -687,14 +749,6 @@ class Farm:
             return self.apply(remove=[key])
         if code == 3:
             return self.refuse_adoption(key, entry, request)
-        if code != 0:
-            return self.fail(key, entry, code)
-        self.apply(remove=[key], add=[self.adopt_step(request, 'close-tab', entry['request'])])
-
-    def on_adopt_close_tab(self, key, entry, code):
-        request = self.request_of(entry)
-        if request is None:
-            return self.apply(remove=[key])
         if code != 0:
             return self.fail(key, entry, code)
         self.apply(remove=[key], add=[self.adopt_step(request, 'contract', entry['request'])])
@@ -728,10 +782,131 @@ class Farm:
             return
         origin = self.row_origin_of(Path(entry['repository']), entry['row'], entry['ctx']['worktree'])
         first = self.round_entry(entry['repository'], entry['lane'], entry['row'], entry['request'], [])
-        self.apply(remove=[key], add=[first])
+        add = [first]
+        name = request.get('investigation')
+        if name and self.keep_agent(Path(entry['repository']), entry['lane'], name, entry['row']):
+            add.append(self.make('investigate-opened',
+                                 [self.python, TOOLS / 'scripts/investigate.py', 'opened', '--name', name,
+                                  '--lane', entry['lane']], entry['repository'], lane=entry['lane'],
+                                 row=entry['row']))
+        self.apply(remove=[key], add=add)
         if origin:
             self.notify(origin, entry['repository'],
                         f"Row {entry['row']} is admitted and its lane {entry['lane']} is open.")
+
+    # -- the kept agent and the investigations (docs/specs/keep-investigate.md)
+
+    def keep_agent(self, root, lane, name, row):
+        """Keep the investigation's agent for the lane it opened, unless its tab
+        was closed by then (item 1)."""
+        herdr = kept.status_of(root, name).get('herdr') or {}
+        try:
+            ledger = json.loads(Path(herdr['ledger']).read_text())
+        except (KeyError, OSError, ValueError):
+            return False
+        if ledger.get('cleaned_at'):
+            return False
+        kept.create(root, lane, name, row)
+        return True
+
+    def again(self, entry, due=None):
+        """A new entry that runs this one's command once more."""
+        again = self.make(entry['name'], entry['argv'], entry['repository'], lane=entry.get('lane'),
+                          row=entry.get('row'), request=entry.get('request'), cwd=entry['cwd'], due=due,
+                          ctx=dict(entry['ctx']))
+        return again
+
+    def watch_entry(self, root, name):
+        return self.make('investigate-watch', [self.python, TOOLS / 'scripts/investigate.py', 'watch', '--name',
+                                               name], root, ctx=dict(investigation=name))
+
+    def watched(self, root, name):
+        return any(e['name'] == 'investigate-watch' and e['repository'] == str(root)
+                   and e['ctx'].get('investigation') == name and e['status'] != 'escalated'
+                   for _, e in self.store.all('steps'))
+
+    def carry(self, root, row, lane, identity):
+        if any(e['name'] == 'kept-item' and e['ctx'].get('item') == identity for _, e in self.store.all('steps')):
+            return
+        if kept.load(root, lane)['items'].get(identity, {}).get('state') == 'main':
+            return
+        self.apply(add=[self.make('kept-item', [self.python, TOOLS / 'scripts/investigate.py', 'item', '--lane', lane,
+                                                '--id', identity], root, lane=lane, row=row,
+                                  ctx=dict(item=identity))])
+
+    def to_main(self, repository, identity):
+        """The item goes to the main session (rows T67 and T68)."""
+        if self.kept_main:
+            self.kept_main(str(repository), identity)
+
+    def on_investigate_watch(self, key, entry, code):
+        if code != 0:
+            return self.fail(key, entry, code)
+        # A state set while the watcher was ending is watched by the next one.
+        name = entry['ctx']['investigation']
+        under = kept.status_of(Path(entry['repository']), name).get('agent_state') in ('reviewing', 'fixing')
+        self.apply(remove=[key], add=[self.again(entry, self.clock() + CARRIER_RESTART_SECONDS)] if under else [])
+
+    def on_investigate_opened(self, key, entry, code):
+        if code != 0:
+            return self.fail(key, entry, code)
+        self.apply(remove=[key])
+
+    def on_kept_item(self, key, entry, code):
+        root, lane, identity = Path(entry['repository']), entry['lane'], entry['ctx']['item']
+        self.apply(remove=[key])
+        if code != 0:
+            # An item nothing carries is the main session's.
+            self.err(f'farm: the step carrying item {identity} for the agent exited {code}')
+            with kept.locked(root, lane) as current:
+                if current:
+                    current['items'].setdefault(identity, {})['state'] = 'main'
+            self.to_main(root, identity)
+
+    def serve_stop(self, key, request):
+        """`state stopped` (item 12): a failed step of its adoption goes with
+        it, then the investigation is removed."""
+        root, name = request['repository'], request['investigation']
+        held = [k for k, r in self.store.all('requests') if r.get('kind') == 'adopt'
+                and r.get('repository') == root and r.get('investigation') == name]
+        entries = [(k, e) for k, e in self.store.all('steps') if e.get('request') in held]
+        for _, entry in entries:
+            item = self.item(Path(root), entry.get('escalation')) if entry.get('escalation') else None
+            if item and item.get('status') == 'pending':
+                V.write_input(Path(root), records.INPUT_WITHDRAWALS, dict(
+                    input=item['id'], reason=f'investigation {name} was given up',
+                    closed_at=datetime.now().astimezone().isoformat()))
+        argv = [self.python, TOOLS / 'harness/farm/row_material.py', 'stop-investigation', '--repo', root,
+                '--name', name]
+        if request.get('row'):
+            argv += ['--row', request['row']]
+        if request.get('summary'):
+            argv.append(f"--summary={request['summary']}")
+        step = self.make('investigate-stop', argv, root, row=request.get('row'),
+                         ctx=dict(investigation=name, session=request.get('session'),
+                                  runtime=request.get('runtime')))
+        self.apply(remove=[k for k, _ in entries], add=[step], delete_requests=[*held, key])
+
+    def on_investigate_stop(self, key, entry, code):
+        ctx = entry['ctx']
+        origin = self.origin_of_item(ctx)
+        text = (f"Investigation {ctx['investigation']} was given up (exit {code}):\n"
+                f"{self.stdout_of(key).strip()[-3000:]}")
+        if code != 0:
+            self.fail(key, entry, code)
+        else:
+            self.apply(remove=[key])
+        if origin:
+            self.notify(origin, entry['repository'], text)
+
+    def lane_item(self, entry, record, path):
+        """The item of a round that stopped before its PR opens."""
+        stop = record['lane_stop']
+        text = (stop['text'] + '\nThe lane is stopped until this item is answered.')
+        return self.escalate(entry['repository'], entry['row'], entry['lane'],
+                             ['lane-stop', record['round'], record.get('gone_on', 0), stop['kind']], text,
+                             dict(kind=stop['kind'], resume='lane', record=str(path), commit=stop['commit'],
+                                  starts_round=True))
 
     # -- rounds
 
@@ -754,7 +929,7 @@ class Farm:
         directory = self.round_dir(root, lane)
         history = self.history(directory)
         last = history[-1] if history else None
-        number = (last['round'] if '--resume' in flags else last['round'] + 1) if last else 1
+        number = (last['round'] if {'--resume', '--go-on'} & set(flags) else last['round'] + 1) if last else 1
         before = (hashlib.sha256(json.dumps(last, sort_keys=True).encode()).hexdigest()
                   if last and last['round'] == number else '')
         argv = [self.python, HERE.parent / 'farm/workspace.py', '--repo', root, '--', self.python,
@@ -809,6 +984,7 @@ class Farm:
             text += ('\nThe lane is stopped until this item is answered; the answer starts its next round in '
                      'the same round directory, and that round\'s workers are told this stop and the answer.')
         evidence['resume'] = resume
+        evidence['starts_round'] = True
         return self.escalate(entry['repository'], entry['row'], lane, condition, text, evidence)
 
     def round_stdout(self, key):
@@ -840,6 +1016,15 @@ class Farm:
             record = None
         if record is None:
             return self.round_stop(key, entry, code, None, path, stdout)
+        if code in (0, 10) and record.get('lane_stop'):
+            if code == 10 and record['lane_stop']['kind'] == kept.CORRECTION:
+                review = self.review_due(entry)
+                if review is not None and review.get('status') == 'pending':
+                    # The round stops at another item, so the correction stays wanted (row T18).
+                    with kept.locked(Path(entry['repository']), entry['lane']) as current:
+                        current['stop'] = 'wanted'
+                    return self.hold_for(key, review)
+            return self.hold_for(key, self.lane_item(entry, record, path))
         if code == 10:
             review = self.review_due(entry)
             if review is not None and review.get('status') == 'pending':
@@ -886,7 +1071,8 @@ class Farm:
                     "worker of the lane. If you want the owner's view, ask the owner yourself before you answer. "
                     'The lane is stopped until this item is answered.')
         return self.escalate(root, entry['row'], lane, [REVIEW, cycle], decision,
-                             dict(kind=REVIEW, cycle=cycle, resume='review', round_dirs=self.round_dirs(root, lane)))
+                             dict(kind=REVIEW, cycle=cycle, resume='review', round_dirs=self.round_dirs(root, lane),
+                                  starts_round=True))
 
     # -- landing
 
@@ -999,10 +1185,12 @@ class Farm:
             item = self.escalate(entry['repository'], entry['row'], entry['lane'],
                                  ['answer-refused', ctx['question_key'], ctx['answer']],
                                  f"deliver.py refused the answer to: {ctx['decision']}",
-                                 dict(exit_code=code, resume=12, answered=ctx['item'], stdout=tail(self.out(key)),
+                                 dict(exit_code=code, resume=12, answered=ctx['item'], starts_round=True,
+                                      stdout=tail(self.out(key)),
                                       stderr=tail(self.err_file(key)), record=ctx['record']))
             return self.hold_for(key, item)
         nxt = self.round_entry(entry['repository'], entry['lane'], entry['row'], entry['request'], ['--resume'])
+        nxt['ctx']['answered'] = True
         self.apply(remove=[key], add=[nxt])
 
     @staticmethod
@@ -1146,10 +1334,30 @@ class Farm:
                 return
             self.store.update('requests', key, lambda r: r.update(taken=True))
         if item.get('status') == 'pending':
+            # Under the lock `amend` and `lane-tests` hold from their checks: one
+            # that began before this answer was handed over has finished.
+            with V.queue_lock(root):
+                testing = kept.holds_answer(root, item)
+            if testing:
+                origin = self.origin_of_item(item)
+                self.store.delete('requests', key)
+                if origin:
+                    self.notify(origin, str(root), f"The answer to item {item['id']} was refused: a run of the "
+                                'lane tests goes on; answer when the run has ended.')
+                return
             self.record_answer(root, item, request['text'])
             item = self.item(root, request['id'])
+        self.end_kept_item(root, item)
         self.resume(root, item)
         self.store.delete('requests', key)
+
+    def end_kept_item(self, root, item):
+        """An answered item ends, whoever gave the answer (row T70)."""
+        if not item.get('lane'):
+            return
+        with kept.locked(root, item['lane']) as current:
+            if current and item['id'] in current['items']:
+                current['items'][item['id']]['state'] = 'ended'
 
     def answer_raised(self, key, request, text):
         root = Path(request['repository'])
@@ -1230,7 +1438,9 @@ class Farm:
             return
         old_key = entry[0] if entry else None
         flags = []
-        if resume == 12:
+        if kind in LANE_STOPS:
+            flags = self.after_lane_stop(root, lane, item, words)
+        elif resume == 12:
             record = (self.history(self.round_dir(root, lane)) or [{}])[-1]
             if self.asked_before_reboot(record):
                 self.brief_answer(root, lane, item, f"Round {record['round']} crossed a reboot at stage "
@@ -1247,7 +1457,23 @@ class Farm:
         elif kind != REVIEW:
             self.brief_answer(root, lane, item, item.get('decision', ''), words)
         nxt = self.round_entry(root, lane, row, hkey, flags)
+        # An answer given and its round not started (item 7).
+        nxt['ctx']['answered'] = True
         self.apply(remove=[old_key] if old_key else [], add=[nxt])
+
+    def after_lane_stop(self, root, lane, item, words):
+        """The flags of the round that follows the answer to a lane's stop."""
+        kind = self.items_evidence(item).get('kind')
+        self.brief_answer(root, lane, item, item.get('decision', ''), words)
+        if kind != kept.CORRECTION:
+            return ['--go-on']
+        data = kept.load(root, lane)
+        with kept.locked(root, lane) as current:
+            current['stop'] = 'none'
+        record = (self.history(self.round_dir(root, lane)) or [{}])[-1]
+        amended = len(data['amendments']) > data['correction']['amendments']
+        # T21, T22: a round left with open items and no amendment is followed by the next one.
+        return ['--go-on'] if amended or record.get('exit_code') == 0 else []
 
     def read_review(self, root, lane):
         try:
@@ -1276,7 +1502,7 @@ class Farm:
         argv = [self.python, TOOLS / 'harness/workers/scripts/deliver.py', '--target', worker['name'], '--created-file',
                 ledger, '--attempt-id', question['attempt_id'], '--resolve-key', question['question_key'], '--text', words]
         step = self.make('deliver', argv, root, lane=lane, row=row, request=hkey,
-                         ctx=dict(item=item['id'], question_key=question['question_key'], answer=item.get('answer', ''),
+                         ctx=dict(answered=True, item=item['id'], question_key=question['question_key'], answer=item.get('answer', ''),
                                   decision=item.get('decision', ''), record=str(ledger)))
         self.apply(remove=[old_key] if old_key else [], add=[step])
 
@@ -1307,6 +1533,7 @@ class Farm:
             self.brief_answer(entry['repository'], entry['lane'], item, item.get('decision', ''),
                               self.words(entry['repository'], item))
             nxt = self.round_entry(entry['repository'], entry['lane'], entry['row'], entry.get('request'), [])
+            nxt['ctx']['answered'] = True
             return self.apply(remove=[key], add=[nxt])
         again = dict(entry)
         for field in ('status', 'exit', 'pid', 'start', 'escalation', 'launched_at'):
@@ -1315,6 +1542,8 @@ class Farm:
         # A step that took a turn takes one of its own; a row_material.py rerun takes none (item 2).
         again['turn'] = 'own' if entry.get('turns') and entry['name'] != 'row-material' else None
         again['ctx'] = dict({k: v for k, v in entry['ctx'].items() if k != 'then_rows'}, rerun=True)
+        if entry['name'] in ROUND_STEPS:
+            again['ctx']['answered'] = True
         rows = evidence.get('rows') or []
         if rows:
             # Started one at a time once this rerun has ended, whatever its exit status (item 8).

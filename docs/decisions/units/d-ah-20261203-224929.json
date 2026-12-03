@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261203-224929",
+  "question": "Is any hosted lane PR merged without the owner's merge?",
+  "choice": "No. yolo is removed: no row is made yolo, the owner merges every hosted lane PR, and the farm still merges every ready local one. A record that already holds yolo is read and the field has no effect.",
+  "rejected": [
+    "keep yolo - the owner sees no need for it"
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was stated with the choice.",
+  "retrigger": "The owner asks for hosted lane PRs to merge without them.",
+  "confirmation": "`test -z \"$(grep -rn 'yolo_row\\|YOLO_WORD' harness scripts)\"`",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; basis=docs/specs/keep-investigate.md item 9 and the owner's words 「理由は必要性がない、から。」 and 「a」; kind=owner-choice"
+}

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """PreToolUse guard ── refuse a session writing docs/specs/*.md in the main
-checkout. stdlib only.
+checkout, and an investigate agent writing anything else there than its own
+`_dev/explore/NAME/`. stdlib only.
 
 The accident this closes: when the owner said "keep this as a TODO", the
 queue had no row without a Spec, so the main session hand-wrote one (facts,
@@ -22,14 +23,19 @@ whose git directory is its common directory):
     `rsync`, `ditto` with it (or the `docs/specs` directory) as destination,
     `touch`, `truncate` and `dd of=`.
 
-What passes: the writers of Specs. `investigate.py start` prepares the
-Spec and `todo_v3.py admit` writes its Spec edits from inside Python;
-their command lines name a Spec but write it with no shell operator, so
-nothing here matches them. The investigate agent of investigation NAME edits
-`docs/specs/NAME.md` with Write/Edit: that one path passes when this hook runs
-in the herdr pane `_dev/explore/NAME/status.json` records for the agent
-(`herdr.pane_id` equal to `HERDR_PANE_ID`; docs/specs/investigate-session.md).
-A herdr worker writes in its lane worktree, which is not the main checkout.
+What passes: the writers of Specs. `todo_v3.py admit` and the adoption write
+Specs from inside Python; their command lines name a Spec but write it with no
+shell operator, so nothing here matches them. An investigation's draft is
+`_dev/explore/NAME/NAME.md`, no Spec path. A herdr worker writes in its lane
+worktree, which is not the main checkout.
+
+An investigate agent (docs/specs/keep-investigate.md item 14) works in the main
+checkout of whichever repository it investigates. In its session the same
+writes are refused onto any path of the main checkout the session started in
+(`CLAUDE_PROJECT_DIR`) outside `_dev/explore/NAME/`. The agent is known by its
+session id in the ledger entry of `_dev/explore/NAME/herdr/`. A session started
+in a linked worktree is not looked at, as an investigation that had a worktree
+before that Spec landed keeps it.
 
 Known gaps, by design: a write from inside any interpreter (`python3 -c`,
 a script file), `git checkout`/`restore`/`apply` of a Spec path, a path built
@@ -103,6 +109,60 @@ def is_spec(raw: str, cwd: str, main: Path, *, directory=False) -> bool:
     return path.suffix == ".md" and path.is_relative_to(specs)
 
 
+def started_in(payload: dict) -> Path | None:
+    """The main checkout the session started in, or None for a session started
+    in a linked worktree or outside git. Read without running git, as this is
+    asked of every write."""
+    where = os.environ.get("CLAUDE_PROJECT_DIR") or payload.get("cwd")
+    if not isinstance(where, str) or not where:
+        return None
+    path = Path(os.path.realpath(where))
+    for directory in (path, *path.parents):
+        marker = directory / ".git"
+        if marker.exists():
+            return directory if marker.is_dir() else None
+    return None
+
+
+def investigate_agent(payload: dict) -> tuple[Path, str] | None:
+    """(main checkout, NAME) when this session is the investigate agent of
+    investigation NAME there."""
+    session = payload.get("session_id")
+    if not isinstance(session, str) or not session:
+        return None
+    main = started_in(payload)
+    if main is None:
+        return None
+    for ledger in sorted((main / "_dev/explore").glob("*/herdr/ledger.json")):
+        try:
+            text = ledger.read_text(encoding="utf-8")
+            if session not in text:
+                continue
+            entries = json.loads(text).get("created", [])
+            if any((entry.get("agent_session") or {}).get("value") == session for entry in entries):
+                return main, ledger.parents[1].name
+        except (OSError, ValueError, AttributeError, TypeError):
+            continue
+    return None
+
+
+def outside_own(main: Path, name: str):
+    """Whether raw names a path of main outside `_dev/explore/name/`."""
+    own = Path(os.path.realpath(main / "_dev/explore" / name))
+
+    def hit(raw: str, cwd: str, *, directory=False) -> bool:
+        if not raw or raw.startswith("-"):
+            return False
+        path = Path(resolve(raw, cwd))
+        return path.is_relative_to(main) and not path.is_relative_to(own)
+
+    return hit
+
+
+def spec_of(main: Path):
+    return lambda raw, cwd, *, directory=False: is_spec(raw, cwd, main, directory=directory)
+
+
 def strip_heredocs(command: str) -> str:
     """Drop heredoc bodies; the opener line keeps its own redirections."""
     lines, out, index = command.split("\n"), [], 0
@@ -152,8 +212,25 @@ def operands(args: list[str]) -> list[str]:
     return found
 
 
-def bash_targets(command: str, cwd: str, main: Path) -> str | None:
-    """The first main-checkout Spec this command writes, else None."""
+def edited_files(args: list[str]) -> list[str]:
+    """The files an in-place `sed` or `perl` names: its operands but for the
+    program, whether that follows `-e`/`-f` or comes first."""
+    files, given, skip = [], False, False
+    for arg in args:
+        if skip:
+            skip = False
+        elif arg.startswith("-") and len(arg) > 1:
+            if re.fullmatch(r"-[A-Za-z]*[ef]", arg) or arg in {"--expression", "--file"}:
+                skip = given = True
+            elif arg.startswith(("--expression=", "--file=")):
+                given = True
+        elif arg:
+            files.append(arg)
+    return files if given else files[1:]
+
+
+def bash_targets(command: str, cwd: str, refused) -> str | None:
+    """The first path this command writes that `refused` names, else None."""
     parts = segments(command)
     if parts is None:
         return None
@@ -164,7 +241,7 @@ def bash_targets(command: str, cwd: str, main: Path) -> str | None:
             token = tokens[index]
             if token in REDIRECTS:
                 target = tokens[index + 1] if index + 1 < len(tokens) else ""
-                if is_spec(target, cwd, main):
+                if refused(target, cwd):
                     return target
                 index += 2
                 continue
@@ -184,50 +261,35 @@ def bash_targets(command: str, cwd: str, main: Path) -> str | None:
             continue
         hits: list[str] = []
         if name == "tee" or name in TOUCHERS:
-            hits = [a for a in operands(args) if is_spec(a, cwd, main)]
+            hits = [a for a in operands(args) if refused(a, cwd)]
         elif name in {"sed", "gsed", "perl"}:
             in_place = any(a == "--in-place" or a.startswith("--in-place=")
                            or (a.startswith("-") and not a.startswith("--") and "i" in a[1:])
                            for a in args)
             if in_place:
-                hits = [a for a in args if is_spec(a, cwd, main)]
+                hits = [a for a in edited_files(args) if refused(a, cwd)]
         elif name in COPIERS:
             for position, arg in enumerate(args):
                 if arg in {"-t", "--target-directory"} and position + 1 < len(args):
-                    if is_spec(args[position + 1], cwd, main, directory=True):
+                    if refused(args[position + 1], cwd, directory=True):
                         hits.append(args[position + 1])
                 elif arg.startswith("--target-directory="):
                     value = arg.split("=", 1)[1]
-                    if is_spec(value, cwd, main, directory=True):
+                    if refused(value, cwd, directory=True):
                         hits.append(value)
             rest = operands(args)
-            if len(rest) >= 2 and is_spec(rest[-1], cwd, main, directory=True):
+            if len(rest) >= 2 and refused(rest[-1], cwd, directory=True):
                 hits.append(rest[-1])
         elif name == "dd":
-            hits = [a[3:] for a in args if a.startswith("of=") and is_spec(a[3:], cwd, main)]
+            hits = [a[3:] for a in args if a.startswith("of=") and refused(a[3:], cwd)]
         if hits:
             return hits[0]
     return None
 
 
-def investigate_agent(path: str, cwd: str, main: Path) -> bool:
-    """Whether this hook runs in the pane of the investigate agent whose
-    Spec path is, as `investigate.py start` recorded it."""
-    pane = os.environ.get("HERDR_PANE_ID")
-    target = Path(resolve(path, cwd))
-    if not pane or target.parent != main.joinpath(*SPECS):
-        return False
-    try:
-        status = json.loads((main / "_dev/explore" / target.stem / "status.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return False
-    herdr = status.get("herdr") if isinstance(status, dict) else None
-    return (isinstance(herdr, dict) and herdr.get("pane_id") == pane
-            and status.get("spec") == f"docs/specs/{target.name}")
-
-
-def find_violation(payload: dict, main: Path | None) -> str | None:
-    if main is None or not isinstance(payload, dict):
+def find_violation(payload: dict, refused) -> str | None:
+    """The first path the call writes that `refused` names, else None."""
+    if not isinstance(payload, dict):
         return None
     tool, tool_input = payload.get("tool_name"), payload.get("tool_input")
     if not isinstance(tool_input, dict):
@@ -237,13 +299,13 @@ def find_violation(payload: dict, main: Path | None) -> str | None:
         cwd = os.getcwd()
     if tool in {"Write", "Edit", "MultiEdit"}:
         path = tool_input.get("file_path")
-        if isinstance(path, str) and is_spec(path, cwd, main) and not investigate_agent(path, cwd, main):
+        if isinstance(path, str) and refused(path, cwd):
             return path
         return None
     if tool == "Bash":
         command = tool_input.get("command")
         if isinstance(command, str):
-            return bash_targets(command, cwd, main)
+            return bash_targets(command, cwd, refused)
     return None
 
 
@@ -252,18 +314,32 @@ def main() -> int:
         payload = json.load(sys.stdin)
     except Exception:
         return 0
-    raw = json.dumps(payload, ensure_ascii=False) if isinstance(payload, dict) else ""
-    if "specs" not in raw:
+    if not isinstance(payload, dict):
+        return 0
+    agent = investigate_agent(payload)
+    if agent:
+        tree, name = agent
+        hit = find_violation(payload, outside_own(tree, name))
+        if hit is not None:
+            print(
+                f"spec-guard: blocked ── this writes {hit}. The investigate agent of {name} changes nothing in the "
+                f"main checkout {tree} outside _dev/explore/{name}/, its draft Spec there included; an experiment "
+                "that changes files of the repository runs in a clone under that directory.",
+                file=sys.stderr,
+            )
+            return 2
+    if "specs" not in json.dumps(payload, ensure_ascii=False):
         return 0  # cheap: no git call unless a Spec path could be involved
-    hit = find_violation(payload, main_checkout())
+    main_tree = main_checkout()
+    hit = find_violation(payload, spec_of(main_tree)) if main_tree else None
     if hit is None:
         return 0
     print(
-        f"spec-guard: blocked ── this writes {hit}, a Spec in the main checkout. A Spec there "
-        "is written only by its scripts and agents: the investigate agent `scripts/investigate.py start` "
-        "launches (the owner's /investigate NAME) and `scripts/todo_v3.py admit` (the owner's /adopt). To keep the "
-        "topic without a Spec, record an idea row holding your summary of it: `python3 scripts/todo_v3.py idea "
-        f"--summary TEXT`. {OWNER}",
+        f"spec-guard: blocked ── this writes {hit}, a Spec in the main checkout. A Spec is written only by "
+        "its scripts and agents: the investigate agent `scripts/investigate.py start` launches (the owner's "
+        "/investigate NAME) drafts one under _dev/explore/NAME/, and the adoption and `scripts/todo_v3.py admit` "
+        "write it where it is committed. To keep the topic without a Spec, record an idea row holding your "
+        f"summary of it: `python3 scripts/todo_v3.py idea --summary TEXT`. {OWNER}",
         file=sys.stderr,
     )
     return 2

@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261203-224948",
+  "subject": "d-ah-20261203-224947",
+  "type": "supersedes",
+  "object": "d-ah-20261111-154628",
+  "description": "The branch and worktree are made at adoption, not when the investigation starts (branch-lanes items 1 to 3).",
+  "extent": "partial",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; kind=owner-choice"
+}

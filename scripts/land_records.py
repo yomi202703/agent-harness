@@ -5,8 +5,8 @@ An idea row is the session's record of a topic. The session opens and
 merges records PRs through the configured route
 (d-ah-20261115-025426). GitHub and Bitbucket merge on the remote, then local
 main follows it. Local Git records the PR in the repository and merges it
-into local main. The owner's `/adopt NAME` admits the Spec and row on the
-investigation branch. The lane PR carries that admission to main.
+into local main. On the owner's go-ahead the Supervisor admits the Spec and
+row on the adoption's branch. The lane PR carries that admission to main.
 `todo_v3.py idea` and `merge`, and `new_decision.py` writing a
 decision or failure record, and `todo_v3.py discard` writing a discard
 record, which it writes only on the owner's word that the failures it names
@@ -70,7 +70,7 @@ def records_body(subjects: str, local: bool) -> str:
              else "`repo_policy.publication_scan` ran the leak scan on what was pushed.")
     return (f"## What\n\nRecords only ({', '.join(RECORD_PREFIXES)}), landed by `scripts/land_records.py` "
             "without the owner's merge. An idea row is the session's record of a topic. "
-            "Admission follows the owner's `/adopt`. The script that writes or carries a record commits it. "
+            "Admission follows the owner's go-ahead. The script that writes or carries a record commits it. "
             "The owner's word authorizes each discard of failures.\n\n"
             f"{subjects}\n\n"
             f"## Check\n\n{check}\n\n"

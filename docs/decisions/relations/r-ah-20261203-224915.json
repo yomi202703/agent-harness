@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261203-224915",
+  "subject": "d-ah-20261203-224914",
+  "type": "supersedes",
+  "object": "d-ah-20261203-135445",
+  "description": "The kept agent also reads a lane's work, by testing it once, and a round of its lane is done only once those tests pass.",
+  "extent": "partial",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; kind=owner-choice"
+}

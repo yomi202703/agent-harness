@@ -27,7 +27,9 @@ Worktrees are never touched: a writer's branch has to outlive its tab until the
 owner merges it. The result lists each writer's branch so the delegating agent
 can review it, and `reader_wrote` lists status lines that appeared in a
 reader's tree since it was spawned. That is a warning, not a failure: another
-session writing the same tree in the meantime looks identical.
+session writing the same tree in the meantime looks identical. An investigate
+agent works in the main checkout, which every session writes, so its run reports
+none.
 """
 from __future__ import annotations
 
@@ -149,13 +151,21 @@ def reader_wrote(entry: dict) -> dict | None:
     return {"name": entry.get("name"), "cwd": cwd, "new": new} if new else None
 
 
-def review(ledger: dict) -> dict:
+def investigate_agent(entry: dict, ledger_path: str) -> bool:
+    """Whether the run's ledger is an investigation's own, under the checkout
+    the agent works in (docs/specs/keep-investigate.md item 14)."""
+    explore = os.path.join(os.path.realpath(entry.get("cwd") or os.sep), "_dev", "explore")
+    run = os.path.dirname(os.path.realpath(ledger_path))
+    return os.path.basename(run) == "herdr" and os.path.dirname(os.path.dirname(run)) == explore
+
+
+def review(ledger: dict, ledger_path: str) -> dict:
     writers: list[dict] = []
     wrote: list[dict] = []
     for entry in ledger.get("created", []):
         if entry.get("writer"):
             writers.append(writer_state(entry))
-        elif "status_before" in entry:
+        elif "status_before" in entry and not investigate_agent(entry, ledger_path):
             found = reader_wrote(entry)
             if found:
                 wrote.append(found)
@@ -241,7 +251,7 @@ def main(argv: list[str] | None = None) -> None:
         leftover = sorted(t for t in attempted if t in after)
 
     result = {"closed": closed, "already_gone": already_gone, "refused_self": refused_self, "leftover": leftover,
-              "predates_reboot": kept_reboot, **review(ledger)}
+              "predates_reboot": kept_reboot, **review(ledger, args.created_file)}
     if kept_unfinished:
         C.emit_error(VERB, "unfinished_worker",
                      f"live workers with no published report were left open: {kept_unfinished} result={result}",

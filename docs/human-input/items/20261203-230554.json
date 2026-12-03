@@ -1,0 +1,20 @@
+{
+  "id": "1fcb6616fc803b190f44",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261203-142818"
+  ],
+  "lane": "142818-1",
+  "decision": "Round 2 of lane 142818-1 stopped at stage spawn_writer as terminal: error: tab create failed: code=workspace_not_found {'error': {'code': 'workspace_not_found', 'message': 'workspace w1Y not found'}, 'id': 'cli:tab:create'}; worktree ~/harness/investigate-keep-investigate on lane/142818-1 is kept (worktrees.py)\nThe lane is stopped until this item is answered; the answer starts its next round in the same round directory, and that round's workers are told this stop and the answer.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id 1fcb6616fc803b190f44 --text W`.",
+  "evidence": {
+    "exit_code": 2,
+    "stop_state": "terminal",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/142818-1/round-2.json",
+    "resume": "terminal"
+  },
+  "created_at": "2026-12-03T23:05:54.631552+09:00",
+  "origin_writer": true,
+  "session": "dbd2349a-db04-4d96-93c6-16eba676da32",
+  "runtime": "claude"
+}
