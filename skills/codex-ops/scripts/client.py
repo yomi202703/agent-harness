@@ -6,15 +6,19 @@ harness/workers reaches this file through a relative symlink,
 ../../../skills/codex-ops/scripts/client.py`.
 
 A caller chooses only what the run means: the prompt, the access level, the
-working directory, a fresh thread or a resume, and an optional schema. The
-rest is decided here and cannot be overridden from a call: the model and
-effort, depth 0, the auth home, stdin, the strict schema, the argv, how the
-stream is read and what counts as a failure. No build is refused for its
+working directory, a fresh thread or a resume, and an optional schema. A
+workflow role also passes its `choice`, the model and effort that take the
+place of the pin (docs/specs/model-choice.md); every other dispatch runs on the
+pin. The rest is decided here and cannot be overridden from a call: depth 0,
+the auth home, stdin, the strict schema, the argv, how the stream is read and
+what counts as a failure. No build is refused for its
 version; the manual records the build its facts were measured on, and a run
 whose result is not that shape is a `protocol` failure naming the build.
 
     prompt_only()               a prompt-only call: the model reaches nothing
                                 outside the prompt; returns the answer
+    prompt_chosen()             the same on a chosen model and effort; returns
+                                the Run and what its rollout recorded
     run_exec()                  runs codex exec and returns a Run, or raises
     exec_argv() + outcome()     the same, for a caller that owns the process
     isolated_profile()          the permissions profile that closes reads too;
@@ -55,13 +59,13 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-# Every dispatch pins the model. Workflow reviews and herdr panes use high
+# Every dispatch pins the model, except a workflow role's, which passes its
+# chosen model and effort (d-ah-20261203-003916). Other herdr panes use high
 # effort (d-ah-20261119-175814; d-ah-20261119-181603). A bare run inherits
 # ~/.codex/config.toml and nothing in the stream names the model or effort.
 MODEL = "gpt-6.2-sol"
 EFFORT = "medium"
 TUI_EFFORT = "high"
-REVIEW_EFFORT = "high"
 
 # Post-turn compaction threshold, percent of the context window. The pinned
 # model's window is 500000 and the effective ceiling is 95% of it, so 90
@@ -121,10 +125,9 @@ MEASURED_VERSION = "0.167.0"
 # default first screen, and the first Enter a herdr prompt sends picks it:
 # codex exits into brew and the rest of the brief lands in the shell
 # (measured 2026-10-03 on 0.159.3, 0.160.0 pending). Updating is
-# update_codex()'s job, before the pane starts.
+# update_codex()'s job, which the Supervisor calls hourly.
 UPDATE_ARGS = ("-c", "check_for_update_on_startup=false")
 CASK = "codex"
-UPDATE_TIMEOUT = 1800
 
 # Depth 0 (d-ah-20260930-134221). `agents.enabled=false` wins over the
 # catalogue's per-model multi_agent_version and over a resumed thread's, but
@@ -133,6 +136,17 @@ UPDATE_TIMEOUT = 1800
 DEPTH0_ARGS = ("-c", "agents.enabled=false",
                "--disable", "multi_agent_v2",
                "--disable", "multi_agent")
+
+# A workflow role runs the provider, model and effort its choice names, at
+# standard speed (docs/specs/model-choice.md item 1): the fast and ultrafast
+# controls are off, `service_tier=default` is codex's value for standard
+# routing, so neither the owner's config.toml nor the catalog's default tier
+# reaches the role, and a pane worker never shows the rate-limit model picker
+# whose first item switches the session to another model.
+CHOICE_ARGS = ("-c", "features.fast_mode=false",
+               "-c", "features.ultrafast_mode=false",
+               "-c", "service_tier=default",
+               "-c", "notice.hide_rate_limit_model_nudge=true")
 
 # The plugin and MCP surface an exec worker does not need (d-ah-20261005-000855,
 # see the manual §7). Measured 2026-10-03 against the default and against
@@ -351,9 +365,8 @@ def probe_version(path, env=None, timeout=30):
     return match.group(0)
 
 
-def _command(argv, timeout):
-    proc = subprocess.run(argv, capture_output=True, text=True, stdin=subprocess.DEVNULL,
-                          timeout=timeout, check=False)
+def _command(argv):
+    proc = subprocess.run(argv, capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False)
     return proc.returncode, proc.stdout, proc.stderr
 
 
@@ -374,6 +387,8 @@ def update_codex(bin="codex", command=_command):
     probe_version() cannot run the binary. It neither re-measures nor records
     the build: no build is refused for its version, and remeasure.py stays
     the way to re-measure the manual. One update at a time, under a lock file.
+    brew runs under no time limit, so an upgrade is never cut off halfway
+    (docs/specs/model-choice.md item 6).
     """
     if not brew_cask_binary(bin):
         return {"skipped": f"{bin} is not Homebrew's {CASK} cask"}
@@ -385,14 +400,17 @@ def update_codex(bin="codex", command=_command):
     with open(lock_path, "w", encoding="utf-8") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         before = probe_version(shutil.which(bin))
-        code, out, err = command([brew, "outdated", "--cask", "--json=v2", CASK], UPDATE_TIMEOUT)
+        code, out, err = command([brew, "outdated", "--cask", "--json=v2", CASK])
         try:
-            outdated = bool(json.loads(out or "{}").get("casks"))
+            outdated = bool(json.loads(out).get("casks"))
         except ValueError:
             raise CodexOpsError("update", f"brew outdated printed no JSON: {(out + err).strip()[-300:]}")
+        # brew also exits 1 when the cask it was asked about is outdated.
+        if code != 0 and not outdated:
+            raise CodexOpsError("update", f"brew outdated --cask {CASK} exit {code}: {(out + err).strip()[-300:]}")
         upgraded = False
         if outdated:
-            code, out, err = command([brew, "upgrade", "--cask", CASK], UPDATE_TIMEOUT)
+            code, out, err = command([brew, "upgrade", "--cask", CASK])
             if code != 0:
                 raise CodexOpsError("update", f"brew upgrade --cask {CASK} exit {code}: "
                                     f"{(out + err).strip()[-500:]}")
@@ -401,14 +419,21 @@ def update_codex(bin="codex", command=_command):
         return {"before": before, "after": after, "upgraded": upgraded}
 
 
-def _pins(effort=EFFORT):
-    return ["-m", MODEL, "-c", f"model_reasoning_effort={effort}",
+def _pins(effort=EFFORT, model=MODEL):
+    return ["-m", model, "-c", f"model_reasoning_effort={effort}",
             "-c", f"model_post_turn_compact_threshold_percent={COMPACT_PERCENT}"]
+
+
+def _choice(choice):
+    """(model, effort) of a role's choice, a mapping with `model` and `effort`."""
+    if not isinstance(choice, dict) or not choice.get("model") or not choice.get("effort"):
+        raise CodexOpsError("argument", f"a role choice needs a model and an effort, got {choice!r}")
+    return str(choice["model"]), str(choice["effort"])
 
 
 def exec_argv(prompt, *, access, cwd, schema_path=None, last_message_path=None,
               resume=None, bin="codex", home=None, profile=None, prompt_stdin=False,
-              load_user_config=True, review=False):
+              load_user_config=True, choice=None):
     """argv for `codex exec`, or `codex exec resume <id>`. Checks the version.
 
     For a caller that runs the process itself: run it with cwd=cwd and
@@ -422,7 +447,9 @@ def exec_argv(prompt, *, access, cwd, schema_path=None, last_message_path=None,
     so large prompts do not consume the operating system's argv budget.
     A bare reviewer can set load_user_config=False to omit local config,
     rules, hooks and project instructions.
-    review=True selects the workflow review effort on fresh and resumed turns.
+    choice, a mapping with `model` and `effort`, is a workflow role's choice: it
+    takes the place of the pin, with CHOICE_ARGS (standard speed, no rate-limit
+    model picker).
 
     `exec resume` takes neither --sandbox nor -C, and runs in the process cwd
     rather than the one the session opened in (measured 2026-10-03), so the
@@ -481,7 +508,11 @@ def exec_argv(prompt, *, access, cwd, schema_path=None, last_message_path=None,
         cmd += ["--output-schema", str(schema_path)]
     if last_message_path:
         cmd += ["-o", str(last_message_path)]
-    cmd += _pins(REVIEW_EFFORT if review else EFFORT) + list(DEPTH0_ARGS)
+    if choice is not None:
+        model, effort = _choice(choice)
+        cmd += _pins(effort, model) + list(CHOICE_ARGS) + list(DEPTH0_ARGS)
+    else:
+        cmd += _pins() + list(DEPTH0_ARGS)
     if load_user_config and access != WEB_ONLY:
         cmd += tool_args(home)
     else:
@@ -495,14 +526,20 @@ def exec_argv(prompt, *, access, cwd, schema_path=None, last_message_path=None,
     return cmd
 
 
-def tui_args(bin="codex"):
+def tui_args(bin="codex", choice=None):
     """Arguments after `codex` for an interactive worker in a herdr pane.
 
     The pins, depth 0, and approvals and sandbox bypassed: nobody sits at the
     pane (d-ah-20260930-034248). The startup update prompt is off
-    (UPDATE_ARGS); call update_codex() first. Checks the version.
+    (UPDATE_ARGS); the Supervisor updates codex hourly. A workflow role passes
+    its `choice` (model and effort), which takes the place of the pin and adds
+    CHOICE_ARGS. Checks the version.
     """
     check_version(bin)
+    if choice is not None:
+        model, effort = _choice(choice)
+        return (_pins(effort, model) + list(CHOICE_ARGS) + list(DEPTH0_ARGS) + list(UPDATE_ARGS)
+                + [BYPASS_FLAG])
     return _pins(TUI_EFFORT) + list(DEPTH0_ARGS) + list(UPDATE_ARGS) + [BYPASS_FLAG]
 
 
@@ -576,8 +613,8 @@ def _subprocess_runner(argv, *, cwd, env, timeout, input):
 
 
 def run_exec(prompt, *, access, cwd, schema=None, resume=None, timeout=TIMEOUT,
-             bin="codex", env=None, runner=None, load_user_config=True, review=False,
-             scratch_dir=None):
+             bin="codex", env=None, runner=None, load_user_config=True,
+             scratch_dir=None, choice=None):
     """Run one codex exec and return its Run, or raise CodexOpsError.
 
     schema is a plain JSON Schema dict; it goes through strict_schema() and
@@ -587,6 +624,7 @@ def run_exec(prompt, *, access, cwd, schema=None, resume=None, timeout=TIMEOUT,
     tests; input is the encoded prompt and stdout/stderr are strings.
     WEB_ONLY uses disposable homes holding only the caller's login at startup.
     The caller can supply a scratch_dir to own the placement of temporary files.
+    choice is a workflow role's choice (see exec_argv).
 
     A Run means the turn completed and wrote its answer. It does not mean the
     task succeeded: a command the sandbox refused still ends in exit 0, so the
@@ -611,7 +649,7 @@ def run_exec(prompt, *, access, cwd, schema=None, resume=None, timeout=TIMEOUT,
             run_env = _prompt_environment(root, owner_auth, run_env)
         argv = exec_argv(prompt, access=access, cwd=cwd, schema_path=schema_path,
                          last_message_path=answer, resume=resume, bin=bin, prompt_stdin=True,
-                         load_user_config=load_user_config, review=review)
+                         load_user_config=load_user_config, choice=choice)
         try:
             code, out, err = runner(argv, cwd=str(Path(cwd).resolve()), env=run_env,
                                     timeout=timeout, input=str(prompt).encode("utf-8"))
@@ -673,6 +711,43 @@ def prompt_only(prompt, schema=None, *, timeout=TIMEOUT, bin="codex", runner=Non
     link), the refreshed file first replaces the owner's.
     runner is as for run_exec(), for tests.
     """
+    return _prompt_call(prompt, schema, timeout=timeout, bin=bin, runner=runner)[0].payload
+
+
+def prompt_chosen(prompt, *, model, effort):
+    """A prompt-only call on a chosen model and effort, at standard speed, that
+    also returns what the call's own codex home recorded.
+
+    The Supervisor's try of a role's choice (docs/specs/model-choice.md item
+    6). The run is prompt_only()'s, with `-m`, `model_reasoning_effort` and
+    CHOICE_ARGS in place of the pin. Returns (Run, rollout): Run.stdout is the
+    `--json` stream, and `rollout` is the list of JSON objects of every rollout
+    file under that home's `sessions/`, read before the directories are
+    removed. Raises CodexOpsError as prompt_only() does.
+    """
+    return _prompt_call(prompt, None, timeout=TIMEOUT, bin="codex", runner=None,
+                        choice={"model": model, "effort": effort})
+
+
+def _rollout_lines(codex_home_dir):
+    lines = []
+    for path in sorted(Path(codex_home_dir, "sessions").glob("*/*/*/rollout-*.jsonl")):
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for line in text.splitlines():
+            try:
+                value = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(value, dict):
+                lines.append(value)
+    return lines
+
+
+def _prompt_call(prompt, schema, *, timeout, bin, runner, choice=None):
+    """prompt_only()'s run: (Run, the rollout lines of its codex home)."""
     runner = runner or _subprocess_runner
     owner_auth = codex_home() / "auth.json"
     root = Path(tempfile.mkdtemp(prefix="codex-ops-prompt-"))
@@ -688,7 +763,7 @@ def prompt_only(prompt, schema=None, *, timeout=TIMEOUT, bin="codex", runner=Non
         answer = root / "answer.out"
         argv = exec_argv(prompt, access=ISOLATED, cwd=work, schema_path=schema_path,
                          last_message_path=answer, bin=bin, home=chome,
-                         profile=PROMPT_ONLY_PROFILE, prompt_stdin=True)
+                         profile=PROMPT_ONLY_PROFILE, prompt_stdin=True, choice=choice)
         argv[-1:-1] = list(PROMPT_ONLY_ARGS)
         try:
             code, out, err = runner(argv, cwd=str(work.resolve()), env=env, timeout=timeout,
@@ -696,7 +771,7 @@ def prompt_only(prompt, schema=None, *, timeout=TIMEOUT, bin="codex", runner=Non
         except subprocess.TimeoutExpired as exc:
             raise CodexOpsError("timeout", f"no exit after {timeout}s") from exc
         run = _judged(code, out, err, answer, schema is not None, bin)
-        return run.payload
+        return run, _rollout_lines(chome)
     finally:
         _keep_refreshed_login(root / "codex-home" / "auth.json", owner_auth)
         shutil.rmtree(root, ignore_errors=True)

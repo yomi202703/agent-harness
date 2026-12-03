@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261203-044538",
+  "premise": "update_codex() raises CodexOpsError(\"update\") when brew fails.",
+  "source": "skills/codex-ops/scripts/client.py, the docstring of update_codex()",
+  "broke": "With a stand-in brew whose `outdated --cask --json=v2 codex` printed only `Error: no network` on stderr and exited 1, update_codex() returned `upgraded` false and raised nothing.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-03; actor=lane fixing reviewer; model=claude-opus-5-5; kind=observed; observed=2026-12-03; git=bc2d37212@investigate-model-choice; run=lane 002752-1 round 5"
+}

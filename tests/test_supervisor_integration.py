@@ -233,3 +233,22 @@ print(json.dumps(dict(result=dict(tab=dict(tab_id='tab-new'), root_pane=dict(pan
         assert launch['opener'] == 'codex:fixture' and launch['pane'] == 'pane-new'
         assert not launch.get('session')
         assert 'codex:fixture' in state['sessions'] and len(state['sessions']) == 1
+
+
+def test_a_stop_while_a_request_waits_for_a_hung_first_list_read_ends_at_once(tmp_path):
+    """The shutdown waited for the request's connection before it ended the job the request waits for."""
+    directory, _, _, _, config = environment(tmp_path)
+    started = tmp_path / 'started'
+    hang = [sys.executable, '-c', f'import pathlib, time; pathlib.Path({str(started)!r}).touch(); time.sleep(60)']
+    config.write_text(json.dumps(dict(json.loads(config.read_text()), model_job=dict(claude_version=hang))))
+    with daemon(directory, config, tmp_path) as process:
+        eventually(started.exists)
+        with pytest.raises(OSError):
+            S.rpc({'op': 'model_lists'}, directory, timeout=1)
+        process.terminate()
+        try:
+            code = process.wait(timeout=8)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            code = 'still running after 8 s'
+        assert code == 0

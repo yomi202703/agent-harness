@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261203-002055",
+  "spec": null,
+  "status": "after",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261129-002752"
+  ],
+  "reason": "",
+  "summary": "Investigate a TUI in which a person changes a role's provider, model and effort, including during a lane round, as the Claude and Codex apps let a person switch models mid-conversation. It decides how such a change reaches a round in flight and how it bears on the two clean outside checks by one choice (owner, 2026-11-29: 「将来的にはtuiも用意し、人間がuiでいじれる感じにしようかなって思っているんだよね。てことは途中で切り替えられるのも想定しておく必要がある」).",
+  "summary_date": "2026-12-03"
+}

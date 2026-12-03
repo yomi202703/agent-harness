@@ -1,17 +1,23 @@
 #!/usr/bin/env python3
 """Run a round's outside check on one judged commit.
 
-Required: --worktree --base --commit --row --round --out-dir.
-Automatic selection uses bare Opus for odd loop rounds and shell-less Codex
-for even rounds. A Codex-only lane selects Codex explicitly.
-Both verify the Spec and find bugs. The Opus check is the bare check of
+Required: --worktree --base --commit --row --provider --model --effort --out-dir.
+The provider, model and effort are the round's `outside` choice, which round.py
+reads from harness/config/models.toml when it allocates the round and passes
+here; the Supervisor's list must show the provider offers them, or the check is
+refused before it starts (docs/specs/model-choice.md items 1 and 4). A Claude
+choice runs the bare check, a Codex choice a shell-less rally.
+Both verify the Spec and find bugs. The Claude check is the bare check of
 harness/barecheck/scripts/bare.py, which owns its text, answer form and
 `claude` calls (docs/specs/check-skill2.md): it is handed a tracked-tree
 snapshot of the judged commit, with no .git, as the tree to check, the change
 as the target, and the row, its authority, the lane review judgments and the
 documents the authority names as the authority. With --earlier, the findings
 of every earlier round's outside checks, it reconsiders its first answer
-against them. Each finding becomes the line round.py reads,
+against them. Only an answer that parses as the check's findings list counts as a
+check: a non-zero exit or an `is_error` result is a failed call and an answer with
+no findings object is unreadable, so a flagged request's error or refusal never
+counts as a check that found nothing. Each finding becomes the line round.py reads,
 `finding: path:line sentence`, the sentence followed by its sources; a
 finding carries no severity (docs/specs/escalation.md item 4).
 Codex has no earlier context. Codex has native live web search/fetch and receives repository material in
@@ -38,7 +44,7 @@ or invalid answer shapes are outside_unreadable. These machinery errors stop
 the loop and never mean no findings. needs_of and findings_of validate every
 answer. Prompts, answers, requests and session ids are saved.
 --judgments names the controller's per-lane lane-review record; its judgments
-close the shared header for Opus and Codex alike (docs/specs/lane-review.md).
+close the shared header for Claude and Codex alike (docs/specs/lane-review.md).
 
 Test seams: HERDR_OPS_CLAUDE_BIN selects the claude binary bare.py runs, and
 codex_client.run_exec is Codex's shared client.
@@ -60,9 +66,10 @@ import bare as B  # noqa: E402
 import _run_state as R
 import _worker_failure as F
 import codex_client as cx
+import providers
 
 VERB = "outside_check"
-# The pinned Codex model's effective window is about 475000 tokens, and 1 MB of
+# The window of codex-ops' pinned model is about 475000 tokens, and 1 MB of
 # text stays near half of that (owner, 2026-10-27).
 CONVERSATION_BUDGET_BYTES = 1_000_000
 # A first message packs to half the budget, leaving the rest of the
@@ -71,7 +78,7 @@ FIRST_MESSAGE_TARGET_BYTES = CONVERSATION_BUDGET_BYTES // 2
 # Material leaves this much of the budget for the asking conversation's
 # unavailable notices, which are answered there and never moved to a split.
 NOTICE_RESERVE_BYTES = 16_384
-OPUS_DIFF_CONTEXT = 3
+READS_DIFF_CONTEXT = 3
 # A directory gaining more files than this in one change holds generated
 # records; the material names it with a count instead of its files.
 BULK_ADDED_FILES = 20
@@ -96,12 +103,6 @@ class Unreadable(Exception):
         # A missing result envelope means no answer arrived, so an outage may hold it.
         self.answered = answered
         super().__init__(message)
-
-
-def client_for(loop_round):
-    """The loop round alone fixes the client, except that Opus runs every
-    round while Codex is paused (_common.CODEX_PAUSE)."""
-    return "opus" if loop_round % 2 == 1 or C.CODEX_PAUSE.exists() else "codex"
 
 
 def git(worktree, *args):
@@ -173,7 +174,7 @@ def material_sections(worktree, base, commit, row, reads=False, extra=()):
     decision = show(worktree, commit, authority_path) if authority_path else None
     if decision is None:
         raise Incomplete("the row or its implementation authority is not readable at the judged commit")
-    context = OPUS_DIFF_CONTEXT if reads else 20
+    context = READS_DIFF_CONTEXT if reads else 20
     # -z keeps non-ASCII paths unquoted whatever core.quotePath says.
     changed = [p for p in git(worktree, "diff", "-z", "--name-only", "--no-renames", f"{base}..{commit}").split("\0") if p]
     deleted = {p for p in git(worktree, "diff", "-z", "--name-only", "--no-renames", "--diff-filter=D",
@@ -232,7 +233,7 @@ def material_sections(worktree, base, commit, row, reads=False, extra=()):
     def omit_authority():
         omit({authority_path: oversized_notice(authority_path, decision)})
 
-    # The referenced-document names close an Opus header, so the fit checks
+    # The referenced-document names close a `reads` header, so the fit checks
     # run again without the authority when those names cannot fit beside it.
     fixed = len(parts)
     while True:
@@ -463,22 +464,22 @@ def lane_line(finding):
     return f"finding: {passage['path']}:{passage['line']} {sentence}"
 
 
-def opus_check(args, bare, out_dir, result):
-    """The Opus outside check: harness/barecheck/scripts/bare.py on a snapshot of
+def claude_check(args, bare, out_dir, result, choice):
+    """The Claude outside check: harness/barecheck/scripts/bare.py on a snapshot of
     the judged commit, reconsidering against the earlier rounds' findings."""
-    tree = out_dir / "opus-work"
+    tree = out_dir / "claude-work"
     snapshot(args.worktree, args.commit, tree)
     earlier = json.loads(Path(args.earlier).read_text(encoding="utf-8")) if args.earlier else []
     target = (f"The change {args.base}..{args.commit} made in commits of lane row {args.row}. This tree"
               " is the judged commit; line numbers are those of its files.\n\n" + bare["target"])
     try:
-        findings = B.check(tree, target, bare["authority"], None, files=bare["files"],
+        findings = B.check(tree, target, bare["authority"], None, choice=choice, files=bare["files"],
                            earlier=earlier, record_dir=out_dir / "bare",
                            claude=os.environ.get("HERDR_OPS_CLAUDE_BIN") or "claude")
     except B.Failed as exc:
-        raise Incomplete(f"bare Opus: {exc}") from None
+        raise Incomplete(f"bare {choice['model']}: {exc}") from None
     except B.Unreadable as exc:
-        raise Unreadable(f"bare Opus: {exc}", answered=exc.answered) from None
+        raise Unreadable(f"bare {choice['model']}: {exc}", answered=exc.answered) from None
     (out_dir / "answer.txt").write_text(json.dumps({"findings": findings}, ensure_ascii=False, indent=1),
                                         encoding="utf-8")
     result["findings"] = [lane_line(finding) for finding in findings]
@@ -495,7 +496,7 @@ def reject_shell(run):
                                  + json.dumps(item, ensure_ascii=False))
 
 
-def ask_codex(text, out_dir, session):
+def ask_codex(text, out_dir, session, choice):
     tree = Path(session["directory"]) / "codex-work"
     tree.mkdir(exist_ok=True)
     # The conversation directory sits inside the lane's repository, and Codex
@@ -505,7 +506,7 @@ def ask_codex(text, out_dir, session):
     run = None
     try:
         run = cx.run_exec(prompt(text), access=cx.WEB_NO_SHELL, cwd=tree,
-                          schema=SCHEMA, resume=session.get("id"), timeout=None, review=True)
+                          schema=SCHEMA, resume=session.get("id"), timeout=None, choice=choice)
     except cx.CodexOpsError as exc:
         run = exc.run
         reject_shell(run)
@@ -594,7 +595,7 @@ def requested_sections(worktree, commit, requests, sent, *, context=""):
     return pairs
 
 
-def rally(args, header, files, summary, out_dir, result):
+def rally(args, header, files, summary, out_dir, result, choice):
     """Complete every conversation and every split before finalizing findings."""
     initial = list(zip(summary["initial_paths"][1:], files))
     # Each conversation: (context, first text, parent, paths it receives,
@@ -642,7 +643,7 @@ def rally(args, header, files, summary, out_dir, result):
                 record["turns"].append(turn)
                 record["bytes"] += turn["prompt_bytes"]
                 save()
-                raw, answer = ask_codex(text, turn_dir, session)
+                raw, answer = ask_codex(text, turn_dir, session, choice)
                 sent.update(supplied_paths)
                 answer_path = turn_dir / "answer.txt"
                 answer_path.write_text(raw, encoding="utf-8")
@@ -745,35 +746,53 @@ def rally(args, header, files, summary, out_dir, result):
         save()
 
 
+def run_claude(args, header, files, summary, bare, out_dir, result, choice):
+    claude_check(args, bare, out_dir, result, choice)
+
+
+def run_codex(args, header, files, summary, bare, out_dir, result, choice):
+    rally(args, header, files, summary, out_dir, result, choice)
+
+
+# A Claude check reads the tree itself, from a snapshot of the judged commit;
+# a Codex one is sent every file and reads no tree.
+run_claude.reads = True
+run_codex.reads = False
+providers.register_check("claude", "outside", run_claude)
+providers.register_check("codex", "outside", run_codex)
+
+
 def main(argv=None):
     parser = C.ArgumentParser(prog="outside_check.py", description=__doc__,
                               formatter_class=argparse.RawDescriptionHelpFormatter)
-    for flag in ("worktree", "base", "commit", "row", "out-dir"):
+    for flag in ("worktree", "base", "commit", "row", "out-dir", "provider", "model", "effort"):
         parser.add_argument("--" + flag, required=True)
-    parser.add_argument("--round", type=int, required=True, help="the loop round; it fixes the client")
-    parser.add_argument("--client", choices=("opus", "codex"), help="explicit review client")
     parser.add_argument("--judgments", default="", help="the controller's per-lane lane-review record")
     parser.add_argument("--earlier", default="",
-                        help="JSON groups of earlier rounds' outside findings; Opus reconsiders against them")
+                        help="JSON groups of earlier rounds' outside findings; a Claude check reconsiders against them")
     args = parser.parse_args(argv)
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     C.set_trace_path(str(out_dir / "outside.json"))
     C.begin()
-    client = args.client or client_for(args.round)
-    result = {"client": client, "commit": args.commit, "complete": False}
-    extra = {"failure_event": F.TRANSIENT_FAILURE, "client": client, "commit": args.commit}
+    choice = {"provider": args.provider, "model": args.model, "effort": args.effort}
+    result = {"choice": choice, "commit": args.commit, "complete": False}
+    extra = {"failure_event": F.TRANSIENT_FAILURE, "choice": choice, "commit": args.commit}
+    try:
+        # Nothing starts unless the provider's list shows it offers the choice.
+        providers.require_offered("outside", choice)
+    except providers.ChoiceRefused as exc:
+        C.emit_error(VERB, exc.code, str(exc), exit_code=2,
+                     extra={**extra, "failure_event": F.TERMINAL_REFUSAL})
+    check = providers.get(choice["provider"]).checks["outside"]
     try:
         header, files, summary = material_sections(args.worktree, args.base, args.commit, args.row,
-                                                   reads=client == "opus", extra=judgment_sections(args.judgments))
+                                                   reads=check.reads, extra=judgment_sections(args.judgments))
         bare = summary.pop("bare", None)
         text = "\n\n".join([header, *files])
         (out_dir / "material.md").write_text(text, encoding="utf-8")
         result.update(summary, material=str(out_dir / "material.md"), material_bytes=len(text.encode()))
-        if client == "opus":
-            opus_check(args, bare, out_dir, result)
-        else:
-            rally(args, header, files, summary, out_dir, result)
+        check(args, header, files, summary, bare, out_dir, result, choice)
     except Incomplete as exc:
         C.emit_error(VERB, "outside_incomplete", str(exc), exit_code=2, extra={**extra, **result, **exc.details})
     except Unreadable as exc:

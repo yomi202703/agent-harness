@@ -6,17 +6,18 @@ spawns a writer on the row; every round then spawns a fixing reviewer as a
 writer in the lane worktree, only after the previous pane is closed, handed
 the previous round's open items. No later round spawns a writer, except the
 round after a stopped round whose writer had not published its report.
-The read-only outside check (outside_check.py: bare Opus in odd loop rounds,
-a shell-less Codex in even ones) then judges the reviewer's last commit; a check
-with no findings is repeated there by the other family. Both checks are
+The read-only outside check (outside_check.py, on the round's `outside`
+choice) then judges the reviewer's last commit; a check with no findings is
+repeated there as a fresh check by the same choice. Both checks are
 handed the findings of every completed outside check of the directory's earlier
-rounds, which the Opus check reconsiders against. The row's
+rounds, which a Claude check reconsiders against. The row's
 acceptance runs on that same commit, until it ends. A round's open items are the outside
 findings, each failing acceptance test with its output, and every finding the
 reviewer reported unfixed; they go to the next round's reviewer. A finding is
 one line `finding: path:line sentence` and carries no severity. Done (exit 0)
-only when, on one commit with a clean worktree, both families' outside checks
-completed with no finding, acceptance passed and no item is open. An outside
+only when, on one commit with a clean worktree, two outside checks by the
+round's `outside` choice completed with no finding, acceptance passed and no item
+is open. An outside
 check that did not complete or cannot be read stops the round with stop_state
 died, or infrastructure_hold when it overlaps a recorded outage or sleep.
 
@@ -31,8 +32,16 @@ V3 dispatch uses the Spec brief and acceptance adapter, validates the bound
 lane, and after a clean completed review opens or updates the lane's PR,
 which is its landing report; it writes no LANDING item and commits nothing on
 main (local-main-pr-only item 3).
---writer-kind defaults to codex; the reviewer uses the other family in auto
-mode. In Codex-only mode both roles and each outside check use Codex.
+The provider, model and effort of the writer, the reviewer and the outside
+check are read when a round is allocated, from harness/config/models.toml as
+committed on the local main of this checkout (providers.py), and held in the
+round record from then on: `writer`, `reviewer` and `outside_choice`. An edit
+to models.toml during the round does not reach it; the lane's next round reads
+it again. A round stored before that holds no choice and is not continued: its
+next step is refused, naming the round, and it stops. A start whose choice its
+provider no longer offers is refused by spawn.py or outside_check.py, and the
+round stops with that refusal, naming the model; it does not move to another
+choice (docs/specs/model-choice.md items 1, 3 and 4).
 Round numbers are allocated under a lock from contiguous round-<N>.json records.
 The open row in the worktree's state records (docs/rows/) supplies both workers' assignment:
 its Spec is the sole implementation instruction. The briefs include unclosed
@@ -94,10 +103,14 @@ import _reports as P
 import _worker_failure as F
 import _worktree as W
 import _spec as S
+import providers
 import wait_any as A
 
 VERB = "round"
 SCRIPTS = Path(__file__).resolve().parent
+# The harness checkout whose scripts start the roles: models.toml is read as
+# committed on its local main (docs/specs/model-choice.md item 1).
+ROOT = Path(__file__).resolve().parents[3]
 EXITS = {"ok": 0, "changes-needed": 10}
 STOP_STATES = set(F.STOP_STATES)
 WRITER_ROLES = ["writer", "reviewer"]
@@ -491,17 +504,25 @@ def tab_label(args, record, role, name):
     return f"{Path(spec).stem if spec else lane} · {role} r{record['round']}"
 
 
-# A Claude writer runs Sonnet at effort high; a Claude reviewer gets no
-# --model or --effort and runs the CLI's default (t-ah-20261126-190805).
-CLAUDE_WRITER_MODEL = ("--model", "claude-sonnet-5-5", "--effort", "high")
+def choice_of(record, key):
+    """The provider, model and effort the round holds for `key` (`writer`,
+    `reviewer` or `outside_choice`). A round stored before docs/specs/model-choice.md
+    holds none and is not continued: the refusal names the round and the round
+    stops as for a withdrawn choice (item 3)."""
+    try:
+        return providers.require_choice(key, record.get(key))
+    except providers.ChoiceRefused as exc:
+        refuse("round_no_choice", f"round {record['round']} of lane {record.get('lane')} is not continued: {exc}; "
+               "it was stored before roles took their provider, model and effort from models.toml, "
+               "and the lane's work goes on in a round allocated after that")
 
 
 def spawn_worker(args, record, role, name, ledger):
     """The round's metadata travels through spawn into its durable run ledger."""
-    kind = "codex" if record.get("workflow_runtime") == "codex" else C.family(record[role]["kind"])
-    model = CLAUDE_WRITER_MODEL if role == "writer" and kind == "claude" else ()
+    choice = choice_of(record, role)
     return call("spawn.py", "--name", name, "--label", tab_label(args, record, role, name),
-                "--kind", kind, *model, "--cwd", args.worktree,
+                "--kind", choice["provider"], "--model", choice["model"], "--effort", choice["effort"],
+                "--cwd", args.worktree,
                 "--created-file", ledger, "--write", "--worktree", args.worktree,
                 "--role", role, "--round", record['round'], "--loop-round", loop_round(record),
                 "--task-id", args.row)
@@ -667,11 +688,10 @@ def judged_base(worktree, base):
 def outside_check(args, record, save):
     """R2 on the reviewer's last commit; a machinery error stops the round.
 
-    A check with no findings is repeated on the same commit as a fresh check.
-    In auto mode the repeat uses the client of the next loop round
-    (d-ah-20261028-211649;
-    docs/specs/escalation.md item 4). record["outside"] holds the last check
-    with every check's findings; record["outside_checks"] keeps each one.
+    A check with no findings is repeated on the same commit as a fresh check by
+    the same choice (docs/specs/model-choice.md item 4). record["outside"] holds
+    the last check with every check's findings; record["outside_checks"] keeps
+    each one.
     """
     commit = head_of(args.worktree)
     record["judged_commit"] = commit
@@ -679,15 +699,20 @@ def outside_check(args, record, save):
     save()
     checks = [c for c in record.get("outside_checks", []) if c.get("complete") and c.get("commit") == commit]
     if not checks:
-        checks.append(one_outside_check(args, record, commit, loop_round(record)))
+        checks.append(one_outside_check(args, record, commit))
         record["outside_checks"] = checks
         save()
     if not checks[0]["findings"] and len(checks) < 2:
-        checks.append(one_outside_check(args, record, commit, loop_round(record) + 1))
+        checks.append(one_outside_check(args, record, commit))
         record["outside_checks"] = checks
         save()
-    record["outside"] = dict(checks[-1], findings=[f for check in checks for f in check["findings"]],
-                             clients=[check.get("client") for check in checks])
+    record["outside"] = dict(checks[-1], findings=[f for check in checks for f in check["findings"]])
+
+
+def check_label(check):
+    """The choice a check ran on, or the client of a check recorded before it."""
+    choice = check.get("choice")
+    return providers.choice_text(choice) if isinstance(choice, dict) else check.get("client")
 
 
 def earlier_outside_findings(record):
@@ -699,15 +724,16 @@ def earlier_outside_findings(record):
         old = R.read_json(directory / f"round-{number}.json")
         for index, check in enumerate(old.get("outside_checks") or [], 1):
             if check.get("complete"):
-                groups.append({"check": f"Round {number}, outside check {index} ({check.get('client')})",
+                groups.append({"check": f"Round {number}, outside check {index} ({check_label(check)})",
                                "findings": check["findings"]})
     return groups
 
 
-def one_outside_check(args, record, commit, client_round):
-    """One complete outside check on commit by client_round's client, else a refusal.
+def one_outside_check(args, record, commit):
+    """One complete outside check on commit by the round's outside choice, else a refusal.
     Both checks of a round are handed the same earlier rounds' findings
     (docs/specs/check-skill2.md item 5)."""
+    choice = choice_of(record, "outside_choice")
     out_dir = Path(record["paths"]["directory"]) / f"outside-{len(record.get('outside_attempts', [])) + 1}"
     record.setdefault("outside_attempts", []).append(str(out_dir))
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -717,18 +743,17 @@ def one_outside_check(args, record, commit, client_round):
         result = call("outside_check.py", "--worktree", args.worktree, "--base",
                       judged_base(args.worktree, args.base),
                       "--commit", commit, "--row", args.row,
-                      "--round", client_round, "--out-dir", out_dir,
-                      "--earlier", earlier,
-                      *(["--client", "codex"] if record.get("workflow_runtime") == "codex" else []),
+                      "--provider", choice["provider"], "--model", choice["model"], "--effort", choice["effort"],
+                      "--out-dir", out_dir, "--earlier", earlier,
                       *(["--judgments", args.judgments] if getattr(args, "judgments", "") else []))
     except Refusal as exc:
         # A machinery error, never no findings: the round stops died, and the
         # controller escalates it (docs/specs/escalation.md item 5).
-        record["outside"] = {key: exc.error.get(key) for key in ("client", "commit", "code", "message")}
+        record["outside"] = {key: exc.error.get(key) for key in ("choice", "commit", "code", "message")}
         record["outside"]["complete"] = False
         raise
     if not result.get("complete") or not isinstance(result.get("findings"), list) or result.get("commit") != commit:
-        record["outside"] = {"client": result.get("client"), "commit": commit, "complete": False}
+        record["outside"] = {"choice": result.get("choice"), "commit": commit, "complete": False}
         refuse("outside_unreadable", "the outside check's result is not a complete answer on the judged commit",
                F.TRANSIENT_FAILURE)
     return result
@@ -943,10 +968,13 @@ def history(directory):
             if not isinstance(old["findings"], list) or not isinstance(old["paths"], dict):
                 raise ValueError("invalid round findings or paths")
             for role in ("writer", "reviewer"):
-                if not isinstance(old[role], dict) or old[role]["kind"] not in ("codex", "claude"):
+                # A record stored before docs/specs/model-choice.md names its
+                # provider as `kind`; a later one holds its choice.
+                if not isinstance(old[role], dict) or (
+                        old[role].get("kind") not in ("codex", "claude") and not (
+                            old[role].get("provider") in providers.PROVIDERS
+                            and isinstance(old[role].get("model"), str) and isinstance(old[role].get("effort"), str))):
                     raise ValueError("invalid round worker")
-            if old.get("workflow_runtime", "auto") not in ("auto", "codex"):
-                raise ValueError("invalid round workflow runtime")
             for key in ("record", "directory"):
                 if not isinstance(old["paths"][key], str):
                     raise ValueError("invalid round path")
@@ -1016,7 +1044,6 @@ def drive(args, directory):
         for name, default in ARG_DEFAULTS.items():  # drive() callers may omit the newer flags
             if not hasattr(args, name):
                 setattr(args, name, default)
-        runtime = W.workflow_runtime(args.worktree)
         previous = history(directory)
         identity = dict(lane=args.lane, branch=args.branch, base=args.base,
                         row=args.row, worktree=args.worktree)
@@ -1078,10 +1105,6 @@ def drive(args, directory):
                 if state not in ("needs_decision", "blocked"):
                     raise Refusal({"code": "round_resume", "message": "only an answered needs_decision or "
                                    "externally resolved blocked worker can resume"}, state, exit_code=2)
-                if runtime == "codex" and record.get("workflow_runtime") != "codex":
-                    raise Refusal({"code": "round_runtime_changed",
-                                   "message": "the paused round predates Codex-only mode; start a new round for Codex-only work"},
-                                  state, exit_code=2)
                 previous.pop()
             elif state in ("needs_decision", "blocked"):
                 raise Refusal({"code": "round_incomplete", "message": "a prior round is unfinished"},
@@ -1106,22 +1129,30 @@ def drive(args, directory):
             if args.rejoin_main:
                 main = W.git(args.worktree, "rev-parse", "--verify", args.rejoin_main + "^{commit}").stdout.strip()
                 rejoin = {"main": main, "conflicts": rejoin_conflicts(args.worktree, main)}
-            writer = args.writer_kind
-            reviewer = "claude" if writer == "codex" else "codex"
-            writer, reviewer = ("codex", "codex") if runtime == "codex" else (C.family(writer), C.family(reviewer))
+            # The choice is read now, from models.toml as committed on this
+            # checkout's local main, and held by the record from here on.
+            try:
+                chosen = providers.committed_choices(("writer", "reviewer", "outside"), ROOT)
+            except providers.ChoiceRefused as exc:
+                refuse(exc.code, str(exc))
             record = {**identity, "round": number, "loop_round": number_in_loop,
                       "boot_id": P.current_boot_id(), "boot_observed_at": C.now_iso(),
                       "roles": WRITER_ROLES if number_in_loop == 1 or again else ["reviewer"],
                       "stage": "allocated", "stop_state": None, "verdict": None,
                       "checks": None, "diffstat": None, "findings": [],
                       **({"rejoin": rejoin} if rejoin else {}),
-                      "workflow_runtime": runtime,
-                      "writer": {"kind": writer, "model": None},
-                      "reviewer": {"kind": reviewer, "model": None},
+                      "writer": dict(chosen["writer"]),
+                      "reviewer": dict(chosen["reviewer"]),
+                      "outside_choice": dict(chosen["outside"]),
                       "paths": {"record": str(path), "directory": str(directory / f"round-{number}")}}
             def save():
                 R.atomic_json(path, record)
         try:
+            # Starting or resuming a worker and running an outside check all use a
+            # recorded choice; a round without one stops here, naming the round,
+            # its question answered or not.
+            for key in (*roles(record), "outside_choice"):
+                choice_of(record, key)
             if args.resume:
                 if record.get("stop_state") == "needs_decision":
                     resume_ready(record)
@@ -1153,7 +1184,6 @@ def main(argv=None):
     parser = RoundParser(prog="round.py", add_help=False)
     for flag in ("lane", "worktree", "branch", "base", "row", "round-dir"):
         parser.add_argument("--" + flag, required=True)
-    parser.add_argument("--writer-kind", choices=("codex", "claude"), default="codex")
     recovery = parser.add_mutually_exclusive_group()
     recovery.add_argument("--resume", action="store_true")
     recovery.add_argument("--rejoin-main", metavar="COMMIT")

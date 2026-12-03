@@ -1,0 +1,5 @@
+{
+  "input": "0e76bf46cab1a7803d8f",
+  "answer": "No loop. The outside checks raised six different points over rounds 2-4 (2:1 smoke_live defaults, 2:2 brew timeout, 2:3 client.py docstring, 3:1 shutdown waits on lists_ready, 4:1 brew outdated exit status ignored, 4:2 blocking git show in the event loop); none repeats an earlier one, and each closed item stayed closed. Both open points are real breaks of Spec item 6 and are needed: 4:1 - update_codex() must check the exit status of 'brew outdated' and raise CodexOpsError('update') on failure, as its docstring says, so the job keeps the codex_update fault; 4:2 - the job must read models.toml without blocking the event loop (run 'git show' as an asyncio child process, as the Spec and the module docstring say). Fix both narrowly, keep the change to those two places, and do not widen scope.",
+  "closed_at": "2026-12-03T04:41:58.209223+09:00"
+}

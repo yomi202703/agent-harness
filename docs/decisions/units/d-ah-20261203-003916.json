@@ -1,0 +1,18 @@
+{
+  "id": "d-ah-20261203-003916",
+  "question": "Which provider, model and effort does each workflow role run, who chooses them, and who keeps the providers updated and checked?",
+  "choice": "Each of the five roles (investigate, bare, writer, reviewer, outside) runs the provider, model and effort that harness/config/models.toml names, read only as committed on the local main of the harness checkout whose scripts start it, passed to the provider by name at standard speed, with no flag, setting, environment variable or per-repository override that moves a role. The candidate providers are claude and codex, each one entry of one provider table. By default writer is Claude Sonnet and the other four are Claude Opus, all at high. The models and efforts a role may name are those the provider offers, read from the provider and held by the resident Supervisor; a start whose choice is not offered, or that the Supervisor does not answer, is refused with the reason, and a lane round keeps its recorded choices and stops the same way. The outside check is done after two clean checks by the same choice on the same commit. The codex-paused input, the cross-runtime reviewer pairing and the Codex-only mode are removed. The Supervisor runs the hourly job: it updates both providers, reads their lists, checks every role's choice and tries each untried provider, version, model and effort once, reporting faults to the open main-checkout sessions once per reason and refusing nothing on a try's result.",
+  "rejected": [
+    "Defaults written in each script or left to a CLI default - the owner wants every model chosen by name and no room for an AI to pick one.",
+    "A per-repository override or a command-line option - the owner ruled out overrides.",
+    "Comparing each turn's record with the choice before the work is taken - replaced by one try per provider version, model and effort, since a difference is expected only after an update.",
+    "Refusing or stopping work on a try's result - a model that runs is its own evidence.",
+    "A speed chosen per role - Claude's fast mode bills usage credits and falls back, and Codex's Fast uses more of the plan.",
+    "Updating Codex at each pane start - the update is the Supervisor's hourly job.",
+    "Switching the provider during a round - left to a Follow-up with a UI."
+  ],
+  "unknown-then": "How a future provider version records the model, effort and speed it ran, which the try reads; agy's behaviour as a provider, left to a Follow-up.",
+  "retrigger": "A provider changes its list, its transcript or rollout record or its update command; a provider is added; the owner asks to switch a role during a round or to override a role for one repository.",
+  "confirmation": "`python3 -m pytest -q -p no:cacheprovider tests/test_codex_workflow.py` and `python3 harness/workers/scripts/providers.py --check harness/config/models.toml` against a running Supervisor.",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; basis=docs/specs/model-choice.md items 1 to 6, adopted as d-ah-20261203-002054; kind=spec"
+}

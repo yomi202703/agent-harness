@@ -26,8 +26,13 @@ last argument, so no prompt is typed into the agent (see `_start.py`).
 `--report` overrides a fresh per-attempt report path allocated beside the ledger.
 Report/status channels cannot overlap another live entry or an existing report.
 The client, server and socket pin is checked before any tab or writer worktree.
-Claude takes --model and --effort; Codex uses codex-ops' model and
-effort pin and updates before starting. Other kinds take explicit argv after --.
+A Claude or Codex worker is started on the provider, model and effort of its
+role's choice (docs/specs/model-choice.md): `--kind`, `--model` and `--effort`
+are required and passed to the provider by name, after the Supervisor's list
+shows the provider offers them; no worker starts on a CLI default. Codex is not
+updated here: the Supervisor updates the providers hourly. `--profile
+investigate` starts the investigate agent, which keeps every tool, in place of
+a lane worker. Other kinds take explicit argv after --.
 For separate sign-ins pass --env KEY=VALUE (for example CLAUDE_CONFIG_DIR);
 credentials and HERDR_* keys are refused. Sign in before dispatch.
 """
@@ -50,6 +55,7 @@ import _worker_failure as F  # noqa: E402
 import _worktree as W  # noqa: E402
 import _start as S  # noqa: E402
 import flags  # noqa: E402
+import providers  # noqa: E402
 import _reports as P
 import scratch  # noqa: E402
 import pin_check  # noqa: E402
@@ -65,7 +71,7 @@ BUSY_INTERVAL_S = 0.25
 TAB_TIMEOUT_S = 30
 ENV_TIMEOUT_S = 30
 PROCESS_INFO_TIMEOUT_S = 10
-AGENT_ARGV0 = {"claude", "codex"}
+AGENT_ARGV0 = providers.agent_names()
 # Refusals that leave nothing behind are usage errors, like bad_name.
 WRITER_USAGE_CODES = {"not_git", "bad_worktree"}
 
@@ -159,6 +165,7 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
     parser.add_argument("--kind", default="claude")
     parser.add_argument("--model", default=None)
     parser.add_argument("--effort", default=None)
+    parser.add_argument("--profile", choices=("lane", "investigate"), default="lane")
     parser.add_argument("--name", required=True)
     parser.add_argument("--role", choices=("writer", "reviewer"))
     parser.add_argument("--round", type=int)
@@ -201,36 +208,35 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
         R.admit_ledger(args.created_file, load_admission_ledger(args.created_file))
     with C.stage("pin_check"):
         pin_check.check(verb=VERB)
-    codex_update = None
-    if agent_args is None and args.kind == "codex":
-        # Update before the pane starts, never from the TUI's own prompt
-        # (codex-ops UPDATE_ARGS). An upgrade is admitted by codex-ops'
-        # live suite or refused here; nothing is created yet either way.
-        try:
-            with C.stage("codex_update"):
-                codex_update = flags.codex_client.update_codex()
-        except flags.CodexOpsError as exc:
-            C.emit_error(VERB, "codex_refused", str(exc), exit_code=2)
     if agent_args is None:
-        try:
-            agent_args = flags.args_for(args.kind, model=args.model, effort=args.effort)
-        except flags.CodexOpsError as exc:
-            # codex-ops refused the dispatch (untested binary, a model or effort
-            # other than its pin).
-            # A refusal, not a crash: nothing is created yet.
-            C.emit_error(VERB, "codex_refused", str(exc), exit_code=2)
-        except ValueError:
+        provider = providers.PROVIDERS.get(args.kind)
+        if provider is None:
             C.emit_error(
                 VERB,
                 "model_unsupported",
                 f"--kind {args.kind} has no model flag here; pass that agent's argv after --",
                 exit_code=2,
             )
-
-        if args.kind == "codex":
-            # Record what the argv pinned, so the ledger and result name it.
-            args.model = args.model or flags.codex_client.MODEL
-            args.effort = args.effort or flags.codex_client.TUI_EFFORT
+        if not args.model or not args.effort:
+            C.emit_error(VERB, "choice_missing",
+                         f"--model and --effort are required: no {args.kind} worker starts on a CLI default",
+                         exit_code=2)
+        role = "investigate" if args.profile == "investigate" else args.role or "worker"
+        choice = {"provider": args.kind, "model": args.model, "effort": args.effort}
+        try:
+            # Nothing is created before the provider is known to offer the choice.
+            providers.require_offered(role, choice)
+            agent_args = provider.worker_args(args.model, args.effort, profile=args.profile)
+        except providers.ChoiceRefused as exc:
+            C.emit_error(VERB, exc.code, str(exc), exit_code=2)
+        except flags.CodexOpsError as exc:
+            # codex-ops refused the dispatch (an untested binary or no binary).
+            # A refusal, not a crash: nothing is created yet.
+            C.emit_error(VERB, "codex_refused", str(exc), exit_code=2)
+    elif args.kind in providers.PROVIDERS:
+        C.emit_error(VERB, "choice_missing",
+                     f"a {args.kind} worker takes --model and --effort of its role's choice, not agent argv",
+                     exit_code=2)
 
     # Serialize allocation through tab/start publication: concurrent spawns cannot
     # overwrite the ledger or allocate each other's report/status channels.
@@ -345,6 +351,7 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
         # (an unknown origin is never guessed, item 12).
         origin = row_origin(row) if row is not None else started_by
         entry = {
+            "provider": args.kind,
             "tab_id": tab_id,
             "pane_id": pane_id,
             "name": args.name,
@@ -426,7 +433,6 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
                     "report": args.report,
                     "status_file": args.report + ".status",
                     **({"writer": writer} if writer is not None else {}),
-                    **({"codex_update": codex_update} if codex_update is not None else {}),
                 },
             )
 
@@ -470,7 +476,6 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
                         "report": args.report,
                         "status_file": args.report + ".status",
                         **({"writer": writer} if writer is not None else {}),
-                        **({"codex_update": codex_update} if codex_update is not None else {}),
                     },
                 )
             code = C.error_code(start)

@@ -69,6 +69,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "harness/barecheck/
 import bare as barecheck  # noqa: E402
 import investigation_lock  # noqa: E402
 import records  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "harness/workers/scripts"))
+import providers  # noqa: E402
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -190,7 +192,6 @@ REPORT = """# investigation {name}
 """
 
 BARE_ATTEMPTS = 3
-CLAUDE_MODEL = "opus"
 # Each `claude` call of a bare check gets the whole of it (owner, 2026-11-13).
 BARE_TIMEOUT = 1800
 
@@ -292,11 +293,14 @@ def herdr_name(name):
     return name
 
 
-def agent_argv():
-    """The investigate agent's Claude argv: every tool and permission open
-    (owner, 2026-11-10); spec_guard and leak-check still refuse what they
-    refuse."""
-    return ["--model", CLAUDE_MODEL, "--permission-mode", "bypassPermissions"]
+def agent_launch(choice):
+    """The spawn.py arguments that start the investigate agent on its choice
+    (docs/specs/model-choice.md item 3). `--profile investigate` keeps every
+    tool and every permission open for Claude (owner, 2026-11-10;
+    `--permission-mode bypassPermissions`); spec_guard and leak-check still
+    refuse what they refuse."""
+    return ["--kind", choice["provider"], "--model", choice["model"], "--effort", choice["effort"],
+            "--profile", "investigate"]
 
 
 def failures_text(failures):
@@ -449,9 +453,15 @@ def start(args, root):
     if os.environ.get("HERDR_ENV") != "1":
         raise Refused("start must run inside a herdr pane (HERDR_ENV=1), as the harness/workers scripts do")
     herdr_modules()
-    from _worktree import WorktreeError, link_untracked, workflow_runtime
-    runtime = "codex" if workflow_runtime(root) == "codex" else "claude"
-    launch = ["--kind", "codex"] if runtime == "codex" else ["--", *agent_argv()]
+    from _worktree import WorktreeError, link_untracked
+    # The investigate choice, as committed on the local main of this checkout.
+    # Refused here, before the worktree and branch, when it is not offered.
+    try:
+        choice = providers.committed_choice("investigate", ROOT)
+        providers.require_offered("investigate", choice)
+    except providers.ChoiceRefused as exc:
+        raise Refused(str(exc))
+    launch = agent_launch(choice)
     # NAME is the first word of the owner's /investigate arguments as the
     # session passes them (docs/specs/discard-words.md item 4).
     words = args.args.split()
@@ -487,7 +497,7 @@ def start(args, root):
     (directory / "herdr").mkdir(mode=0o700)
     ledger, report = directory / "herdr/ledger.json", directory / "report.md"
     status = {"state": "running", "spec": spec, "started_at": now(), "idea_row": args.idea_row,
-              "branch": branch, "worktree": str(worktree), "runtime": runtime,
+              "branch": branch, "worktree": str(worktree), **choice,
               "agent_state": "escalation"}
     write_json(directory / "status.json", status)
     herdr = {"ledger": str(ledger), "report": str(report)}
@@ -545,8 +555,20 @@ def codex_review_directory(directory):
         shutil.rmtree(path)
 
 
-def bare_check(directory, spec, content, *, runtime="claude"):
-    """Review this Spec with the writing rules given to the investigate agent."""
+def bare_check(directory, spec, content):
+    """Review this Spec with the writing rules given to the investigate agent,
+    on the `bare` choice read when the check starts."""
+    try:
+        choice = providers.committed_choice("bare", ROOT)
+        providers.require_offered("bare", choice)
+    except providers.ChoiceRefused as exc:
+        # Refused before anything starts, with the reason named.
+        return {"state": "failed", "failed": [str(exc)], "attempts": 0}, []
+    entry = providers.get(choice["provider"])
+    with accepting_bare(directory):
+        # row_material.py reads whose process group this check is while it runs.
+        status = read_json(directory / "status.json")
+        write_json(directory / "status.json", {**status, "bare_provider": entry.name})
     prompt = barecheck.investigation_prompt(spec, content.decode("utf-8"), SPEC_RULES)
     for stale in ["bare-findings.json", *(f"bare-{n}.json" for n in range(1, BARE_ATTEMPTS + 1))]:
         (directory / stale).unlink(missing_ok=True)
@@ -557,26 +579,27 @@ def bare_check(directory, spec, content, *, runtime="claude"):
             # The review starts outside the checkout on both runtimes, so
             # repository skills and git status cannot enter its context.
             with codex_review_directory(directory) as temporary:
-                work = Path(temporary) / runtime
+                work = Path(temporary) / entry.name
                 work.mkdir()
                 # Claude Code keeps a project directory and a temporary tree
                 # named after this working directory after it is gone; this
                 # record ties them to the investigation, and so to its row
                 # (docs/specs/work-placement.md item 2).
-                if runtime == "claude":
+                if entry.keeps_project_dir:
                     with open(directory / BARE_CLONES, "a", encoding="utf-8") as clones:
                         clones.write(str(work.resolve()) + "\n")
-                findings = barecheck.check_investigation(work, prompt, BARE_TIMEOUT, runtime=runtime)
+                findings = barecheck.check_investigation(work, prompt, BARE_TIMEOUT, choice=choice)
                 write_json(directory / f"bare-{attempt}.json", {"findings": findings})
                 if any(work.iterdir()):
                     raise Refused("the bare check must modify no file")
                 write_json(directory / "bare-findings.json", findings)
-                return {"state": "completed", "findings": len(findings), "attempts": attempt}, findings
+                return {"state": "completed", "findings": len(findings), "attempts": attempt,
+                        "choice": choice}, findings
         except InvestigationEnding:
             raise
         except Exception as exc:
             failed.append(f"attempt {attempt}: {exc}")
-    return {"state": "failed", "failed": failed, "attempts": BARE_ATTEMPTS}, []
+    return {"state": "failed", "failed": failed, "attempts": BARE_ATTEMPTS, "choice": choice}, []
 
 
 def settled_refusal(status, name):
@@ -734,8 +757,7 @@ def bare(args, root):
             status.update(state="checking", bare_pid=pid)
             write_json(directory / "status.json", status)
     content = review_spec(worktree_of(status), args.name)
-    record, findings = bare_check(directory, status["spec"], content,
-                                  runtime=status.get("runtime", "claude"))
+    record, findings = bare_check(directory, status["spec"], content)
     record["spec_sha256"] = hashlib.sha256(content).hexdigest()
     if record["state"] == "completed":
         # Keep an archive of delivered findings outside the review input.

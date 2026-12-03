@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261203-003933",
+  "subject": "d-ah-20261203-003916",
+  "type": "supersedes",
+  "object": "d-ah-20261010-161500",
+  "description": "Replaces the clause that fixes the outside checker by loop round and alternates it with the outside role's choice.",
+  "extent": "partial",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; basis=docs/specs/model-choice.md item 7; kind=spec"
+}

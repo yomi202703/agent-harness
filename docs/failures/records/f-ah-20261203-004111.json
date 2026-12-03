@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261203-004111",
+  "premise": "A SIGTERM sent to `supervisor.py serve` once its control socket exists stops it without an error.",
+  "source": "UNKNOWN",
+  "broke": "An isolated `serve --config` run sent SIGTERM within a second of its socket appearing exited 1 with `AttributeError: 'Farm' object has no attribute 'stop_w'` raised from Farm.stop in harness/supervisor/farm.py.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-03; actor=lane writer; model=claude-sonnet-5-5; kind=observed; observed=2026-12-03; git=8480aa1f8@investigate-model-choice; run=lane 002752-1 round 1"
+}

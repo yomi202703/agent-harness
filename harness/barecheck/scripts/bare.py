@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
-"""Run one bare check in a fresh Claude or Codex session.
+"""Run one bare check in a fresh session of the provider the `bare` role is chosen on.
 
     python3 bare.py --tree DIR --target-file FILE --authority-file FILE
                     [--read PATH ...] [--earlier-file FILE] [--timeout S] [--record-dir DIR]
-                    [--runtime claude|codex]
+
+The command line takes no provider, model or effort: a check run from it reads
+the `bare` choice from harness/config/models.toml as committed on the local
+main of this checkout (providers.py), so nobody who runs it chooses a model.
+Callers in their own process (scripts/investigate.py, outside_check.py) pass
+the choice to `check` and `check_investigation` themselves: the `bare` choice
+and the round's `outside` choice.
 
 For implementation verification, the caller prepares a read-only copy of the
 repository the target changes and hands a statement of the target, the
@@ -22,11 +28,14 @@ An investigation review sends the "Investigation review" part followed by
 the Spec writing rules and the current Spec, in one fresh turn with web
 tools and an answer form whose findings carry no kind and no sources.
 
-Claude runs Opus at high effort with settings, MCP servers, instruction
-discovery and slash commands off. The investigation review uses WebSearch and
+Claude runs the chosen model and effort, named by `--model` and `--effort`, with
+the owner's settings, MCP servers, instruction discovery and slash commands off
+and the settings every Claude role carries (fast mode, ultrathink and workflows
+off, no model switch on a flagged request). The investigation review uses WebSearch and
 WebFetch, as does implementation verification, which also uses Read and Glob.
 The session's transcript under ~/.claude/projects is removed when the check
-ends. Codex uses the shared read-only client with live web search. The
+ends. Codex uses the shared read-only client with live web search, on the
+chosen model and effort at standard speed. The
 investigation review also isolates the Codex home and disables the shell and
 local image reads.
 
@@ -40,10 +49,14 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import sys
 import uuid
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "harness/workers/scripts"))
+import flags  # noqa: E402
+import providers  # noqa: E402
 
 CHECK = Path(__file__).resolve().parents[1] / "reference/check.md"
 WEB_TOOLS = ["WebSearch", "WebFetch"]
@@ -139,16 +152,19 @@ def reconsider_prompt(earlier):
     return text
 
 
-def argv(claude, session, schema, tools):
+def argv(claude, session, schema, tools, choice):
     # Settings are off, so the owner's effortLevel does not reach this call;
-    # it names its effort (owner, 2026-11-13). --safe-mode keeps CLAUDE.md,
-    # skills, plugins, hooks and MCP servers from loading
-    # (https://code.claude.com/docs/en/cli-reference).
-    return [claude, "-p", "--safe-mode", "--output-format", "json",
+    # it names its model and effort (owner, 2026-11-13; docs/specs/model-choice.md).
+    # --safe-mode keeps CLAUDE.md, skills, plugins, hooks and MCP servers from
+    # loading (https://code.claude.com/docs/en/cli-reference). `--setting-sources ""`
+    # loads no settings file, so the settings every Claude role carries (fast
+    # mode off, ultrathink and workflows off, no model switch on a flagged
+    # request) come by --settings.
+    return [claude, "-p", *providers.CLAUDE_ISOLATING, "--output-format", "json",
             "--json-schema", json.dumps(schema, separators=(",", ":")),
-            "--model", "opus", "--effort", "high", "--tools", ",".join(tools), "--allowedTools", *tools,
-            "--permission-mode", "dontAsk", "--setting-sources", "", "--strict-mcp-config",
-            "--disable-slash-commands", *session]
+            "--model", choice["model"], "--effort", choice["effort"],
+            "--tools", ",".join(tools), "--allowedTools", *tools,
+            "--permission-mode", "dontAsk", "--settings", json.dumps(flags.claude_role_settings()), *session]
 
 
 def findings_of(answer, kinds):
@@ -178,11 +194,11 @@ def findings_of(answer, kinds):
     return answer["findings"]
 
 
-def call(text, tree, claude, session, timeout, record_dir, name, *, investigation=False):
+def call(text, tree, claude, session, timeout, record_dir, name, choice, *, investigation=False):
     """One `claude -p` turn; its findings."""
     schema, tools, kinds = ((INVESTIGATION_SCHEMA, WEB_TOOLS, None) if investigation
                             else (ANSWER_SCHEMA, TOOLS, KINDS))
-    command = argv(claude, session, schema, tools)
+    command = argv(claude, session, schema, tools, choice)
     # The tree may sit inside another repository; git stops at it.
     env = {**os.environ, "GIT_CEILING_DIRECTORIES": str(Path(tree).resolve().parent)}
     if record_dir:
@@ -223,25 +239,8 @@ def call(text, tree, claude, session, timeout, record_dir, name, *, investigatio
     return findings_of(answer, kinds)
 
 
-def forget(session_id):
-    """Remove the transcript the session left under ~/.claude/projects."""
-    projects = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
-    for transcript in projects.glob(f"*/{session_id}.jsonl"):
-        transcript.unlink(missing_ok=True)
-        shutil.rmtree(transcript.with_suffix(""), ignore_errors=True)
-        try:
-            transcript.parent.rmdir()
-        except OSError:
-            pass
-
-
-def codex_check(tree, prompt, earlier, timeout, record_dir, *, investigation):
-    workers = Path(__file__).resolve().parents[3] / "harness/workers/scripts"
-    sys.path.insert(0, str(workers))
-    try:
-        import codex_client as cx
-    finally:
-        sys.path.pop(0)
+def codex_check(tree, prompt, earlier, timeout, record_dir, *, choice, investigation, **_):
+    cx = providers.cx
     access, schema, kinds = ((cx.WEB_ONLY, INVESTIGATION_SCHEMA, None) if investigation
                              else (cx.READ_ONLY_NETWORK, ANSWER_SCHEMA, KINDS))
     thread = None
@@ -253,8 +252,8 @@ def codex_check(tree, prompt, earlier, timeout, record_dir, *, investigation):
             (record_dir / f"{name}-prompt.txt").write_text(text, encoding="utf-8")
         try:
             run = cx.run_exec(text, access=access, cwd=tree, schema=schema,
-                              resume=thread, timeout=timeout, load_user_config=False, review=True,
-                              scratch_dir=Path(tree).parent if investigation else None)
+                              resume=thread, timeout=timeout, load_user_config=False,
+                              scratch_dir=Path(tree).parent if investigation else None, choice=choice)
         except cx.CodexOpsError as exc:
             raise Failed(f"Codex {exc}. {exc.next}") from exc
         except OSError as exc:
@@ -273,39 +272,49 @@ def codex_check(tree, prompt, earlier, timeout, record_dir, *, investigation):
     return findings
 
 
-def check(tree, target, authority, timeout, *, files=(), earlier=(), record_dir=None, claude="claude",
-          runtime="claude"):
-    """Implementation findings, reconsidered in the same session when given earlier findings."""
-    return run_check(tree, first_prompt(target, authority, files), timeout, earlier=earlier,
-                     record_dir=record_dir, claude=claude, runtime=runtime)
+def check(tree, target, authority, timeout, *, choice, files=(), earlier=(), record_dir=None, claude="claude"):
+    """Implementation findings by the chosen provider, model and effort,
+    reconsidered in the same session when given earlier findings."""
+    return run_check(tree, first_prompt(target, authority, files), timeout, choice=choice, earlier=earlier,
+                     record_dir=record_dir, claude=claude)
 
 
-def check_investigation(work, prompt, timeout, *, runtime):
+def check_investigation(work, prompt, timeout, *, choice):
     """Review the current Spec in one fresh turn."""
-    return run_check(work, prompt, timeout, runtime=runtime, investigation=True)
+    return run_check(work, prompt, timeout, choice=choice, investigation=True)
 
 
-def run_check(tree, prompt, timeout, *, earlier=(), record_dir=None, claude="claude",
-              runtime="claude", investigation=False):
-    record_dir = Path(record_dir) if record_dir else None
-    if record_dir:
-        record_dir.mkdir(parents=True, exist_ok=True)
-    if runtime == "codex":
-        return codex_check(tree, prompt, earlier, timeout, record_dir, investigation=investigation)
-    if runtime != "claude":
-        raise Failed(f"Unsupported bare-check runtime: {runtime!r}")
+def claude_check(tree, prompt, earlier, timeout, record_dir, *, choice, investigation, claude="claude"):
     session = str(uuid.uuid4())
     if record_dir:
         (record_dir / "session.json").write_text(json.dumps({"id": session}), encoding="utf-8")
     try:
         findings = call(prompt, tree, claude, ("--session-id", session),
-                        timeout, record_dir, "first", investigation=investigation)
+                        timeout, record_dir, "first", choice, investigation=investigation)
         if earlier:
             findings = call(reconsider_prompt(earlier), tree, claude, ("--resume", session),
-                            timeout, record_dir, "reconsider")
+                            timeout, record_dir, "reconsider", choice)
         return findings
     finally:
-        forget(session)
+        providers.forget_claude_session(session)
+
+
+def run_check(tree, prompt, timeout, *, choice, earlier=(), record_dir=None, claude="claude",
+              investigation=False):
+    """One check by the provider the choice names, as its entry of the provider table runs it."""
+    record_dir = Path(record_dir) if record_dir else None
+    if record_dir:
+        record_dir.mkdir(parents=True, exist_ok=True)
+    runner = providers.PROVIDERS.get(choice.get("provider"), None)
+    runner = runner.checks.get("bare") if runner else None
+    if runner is None:
+        raise Failed(f"The provider table holds no bare check for provider {choice.get('provider')!r}")
+    return runner(tree, prompt, earlier, timeout, record_dir, choice=choice, investigation=investigation,
+                  claude=claude)
+
+
+providers.register_check("claude", "bare", claude_check)
+providers.register_check("codex", "bare", codex_check)
 
 
 def main(argv_=None):
@@ -318,13 +327,17 @@ def main(argv_=None):
     parser.add_argument("--earlier-file", help="JSON list of {check, findings} groups")
     parser.add_argument("--timeout", type=float, default=1800)
     parser.add_argument("--record-dir")
-    parser.add_argument("--runtime", choices=("claude", "codex"), default="claude")
     args = parser.parse_args(argv_)
     earlier = json.loads(Path(args.earlier_file).read_text(encoding="utf-8")) if args.earlier_file else []
     try:
+        choice = providers.committed_choice("bare", ROOT)
+        providers.require_offered("bare", choice)
         findings = check(args.tree, Path(args.target_file).read_text(encoding="utf-8"),
                          Path(args.authority_file).read_text(encoding="utf-8"), args.timeout,
-                         files=args.read, earlier=earlier, record_dir=args.record_dir, runtime=args.runtime)
+                         choice=choice, files=args.read, earlier=earlier, record_dir=args.record_dir)
+    except providers.ChoiceRefused as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
     except (Failed, Unreadable) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2

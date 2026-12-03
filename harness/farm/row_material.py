@@ -74,6 +74,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.append(str(ROOT / "harness/workers/scripts"))
 import investigation_lock  # noqa: E402
 from mutation_guard import atomic_write_json  # noqa: E402
 import records  # noqa: E402
@@ -140,6 +141,20 @@ def ended_between(repo: Path, old: str, new: str) -> list[str]:
 
 
 # --------------------------------------------------------------- processes
+
+
+def investigation_provider(status):
+    """The provider an investigation's agent was started on. A `status.json`
+    stored before docs/specs/model-choice.md holds `runtime` and no `provider`;
+    its `runtime` is read as its provider."""
+    return status.get("provider") or status.get("runtime")
+
+
+def leaves_review_process(name):
+    """The provider table's value for `name`; False for no or an unknown provider."""
+    import providers
+    entry = providers.PROVIDERS.get(name)
+    return bool(entry and entry.leaves_review_process)
 
 
 class LookupFailed(RuntimeError):
@@ -504,7 +519,11 @@ class Removal:
         for pid in sorted(running):
             label = f"process group {-pid}" if pid < 0 else f"pid {pid}"
             self.keep(label, f"bare check of {name} did not stop")
-        orphaned_codex = (status.get("runtime") == "codex" and isinstance(group, int)
+        # The check runs on the `bare` choice, not the agent's: investigate.py
+        # records its provider when it starts. A status stored before that holds
+        # `runtime`, which both ran on.
+        bare_provider = status.get("bare_provider") or investigation_provider(status)
+        orphaned_codex = (leaves_review_process(bare_provider) and isinstance(group, int)
                           and -group in running and (leader_exited or exited(group)))
         if orphaned_codex:
             # Keep the group's scratch and apply holder checks to other material.
@@ -691,7 +710,7 @@ class Removal:
         except (OSError, ValueError, AttributeError):
             status, spec = {}, None
         tab_pending = False
-        if tab_cleanup is not None and (has_scratch_index or status.get("runtime") == "codex"):
+        if tab_cleanup is not None and (has_scratch_index or leaves_review_process(investigation_provider(status))):
             tab_pending = bool(tab_cleanup.returncode)
             if not tab_pending:
                 result = json.loads(tab_cleanup.stdout)["result"]

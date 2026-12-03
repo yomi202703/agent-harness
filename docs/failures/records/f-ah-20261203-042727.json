@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261203-042727",
+  "premise": "The pytest suites scripts/check.py runs in parallel do not change each other's exit status.",
+  "source": "UNKNOWN",
+  "broke": "An acceptance run on 944f4a740 reported CHECK FAIL for tests/test_codex_workflow.py after its 3 tests passed: pytest's exit cleanup (`cleanup_dead_symlinks`) raised FileNotFoundError on unlinking `pytest-of-ivymee/pytest-current` in the shared temporary directory; a second run on the same commit passed 34/34.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-03; actor=lane fixing reviewer; model=claude-opus-5-5; kind=observed; observed=2026-12-03; git=944f4a740@investigate-model-choice; run=lane 002752-1 round 4"
+}

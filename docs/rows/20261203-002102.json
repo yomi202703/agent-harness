@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261203-002059",
+  "spec": null,
+  "status": "after",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261129-002752"
+  ],
+  "reason": "",
+  "summary": "Remove the empty file `_dev/farm/codex-paused` from the main checkout, which nothing reads once this work is on main.",
+  "summary_date": "2026-12-03"
+}

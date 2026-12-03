@@ -32,9 +32,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as C  # noqa: E402
 import _worker_failure as F  # noqa: E402
 import codex_client  # noqa: E402  scripts/codex_client.py -> ../../codex-ops/scripts/client.py
+import providers  # noqa: E402
 
-ARGV_PROMPT_KINDS = ("codex", "claude")
-AGENT_ARGV0 = {"claude", "codex"}
+# Every provider of the provider table takes its first prompt on its command line.
+ARGV_PROMPT_KINDS = tuple(entry.name for entry in providers.PROVIDERS.values() if entry.first_prompt == "argv-last")
+AGENT_ARGV0 = providers.agent_names()
 PROCESS_INFO_TIMEOUT_S = 10
 IDLE_ATTEMPTS = 8
 IDLE_INTERVAL_S = 0.25
@@ -42,9 +44,9 @@ IDLE_INTERVAL_S = 0.25
 LAUNCH_OBSERVE_S = float(os.environ.get("HERDR_OPS_LAUNCH_OBSERVE_S") or 60)
 LAUNCH_POLL_S = 1.0
 # herdr can read a starting agent as blocked and then working
-# (f-ah-20261026-030544). Codex gets the full observation window
-# (f-ah-20261119-175814).
-LAUNCH_BLOCKED_HOLD_S = 15.0
+# (f-ah-20261026-030544). How long it may stay blocked is a value of the
+# provider's table entry: 15 s for Claude, the full observation window for
+# Codex (f-ah-20261119-175814).
 RECOGNISED = ("working", "idle", "done")
 UNREGISTERED_CODES = {"agent_not_found", "agent_name_not_found", "agent_not_running"}
 THREAD_DEADLINE_S = float(os.environ.get("HERDR_OPS_CODEX_THREAD_DEADLINE_S") or 180)
@@ -245,6 +247,7 @@ def identify(pane_id: str, kind: str, name: str, line: str, proc: dict, end: flo
     """herdr's view of the launched process `proc`, then the rename (`observe`)."""
     agent: dict = {}
     blocked_since = None
+    blocked_hold = providers.get(kind).blocked_hold_s
     while True:
         observed = C.run_herdr(["agent", "get", pane_id], 30)
         agent = ((observed["json"].get("result") or {}).get("agent") or {}) if observed["exit"] == 0 else {}
@@ -253,7 +256,7 @@ def identify(pane_id: str, kind: str, name: str, line: str, proc: dict, end: flo
         if event == F.WORKER_BLOCKED:
             blocked_since = time.monotonic() if blocked_since is None else blocked_since
             now = time.monotonic()
-            if now >= end or (kind != "codex" and now - blocked_since >= LAUNCH_BLOCKED_HOLD_S):
+            if now >= end or (blocked_hold is not None and now - blocked_since >= blocked_hold):
                 return {"state": "blocked", "call": observed, "start_pid": proc["pid"]}
             C.sleep(LAUNCH_POLL_S)
             continue

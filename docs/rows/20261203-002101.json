@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261203-002058",
+  "spec": null,
+  "status": "after",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261129-002752"
+  ],
+  "reason": "",
+  "summary": "Investigate moving every hook the harness sets in Claude Code into the Supervisor, so the harness no longer relies on Claude Code's hooks (owner, 2026-11-29: 「正直hookって全部supervisorに移行しようと思っているんだよね。claudeの機能に依存するものを無くそうと思っている.」, as a Follow-up of its own: 「別の Follow-up にする」).",
+  "summary_date": "2026-12-03"
+}

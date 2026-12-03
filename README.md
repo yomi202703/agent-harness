@@ -246,24 +246,32 @@ agent-harness needs herdr, which its setup installs (`harness/config/Brewfile`).
 The terminal around it is the user's choice; this harness installs and
 configures none.
 
-## Codex-only workflow
+## Models and providers
 
-Select Codex for a repository from any of its worktrees:
+Each workflow role runs the provider, model and effort
+`harness/config/models.toml` names for it (docs/specs/model-choice.md). The
+roles are `investigate` (the investigate agent), `bare` (every bare check),
+`writer` and `reviewer` (a lane round's workers) and `outside` (a lane's outside
+checks). By default every role runs on Claude: `writer` on Sonnet and the other
+four on Opus, all at `high`. A role is moved by editing the file; it is read as
+committed on the local `main` of the harness checkout whose scripts start the
+role, so an edit takes effect once it lands, and no flag, setting or environment
+variable moves one. A lane round keeps the choices it was allocated with. Every
+role runs at standard speed.
+
+The providers are `claude` and `codex`. The models and efforts each offers are
+read from the provider, not written here; this prints them as the Supervisor last
+read them, and checks an edited file before it lands:
 
 ```sh
-git config --local agent-harness.workflowRuntime codex
+python3 harness/workers/scripts/providers.py
+python3 harness/workers/scripts/providers.py --check harness/config/models.toml
 ```
 
-Use a registered Codex session in herdr to run `/investigate`
-and `/adopt` as usual. New investigations record Codex for the agent and its
-bare checks. Every Codex stage of the workflow uses `gpt-6.2-sol` at `high`
-effort. New lane rounds run the writer, reviewer and outside checks in
-separate Codex sessions, even while the farm's automatic
-Codex dispatch is paused. The setting is shared by the repository's worktrees.
-Set it to `auto` for the usual runtime selection on new investigations and
-rounds.
+A start whose choice is not offered, or that gets no answer from the Supervisor,
+is refused with the reason named; a round in flight stops the same way.
 
-From the Codex session that adopted the Spec, run
+From a Codex session that adopted a Spec, run
 `python3 AGENT_HARNESS/harness/supervisor/supervisor.py wait` in the repository to
 wait for a lane notification.
 
@@ -301,7 +309,7 @@ it never confirms a request or finishes background work.
 Runtime hooks are installed by the existing harness installer.
 The daemon's optional `serve --config FILE` JSON accepts `settings`
 (`reconcile_seconds`, `herdr_seconds`, `wake_seconds`, `stall_seconds`,
-`monitor_seconds`) and `queues`. The `herdr_argv`, `usage_argv`, and `wake_argv` overrides accept
+`monitor_seconds`, `models_seconds`) and `queues`. The `herdr_argv`, `usage_argv`, and `wake_argv` overrides accept
 argv arrays for isolated local stand-ins. No shell evaluates their arguments.
 The Supervisor keeps what held up a reply in `stalls.jsonl` in the state directory
 it serves, outside the registry: one JSON line per reply written more than 1 s after
@@ -314,9 +322,26 @@ without `--config`, as `start` starts it, it runs
 `harness/infrastructure/monitor.py once` every 60 seconds and, at each start,
 boots out the retired launchd jobs `local.agent-harness.infrastructure-monitor`
 and `com.ivymee.explore-sweep` and removes their plist files from
-`~/Library/LaunchAgents`. With `--config`, only a `monitor_argv` array or a `retired_launch_agents`
-object (`directory`, `labels`, `launchctl` argv) in the file schedules either,
-so an isolated check never touches the real machine.
+`~/Library/LaunchAgents`.
+
+It also runs the model job at start and then every hour (`models_seconds`, 3600),
+one pass at a time (docs/specs/model-choice.md item 6): it runs `claude update`
+and codex-ops' `update_codex()`, reads what each provider offers, checks every
+role's choice of `harness/config/models.toml` on its checkout's local `main`,
+and tries each offered provider, version, model and effort it has not tried. A
+failed command, an unreadable list, a choice not offered and a try whose record
+differs are each told once to the open main-checkout sessions, and `audit`
+shows the tries and the job's faults. The first pass reads the lists before it
+updates; a start asking before that read ends waits for it.
+
+With `--config`, only a `monitor_argv` array, a `retired_launch_agents`
+object (`directory`, `labels`, `launchctl` argv) or a `model_job` object in the
+file schedules each of these, so an isolated check never touches the real
+machine. `model_job` names the argv of each command it may run: `claude_version`,
+`codex_version`, `claude_update`, `codex_update`, `claude_list`, `codex_list`,
+`claude_try` and `codex_try`, with `{version}`, `{model}` and `{effort}` filled
+in; `model_job_limits` may shorten the seconds allowed for `update`, `version`,
+`list` and `try`.
 
 Acceptance uses temporary stores and stand-ins:
 

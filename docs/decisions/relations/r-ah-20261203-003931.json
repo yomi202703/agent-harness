@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261203-003931",
+  "subject": "d-ah-20261203-003916",
+  "type": "supersedes",
+  "object": "d-ah-20261028-211649",
+  "description": "Replaces the repeat of a clean outside check by the other family with a repeat by the same choice on the same commit.",
+  "extent": "partial",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; basis=docs/specs/model-choice.md item 7; kind=spec"
+}
