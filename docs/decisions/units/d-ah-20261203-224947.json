@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261203-224947",
+  "question": "Where does an investigation work before its adoption?",
+  "choice": "In the repository's main checkout, with its draft kept among the investigation's own untracked files and no branch or worktree; spec_guard refuses its agent's recognised writes elsewhere there. Adoption makes the branch and worktree from the selected main.",
+  "rejected": [
+    "keep the worktree and tell the agent to read the main checkout - what the agent sees would rest on its following that each time, and the worktree's code falls behind main"
+  ],
+  "unknown-then": "How often an investigate agent writes the main checkout in a way the guard does not recognise.",
+  "retrigger": "An investigation changes the main checkout outside its directory.",
+  "confirmation": "`grep -n 'def investigate_agent' harness/hooks/spec_guard.py`",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; basis=docs/specs/keep-investigate.md item 14 and the owner's words 「ゆくゆくinvestigate laneはworktree切られなくなる,つまり普通にmainと同じ情報を扱えるようになると見込んでいる」, 「でもworktreeなしでmainと同じもの見ないとできない判断って結構あると思うんだけど」 and 「a」; kind=owner-choice"
+}

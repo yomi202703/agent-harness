@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261203-224921",
+  "subject": "d-ah-20261203-224920",
+  "type": "enabled-by",
+  "object": "d-ah-20261105-124000",
+  "description": "The owner's words may authorise a lane's Spec to change.",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; kind=owner-choice"
+}

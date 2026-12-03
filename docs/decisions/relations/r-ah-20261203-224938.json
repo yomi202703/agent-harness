@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261203-224938",
+  "subject": "d-ah-20261203-224937",
+  "type": "supersedes",
+  "object": "d-ah-20261011-142414",
+  "description": "A dropped row that never held a Spec may be reopened.",
+  "extent": "partial",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; kind=owner-choice"
+}

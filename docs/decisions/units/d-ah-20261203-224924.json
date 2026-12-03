@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261203-224924",
+  "question": "How does the owner's go-ahead take an investigated Spec to its lane?",
+  "choice": "The go-ahead is the state approved of the investigation, set with the owner's words by its agent or a main session. Scripts carry it: reviews follow until one finds nothing, then the Supervisor adopts the Spec and opens its lane without a further command. The /adopt command, the skill adopt and the state settled are removed.",
+  "rejected": [
+    "adopt once a review finds nothing without the go-ahead - the owner may still have work to add",
+    "adopt with findings open once one review has completed - a fault known before the lane would be built in"
+  ],
+  "unknown-then": "How many reviews it takes before one finds nothing.",
+  "retrigger": "An agent sets approved without the owner's words, or the reviews do not converge.",
+  "confirmation": "`test ! -e skills/adopt`",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; basis=docs/specs/keep-investigate.md item 8 and the owner's words 「statusを変える、が正解だ。　新しいstatusを設ける必要がある。できるだけagentによる操作ではなくスクリプトによる自動化が良い」, 「settledってじゃあもう必要ないのか？」 and 「a. レビューが0件になったら自動採用（あなたがコマンド打たずにstatusが勝手に変更される）見たいな仕様は可能?」; kind=owner-choice"
+}

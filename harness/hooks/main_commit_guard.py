@@ -14,8 +14,9 @@ Refused (exit 2) when both hold:
     Claude Code passes as `CLAUDE_PROJECT_DIR`, is inside the main worktree
     of a git repository (its git directory is the common directory). The
     payload's `cwd` follows Claude's `cd` and worktree moves, so it is not
-    read for this; a session started in a linked worktree (a lane's, an
-    investigation's) is not a main session.
+    read for this; a session started in a linked worktree (a lane's) is not
+    a main session. An investigate agent starts in the main checkout, so it is
+    one here (docs/specs/keep-investigate.md item 14).
   - a command in the Bash command line is `git`, after any leading variable
     assignments, whose subcommand is `commit`. The subcommand is the first
     word after git's global options (`-C PATH`, `-c NAME=VALUE`,
@@ -156,7 +157,7 @@ def main() -> int:
         f"`python3 {SCRIPTS}/new_decision.py unit|relation|failure`, which commits and lands it; "
         f"the records left in the main checkout, `python3 {SCRIPTS}/records.py carry`; an idea "
         f"row, `python3 {SCRIPTS}/todo_v3.py idea --summary TEXT`. In any other repository a main "
-        "session commits nothing. Other work is committed in a lane or investigation worktree by "
+        "session commits nothing. Other work is committed in a lane's worktree by "
         f"the session started there. {OWNER}",
         file=sys.stderr,
     )

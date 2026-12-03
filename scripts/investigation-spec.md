@@ -25,3 +25,6 @@
   bind what the work's own Scope sets out to change. What the hosting
   service holds or allows, and the rest of a repository's content, are
   not covered by this item.
+- The Spec writes no illustrative example: no made-up value, path, name or
+  text that stands for a kind of thing. What the Spec rests on is not an
+  example: a real path, observed output, the owner's words, the id of a record.

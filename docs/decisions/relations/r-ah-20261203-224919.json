@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261203-224919",
+  "subject": "d-ah-20261203-224916",
+  "type": "constrained-by",
+  "object": "d-ah-20261114-035219",
+  "description": "A test on main leaves only by a change naming its removal, so a test meant to end with its lane never reaches main.",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; kind=owner-choice"
+}

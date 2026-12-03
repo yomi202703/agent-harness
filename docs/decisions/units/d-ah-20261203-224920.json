@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261203-224920",
+  "question": "How is the adopted Spec of a lane that runs corrected?",
+  "choice": "The kept agent, after the owner agrees, runs investigate.py amend with the whole changed Spec and the owner's words, only while the lane is stopped at a pending item, stopping a running round for it first. The command commits the Spec and a decision unit on the lane branch, and each amendment is an open item until a fixing reviewer that started after it has reported.",
+  "rejected": [
+    "close the lane and readmit the Spec - the owner allows the change on their words",
+    "amend while a round runs - its writer and reviewer would work to two texts"
+  ],
+  "unknown-then": "Whether amendments are used to widen a lane's work past what the owner meant.",
+  "retrigger": "A lane's Spec changes without the owner's words.",
+  "confirmation": "`grep -n 'def amend' harness/farm/lane_agent.py`",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; basis=docs/specs/keep-investigate.md item 7 and the owner's words 「4specを直すって許されるんだっけな？」 and 「3良い」; kind=owner-choice"
+}

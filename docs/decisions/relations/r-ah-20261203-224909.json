@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261203-224909",
+  "subject": "d-ah-20261203-224908",
+  "type": "supersedes",
+  "object": "d-ah-20261111-154628",
+  "description": "Adoption no longer closes the agent's tab (branch-lanes item 4).",
+  "extent": "partial",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; kind=owner-choice"
+}

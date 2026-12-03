@@ -42,10 +42,6 @@ ARCHIVE = "docs/archive/TODO.v2.jsonl"
 FIELDS = {"id", "spec", "status", "depends_on", "reason"}
 OPTIONAL_FIELDS = {"runtime", "session", "hold", "summary", "summary_date", "owner_words", "owner_date",
                    "next_step_of", "landed", "yolo", "merged_from", "failures"}
-# A yolo row's lane PR is merged by the farm once it is ready, without the
-# owner's merge; `yolo` after NAME in the `/adopt` arguments sets it. Owner,
-# 2026-11-11: 「それぞれのtodo自体にyoloかどうかの項目を追加し、yoloのものは承認不要」.
-YOLO_WORD = "yolo"
 # Fields of a state record that are not the row's: a reconciliation's note.
 RECORD_ONLY = {"note"}
 # `idea` is a row with no Spec yet: the session's summary of a topic and its
@@ -316,8 +312,6 @@ def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
             raise V3Error(f"{identity}: runtime needs a supported runtime and session")
         if "hold" in row and type(row["hold"]) is not bool:
             raise V3Error(f"{identity}: hold must be a boolean")
-        if "yolo" in row and row["yolo"] is not True:
-            raise V3Error(f"{identity}: yolo is true or absent")
         if not isinstance(row["status"], str) or row["status"] not in STATUSES:
             raise V3Error(f"{identity}: invalid status")
         for text, day in IDEA_PAIRS:
@@ -990,7 +984,7 @@ def holding_lanes(rows, specs, lanes, identity):
 
 
 def close_for_readmission(root: Path, lane: str, *, check: bool):
-    """Close a lane the owner's /adopt readmits a Spec over, or only check it can be.
+    """Close a lane an owner's readmission of a Spec goes over, or only check it can be.
 
     close_lane.py --readmit abandons unlanded commits and discards uncommitted
     changes; every other refusal it makes, a working worker tab among them,
@@ -1103,10 +1097,17 @@ def validate_lane(root: Path, lane: str, rows, specs):
     admitted = entry.get("admitted") if isinstance(entry.get("admitted"), str) else ""
     if admitted:
         own |= set(admission_files(root, admitted)) - {spec.path}
+    # An amendment is the owner's, not the worker's: its decision unit is judged
+    # as the admission's, and the Spec against its content
+    # (docs/specs/keep-investigate.md item 7).
+    amended = amendments(home, lane)
+    for commit in amended:
+        own |= set(admission_files(root, commit)) - {spec.path}
+    judged_at = amended[-1] if amended else admitted
     scope = farm_scope()
     for name in [p.decode() for p in paths.split(b"\0") if p and p.decode() not in own]:
         if name in {item.path for item in lane_specs}:
-            old = git(root, "show", f"{admitted if admitted and name == spec.path else base}:{name}",
+            old = git(root, "show", f"{judged_at if judged_at and name == spec.path else base}:{name}",
                       check=False)
             new = git(root, "show", f"{head}:{name}", check=False)
             if not old.returncode and not new.returncode and without_notes(old.stdout.decode()) == without_notes(new.stdout.decode()):
@@ -1115,6 +1116,15 @@ def validate_lane(root: Path, lane: str, rows, specs):
         issues = scope.check_scope([name], current["contract"].get("forbidden_paths", []))
         if issues:
             raise V3Error("; ".join(issues))
+
+
+def amendments(main: Path, lane: str) -> list[str]:
+    """The commits that amended this lane's adopted Spec, in order."""
+    try:
+        data = json.loads((Path(main) / "_dev/farm/controller/kept" / f"{lane}.json").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return []
+    return [entry["commit"] for entry in data.get("amendments", [])]
 
 
 def acceptance_command(root: Path, row: dict) -> str:
@@ -1133,9 +1143,13 @@ def notes_only_issue(root: Path, spec: Spec) -> str | None:
     workers Execution notes (sections 2.6 and 5.4).
     """
     # A branch lane's Spec is judged against its admission commit, which
-    # added it (docs/specs/branch-lanes.md item 4).
-    admitted = (admission_lane(root, spec=spec.path) or {}).get("admitted")
-    if isinstance(admitted, str) and admitted:
+    # added it (docs/specs/branch-lanes.md item 4), or its latest amendment.
+    entry = admission_lane(root, spec=spec.path) or {}
+    admitted = entry.get("admitted")
+    amended = amendments(records.main_checkout(root), entry["lane"]) if entry.get("lane") else []
+    if amended:
+        reference = amended[-1]
+    elif isinstance(admitted, str) and admitted:
         reference = admitted
     else:
         base = git(root, "merge-base", "HEAD", main_ref(root), check=False)
@@ -1419,6 +1433,75 @@ def drop(root: Path, identity: str, reason: str):
         return row
 
 
+def material_left(main: Path, identity: str) -> str | None:
+    """What of the row's material is still being removed, or None."""
+    from investigate import stopping_rows
+    import investigation_states
+    if identity in (leaving := stopping_rows(main)):
+        return f"investigation {leaving[identity]} is being removed"
+    if identity in (held := lanes_by_row(main)):
+        return f"lane {held[identity]} is not closed"
+    requests, steps = investigation_states.supervisor_rows()
+    for _, entry in [*requests, *steps]:
+        if (entry.get("row") == identity and Path(entry.get("repository", "")).resolve() == main.resolve()
+                and (entry.get("name") in ("row-material", "investigate-stop")
+                     or entry.get("kind") == "stop-investigation")):
+            return "the Supervisor holds its removal"
+    return None
+
+
+def reopen(root: Path, identity: str, reason: str):
+    """Make a dropped row that never held a Spec an idea row again, by one new
+    state record written where a drop's is (docs/specs/keep-investigate.md
+    item 12)."""
+    main = records.main_checkout(Path(root))
+    if Path(root).resolve() != main.resolve() and (Path(main) / records.POLICY_FILE).is_file():
+        raise V3Error(f"{root} is not the main checkout {main}; reopen is written there, as a drop is")
+    if not reason.strip():
+        raise V3Error("reopening a row requires a reason")
+    with locked_rows(root) as (rows, _, before):
+        row = row_named(rows, identity)
+        if row["status"] != "dropped":
+            raise V3Error(f"{identity} is not dropped; it is {row['status']}")
+        into = next((r["id"] for r in rows if identity in r.get("merged_from", [])), None)
+        if into:
+            raise V3Error(f"{identity} was merged into {into}")
+        if row["spec"] is not None:
+            raise V3Error(f"{identity} held a Spec; returning work needs another spec")
+        if left := material_left(Path(main), identity):
+            raise V3Error(f"the material of {identity} is still being removed: {left}")
+        row.update(status=IDEA, reason="")
+        row.pop("hold", None)
+        publish(root, before, rows, notes={identity: f"Reopened: {' '.join(reason.split())}"})
+        return row
+
+
+def add_to_idea(root: Path, identity: str, summary: str) -> dict:
+    """Add to an idea row what is to be kept of an investigation given up, as
+    `merge` adds a summary: one more dated piece after the row's own text
+    (docs/specs/keep-investigate.md item 12). The row keeps its id."""
+    with locked_rows(root) as (rows, _, before):
+        row = row_named(rows, identity)
+        if row["status"] != IDEA:
+            raise V3Error(f"{identity} is not an idea row; it is {row['status']}")
+        day, text = idea_text(row)
+        if summary in text:
+            return row  # Added by an earlier run of the same removal.
+        pieces = [text if DATE_PREFIX.match(text) else f"{day}: {text}",
+                  summary if DATE_PREFIX.match(summary) else f"{datetime.now():%Y-%m-%d}: {summary}"]
+        row.pop("owner_words", None)
+        row.pop("owner_date", None)
+        row.update(summary="\n\n".join(pieces), summary_date=day)
+        written = publish(root, before, rows)
+        try:
+            commit_paths(root, written, f"Add to idea row {identity} what its investigation learned")
+        except BaseException:
+            for name in written:
+                (root / name).unlink(missing_ok=True)
+            raise
+        return row
+
+
 def idea_text(row: dict) -> tuple[str, str]:
     """An idea row's (date, text): its summary, or, recorded before
     docs/specs/discard-words.md, its owner words."""
@@ -1435,7 +1518,7 @@ def dropped_in_main(root: Path) -> set[str]:
 
 def idea(root: Path, summary: str):
     """Record an idea row holding the session's summary of a topic; no Spec,
-    never ready. Its admission follows the owner's `/adopt`.
+    never ready. Its admission follows the owner's go-ahead.
 
     Like an admission, it is committed on the branch the checkout names (the
     session's own branch, or the one `record_checkout` makes)."""
@@ -1688,9 +1771,9 @@ def land_row(root: Path, tree: Path, kind: str = "idea") -> dict:
     return land_records.land_quietly(tree)
 
 
-def require_completed_review(root: Path, name: str | None):
-    """Refuse a new Spec unless a review of its investigation has completed and
-    none is running; the Spec may have been edited since."""
+def require_completed_review(root: Path, name: str | None, content: str):
+    """Refuse a new Spec unless the last completed review of its investigation
+    read this text and found nothing (docs/specs/keep-investigate.md item 8)."""
     from investigate import adoption_refusal, run_path
     if not name:
         raise V3Error("a new Spec requires --investigation NAME")
@@ -1700,11 +1783,24 @@ def require_completed_review(root: Path, name: str | None):
         status = json.loads((directory / "status.json").read_text(encoding="utf-8"))
         if not isinstance(status, dict):
             raise ValueError("status.json holds no object")
-        refusal = adoption_refusal(directory, status, name)
+        refusal = adoption_refusal(directory, status, name, content.encode("utf-8"))
     except (OSError, ValueError, RuntimeError) as exc:
         raise V3Error(f"investigation {name!r} is unavailable: {exc}") from exc
     if refusal:
         raise V3Error(refusal)
+
+
+def started_in_a_worktree(root: Path, name: str | None) -> bool:
+    """Whether the investigation has a worktree of its own from its start, so
+    its Spec takes the older Constraints."""
+    from investigate import run_path
+    if not name:
+        return False
+    try:
+        status = json.loads((run_path(records.main_checkout(root), name) / "status.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError, RuntimeError):
+        return False
+    return isinstance(status, dict) and bool(status.get("worktree")) and not status.get("draft")
 
 
 def investigated_spec(root: Path, name: str) -> str:
@@ -1763,11 +1859,11 @@ def scan_admission(root: Path, spec_text: str, *own: str):
 
 
 def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
-          investigation=None, idea_row=None, yolo=False):
+          investigation=None, idea_row=None):
     """Register an owner-adopted Spec or readmit its existing row.
 
-    `basis` is what the admission decision rests on: `/adopt TEXT`, the
-    arguments of the owner's `/adopt` as the session passed them.
+    `basis` is what the admission decision rests on: the owner's words that
+    gave the go-ahead.
 
     With idea_row, the adopted Spec goes to that idea row, which becomes open
     in place, so adopting an idea makes no second row (section 3.7)."""
@@ -1791,11 +1887,11 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
         prepared = execution_header(original)
     else:
         from investigate import render_spec
-        prepared = render_spec(original, root, path)
+        prepared = render_spec(original, root, path, older=started_in_a_worktree(root, investigation))
         breaks = spec_form_breaks(prepared)
         if breaks:
             raise V3Error(f"{path} breaks the Spec form: " + "; ".join(breaks))
-        require_completed_review(root, investigation)
+        require_completed_review(root, investigation, prepared)
     # A readmission whose Spec changed since its last admission is a corrected
     # hand-off: it closes the lane that holds the row (section 5.4).
     revised = False
@@ -1818,7 +1914,7 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
             # A done or dropped row is terminal (section 3.7); its Spec stays.
             if (parent or prepared != original or revised) and existing["status"] in TERMINAL:
                 raise V3Error(f"{existing['id']} is terminal; returning work needs another spec")
-            # The owner's /adopt is the word for closing the lane that holds
+            # The owner's readmission is the word for closing the lane that holds
             # the row: the readmission closes it, then a fresh lane opens from
             # main on the readmitted Spec. The lane is closed, not extended.
             holding = holding_lanes(rows, specs, active_contracts(root), existing["id"])
@@ -1876,7 +1972,7 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
                     raise
             return existing
         # Readmission writes no origin; a new row needs
-        # the `/adopt` arguments and its admitting session. The resident checks
+        # the owner's words and its admitting session. The resident checks
         # the live peer's ancestry; inherited session variables cannot
         # attribute a new row to another conversation.
         try:
@@ -1884,9 +1980,9 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
             admitting = caller_identity()
         except (OSError, ValueError) as error:
             raise V3Error(f"cannot establish admitting session: {error}") from error
-        require_completed_review(root, investigation)
+        require_completed_review(root, investigation, prepared)
         if not basis.strip():
-            raise V3Error("a new row requires --investigation NAME with --adopt-args TEXT")
+            raise V3Error("a new row requires --investigation NAME with --words TEXT")
         idea = None
         if idea_row is not None:
             idea = next((r for r in rows if r["id"] == idea_row), None)
@@ -1896,7 +1992,13 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
         dependencies = [parent] if parent else []
         # Each follow-up row's text: its item behind the Spec it came from,
         # which says where to read what the text leans on.
-        later_texts = [f"From {path}: {text}" for text in follow_ups(prepared)]
+        # An item that begins with the id of a row `investigate.py follow-up`
+        # recorded has its row already (docs/specs/keep-investigate.md item 11).
+        import investigation_states
+        recorded = tuple(f"{i}:" for i in investigation_states.recorded_follow_ups(
+            records.main_checkout(root), investigation))
+        later_texts = [f"From {path}: {text}" for text in follow_ups(prepared)
+                       if not text.startswith(recorded)]
         # Before an id is allocated or anything is written. The follow-up rows
         # below commit each Follow-ups item joined onto one line.
         scan_admission(root, prepared, why, basis, *later_texts)
@@ -1915,8 +2017,6 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
         # assigned row only in its own session (section 3.2).
         row.pop("session", None)
         row.update(session=admitting["session"], runtime=admitting["runtime"])
-        if yolo:
-            row["yolo"] = True
         rows = [r for r in rows if r is not idea]
         # One idea row per `## Follow-ups` item, written with the admission.
         later = []
@@ -1971,24 +2071,24 @@ def main(argv=None):
     parser = argparse.ArgumentParser(add_help=False)
     subs = parser.add_subparsers(dest="mode", required=True)
     for name in ("validate", "migrate", "ready", "ideas", "contract", "brief", "admit", "drop", "idea", "merge",
-                 "failures", "discard", "reconcile", "inputs", "acceptance"):
+                 "failures", "discard", "reconcile", "inputs", "acceptance", "reopen"):
         sub = subs.add_parser(name, add_help=False)
         sub.add_argument("--root", type=Path, default=Path.cwd())
         if name == "validate":
             sub.add_argument("--lane")
             sub.add_argument("--spec")
-        if name in {"contract", "brief", "reconcile", "acceptance", "drop"}:
+        if name in {"contract", "brief", "reconcile", "acceptance", "drop", "reopen"}:
             sub.add_argument("--row", required=True)
-        if name == "drop":
+        if name in {"drop", "reopen"}:
             sub.add_argument("--reason", required=True)
         if name == "contract":
             sub.add_argument("--lane", required=True)
         if name == "admit":
             sub.add_argument("--spec")
             sub.add_argument("--investigation", metavar="NAME")
-            # The arguments of the owner's `/adopt`, as typed; required for a
-            # new row, readmission needs none.
-            sub.add_argument("--adopt-args", metavar="TEXT")
+            # The owner's words that gave the go-ahead; required for a new
+            # row, readmission needs none.
+            sub.add_argument("--words", metavar="TEXT")
             sub.add_argument("--why", default="")
             sub.add_argument("--model", default="UNKNOWN")
             sub.add_argument("--row", dest="idea_row", metavar="ID")
@@ -2039,18 +2139,15 @@ def main(argv=None):
             spec = args.spec or investigated_spec(root, args.investigation)
             if args.investigation and args.spec and args.spec != investigated_spec(root, args.investigation):
                 raise V3Error(f"--spec {args.spec} is not investigation {args.investigation}'s Spec")
-            basis, yolo = "", False
-            if args.adopt_args is not None:
-                words = args.adopt_args.split()
-                if not args.investigation or words[:1] != [args.investigation]:
-                    raise V3Error("--adopt-args needs --investigation NAME and starts with NAME")
-                basis = f"/adopt {args.adopt_args}"
-                # `yolo` after NAME in the `/adopt` arguments makes a yolo row.
-                yolo = YOLO_WORD in words[1:]
+            basis = ""
+            if args.words is not None:
+                if not args.investigation or not args.words.strip():
+                    raise V3Error("--words needs --investigation NAME and the owner's words")
+                basis = args.words
             why = args.why or spec_title(root, spec)
             print(json.dumps(admit(root, spec, basis=basis, why=why, model=args.model,
                                    investigation=args.investigation,
-                                   yolo=yolo, idea_row=args.idea_row)))
+                                   idea_row=args.idea_row)))
         elif args.mode in ("idea", "merge"):
             # An idea row, the session's record of a topic, lands without the
             # owner's merge (land_records.py); `investigate.py start` reads it
@@ -2074,6 +2171,8 @@ def main(argv=None):
                 print(json.dumps(failure, ensure_ascii=False))
         elif args.mode == "drop":
             print(json.dumps(drop(root, args.row, args.reason), ensure_ascii=False))
+        elif args.mode == "reopen":
+            print(json.dumps(reopen(root, args.row, args.reason), ensure_ascii=False))
         elif args.mode == "reconcile":
             print(json.dumps(reconcile(root, args.row, args.outcome, args.commit, note=args.note)))
         elif args.mode == "inputs":

@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261203-224927",
+  "subject": "d-ah-20261203-224924",
+  "type": "supersedes",
+  "object": "d-ah-20261203-190208",
+  "description": "Adoption needs the go-ahead and a completed review of this text that found nothing, in place of one completed review.",
+  "extent": "partial",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; kind=owner-choice"
+}

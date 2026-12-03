@@ -10,7 +10,8 @@ passes in; this module never cuts one there (d-ah-20261015-132529).
 
 What git does not carry is linked in from the main tree: each path the main
 tree's git ignores and its `.worktree-links`, or DEFAULT_LINKS without one,
-matches (d-ah-20261201-140445). A directory is not linked as a whole. The
+matches (d-ah-20261201-140445, partly superseded by
+d-ah-20261203-224947). A directory is not linked as a whole. The
 worktree gets a real directory and each child is a symlink, because a symlink
 named `data` does not match an ignore pattern written `data/` and shows as
 untracked, where a worker's `git add -A` would commit it (measured 2026-10-03;
@@ -38,7 +39,8 @@ import repo_policy  # noqa: E402
 BRANCH_PREFIX = "deleg/"
 # A repository's committed declaration of the paths its worktrees get linked,
 # in `.gitignore` syntax, and the list one without it gets. Linked names are
-# inputs people place and agents only read (d-ah-20261201-140445).
+# inputs people place and agents only read (d-ah-20261201-140445, partly
+# superseded by d-ah-20261203-224947).
 # Dependencies are linked too (d-ah-20261003-091530): an install in a worktree
 # lands in the main tree's environment, which is the accepted cost.
 DECLARATION = ".worktree-links"

@@ -205,7 +205,7 @@ def compose_brief(report: str, task: str, writer: bool, attempt_id: str, spec_ta
 
 
 # d-ah-20261010-161500 R1/R3 as amended by d-ah-20261013-124703 (partly
-# superseded by d-ah-20261203-135445): the round's
+# superseded by d-ah-20261203-135445, itself partly by d-ah-20261203-224914): the round's
 # reviewer is a writer in the lane worktree that fixes what it finds and
 # reports only what it left unfixed; the read-only reviewer stays for callers
 # outside the round.
@@ -241,6 +241,12 @@ FIXING_REVIEWER = (
     "Any other kept test goes with the worktree when the lane closes and the worktree is removed. "
     "Waste the rule below names is neither a spec mismatch nor a bug: remove it within the row's "
     "requirements without a reproducing test, as you fix any other finding. "
+    "A handed item that a lane test raised is a real bug: fix it without a reproducing test of its own. "
+    "The lane tests are run for you from a copy under _dev/explore/lane-tests/; do not edit, delete or "
+    "weaken a lane test, which would have no effect. When you hold a lane test to be wrong, return it: "
+    "close its item as wrong or out of scope with your reason, for which no passing test is asked. "
+    "Where the Spec holds a list under `### Judged by the owner`, hold the work against the references it "
+    "names under _dev/explore/references/, and leave to the owner whether it pleases. "
     "Close handed items as fixed, already resolved, wrong or out of scope using the shapes below. "
     "Report as a finding only what you left "
     "unfixed, with the reason in its sentence: a fix outside the row's requirements or acceptance, "
@@ -318,7 +324,7 @@ def compose_reviewer_brief(report: str, task: str, base: str, branch: str, attem
         "For each handed item you close, add `closed: <id> <disposition>: <one-line reason>`, "
         "using its earlier id and a disposition of fixed, already resolved or out of scope. "
         "For a wrong bug finding use `closed: R:I wrong: test <path> passed: <one-line reason>`, "
-        "where <path> starts with `_dev/explore/`. "
+        "where <path> starts with `_dev/explore/`; a returned lane test takes `wrong: <one-line reason>`. "
         "Closure lines are separate from findings and count toward the 1500-byte bound.\n"
         if fixing else ""
     ) + candidates_text(candidates) + "\n" + task + ("\n\nEarlier findings (id and text):\n" +

@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261203-224936",
+  "subject": "d-ah-20261203-224935",
+  "type": "supersedes",
+  "object": "d-ah-20261203-003327",
+  "description": "Follow-up rows are made when the work is decided, not on adoption (row-queue item 1).",
+  "extent": "partial",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; kind=owner-choice"
+}

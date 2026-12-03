@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261203-224935",
+  "question": "When does later work the owner decides on become an idea row?",
+  "choice": "When it is decided: the agent runs investigate.py follow-up, which records the idea row and writes the item with the row's id into the Spec's Follow-ups. Adoption makes no second row of such an item.",
+  "rejected": [
+    "make the rows on adoption - the work waits for this investigation, and is lost if it is given up"
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was stated with the choice.",
+  "retrigger": "Follow-up rows are made that nobody takes up or drops.",
+  "confirmation": "`grep -n 'def follow_up' scripts/investigation_states.py`",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; basis=docs/specs/keep-investigate.md item 11 and the owner's words 「followupsはideaに即時反映で並行的にinvestigateするようにする、で良さそうだなって.」 and 「followup自体もagentが書くのではなく、ideaを書いてそのinvestigateで書かれたideaはfollowupに自動反映されるみたいな感じが良いだろうね.」; kind=owner-choice"
+}

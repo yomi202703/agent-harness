@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261203-224950",
+  "subject": "d-ah-20261203-224947",
+  "type": "supersedes",
+  "object": "d-ah-20261201-141153",
+  "description": "The inputs reach the agent in the main checkout itself, not as links.",
+  "extent": "partial",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; kind=owner-choice"
+}

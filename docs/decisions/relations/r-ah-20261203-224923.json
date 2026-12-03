@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261203-224923",
+  "subject": "d-ah-20261203-224922",
+  "type": "enabled-by",
+  "object": "d-ah-20261105-124000",
+  "description": "What the owner's look finds missing is added to the Spec on the owner's words.",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; kind=owner-choice"
+}

@@ -7,7 +7,9 @@
 disposition is fixed, already resolved, wrong or out of scope
 (d-ah-20261016-190818). A wrong closure requires
 `closed: R:I wrong: test <path> passed: <reason>`, with a path starting
-`_dev/explore/`; the admitted item also carries that path in `test`.
+`_dev/explore/`; the admitted item also carries that path in `test`. A failed
+lane test returned as wrong takes no passing test: its reason alone is asked
+(docs/specs/keep-investigate.md item 5).
 Only the shape is checked, not the file or its execution.
 Only the 1500-byte bound and a verdict (ok or changes-needed) are required.
 A finding is a line `finding: path:line sentence` with no severity
@@ -80,13 +82,14 @@ def parse_report(body: bytes, prior_ids=(), prior_findings=()) -> dict:
     checks = next((m[1] for m in (re.fullmatch(r"checks: (.+)", l.strip()) for l in lines) if m), "none named")
     diffstat = next((m[1] for m in (re.fullmatch(r"diffstat: (.+)", l.strip()) for l in lines) if m), "")
     prior_ids = set(prior_ids) | {row["id"] for row in prior_findings}
+    lane_tests = {row["id"] for row in prior_findings if row.get("source") == "lane-test"}
     findings, closed, rejected, ignored = [], {}, [], 0
     for number, line in enumerate(lines, 1):
         line = line.strip()
         if re.match(r"(?:- )?closed:", line):
             closure = CLOSURE.fullmatch(line)
             test = None
-            if closure and closure[2] == "wrong":
+            if closure and closure[2] == "wrong" and closure[1] not in lane_tests:
                 test = WRONG_TEST.fullmatch(closure[3])
                 if not test:
                     closure = None

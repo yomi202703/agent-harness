@@ -25,8 +25,8 @@ the branch and naming the abandoned commits past it (git-hooks.md item 2).
 the branch is force-deleted only at its recorded tip, then the registry and close
 commit retain full hashes and subjects for recovery. Uncommitted changes still
 refuse the close, as do --no-commit and a lane with no unlanded commits.
---readmit is the close `scripts/todo_v3.py admit` makes when the owner's
-/adopt readmits a Spec its open lane holds: it abandons unlanded commits as
+--readmit is the close `scripts/todo_v3.py admit` makes when it readmits a
+Spec its open lane holds: it abandons unlanded commits as
 --abandon does, closes a lane without them as an ordinary close, and discards
 uncommitted changes with the worktree; every other refusal stands.
 --row-ended is the close the removal of an ended row's material makes for a
@@ -679,6 +679,19 @@ def remove_claude_project(project: Path, projects: Path, worktree: Path, config:
     return ""
 
 
+def end_kept(repo: Path, lane: str) -> str | None:
+    """End what the lane keeps of its investigation, if it keeps anything."""
+    sys.path.append(str(HERE))
+    import kept
+    common = _git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    if common.returncode:
+        return None
+    try:
+        return kept.end(Path(common.stdout.strip()).parent, lane)
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+        return f"the kept agent of lane {lane} was not ended: {exc}"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Close a lane: record that it is finished, and take its "
@@ -698,9 +711,8 @@ def main(argv: list[str] | None = None) -> int:
                              "with --after-merge, name the commits past the merged PR's "
                              "judged head and write no record")
     parser.add_argument("--readmit", action="store_true",
-                        help="the close admit makes on the owner's /adopt readmitting "
-                             "this lane's Spec: abandon unlanded commits, discard "
-                             "uncommitted changes")
+                        help="the close admit makes when it readmits this lane's Spec: "
+                             "abandon unlanded commits, discard uncommitted changes")
     parser.add_argument("--row-ended", action="store_true",
                         help="the close the removal of an ended row's material makes: "
                              "as --readmit, without refusing a working worker tab")
@@ -731,8 +743,8 @@ def main(argv: list[str] | None = None) -> int:
                      "--row-ended or --after-merge")
     row_ended = args.row_ended
     if row_ended:
-        # The row's end is the owner's word for this lane, as /adopt is for a
-        # readmission; its working processes are already stopped.
+        # The row's end is the owner's word for this lane, as the go-ahead of an
+        # adoption is for a readmission; its working processes are already stopped.
         args.readmit = True
     if args.claude_project_only and (args.keep_worktree or args.check_only):
         parser.error("--claude-project-only cannot be combined with other modes")
@@ -789,7 +801,7 @@ def main(argv: list[str] | None = None) -> int:
     worktree = registry_mod.worktree_path(entry)
     branch = f"lane/{args.lane}"
     if args.readmit:
-        # The owner's /adopt is the word for this lane: unlanded commits are
+        # The readmission's go-ahead is the word for this lane: unlanded commits are
         # abandoned, and a lane without them, or without a branch, closes as
         # an ordinary close.
         tip = _git(repo, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}")
@@ -880,6 +892,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.check_only:
         print(f"CLOSE-LANE-OK {args.lane} (check-only, nothing written)")
         return 0
+
+    # The lane closes: its test run, its kept agent's tab and its lane tests go
+    # first. A tab left open is reported and refuses no close
+    # (docs/specs/keep-investigate.md item 1).
+    kept_problem = end_kept(repo, args.lane)
+    if kept_problem:
+        print(f"close-lane: {kept_problem}", file=sys.stderr)
 
     when = args.now or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     branch_status = ""

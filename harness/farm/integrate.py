@@ -24,8 +24,8 @@ and --check-only says so and exits 0.
 The lane's PR is one commit on the main it was judged against: its tree is
 the lane's record commit merged with that main, its message the PR's title and
 body (docs/specs/git-hooks.md item 2). The lane's own commits are neither
-pushed nor merged. Run without --check-only, the farm merges ready local PRs and
-hosted yolo PRs. The owner merges other hosted PRs. After a merge, hosted main
+pushed nor merged. Run without --check-only, the farm merges ready local PRs.
+The owner merges hosted PRs. After a merge, hosted main
 is synced and all routes clean up the lane from local main. With --outcome or
 --note, rebuild the PR's record commit with the specified outcome.
 
@@ -146,13 +146,24 @@ def admission_file_issues(repo: Path, entry, contract, head: str) -> tuple[list[
     """(files left out of (c) and (f), issues) for a branch lane: the row
     state record and decision unit its admission commit added are the
     admission's, judged as the open record is against that commit; its Spec
-    is the Spec check's (docs/specs/branch-lanes.md item 4)."""
+    is the Spec check's (docs/specs/branch-lanes.md item 4). The decision unit
+    each amendment of the Spec added is judged the same way against its commit
+    (docs/specs/keep-investigate.md item 7)."""
+    files, issues = [], []
     admitted = getattr(entry, "admitted", "")
+    for commit in _todo_v3().amendments(_records().main_checkout(Path(repo)), getattr(entry, "lane", "")):
+        for path in _todo_v3().admission_files(repo, commit):
+            if path == contract.spec:
+                continue
+            files.append(path)
+            if _blob(repo, commit, path) != _blob(repo, head, path):
+                issues.append(f"{path}: the amendment's file differs at {head[:12]} from what its commit "
+                              f"{commit[:12]} wrote")
     if not admitted:
-        return [], []
-    files = [p for p in _todo_v3().admission_files(repo, admitted) if p != contract.spec]
-    issues = []
-    for path in files:
+        return files, issues
+    admission = [p for p in _todo_v3().admission_files(repo, admitted) if p != contract.spec]
+    files += admission
+    for path in admission:
         # A `.md` unit `migrate` turned into its `.json` file is unchanged
         # (docs/specs/decisions-json.md item 3).
         if migrated_unit(repo, admitted, head, path):
@@ -1101,15 +1112,6 @@ def record_followed(repo, commit):
     _todo_v3().atomic_write(Path(repo) / MAIN_FOLLOWED, commit + "\n")
 
 
-def yolo_row(repo, lane):
-    """True when the lane's row is a yolo row on main, or on its branch lane's branch."""
-    registry = _load('registry')
-    row_id = getattr(registry.find(registry.registry_path(repo), lane), 'row_id', '')
-    # A branch lane's row is its branch's until it lands (docs/specs/branch-lanes.md item 5).
-    return bool(row_id) and any(r['id'] == row_id and r.get('yolo') is True
-                                for r in _records().current_rows(_row_tree(repo, row_id)))
-
-
 def _row_tree(repo, row_id):
     """The tree a lane's row is read from: todo_v3 `row_tree`."""
     return _todo_v3().row_tree(Path(repo), row_id)
@@ -1167,7 +1169,7 @@ def merge_local_lane(repo, config, lane, host, pr, journal):
 
 
 def finish_merged(repo, lane, args):
-    """Merge a ready local or hosted yolo PR and finish merged lanes."""
+    """Merge a ready local PR and finish merged lanes."""
     try:
         config = repo_policy().settings(repo, required=True)
         host = hosting(repo, config)
@@ -1185,9 +1187,6 @@ def finish_merged(repo, lane, args):
                 return EXIT_FETCH
             if result != EXIT_READY:
                 return result
-            pr = host.read_pr(number)
-        elif pr['state'] != 'merged' and yolo_row(repo, lane):
-            host.merge_pr(number, pushed)
             pr = host.read_pr(number)
         if pr['state'] != 'merged':
             print(f"integrate: PR #{number} for {lane} is not merged; the owner merges it on "

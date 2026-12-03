@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261203-224934",
+  "subject": "d-ah-20261203-224933",
+  "type": "supersedes",
+  "object": "d-ah-20261105-124214",
+  "description": "start no longer refines an existing Spec under its own name.",
+  "extent": "whole",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; kind=owner-choice"
+}

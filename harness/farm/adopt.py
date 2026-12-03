@@ -1,30 +1,39 @@
 #!/usr/bin/env python3
-"""The steps of an adoption the Supervisor runs (docs/specs/farm-rebuild.md item 3).
+"""The steps of an adoption the Supervisor runs (docs/specs/farm-rebuild.md item 3,
+docs/specs/keep-investigate.md items 1, 8 and 14).
 
-`scripts/investigate.py adopt` hands the Supervisor one adoption request; the
+The owner's go-ahead, once the last completed review of the investigation's Spec
+read that text and found nothing, hands the Supervisor one adoption request; the
 Supervisor then runs these commands, one step each, in the repository's main
 checkout, and `open_lane.py` after them:
 
-  check        refuse an adoption whose idea row `investigate/NAME` already
-               holds as admitted (exit 3, the reason on standard output)
-  merge        merge the selected main into `investigate/NAME`
+  check        refuse an adoption whose idea row is already admitted (exit 3,
+               the reason on standard output)
+  worktree     make the branch `investigate/NAME` and the worktree
+               `investigate-NAME` beside the main checkout from the selected
+               main, and write the investigation's draft there as
+               `docs/specs/NAME.md`; for an investigation that has a worktree
+               from its start, merge the selected main into its branch
+               (`merge` is its earlier name, which a step already held uses)
   admit        admit on that branch with `todo_v3.py admit` the investigation's
-               Spec as it stands after a completed review,
-               giving the owner's `/adopt` arguments as typed; a refused admit
-               (a failed leak scan among its refusals) admits nothing and is
-               exit 3 with admit's whole output on standard output; an admit
-               that crashes (an uncaught exception) or ends otherwise is a
-               failed step, exit 1 with that output
-  close-tab    close the investigation agent's tab (a tab already gone is
-               `already_gone`, exit 0)
+               Spec, giving the owner's words; a refused admit (a failed leak
+               scan among its refusals) admits nothing and is exit 3 with
+               admit's whole output on standard output; an admit that crashes
+               (an uncaught exception) or ends otherwise is a failed step,
+               exit 1 with that output
   contract     choose the lane's name and write its contract in the main checkout,
                which `open_lane.py` commits on the lane branch
 
-Usage: adopt.py COMMAND --repo ROOT --investigation NAME [--args TEXT]
+A refusal removes the worktree and branch this adoption made; a failed step
+keeps them for its retry. The investigation agent's tab stays open: it is the
+lane's kept agent.
+
+Usage: adopt.py COMMAND --repo ROOT --investigation NAME [--words TEXT]
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import subprocess
 import sys
@@ -34,6 +43,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import investigate as I  # noqa: E402
+import investigation_states as S  # noqa: E402
 import records  # noqa: E402
 import todo_v3 as V  # noqa: E402
 
@@ -48,25 +58,84 @@ class StepFailed(RuntimeError):
     """A step that failed without refusing; the Supervisor escalates it (item 3)."""
 
 
+def status_of(root: Path, name: str) -> dict:
+    return I.read_json(I.run_path(root, name) / "status.json")
+
+
+def record(root: Path, name: str, **changes) -> None:
+    """Change the investigation's status.json; a value of None removes the key."""
+    directory = I.run_path(root, name)
+    with I.investigation_lock.locked(directory):
+        status = I.read_json(directory / "status.json")
+        for key, value in changes.items():
+            if value is None:
+                status.pop(key, None)
+            else:
+                status[key] = value
+        I.write_json(directory / "status.json", status)
+
+
+def branch_exists(root: Path, branch: str) -> bool:
+    return not subprocess.run(["git", "show-ref", "--verify", "--quiet", f"refs/heads/{branch}"], cwd=root,
+                              stdin=subprocess.DEVNULL).returncode
+
+
+def remove_made(root: Path, name: str) -> None:
+    """Remove the worktree and branch this adoption made; an investigation that
+    had a worktree from its start keeps it."""
+    status = status_of(root, name)
+    if not status.get("draft") or not status.get("worktree"):
+        return
+    worktree = I.worktree_of(status)
+    if worktree.exists():
+        I.git(root, "worktree", "remove", "--force", str(worktree))
+    if branch_exists(root, status["branch"]):
+        I.git(root, "branch", "--quiet", "-D", status["branch"])
+    record(root, name, worktree=None, branch=None, copied_sha256=None)
+
+
 def check(root: Path, name: str) -> None:
-    status = I.read_json(I.run_path(root, name) / "status.json")
+    status = status_of(root, name)
     idea_row = status["idea_row"]
-    held = {row["id"]: row for row in records.current_rows(I.worktree_of(status))}
+    tree = I.worktree_of(status) if status.get("worktree") else None
+    held = {row["id"]: row for row in records.current_rows(tree if tree and tree.is_dir() else root)}
     if held.get(idea_row, {}).get("status") != "idea":
         raise AdoptionRefused(f"{idea_row} is already admitted on investigate/{name}: "
                               f"{held.get(idea_row, {}).get('status')}")
 
 
-def merge(root: Path, name: str) -> None:
-    status = I.read_json(I.run_path(root, name) / "status.json")
-    I.git(I.worktree_of(status), "merge", "--quiet", "--no-edit", I.selected_main(root))
+def make_worktree(root: Path, name: str) -> None:
+    status = status_of(root, name)
+    main = I.selected_main(root)
+    if not status.get("draft"):
+        I.git(I.worktree_of(status), "merge", "--quiet", "--no-edit", main)
+        return
+    branch, worktree = f"investigate/{name}", root.parent / f"investigate-{name}"
+    if not status.get("worktree"):
+        if branch_exists(root, branch):
+            raise AdoptionRefused(f"branch {branch} already exists")
+        if worktree.exists() or worktree.is_symlink():
+            raise AdoptionRefused(f"{worktree} already exists")
+        # Recorded first, so a step run again knows them as its own.
+        record(root, name, branch=branch, worktree=str(worktree))
+    if not worktree.exists():
+        if branch_exists(root, branch):
+            I.git(root, "worktree", "add", "--quiet", str(worktree), branch)
+        else:
+            I.git(root, "worktree", "add", "--quiet", "--no-track", "-b", branch, str(worktree), main)
+    status = status_of(root, name)
+    draft = S.spec_file(root, name, status).read_bytes()
+    target = I.spec_path(worktree, name)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(S.review_text(root, name, status))
+    record(root, name, copied_sha256=hashlib.sha256(draft).hexdigest())
 
 
-def admit(root: Path, name: str, text: str) -> dict:
-    status = I.read_json(I.run_path(root, name) / "status.json")
+def admit(root: Path, name: str, words: str) -> dict:
+    status = status_of(root, name)
     worktree = I.worktree_of(status)
     result = subprocess.run([sys.executable, str(ROOT / "scripts/todo_v3.py"), "admit", "--root", str(worktree),
-                             "--investigation", name, "--adopt-args", text, "--row", status["idea_row"]],
+                             "--investigation", name, "--words", words, "--row", status["idea_row"]],
                             cwd=worktree, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     if result.returncode:
         # Whole, not a tail: a refused leak scan's hits head the scanner's
@@ -81,15 +150,8 @@ def admit(root: Path, name: str, text: str) -> dict:
     return json.loads(result.stdout.strip().splitlines()[-1])
 
 
-def close_tab(root: Path, name: str) -> dict:
-    status = I.read_json(I.run_path(root, name) / "status.json")
-    ledger = status.get("herdr", {}).get("ledger")
-    closed = I.herdr_call("cleanup.py", ["--created-file", ledger], root)["closed"] if ledger else []
-    return {"closed": closed}
-
-
 def contract(root: Path, name: str) -> dict:
-    status = I.read_json(I.run_path(root, name) / "status.json")
+    status = status_of(root, name)
     worktree = I.worktree_of(status)
     row = next(r for r in V.record_rows(worktree) if r["id"] == status["idea_row"])
     used = {r["lane"] for r in V.lane_records(root)}
@@ -108,25 +170,30 @@ def contract(root: Path, name: str) -> dict:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=("check", "merge", "admit", "close-tab", "contract"))
+    parser.add_argument("command", choices=("check", "worktree", "merge", "admit", "contract"))
     parser.add_argument("--repo", required=True, type=Path)
     parser.add_argument("--investigation", required=True)
-    parser.add_argument("--args", default="", help="the owner's /adopt arguments as typed")
+    parser.add_argument("--words", help="the owner's words that gave the go-ahead")
+    # What a step held from before gives: the arguments of the owner's /adopt.
+    parser.add_argument("--args", default="")
     args = parser.parse_args(argv)
     root = records.main_checkout(args.repo.resolve()).resolve()
+    name = args.investigation
     try:
         if args.command == "check":
-            check(root, args.investigation)
+            check(root, name)
             return 0
-        if args.command == "merge":
-            merge(root, args.investigation)
+        if args.command in ("worktree", "merge"):
+            make_worktree(root, name)
             return 0
-        result = (admit(root, args.investigation, args.args) if args.command == "admit"
-                  else close_tab(root, args.investigation) if args.command == "close-tab"
-                  else contract(root, args.investigation))
+        if args.command == "admit":
+            result = admit(root, name, args.words or f"/adopt {args.args}")
+        else:
+            result = contract(root, name)
         print(json.dumps(result, ensure_ascii=False))
         return 0
     except AdoptionRefused as exc:
+        remove_made(root, name)
         print(str(exc))
         return EXIT_REFUSED
     except StepFailed as exc:

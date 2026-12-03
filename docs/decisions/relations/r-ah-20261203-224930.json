@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261203-224930",
+  "subject": "d-ah-20261203-224929",
+  "type": "supersedes",
+  "object": "d-ah-20261111-124815",
+  "description": "A yolo row's lane PR no longer lands without the owner's merge.",
+  "extent": "partial",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; kind=owner-choice"
+}

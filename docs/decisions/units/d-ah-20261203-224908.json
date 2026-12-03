@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261203-224908",
+  "question": "Does an investigation's agent stop once its Spec is adopted, and who answers what the lane asks about the Spec?",
+  "choice": "The agent stays in its tab until its lane closes. The lane review, a worker's needs_decision, the stop for a correction of the Spec and the requests for lane tests and for the owner's look are delivered into its tab, and one it does not answer goes to the session that started the investigation, which answers in its place. Every other item goes to that session as before.",
+  "rejected": [
+    "the agent looks at every round, the owner's first thought - its cost",
+    "a fresh agent for each test stage - it would not hold the conversation with the owner, which is where a test's ground is",
+    "remove the lane review, as the lane tests check the work - only it ends a lane whose common check keeps failing or whose writer never satisfies a test"
+  ],
+  "unknown-then": "Whether waking an agent that has grown large costs more than its answers are worth.",
+  "retrigger": "An item does not reach the agent, or the owner judges from use that keeping it is not worth its cost.",
+  "confirmation": "`grep -n 'def kind_of' harness/farm/kept.py`",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; basis=docs/specs/keep-investigate.md items 1 and 2 and the owner's words 「あと思いついたことだが、investigate laneはそもそも消さず、mainに3周の連絡を送るのではなくinvestigateに送るのもアリかもって思った。」 and 「3a」; kind=owner-choice"
+}

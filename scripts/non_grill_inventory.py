@@ -28,10 +28,11 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 # The adopted Spec names nine; investigate landed later (f-ah-20261025-175120).
 # The owner removed work-report on 2026-11-03, and added and removed fix-pr on 2026-11-10.
+# docs/specs/keep-investigate.md removed adopt: the owner's go-ahead is a state.
 # explainer was added by docs/specs/explainer-skill.md, claude-ops by docs/specs/ops-clients.md.
 # herdr-ops and leak-check became harness parts on 2026-11-12 (docs/specs/skill-to-harness.md).
 SPEC_SKILLS = (
-    "adopt", "chatgpt-app", "claude-ops", "codex-ops", "deadcode", "explainer",
+    "chatgpt-app", "claude-ops", "codex-ops", "deadcode", "explainer",
     "investigate", "opencode-ops", "xlsx-router",
 )
 EXCLUDED = {"grill", "grill-run"}

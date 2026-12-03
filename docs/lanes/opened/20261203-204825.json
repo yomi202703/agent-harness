@@ -1,0 +1,11 @@
+{
+  "lane": "142818-1",
+  "worktree": "~/harness/investigate-keep-investigate",
+  "contract": "contracts/142818-1.toml",
+  "contract_sha256": "f16bfcc71c8d07c5d5f2609d52bfb2f425b789fe22833a9d31ccfd8777e04381",
+  "base_commit": "9be294e3f76ee79166debc3abc534630e9cbf449",
+  "opened_at": "2026-12-03T11:48:25Z",
+  "row_id": "t-ah-20261203-142818",
+  "spec": "docs/specs/keep-investigate.md",
+  "admitted": "93c67dacf1f3cf283cf1027aae97ea8ac22cdd5a"
+}

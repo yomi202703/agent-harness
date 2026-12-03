@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261203-224928",
+  "subject": "d-ah-20261203-224924",
+  "type": "supersedes",
+  "object": "d-ah-20261202-180344",
+  "description": "The state settled of docs/specs/settled.md is removed.",
+  "extent": "partial",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; kind=owner-choice"
+}
