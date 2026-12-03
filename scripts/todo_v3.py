@@ -2,7 +2,8 @@
 """Spec-driven TODO operations (docs/specs/todo-v3.md).
 
 The controller uses admit, drop, contract, ready and reconcile; workers only
-read the spec and run acceptance. Every row change is one new state record
+read the spec and run acceptance. `ready` lists adopted rows and `ideas` the
+rows not yet adopted. Every row change is one new state record
 under docs/rows/ and every human-input item, answer and withdrawal one new file
 under docs/human-input/ (scripts/records.py); nothing is rewritten.
 --root makes copied rehearsals explicit.
@@ -38,7 +39,7 @@ import records  # noqa: E402
 
 INSTALL_ROOT = Path(__file__).resolve().parents[1]
 ARCHIVE = "docs/archive/TODO.v2.jsonl"
-FIELDS = {"id", "spec", "status", "p", "depends_on", "reason"}
+FIELDS = {"id", "spec", "status", "depends_on", "reason"}
 OPTIONAL_FIELDS = {"runtime", "session", "hold", "summary", "summary_date", "owner_words", "owner_date",
                    "next_step_of", "landed", "yolo", "merged_from", "failures"}
 # A yolo row's lane PR is merged by the farm once it is ready, without the
@@ -52,13 +53,7 @@ RECORD_ONLY = {"note"}
 # and `owner_date` instead), never handed to a lane. Owner, 2026-11-07: 「todoってstatusがまだ構想段階なら
 # specなしでも受け入れるんじゃないの？……statusを追加するべきだと思う。」
 IDEA = "idea"
-# `after` is a row the owner decided, while a Spec was investigated, to do
-# after that Spec's work: made on admission from the Spec's `## Follow-ups`,
-# it waits for the row its `depends_on` names to be done and is not started;
-# that row's DONE reconciliation makes it `idea` (docs/specs/followups.md).
-# Owner, 2026-11-15: 「状態で示したいんだよなぁ。関係ないsessionがみて開始するべきかどうかを判断できるように.」
-AFTER = "after"
-STATUSES = {"open", "blocked", "done", "dropped", IDEA, AFTER}
+STATUSES = {"open", "blocked", "done", "dropped", IDEA}
 TERMINAL = {"done", "dropped"}
 HEADINGS = ("Scope",)
 # A lane is judged by the repository's common check, not by a check its Spec
@@ -301,7 +296,7 @@ def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
     seen, specs, paths = {}, {}, set()
     for row in rows:
         if not FIELDS <= set(row) or set(row) - FIELDS - OPTIONAL_FIELDS:
-            raise V3Error(f"{row.get('id', '?')}: expected six required v3 fields and optional session/hold; "
+            raise V3Error(f"{row.get('id', '?')}: expected five required v3 fields and optional session/hold; "
                           f"missing={sorted(FIELDS - set(row))}, "
                           f"extra={sorted(set(row) - FIELDS - OPTIONAL_FIELDS)}")
         identity = row["id"]
@@ -333,10 +328,10 @@ def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
         if "landed" in row and (row["status"] != "done" or row["spec"] is not None
                                 or not isinstance(row["landed"], str) or not row["landed"].strip()):
             raise V3Error(f"{identity}: landed names the PR that finished a spec-less idea row")
-        if row["status"] in {IDEA, AFTER} or row["spec"] is None:
-            # An idea or after row has no Spec; dropping it, or landing it by a PR, keeps none (section 3.7).
-            if row["status"] not in {IDEA, AFTER, "dropped"} and "landed" not in row:
-                raise V3Error(f"{identity}: only an idea or after row, a dropped one or a landed one has no Spec")
+        if row["status"] == IDEA or row["spec"] is None:
+            # An idea row has no Spec; dropping it, or landing it by a PR, keeps none (section 3.7).
+            if row["status"] not in {IDEA, "dropped"} and "landed" not in row:
+                raise V3Error(f"{identity}: only an idea row, a dropped one or a landed one has no Spec")
             if row["spec"] is not None:
                 raise V3Error(f"{identity}: an idea row has no Spec; adoption makes it open")
             if not any(text in row and day in row for text, day in IDEA_PAIRS):
@@ -344,8 +339,6 @@ def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
                               "(or, recorded before them, owner_words and owner_date)")
             if row.get("hold"):
                 raise V3Error(f"{identity}: an idea row is never ready, so it takes no hold")
-        if type(row["p"]) is not int or row["p"] not in (1, 2, 3):
-            raise V3Error(f"{identity}: p must be 1, 2 or 3")
         if not isinstance(row["reason"], str):
             raise V3Error(f"{identity}: reason must be a string")
         if row["status"] in {"blocked", "dropped"} and not row["reason"].strip():
@@ -478,11 +471,11 @@ def spec_of(row: dict) -> str:
 
 def dump_rows(rows: list[dict]) -> str:
     return "".join(json.dumps(row, ensure_ascii=False) + "\n"
-                   for row in sorted(rows, key=lambda r: (r["p"], r["id"])))
+                   for row in sorted(rows, key=lambda r: r["id"]))
 
 
 def new_row(identity, path) -> dict:
-    return dict(id=identity, spec=path, status="open", p=2, depends_on=[], reason="")
+    return dict(id=identity, spec=path, status="open", depends_on=[], reason="")
 
 
 ROW_PREFIX = "t-ah-"
@@ -786,16 +779,6 @@ def migrate(root: Path):
         return True
 
 
-def update(root: Path, identity: str, changes: dict):
-    if not isinstance(changes, dict) or not changes or set(changes) - {"status", "reason", "depends_on", "p"}:
-        raise V3Error("v3 update accepts status, reason, depends_on and p")
-    if changes.get("status") == "done":
-        raise V3Error("done is written only by post-landing reconciliation")
-    with locked_rows(root) as (rows, _, before):
-        unfinished_row(rows, identity).update(changes)
-        publish(root, before, rows)
-
-
 def active_contracts(root: Path) -> list[dict]:
     """Unclosed lanes with their contracts. A lane whose contract cannot be
     read carries `error` and no contract; it is reported on stderr and only
@@ -866,7 +849,7 @@ def ready_rows(root: Path):
     lanes = active_contracts(root)
     busy = held_rows(rows, specs, lanes) | readmitted_rows(root)
     # Only open rows are ready: an idea row has no Spec and never is.
-    return [r for r in sorted(rows, key=lambda r: (r["p"], r["id"]))
+    return [r for r in sorted(rows, key=lambda r: r["id"])
             if r["status"] == "open" and not r.get("hold") and r["id"] not in busy
             and all(by_id[d]["status"] == "done" for d in r["depends_on"])]
 
@@ -905,7 +888,7 @@ def contract_for(root: Path, identity: str, lane: str, *, committed=True) -> str
 
 
 # A Spec's `## Follow-ups` items are later work the owner decided, made into
-# `after` rows on admission, not the implementing lane's (docs/specs/followups.md).
+# idea rows on admission, not the implementing lane's (docs/specs/row-queue.md).
 FOLLOW_UPS_NOT_LANE_WORK = ("A Spec's `## Follow-ups` items are later work, not this lane's: "
                             "neither its worker nor any check of it judges the lane by them.")
 
@@ -1305,11 +1288,6 @@ def reconcile(root: Path, identity: str, outcome: str, commit: str, *, note: str
             for child in chain:
                 child.update(status="done", reason=(f"Reconciliation {revision} {child['id']} DONE: "
                              f"Next step of {identity}; {note}"))
-            # The later work waiting for a row made done now may be started.
-            finished = {row["id"], *(child["id"] for child in chain)}
-            for other in rows:
-                if other["status"] == AFTER and finished & set(other["depends_on"]):
-                    other["status"] = IDEA
         elif outcome == "CONTINUE":
             row.update(status="open", reason=f"{marker} {note}")
         # Notes are fields of the state records, not Spec edits (item 4).
@@ -1448,7 +1426,14 @@ def idea_text(row: dict) -> tuple[str, str]:
             else (row["owner_date"], row["owner_words"]))
 
 
-def idea(root: Path, summary: str, *, priority: int = 2):
+def dropped_in_main(root: Path) -> set[str]:
+    """The rows the repository's main checkout reads as dropped. `drop` stores
+    its record there, and a worktree at main's HEAD, where `idea` and `merge`
+    run, still reads such a row as an idea row until the record is carried."""
+    return {r["id"] for r in record_rows(records.main_checkout(root)) if r.get("status") == "dropped"}
+
+
+def idea(root: Path, summary: str):
     """Record an idea row holding the session's summary of a topic; no Spec,
     never ready. Its admission follows the owner's `/adopt`.
 
@@ -1457,11 +1442,13 @@ def idea(root: Path, summary: str, *, priority: int = 2):
     if not summary.strip():
         raise V3Error("an idea row requires a nonempty --summary")
     with locked_rows(root) as (rows, _, before):
-        same = next((r for r in rows if r["status"] == IDEA and idea_text(r)[1] == summary), None)
+        dropped = dropped_in_main(root)
+        same = next((r for r in rows if r["status"] == IDEA and r["id"] not in dropped
+                     and idea_text(r)[1] == summary), None)
         if same is not None:
             return same
         identity = allocate_id(rows, root=root)
-        row = dict(id=identity, spec=None, status=IDEA, p=priority, depends_on=[], reason="",
+        row = dict(id=identity, spec=None, status=IDEA, depends_on=[], reason="",
                    summary=summary, summary_date=datetime.now().strftime("%Y-%m-%d"))
         written = publish(root, before, [*rows, row])
         try:
@@ -1473,13 +1460,105 @@ def idea(root: Path, summary: str, *, priority: int = 2):
         return row
 
 
+def investigations_by_row(root: Path) -> dict[str, list[str]]:
+    """The investigations present for each row: the names, in order, of the
+    `_dev/explore/*/status.json` of the repository's main checkout that name
+    it as their `idea_row`, whether or not their agent still runs."""
+    found: dict[str, list[str]] = {}
+    for status in sorted((records.main_checkout(root) / "_dev/explore").glob("*/status.json")):
+        try:
+            value = json.loads(read_utf8(status))
+        except (OSError, ValueError):
+            continue
+        row = value.get("idea_row") if isinstance(value, dict) else None
+        if isinstance(row, str):
+            found.setdefault(row, []).append(status.parent.name)
+    return found
+
+
+def lanes_by_row(root: Path) -> dict[str, str]:
+    """The unclosed lane that holds each row. An unreadable lane record is
+    refused, never read as no lane."""
+    issues: list[str] = []
+    found: dict[str, str] = {}
+    for record in lane_records(root, issues):
+        if not record.get("closed_at") and isinstance(record.get("row_id"), str):
+            found.setdefault(record["row_id"], record["lane"])
+    if issues:
+        raise V3Error("; ".join(issues))
+    return found
+
+
+# A paragraph is cut to this many characters in the `ideas` listing.
+IDEA_CUT = 150
+
+
+def idea_listing(root: Path, only: list[str] = ()) -> list[dict]:
+    """The idea rows, oldest first, as `ideas` prints them; writes nothing.
+
+    Each paragraph of a text is cut to its first IDEA_CUT characters, unless
+    `only` names the rows wanted, which are given whole."""
+    rows, _ = load(root)
+    ideas = {r["id"]: r for r in rows if r["status"] == IDEA}
+    for identity in only:
+        if identity not in ideas:
+            raise V3Error(f"{identity} is not an idea row")
+    investigations, lanes = investigations_by_row(root), lanes_by_row(root)
+    listed = []
+    for identity in sorted(set(only) or ideas):
+        day, text = idea_text(ideas[identity])
+        if not only:
+            text = "\n\n".join(part if len(part) <= IDEA_CUT else part[:IDEA_CUT] + "…"
+                               for part in text.split("\n\n"))
+        listed.append(dict(id=identity, date=day, text=text, failures=ideas[identity].get("failures", []),
+                           investigation=next(iter(investigations.get(identity, [])), None),
+                           lane=lanes.get(identity)))
+    return listed
+
+
+# The date a merged piece, and a follow-up's path, put before a row's text.
+DATE_PREFIX = re.compile(r"\d{4}-\d{2}-\d{2}: ")
+FROM_PREFIX = re.compile(r"From docs/specs/[^\s,]+\.md(?:, docs/specs/[^\s,]+\.md)*(?:: |\.\n\n)")
+
+
+def without_prefixes(text: str) -> str:
+    """A row's text without the dates and `From` paths it begins with."""
+    text = text.strip()
+    while found := DATE_PREFIX.match(text) or FROM_PREFIX.match(text):
+        text = text[found.end():].strip()
+    return text
+
+
+def refuse_taken_up(root: Path, identities: list[str]):
+    """Refuse a merge of a row an investigation was started from, or an
+    unclosed lane holds (docs/specs/row-queue.md item 3)."""
+    investigations, lanes = investigations_by_row(root), lanes_by_row(root)
+    found, ends = [], []
+    for identity in identities:
+        for name in investigations.get(identity, []):
+            found.append(f"{identity} has investigation {name}")
+        if identity in lanes:
+            found.append(f"{identity} is held by unclosed lane {lanes[identity]}")
+    if not found:
+        return
+    if any(i in investigations for i in identities):
+        ends.append("Words for a running investigation go to its agent with `investigate.py tell`; "
+                    "dropping the row ends the investigation when it is to be given up.")
+    if any(i in lanes for i in identities):
+        ends.append("Dropping the row ends the lane.")
+    raise V3Error(f"not merged: {'; '.join(found)}. {' '.join(ends)} To keep the matter of a dropped row, "
+                  "record its text again with `todo_v3.py idea` and merge its failures, which "
+                  "`todo_v3.py failures` lists again, into that new row.")
+
+
 def merge(root: Path, identities: list[str], summary: str | None = None, *, failures: list[str] = ()):
     """Gather idea rows, optionally failure records on main and the session's
     further summary, into one new idea row; each merged row becomes dropped
     (docs/specs/idea-merge.md, docs/specs/failure-merge.md).
 
-    No row's text is parsed: each merged row gives one piece, the new
-    summary one more, each placed by one date; a failure gives no piece."""
+    Each merged row gives one piece, the new summary one more, each placed by
+    one date; a failure gives no piece. The summary is only what is added, and
+    a row already taken up is not merged (docs/specs/row-queue.md item 3)."""
     order = list(dict.fromkeys(identities))
     given = list(dict.fromkeys(failures))
     if not order:
@@ -1495,25 +1574,33 @@ def merge(root: Path, identities: list[str], summary: str | None = None, *, fail
             raise V3Error(f"{', '.join(absent)}: not a failure record committed on main")
     with locked_rows(root) as (rows, _, before):
         by_id = {r["id"]: r for r in rows}
+        dropped = dropped_in_main(root)
         for identity in order:
             if identity not in by_id:
                 raise V3Error(f"no row {identity}")
+            if identity in dropped:
+                raise V3Error(f"{identity} is dropped; a dropped row is not merged")
             if by_id[identity]["status"] != IDEA:
                 raise V3Error(f"{identity} is not an idea row; a row holding a Spec is not merged")
         merged = [by_id[i] for i in order]
+        refuse_taken_up(root, order)
+        if summary is not None:
+            for r in merged:
+                held = without_prefixes(idea_text(r)[1])
+                if held and held in summary:
+                    raise V3Error(f"--summary holds the whole text of {r['id']}, which the merged row "
+                                  "takes by itself; give only the addition")
         pieces = []
         for r in merged:
             day, text = idea_text(r)
             pieces.append((day, text if "merged_from" in r else f"{day}: {text}"))
         if summary is not None:
             today = datetime.now().strftime("%Y-%m-%d")
-            pieces.append((today, f"{today}: {summary}"))
+            pieces.append((today, summary if DATE_PREFIX.match(summary) else f"{today}: {summary}"))
         # sorted() is stable: equal dates keep --row order, the new summary last.
         pieces = sorted(pieces, key=lambda piece: piece[0])
         identity = allocate_id(rows, root=root)
-        row = dict(id=identity, spec=None, status=IDEA, p=min(r["p"] for r in merged),
-                   depends_on=list(dict.fromkeys(d for r in merged for d in r["depends_on"]
-                                                 if d not in order)),
+        row = dict(id=identity, spec=None, status=IDEA, depends_on=[],
                    reason="", summary="\n\n".join(text for _, text in pieces),
                    summary_date=pieces[0][0], merged_from=order)
         named = list(dict.fromkeys([*given, *(f for r in merged for f in r.get("failures", []))]))
@@ -1682,7 +1769,7 @@ def scan_admission(root: Path, spec_text: str, *own: str):
 
 
 def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
-          after=(), investigation=None, idea_row=None, yolo=False):
+          investigation=None, idea_row=None, yolo=False):
     """Register an owner-adopted Spec or readmit its existing row.
 
     `basis` is what the admission decision rests on: `/adopt TEXT`, the
@@ -1734,8 +1821,6 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
         if parent and next(r for r in rows if r["id"] == parent)["status"] in TERMINAL:
             raise V3Error(f"next-step row {parent} is done or dropped")
         if existing:
-            if after:
-                raise V3Error(f"{existing['id']} is already admitted; its dependencies are not added here")
             # An open lane's Spec/contract pair is not extended (section 5.4).
             # A done or dropped row is terminal (section 3.7); its Spec stays.
             if (parent or prepared != original or revised) and existing["status"] in TERMINAL:
@@ -1814,18 +1899,17 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
             idea = next((r for r in rows if r["id"] == idea_row), None)
             if idea is None or idea["status"] != IDEA:
                 raise V3Error(f"{idea_row} is not an idea row")
-        dependencies = list(dict.fromkeys([*(idea["depends_on"] if idea else []),
-                                           *after, *([parent] if parent else [])]))
-        known = {r["id"] for r in rows}
-        for dependency in dependencies:
-            if dependency not in known:
-                raise V3Error(f"unknown dependency {dependency}")
-        # Before an id is allocated or anything is written. The `after` rows
+        # The row waits for the row `## Next step of` names, and no other.
+        dependencies = [parent] if parent else []
+        # Each follow-up row's text: its item behind the Spec it came from,
+        # which says where to read what the text leans on.
+        later_texts = [f"From {path}: {text}" for text in follow_ups(prepared)]
+        # Before an id is allocated or anything is written. The follow-up rows
         # below commit each Follow-ups item joined onto one line.
-        scan_admission(root, prepared, why, basis, *follow_ups(prepared))
+        scan_admission(root, prepared, why, basis, *later_texts)
         if idea is None:
-            # All dependencies already exist in the validated graph, so none
-            # can reach this new row. Check before claiming an id or writing files.
+            # The dependency already exists in the validated graph, so it
+            # cannot reach this new row. Check before claiming an id or writing files.
             identity = allocate_id(rows, root=root)
             row = new_row(identity, path)
         else:
@@ -1841,11 +1925,11 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
         if yolo:
             row["yolo"] = True
         rows = [r for r in rows if r is not idea]
-        # One `after` row per `## Follow-ups` item, written with the admission.
+        # One idea row per `## Follow-ups` item, written with the admission.
         later = []
-        for text in follow_ups(prepared):
-            later.append(dict(id=allocate_id([*rows, row, *later], root=root), spec=None, status=AFTER,
-                              p=2, depends_on=[identity], reason="",
+        for text in later_texts:
+            later.append(dict(id=allocate_id([*rows, row, *later], root=root), spec=None, status=IDEA,
+                              depends_on=[], reason="",
                               summary=text, summary_date=datetime.now().strftime("%Y-%m-%d")))
         validate_rows(root, [*rows, row, *later], {path: prepared})
         import new_decision
@@ -1893,7 +1977,7 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
 def main(argv=None):
     parser = argparse.ArgumentParser(add_help=False)
     subs = parser.add_subparsers(dest="mode", required=True)
-    for name in ("validate", "migrate", "ready", "contract", "brief", "admit", "drop", "idea", "merge",
+    for name in ("validate", "migrate", "ready", "ideas", "contract", "brief", "admit", "drop", "idea", "merge",
                  "failures", "discard", "reconcile", "inputs", "acceptance"):
         sub = subs.add_parser(name, add_help=False)
         sub.add_argument("--root", type=Path, default=Path.cwd())
@@ -1914,11 +1998,11 @@ def main(argv=None):
             sub.add_argument("--adopt-args", metavar="TEXT")
             sub.add_argument("--why", default="")
             sub.add_argument("--model", default="UNKNOWN")
-            sub.add_argument("--after", action="append", default=[], metavar="ROW")
             sub.add_argument("--row", dest="idea_row", metavar="ID")
         if name == "idea":
             sub.add_argument("--summary", required=True, metavar="TEXT")
-            sub.add_argument("--p", type=int, choices=(1, 2, 3), default=2)
+        if name == "ideas":
+            sub.add_argument("--row", action="append", default=[], metavar="ID")
         if name == "merge":
             sub.add_argument("--row", action="append", required=True, metavar="ID")
             sub.add_argument("--failure", action="append", default=[], metavar="ID")
@@ -1972,14 +2056,14 @@ def main(argv=None):
                 yolo = YOLO_WORD in words[1:]
             why = args.why or spec_title(root, spec)
             print(json.dumps(admit(root, spec, basis=basis, why=why, model=args.model,
-                                   after=args.after, investigation=args.investigation,
+                                   investigation=args.investigation,
                                    yolo=yolo, idea_row=args.idea_row)))
         elif args.mode in ("idea", "merge"):
             # An idea row, the session's record of a topic, lands without the
             # owner's merge (land_records.py); `investigate.py start` reads it
             # from main.
             with record_checkout(root) as tree:
-                row = (idea(tree, args.summary, priority=args.p) if args.mode == "idea"
+                row = (idea(tree, args.summary) if args.mode == "idea"
                        else merge(tree, args.row, args.summary, failures=args.failure))
                 print(json.dumps(row, ensure_ascii=False))
                 print(json.dumps(land_row(root, tree), ensure_ascii=False), file=sys.stderr)
@@ -1989,6 +2073,9 @@ def main(argv=None):
             with record_checkout(root) as tree:
                 print(json.dumps(discard(tree, args.failure, args.reason), ensure_ascii=False))
                 print(json.dumps(land_row(root, tree, "discard"), ensure_ascii=False), file=sys.stderr)
+        elif args.mode == "ideas":
+            for line in idea_listing(root, args.row):
+                print(json.dumps(line, ensure_ascii=False))
         elif args.mode == "failures":
             for failure in unmerged_failures(root):
                 print(json.dumps(failure, ensure_ascii=False))

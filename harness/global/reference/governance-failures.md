@@ -54,6 +54,12 @@ python3 ~/harness/agent-harness/scripts/todo_v3.py failures --root <repo>
 
 It prints one JSON line per failure, oldest observed first, with its `id`, `observed` date, `premise` and `broke`. Only failures committed on the repository's main are listed; a failure filed from the main checkout reaches main through the PR `new_decision.py` lands for it, and one filed in a lane's worktree through the lane's PR; it is merged after.
 
+The row to merge them into is found in the list of idea rows, one JSON line each, oldest first, with its `id`, `date`, `text` (each paragraph cut to 150 characters), `failures`, and the `investigation` or unclosed `lane` that has taken it up; `--row ID`, once or more, prints those rows with their whole text:
+
+```bash
+python3 ~/harness/agent-harness/scripts/todo_v3.py ideas --root <repo> [--row ID ...]
+```
+
 The ones they want investigated together are gathered into one idea row with the command that already gathers idea rows (`docs/specs/idea-merge.md`):
 
 ```bash
@@ -61,7 +67,7 @@ python3 ~/harness/agent-harness/scripts/todo_v3.py merge --root <repo> \
     --row <idea row> [--row ...] --failure <id> [--failure ...] [--summary TEXT]
 ```
 
-A merge takes at least one `--row`: failures are always gathered into idea rows, never into a row of their own. One `--row` with one or more `--failure` needs no `--summary`. The new idea row's `failures` names the given ids in order, followed by those of the merged rows; its `summary` holds only the merged rows' texts and the new summary, never a failure. An id not committed on main is refused before any write. A failure may be named by more than one row; a failure of a row dropped other than by `merge` is listed again, unless a discard record names it.
+A merge takes at least one `--row`: failures are always gathered into idea rows, never into a row of their own. One `--row` with one or more `--failure` needs no `--summary`. The new idea row's `failures` names the given ids in order, followed by those of the merged rows; its `summary` holds only the merged rows' texts and the new summary, never a failure. `--summary` is only what is added: the merged rows' texts are taken by themselves, and a `--summary` that already begins with a `YYYY-MM-DD: ` date is not given a second one. An id not committed on main is refused before any write. So are a `--summary` that contains the whole text of a given row, with or without the date and `From` path that text begins with; a given row that an investigation was started from (a `_dev/explore/*/status.json` of the main checkout names it as `idea_row`, whether or not its agent still runs); and a given row that an unclosed lane holds. Words for a running investigation go to its agent with `investigate.py tell`; dropping the row ends the investigation or the lane. To keep the matter of a dropped row, record its text again with `todo_v3.py idea` and merge its failures, which `todo_v3.py failures` lists again, into that new row. A failure may be named by more than one row; a failure of a row dropped other than by `merge` is listed again, unless a discard record names it.
 
 The idea row is then started and adopted like any idea row. `scripts/investigate.py` includes each named failure's id, `premise` and `broke` in the investigate agent's start brief as the failure records the work started from.
 

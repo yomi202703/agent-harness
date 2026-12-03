@@ -310,8 +310,32 @@ def row_states(root: Path) -> dict[str, list[tuple[str, dict]]]:
 
 
 def current_rows(root: Path) -> list[dict]:
-    """Every row as its latest state record holds it, in order of admission."""
-    return [states[-1][1] for states in row_states(root).values()]
+    """Every row as its latest state record holds it, in order of admission,
+    read as `_as_read` reads a record written before docs/specs/row-queue.md."""
+    latest = {row: states[-1][1] for row, states in row_states(root).items()}
+    return [_as_read(record, latest) for record in latest.values()]
+
+
+def _as_read(record: dict, latest: dict[str, dict]) -> dict:
+    """A row's latest record as it is read; no record is rewritten.
+
+    Its priority `p` is ignored and status `after` is `idea`. An idea row
+    depends on no row: the paths of the Specs of the rows its `depends_on`
+    names are put before its text instead, on a first paragraph of their own
+    for a merged row, whose paragraphs no record pairs with the paths."""
+    row = {key: value for key, value in record.items() if key != "p"}
+    if row.get("status") == "after":
+        row["status"] = "idea"
+    depends = row.get("depends_on")
+    if row.get("status") != "idea" or not isinstance(depends, list) or not depends:
+        return row
+    row["depends_on"] = []
+    specs = [latest.get(each, {}).get("spec") for each in depends if isinstance(each, str)]
+    paths = ", ".join(spec for spec in specs if spec)
+    field = "summary" if "summary" in row else "owner_words"
+    if paths and isinstance(row.get(field), str):
+        row[field] = (f"From {paths}.\n\n" if "merged_from" in row else f"From {paths}: ") + row[field]
+    return row
 
 
 # --- human input --------------------------------------------------------------

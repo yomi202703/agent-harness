@@ -1,0 +1,11 @@
+{
+  "lane": "235739-1",
+  "worktree": "~/harness/investigate-row-queue",
+  "contract": "contracts/235739-1.toml",
+  "contract_sha256": "4e869a20db592561a4fce7069cc494c6c3be654b26783e58bc6e72cc3063600e",
+  "base_commit": "78eb0118f30921ae30304991a39a8be93bcad9bd",
+  "opened_at": "2026-12-02T15:33:37Z",
+  "row_id": "t-ah-20261202-235739",
+  "spec": "docs/specs/row-queue.md",
+  "admitted": "d7f1a07cc95838aae093fea3a773d84bccab80ac"
+}
