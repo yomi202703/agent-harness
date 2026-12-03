@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261203-145955",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Try whether CPAMP (https://github.com/cpamp-hq/cpamp) can be installed and used here. Owner, 2026-12-03: 「あとhttps://github.com/cpamp-hq/cpampを入れられるか試してみたい。ideaにしておいて.」 Facts (2026-12-03, from the repository's GitHub description and README): CPA Manager Plus, a self-hosted management panel for CPA / CLIProxyAPI and an observability dashboard for an AI gateway's requests, usage, cost, quota, failures and account health; it operates providers, credentials, OAuth, plugins and configuration and keeps request history, cost analytics and account automation (Codex and xAI accounts) in local storage; Go, MIT license, about 4.1k stars, pushed 2026-12-03; distributed as a Docker image among other installs. It sits in front of CLIProxyAPI, which this machine does not run today; the farm's models and providers are chosen in harness/config/models.toml through harness/workers/scripts/providers.py.",
+  "summary_date": "2026-12-03"
+}
