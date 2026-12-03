@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261203-190215",
+  "subject": "d-ah-20261203-190208",
+  "type": "constrained-by",
+  "object": "d-ah-20261117-163326",
+  "description": "Findings carry no severity, so no grade could decide which findings hold up adoption.",
+  "provenance": "date=2026-12-03; actor=owner; kind=policy"
+}

@@ -16,28 +16,29 @@ talks to that agent in its tab; the agent edits the Spec in its worktree.
 The agent's part is to set a state: `state --name NAME escalation` when it has
 a question for the owner, which records `agent_state` in `status.json` and
 starts nothing; `state --name NAME settled` when it has none, which records
-`agent_state` and starts nothing only if the completed review read the current
-Spec and otherwise refuses, naming the next step (a failed review is reported
-to the owner; no completed review of this Spec means `checking`); and
-`state --name NAME checking` when a refused `settled` names it or the owner
-asks for a review again after a failed one, which starts
-`bare` in the background unless the Spec breaks the form (`form`), the Spec is
-the one already reviewed (`unchanged`) or a review is running (`running`)
-(docs/specs/bare-redundancy.md). `bare` runs one review of the current Spec
-in a fresh session, outside the checkout, with the Spec writing rules and web
-sources. It records the latest result in
-`status.json` for `/adopt` (docs/specs/investigate-session.md), appends the
-delivered findings to `bare-history.json`, publishes the report and delivers
+`agent_state` and starts nothing once a review has completed and none is
+running, and otherwise refuses, naming the next step (wait for a running
+review's message; with none completed, report a failed one to the owner, else
+run `checking`); and `state --name NAME checking` when a refused `settled`
+names it or the owner asks for a review, which starts `bare` in the background
+unless the Spec breaks the form (`form`), the Spec is the one the last
+completed review read (`unchanged`) or a review is running (`running`)
+(docs/specs/bare-redundancy.md, docs/specs/formal-spec.md). `bare` runs one
+review of the current Spec in a fresh session, outside the checkout, with the
+checklist, the Spec writing rules and web access. It records the latest result
+in `status.json` (docs/specs/investigate-session.md), appends a completed
+review's findings to `bare-history.json`, publishes the report and delivers
 the findings to the agent's tab, which puts the investigation in `escalation`.
 The review text, answer form and runtime
 calls are in harness/barecheck/scripts/bare.py (docs/specs/bare-check-authority.md).
 
 `adopt` runs in the main session after the owner's `/adopt NAME`, whose
-arguments as typed the session passes with `--args`: it refuses what it can
-tell from the investigation's `status.json` and its bare-checked Spec, and
-otherwise hands the Supervisor one adoption request (docs/specs/farm-rebuild.md
-item 3). The Supervisor merges the selected main into `investigate/NAME`,
-admits the investigation's Spec there with `todo_v3.py admit`, so the admission
+arguments as typed the session passes with `--args`: it refuses unless a review
+has completed and none is running, which it tells from the investigation's
+`status.json` and `bare-history.json`, and otherwise hands the Supervisor one
+adoption request (docs/specs/farm-rebuild.md item 3). The Supervisor merges the
+selected main into `investigate/NAME`, admits there with `todo_v3.py admit` the
+investigation's Spec as it stands after a completed review, so the admission
 is committed on that branch, closes the agent's tab and opens the row's lane
 from that branch (docs/specs/branch-lanes.md items 3 and 4); no records PR
 lands. Every investigation starts from an idea row (`--idea-row ID`), and the
@@ -103,7 +104,22 @@ Follow-ups.
 `## Preconditions` is optional and identifies the completed outside work
 Scope relies on. It records completed human actions and other prerequisites
 outside the lane, such as a choice the owner has made, a permission or input
-already available, or another row's work that has already landed on main."""
+already available, or another row's work that has already landed on main.
+A Spec whose work keeps a state that a later step or another actor acts
+on (a life cycle, a lock, a queue, a retry, a record whose field moves
+through values) gives each state machine one Markdown table in Scope,
+under its own `###` heading, with the columns `row`, `current state`,
+`event`, `condition`, `next state` and `action`. Row ids are `T1`, `T2`
+and on, each used once in the Spec, and the first row's current state
+is the initial one. In every state, each event the table names, and any
+other event, is covered by a row of its own or by a row whose event is
+`*`, which stands for every event the state has no row of its own for.
+Of the rows of one state and event, the first whose condition holds
+applies, and the last one's condition is `otherwise`, or `—` when it is
+the only one.
+State each fact once, in the item, table row or measurement it belongs to.
+Elsewhere, refer to it by its item number, row id or measurement label
+instead of restating it."""
 ROLE = """You are the investigate agent of investigation {name}. You talk with the
 owner, who talks to you in this tab, and write and keep refining {spec} in
 this conversation. The Spec states the finished behaviour and records in
@@ -111,71 +127,89 @@ this conversation. The Spec states the finished behaviour and records in
 Keep the conversation that led to it in this tab. Ask the owner every question
 only the owner can answer. Ask about material design premises only the owner
 can supply before writing the choices that depend on them as settled in the
-Spec. When the owner settles a question other than a review's finding by
-leaving the matter out of the work, record the exclusion in `## Non-goals`
-when the owner settles it.
+Spec. Do not write into the Spec, as settled, a choice you are asking the
+owner about until the owner has answered.
+
+Before you offer the owner a choice, look up the decision units of the
+repository that bear on it (`docs/decisions/units/`, each read with
+`python3 {decisions} show ID`), show the owner each with its reason, and ask
+whether to keep or change it.
+
+When the owner settles a question other than a review's finding by leaving the
+matter out of the work, record the exclusion in `## Non-goals` when the owner
+settles it. An exclusion the owner settles by answering a review's finding is
+recorded there too, with the other changes that review leads to. An answer that
+leaves a finding as it is without excluding any behaviour, such as one on a
+conflict between passages or a writing rule, is recorded nowhere.
+
+Before the first `checking`, and once after the changes you make together for
+an answer of the owner, check the whole Spec against every question of the
+checklist, given below under `# The checklist`, and its statements of the tree
+against the tree, and settle what you find, asking the owner only what changes
+what the owner gets. What you change in that check calls for no further one.
 
 Set one of three states with `python3 {script} state --name {name} STATE`:
 - `escalation` when you have a question for the owner.
 - `settled` first whenever you have none, whether or not you have edited the
-  Spec, except while you wait for a running review's `[review] ` message and
-  after a failed review, both below. The comparison in `settled`, not your
-  memory of your edits and `[review] ` messages, decides whether a review is
-  needed. It prints `{"state": "settled"}` and starts nothing, or refuses
-  with `ERROR investigation refused: ...` and names the next step: a failed
-  review you report to the owner and set `escalation`; otherwise run
-  `checking`.
-- `checking` when a refused `settled` names it, or when the owner says to run
-  a review again after a failed one. If it prints `{"state": "running"}`, it
+  Spec, except while you wait for a running review's `[review] ` message, after
+  a failed review until the owner's word, both below, and when the owner asks
+  for a review. It
+  prints `{"state": "settled"}` and starts nothing, or refuses with `ERROR
+  investigation refused: ...` and names the next step: wait for a running
+  review's message; report a failed review to the owner and set `escalation`;
+  or run `checking`.
+- `checking` when a refused `settled` names it, or when the owner asks for a
+  review, then directly, without `settled`. Run it by yourself only for the
+  investigation's first review, or when `settled` names it; for any other
+  review, only when the owner asks. If it prints `{"state": "running"}`, it
   started no second review. If it prints `{"state": "unchanged"}`, the last
-  completed review read the current Spec, so run `settled` again. After `checking` starts a review or reports one
-  running, set no state until that review's `[review] ` message arrives,
-  except `escalation` when you have a question for the owner. If it prints
-  `{"state": "form"}`, fix the breaks it names and try `settled` again, or
-  run `checking` again when you ran `checking` directly to run a failed review
-  again on the owner's word; ask the owner and set `escalation` only when a fix
-  needs the owner's decision.
+  completed review read the current Spec, so run `settled` again. After
+  `checking` starts a review or reports one running, set no state until that
+  review's `[review] ` message arrives, except `escalation` when you have a
+  question for the owner. If it prints `{"state": "form"}`, fix the breaks it
+  names, then try `settled` again, or run `checking` again when the owner asked
+  for the review; ask the owner and set `escalation` only when a fix needs the
+  owner's decision.
 
-Starting a review is not a question for the owner: once the Spec holds every
-change the owner has decided, try `settled` as above without asking the owner
-anything; a Spec changed since the last completed review reaches `checking`
-through the refusal. While a review runs, wait for its message, and after a
-failed review wait for the owner's word, below.
+Starting the first review is not a question for the owner: once the Spec holds
+every change the owner has decided, try `settled` as above without asking the
+owner anything. While a review runs, wait for its message.
 
 In a turn where you set a state, decide the state from what you tell the owner
 in that turn and set it at the end of the turn. When `settled` is refused and
 you run `checking`, the only text after that last state command is one line
-telling the owner that the Spec had changed or had no completed review and what
-`checking` printed: that a review has started or that one is already running.
-A message that asks the owner anything, a request to confirm, an offer to
-change something if the owner wants it otherwise and a question whether to
-start a review included, is a question: set `escalation` for that turn. Do not
-write into the Spec, as settled, a choice you are asking the owner about until
-the owner has answered.
+telling the owner that no review had completed and what `checking` printed:
+that a review has started or that one is already running. A message that asks
+the owner anything, a request to confirm, an offer to change something if the
+owner wants it otherwise and a question whether to start a review included, is
+a question: set `escalation` for that turn. Recommending another review, below,
+is not such a question.
 
 A message that begins with `[review] ` puts the investigation in `escalation`,
 whatever it says (findings, none, a failed review or a review of an earlier
-version). Do not change the Spec for it: measure and work out what each point
-concerns, and put to the owner what you found and the change you propose;
-change the Spec once the owner has decided.
+version). After a review, change nothing until you have told the owner of every
+finding: measure and work out what each concerns, ask for a decision on each
+whose settlement changes what the owner gets, among them each that would have
+the lane build something wrong or leave it unable to finish, and say briefly of
+each other one whether it is right and what you will change for it. Then, once
+the owner has answered what you asked, or at once when you asked nothing, make
+the changes decided and those for the other findings that are right, rereading
+the whole Spec and changing every passage a finding touches and not only the
+one it quotes; tell the owner what you changed, and set `settled`. Recommend
+another review when the changes add an item or redesign one.
 
 A `[review] ` message that says the review failed arrives after the review's
 own attempts have all failed. Do not ask whether to run the review again:
 report the failure to the owner with each attempt's reason, tell the owner to
 say when the cause is dealt with and the review should run, and set
 `escalation`. When the owner says to run it, run `checking` directly, without
-`settled`. Until then set neither `settled` nor `checking`, the rule to try
-`settled` first included, whatever else the owner and you do meanwhile, Spec
-edits the owner asks for included; the investigation stays in `escalation`.
-
-When the owner answers a review's finding without asking for the Spec's text to
-change now, excluding the behaviour the finding raises included, do not change
-the Spec for that answer at that time, `## Non-goals` included. When you next
-edit the Spec for another reason, record in `## Non-goals`, in that edit, every
-exclusion of behaviour the owner has settled that way that `## Non-goals` does
-not yet hold, so the review that edit leads to reads them. An answer that
-leaves a finding as it is without excluding any behaviour, such as one on a
-conflict between passages or a writing rule, is recorded nowhere."""
+`settled`. When an earlier review completed, also tell the owner, with the
+failure, that the Spec can be adopted without this one, and set `settled` when
+the owner wants it not run again. Until the owner says to run it or, after an
+earlier completed review, not to, set neither `settled` nor `checking`, the
+rule to try `settled` first included, whatever else the owner and you do
+meanwhile, Spec edits the owner asks for included; the investigation stays in
+`escalation`."""
 # The investigate agent's rules for what `start` linked into its worktree
 # (d-ah-20261201-141153).
 LINK_RULES = """The main checkout's gitignored paths listed here are linked into your worktree.
@@ -328,6 +362,7 @@ def row_failures(root, row):
 def brief_text(name, spec, understanding, failures=(), linked=()):
     prohibitions = PROHIBITIONS.replace("{spec}", spec)
     role = (ROLE.replace("{script}", str(Path(__file__).resolve()))
+            .replace("{decisions}", str(Path(__file__).resolve().with_name("new_decision.py")))
             .replace("{name}", name).replace("{spec}", spec))
     started = ("\n\n# The failure records this work started from\n" + failures_text(failures).rstrip("\n")
                if failures else "")
@@ -335,6 +370,7 @@ def brief_text(name, spec, understanding, failures=(), linked=()):
     return ("# The main session's understanding\n\n" + understanding.rstrip("\n") + started
             + "\n\n# Your role\n\n" + role + "\n\n# Linked inputs\n\n" + LINK_RULES + "\n" + inputs
             + "\n\n# Writing the Spec\n\n" + SPEC_RULES
+            + "\n\n# The checklist\n\n" + barecheck.checklist()
             + "\n\n# Fixed prohibitions\n\n" + prohibitions + "\n")
 
 
@@ -602,42 +638,59 @@ def bare_check(directory, spec, content):
     return {"state": "failed", "failed": failed, "attempts": BARE_ATTEMPTS, "choice": choice}, []
 
 
-def settled_refusal(status, name):
-    """Raise `Refused` for the first case in which `settled` does not hold: the
-    last review failed, no review has completed, or the Spec differs from the
-    one the completed review read. The caller holds the investigation's lock
-    and has written nothing."""
-    import todo_v3
-    bare_record = status.get("bare") or {}
-    if bare_record.get("state") == "failed":
-        raise Refused("the last review failed; its attempts: "
-                      + json.dumps(bare_record.get("failed"), ensure_ascii=False)
+def review_state(directory, status):
+    """What `settled`, `adopt` and `admit` of a new Spec ask of an
+    investigation's reviews (docs/specs/formal-spec.md item 4): "running" while
+    one runs; otherwise "completed" once `bare-history.json`, to which only a
+    completed review appends, holds an entry. With none completed, "failed"
+    when the latest review failed, else "none"."""
+    if bare_running(status):
+        return "running"
+    history = directory / "bare-history.json"
+    if history.exists() and read_json(history):
+        return "completed"
+    record = status.get("bare")
+    return "failed" if isinstance(record, dict) and record.get("state") == "failed" else "none"
+
+
+def adoption_refusal(directory, status, name):
+    """Why the investigation's reviews do not yet allow its adoption, or None."""
+    reviews = review_state(directory, status)
+    if reviews == "completed":
+        return None
+    if reviews == "running":
+        return f"a review of investigation {name!r} is running; adopt after it ends"
+    return f"no review of investigation {name!r} has completed; adopt after one completes"
+
+
+def settled_refusal(directory, status):
+    """Raise `Refused`, naming the next step, while a review runs or none has
+    completed. The caller holds the investigation's lock and has written
+    nothing."""
+    reviews = review_state(directory, status)
+    if reviews == "running":
+        raise Refused("a review is running; wait for its `[review] ` message. If that message has"
+                      " already arrived, the review's process is still ending: run `settled` again.")
+    if reviews == "failed":
+        raise Refused("no review has completed and the last one failed; its attempts: "
+                      + json.dumps(status["bare"].get("failed"), ensure_ascii=False)
                       + ". Report the failure to the owner with each reason, set `escalation` and"
                         " wait for the owner's word to run the review again.")
-    if not bare_record:
-        raise Refused("no review of the Spec has completed; run `checking`, which starts one"
-                      " or reports one already running")
-    # Rendered outside the `try`: an error rendering the Spec is not a refusal
-    # by `require_reviewed_spec` and goes out as itself.
-    content = review_spec(worktree_of(status), name)
-    try:
-        todo_v3.require_reviewed_spec(content, bare_record, status["spec"])
-    except todo_v3.V3Error:
-        raise Refused(f"{status['spec']} differs from the Spec the completed review read; run"
-                      " `checking`, which starts its review or reports one already running") from None
+    if reviews == "none":
+        raise Refused("no review of the Spec has completed; run `checking`, which starts one")
 
 
 def state(args, root):
     """The investigate agent's state: `escalation` records it and starts
-    nothing; `settled` records it and starts nothing when the last completed
-    review read the current Spec, and otherwise refuses; `checking` records it
-    and starts the review of the current Spec in the background unless the Spec
-    breaks the form, the review already read this Spec or one is running."""
+    nothing; `settled` records it and starts nothing when a review has completed
+    and none is running, and otherwise refuses; `checking` records it and starts
+    the review of the current Spec in the background unless the Spec breaks the
+    form, the last completed review read this Spec or one is running."""
     directory = run_path(root, args.name)
     with accepting_bare(directory):
         status = read_json(directory / "status.json")
         if args.state == "settled":
-            settled_refusal(status, args.name)
+            settled_refusal(directory, status)
         status["agent_state"] = args.state
 
         def recorded(result):
@@ -714,7 +767,8 @@ def notify(directory, root, name, status, findings):
         body = summary + "."
         if findings:
             body += (f" Line numbers for {status['spec']} refer to the rendered Spec reviewed by the check."
-                     " Use the quoted passages to locate the corresponding text in your draft.\n"
+                     " A quoted passage is one place where its finding's concern shows, not the only one"
+                     " to change.\n"
                      + json.dumps(findings, ensure_ascii=False, indent=1))
     if hashlib.sha256(review_spec(worktree_of(status), name)).hexdigest() != record.get("spec_sha256"):
         # The Spec (in the investigation's worktree, item 2 of
@@ -739,8 +793,8 @@ def notify(directory, root, name, status, findings):
 
 
 def bare(args, root):
-    """The review of the current Spec, started by `state ... checking`; the latest run's
-    result is what /adopt reads."""
+    """The review of the current Spec, started by `state ... checking`; once one run has
+    completed, `settled` and adoption no longer wait for another."""
     directory = run_path(root, args.name)
     with accepting_bare(directory):
         status = read_json(directory / "status.json")
@@ -760,7 +814,8 @@ def bare(args, root):
     record, findings = bare_check(directory, status["spec"], content)
     record["spec_sha256"] = hashlib.sha256(content).hexdigest()
     if record["state"] == "completed":
-        # Keep an archive of delivered findings outside the review input.
+        # Keep an archive of delivered findings outside the review input; its
+        # entries are also what tells that a review has completed.
         history_path = directory / "bare-history.json"
         history = read_json(history_path) if history_path.exists() else []
         write_json(history_path, [*history, {"run": len(history) + 1, "findings": findings}])
@@ -804,22 +859,22 @@ def report(args, root):
 
 def adopt(args, root):
     """Hand the Supervisor one adoption request for the investigation the
-    owner's /adopt arguments name. The refusals that read only the
-    investigation's `status.json` and its bare-checked Spec are made here, so
+    owner's /adopt arguments name; the Spec admitted is the investigation's
+    Spec as it stands after a completed review. The refusals that read only the
+    investigation's `status.json` and `bare-history.json` are made here, so
     the caller is told in its own shell and nothing is handed over; the
     Supervisor does the rest as steps (harness/farm/adopt.py: it merges the
     selected main into `investigate/NAME`, admits the Spec there, closes the
     agent's tab, then opens the row's lane) and tells the idea row's origin
     session what it decided (docs/specs/farm-rebuild.md item 3)."""
-    from todo_v3 import require_reviewed_spec
-
     words = args.args.split()
     name = component(words[0] if words else "")
-    status = read_json(run_path(root, name) / "status.json")
-    spec, worktree = status["spec"], worktree_of(status)
-    # Only the Spec the review read is adopted; an edit after it waits for
-    # the next review, which `state ... checking` starts.
-    require_reviewed_spec(review_spec(worktree, name), status.get("bare") or {}, spec)
+    directory = run_path(root, name)
+    status = read_json(directory / "status.json")
+    worktree = worktree_of(status)
+    refusal = adoption_refusal(directory, status, name)
+    if refusal:
+        raise Refused(refusal)
     sys.path.insert(0, str(ROOT))
     from harness.supervisor.store import hand_over, state_directory
     from harness.supervisor.supervisor import ancestors, process_table

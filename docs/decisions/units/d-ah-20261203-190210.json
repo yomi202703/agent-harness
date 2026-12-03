@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261203-190210",
+  "question": "May a Spec state one fact in several places?",
+  "choice": "No. A Spec writing rule has each fact stated once, in the item, table row or measurement it belongs to, and referred to elsewhere by item number, row id or measurement label.",
+  "rejected": [
+    "leave repetition to be corrected finding by finding - the agent corrects only the passage a finding points at, and the other copies drift apart"
+  ],
+  "unknown-then": "UNKNOWN",
+  "retrigger": "Reviews still find two passages of one Spec contradicting each other because one fact was written twice.",
+  "confirmation": "`grep -c \"State each fact once\" scripts/investigate.py` prints 1",
+  "provenance": "date=2026-12-02; actor=owner; model=claude-sonnet-5-5; basis=owner 2026-12-02 「aiのダメなところは指摘された部分だけを直すところだと明確にわかる」, 「なんで同じような文章が散財して記載されるのかな」 and 「constraintsに同じ内容は１度しか書かない、必要な場合は引用する、と書こうか？」 then 「OK、全部おすすめで反映して」; note=Of 354 findings that were not repeats, 41 were two places of the Spec contradicting each other and 44 broke a Spec writing rule, and most contradictions came from one fact stated in two sections that later drifted apart; kind=policy"
+}

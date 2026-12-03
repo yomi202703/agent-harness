@@ -1,0 +1,143 @@
+{
+ "seconds": 256,
+ "findings": [
+  {
+   "label": "Correct",
+   "finding": "The difference ignores every change of spaces and line breaks, for model files as well as the Spec. In TLA+, indentation carries meaning: the column of a bulleted `/\\` or `\\/` decides which junction list it belongs to. Case: after a completed review the agent moves one `\\/` line of `X.tla` to another column, which changes what `Next` allows, and also edits one sentence of the Spec. The next review has a difference (the sentence), but the re-indented line is not in it. A finding that the changed action disagrees with the Spec's text, with its passage on that line, is therefore marked non-blocking and does not hold up adoption. This contradicts the aim that a finding in what changed since the previous review does.",
+   "passages": [
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 146,
+     "text": "snapshot of the last completed review before it, found by comparing each\n  file's words, a word being a run of characters other than spaces and line\n  breaks, so that re-wrapping changes nothing. It holds each sentence of the\n  Spec, and each line of a model file, with a word that is added, or a word\n  next to a place where words are removed;",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 101,
+     "text": "after the first review only a finding in what the Spec\nchanged since the previous review holds up adoption until the owner\ndecides on it.",
+     "literal": true
+    }
+   ]
+  },
+  {
+   "label": "Consistent",
+   "finding": "The aim says that after the first review only a finding in what changed since the previous review holds up adoption, and Terms says re-wrapping changes nothing. But Terms also makes a review whose snapshot differs from the previous one in no word a *first* review, all of whose findings block. Case: after the fifth completed review the agent only re-wraps a paragraph. The snapshot now differs from the current files, so adoption is refused and `unchanged` does not apply. The sixth review runs as a first review, and every finding it raises anywhere in the Spec blocks, although no word changed. The same happens after a change is reverted. The smallest possible edit reopens the whole Spec, the opposite of what the aim states.",
+   "passages": [
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 101,
+     "text": "after the first review only a finding in what the Spec\nchanged since the previous review holds up adoption until the owner\ndecides on it.",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 148,
+     "text": "breaks, so that re-wrapping changes nothing.",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 153,
+     "text": "A review has no difference, and is a *first* review,\n  when no completed review comes before it, either snapshot is missing, or\n  the two differ in no word, as when the Spec was changed for a finding and\n  then changed back;",
+     "literal": true
+    }
+   ]
+  },
+  {
+   "label": "Consistent",
+   "finding": "The aim says the owner can end the rounds at any time by having each blocking finding of the latest review `kept`, and the Spec that review read is then adopted without another review. The disposition table makes this impossible once a blocking finding has any other disposition. Case: blocking finding 3.1 is disposed `changed` after an edit. The owner then decides to stop and adopt the Spec review 3 read, so the agent reverts the edit. `dispose --finding 3.1 --as kept` is refused as already disposed (T13), and adoption is refused because 3.1 is not `kept`. Another review must run, and since the text is back to the same words it is a first review whose every finding blocks.",
+   "passages": [
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 104,
+     "text": "The owner can end the rounds at\nany time: once each blocking finding of the latest review is `kept`, the\nSpec it read is adopted without another (item 8).",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 683,
+     "text": "| T13 | changed | * | — | changed | refuse: already disposed |",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 532,
+     "text": "and when a\n   blocking finding of that review is not `kept`.",
+     "literal": true
+    }
+   ]
+  },
+  {
+   "label": "Robustness",
+   "finding": "The Spec covers a killed call but not a killed or crashed watchdog. The watchdog alone enforces the 5-minute limit and removes the run's directory, and the run is defined to end when the watchdog does. Case: the watchdog process dies while its `java` child is still checking and the call still lives. By that definition the run has ended, so T38 removes the record. The `java`, with up to 2 GB of heap, goes on with no limit, and no later call can find and kill it through T35 because nothing is recorded. Neither item 5 nor the table says that the `java` is killed, or the record kept, in this case.",
+   "passages": [
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 371,
+     "text": "Each run is a process\n     group of its own, led by a watchdog that starts TLC's `java` in it,\n     kills it at the limit of 5 minutes for each run, and removes the run's\n     temporary directory once it has ended, whether or not the call that\n     started the run still lives ([M19]); the run ends when its\n     watchdog does.",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 738,
+     "text": "| T38 | recorded | the run ends | the call that started it still lives | none recorded | remove the record |",
+     "literal": true
+    }
+   ]
+  },
+  {
+   "label": "Unambiguous",
+   "finding": "The Spec does not say whether one call runs its configurations one after another or at the same time. Item 5 only says the check runs every configuration. The Concurrency answer speaks of TLC runs at the same time, and T37 has a call start a run while another is still recorded, which a strictly sequential call does not reach. The process-group table, however, holds a single record. Case: a model directory with three configurations. Run in sequence, the one record always names the live run. Run in parallel, each start replaces the previous record (T37), and the first run to end removes the record while the others still run (T38). If the call is then killed, the next call kills at most one group and empties `tlc-run/` under the TLC runs that are still going.",
+   "passages": [
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 378,
+     "text": "The check runs\n     every configuration, whatever the others' ends.",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 737,
+     "text": "| T37 | recorded | a call starts a TLC run | — | recorded | record the run's group in place of the old |",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 738,
+     "text": "| T38 | recorded | the run ends | the call that started it still lives | none recorded | remove the record |",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 761,
+     "text": "TLC runs at the same time, which share only the\n  jar (item 5);",
+     "literal": true
+    }
+   ]
+  },
+  {
+   "label": "Stickiness",
+   "finding": "The Stickiness answer covers the Spec and the history entries of an investigation open when the work lands, but not its running agent, which was briefed before the work. The permission to edit the model directory, the table and model requirements, and the disposition rules (`kept` only on the owner's word) reach the agent only through the brief, role and prohibitions of items 1 and 10. Case: an open investigation's Spec names concurrent actors. The `form` refusal points its agent only to the checklist file, so it adds `## Checklist` and passes the form check. It is never told that a model is required or that it may now write in `docs/specs/NAME/`, so its Spec goes to review without the model item 4 requires. Nothing says whether such an agent is given the new instructions.",
+   "passages": [
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 769,
+     "text": "- **Stickiness**: an investigation open when the work lands is refused `form`\n  until its Spec has `## Checklist` (item 5).",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 568,
+     "text": "given to the investigate agent and to the review, and the role and\n    prohibitions, given to the agent, say what items 2 to 4 require of a\n    Spec and permit editing the model directory besides the Spec.",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 353,
+     "text": "names the checklist's path, and `undisposed` the `dispose` command.",
+     "literal": true
+    }
+   ]
+  }
+ ]
+}

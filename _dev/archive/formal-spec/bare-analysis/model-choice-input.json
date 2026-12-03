@@ -1,0 +1,1563 @@
+[
+ {
+  "id": "model-choice#1",
+  "run": 1,
+  "finding": "The Spec makes Claude Opus the default `outside` choice for every outside check, but current unit d-ah-20261026-125400 makes Codex the default outside-check reviewer on every loop round, and the Spec neither names that unit nor replaces it.",
+  "passage": "     - `investigate`, `bare`, `reviewer` and `outside`: `claude`,",
+  "line": 20
+ },
+ {
+  "id": "model-choice#2",
+  "run": 1,
+  "finding": "The Spec lets a lane outside check run on agy, but current unit d-ah-20261026-125053 (which constrains d-ah-20261026-125400) says every outside check runs on bare Opus or on Codex.",
+  "passage": "   - An agy choice runs the same rally as Codex, with the agy check of",
+  "line": 127
+ },
+ {
+  "id": "model-choice#3",
+  "run": 1,
+  "finding": "The Spec runs every outside check of a round on one `outside` choice, but d-ah-20261010-161500 fixes the checker by round and alternates it. That order clause still stands: both partial supersessions say so (d-ah-20261013-124703, d-ah-20261013-210432), and the Spec names only d-ah-20261028-211649.",
+  "passage": "5. The lane outside check. Every outside check of a round runs on the",
+  "line": 115
+ },
+ {
+  "id": "model-choice#4",
+  "run": 1,
+  "finding": "The Spec has `flags.py` `codex_args` accept a per-role model and effort instead of codex-ops' pin. Current units d-ah-20261003-101812 and d-ah-20261007-005052 require `codex_args` to refuse anything but the pin, and both reject a caller-supplied model or effort. The Spec names only d-ah-20261119-175814 and d-ah-20261119-181603 as changed.",
+  "passage": "     pin. `flags.py` `codex_args` stops refusing a model or effort other",
+  "line": 80
+ },
+ {
+  "id": "model-choice#5",
+  "run": 1,
+  "finding": "The Spec starts every agy worker with `--settings '{\"trustedWorkspaces\":[\"<cwd>\"]}'`, so a script answers the folder-trust prompt for the owner. Current units d-ah-20261005-124716 and d-ah-20261003-094751 reject exactly that: trust is the owner's answer and is never pre-registered.",
+  "passage": "     `agy --dangerously-skip-permissions --settings '{\"trustedWorkspaces\":[\"<cwd>\"]}' --model <model> --effort <effort> -i <line>`.",
+  "line": 84
+ },
+ {
+  "id": "model-choice#6",
+  "run": 1,
+  "finding": "The Spec makes Claude the lane writer's default provider, but current unit d-ah-20261006-162029 sets the default writer profile to a codex writer with a claude reviewer.",
+  "passage": "     - `writer`: `claude`, `claude-sonnet-5-5`, `high`;",
+  "line": 19
+ },
+ {
+  "id": "model-choice#7",
+  "run": 1,
+  "finding": "Item 3 starts an agy worker interactively (`-i`) with an unchecked `--model`. Antigravity's documentation says the interactive UI silently falls back when `--model` names an unknown model, so a mistyped or retired model would run the worker on a different model. That breaks the completion condition that no setting moves a role onto another model, and item 1's choice to pass models unchecked.",
+  "passage": "`agy --dangerously-skip-permissions --settings '{\"trustedWorkspaces\":[\"<cwd>\"]}' --model <model> --effort <effort> -i <line>`.",
+  "line": 84
+ },
+ {
+  "id": "model-choice#8",
+  "run": 1,
+  "finding": "Item 6 says `read_url_content` stays usable in the agy check, but Antigravity documents that `read_url` grants default to Ask and that headless runs soft-deny any approval they cannot get. The check runs under a fresh HOME whose `--settings` holds only deny rules, so with no `permissions.allow` rule for `read_url(*)` the URL reads would be soft-denied and the check would have no web reading.",
+  "passage": "event. Only `search_web` and `read_url_content` remain usable. Any",
+  "line": 143
+ },
+ {
+  "id": "model-choice#9",
+  "run": 1,
+  "finding": "The agy worker's folder trust (item 3) and the agy check's deny rules (item 6) both rest on an `agy --settings` flag. The official Antigravity CLI reference does not list that flag: its flags run from `--mode` to `--log-file`, and it places settings only in `~/.gemini/antigravity-cli/settings.json`. The Spec therefore relies on an undocumented interface that a later agy release could drop.",
+  "passage": "Its `--settings` holds `permissions.deny` for every file, command, edit,",
+  "line": 141
+ },
+ {
+  "id": "model-choice#10",
+  "run": 1,
+  "finding": "Question to settle: does an agy worker run unattended on `--dangerously-skip-permissions` and `trustedWorkspaces` alone, or only because of the owner's own `~/.gemini/antigravity-cli/settings.json`? The only measured run had the owner's `\"toolPermission\": \"always-proceed\"` in effect. The docs also say fine-grained allow/ask/deny rules always take precedence over modes, so the owner's settings file could block or prompt a worker. This matters because a worker that stops at a prompt stalls the lane.",
+  "passage": "`agy --dangerously-skip-permissions --settings '{\"trustedWorkspaces\":[\"<cwd>\"]}' --model <model> --effort <effort> -i <line>`.",
+  "line": 84
+ },
+ {
+  "id": "model-choice#11",
+  "run": 1,
+  "finding": "Question to settle: where does the agy check's deny list come from? Item 6 denies every tool agy lists in its `init` event, but that event is emitted only after the run has started with its `--settings`. The list must therefore be a fixed list in the provider entry or come from a separate probe run, and either way a tool added by an agy update could be usable until the step-event guard fails the check. An allow-only design, or a deny-all wildcard, is the other option.",
+  "passage": "browser, MCP, subagent and scheduling tool agy lists in its `init`",
+  "line": 142
+ },
+ {
+  "id": "model-choice#12",
+  "run": 1,
+  "finding": "Question to settle: does agy write a `trustedWorkspaces` entry for each lane worktree into the owner's `~/.gemini/antigravity-cli/settings.json`? The docs say the CLI adds entries itself, and the Spec does not say whether an entry passed on the command line is persisted. If it is, every agy worker changes an owner settings file, which the Non-goals exclude, and the trust list grows with every worktree.",
+  "passage": "- No Claude, Codex or agy settings file of the owner is changed. The",
+  "line": 285
+ },
+ {
+  "id": "model-choice#13",
+  "run": 1,
+  "finding": "Item 3 keeps a resumed round on the choice its record holds, and reads a stored round's null `model` as that CLI's default. Resuming such a round would therefore start a worker on a CLI default, which item 1 forbids for every role.",
+  "passage": "`kind` names the provider, a null `model` stands for that CLI's default,",
+  "line": 95
+ },
+ {
+  "id": "model-choice#14",
+  "run": 1,
+  "finding": "Question to settle: what model and effort does a stored `status.json` that holds only `runtime` stand for? Item 3 reads it as 'that provider with its old model', but item 9 removes `scripts/investigate.py` `CLAUDE_MODEL`, which held that model, and no old effort is stated. This matters because a resumed or re-checked old investigation needs a concrete model and effort to pass.",
+  "passage": "`status.json` with `runtime` and no `provider` is read as that provider",
+  "line": 97
+ },
+ {
+  "id": "model-choice#15",
+  "run": 1,
+  "finding": "Question to settle: is the `outside` choice pinned in the round record? Only `writer` and `reviewer` are recorded, and item 1 reads the choice each time a role starts. If `models.toml` or the git config changes between the two clean checks, or before a resumed round, then 'two checks by that choice on the same judged commit' has no defined meaning. This decides whether a round can finish on checks by two different models.",
+  "passage": "commit as a fresh check by the same choice. A round is done only when",
+  "line": 118
+ },
+ {
+  "id": "model-choice#16",
+  "run": 1,
+  "finding": "Question to settle: should an effort that a model does not offer be refused before start, or passed unchecked as item 1 says? Antigravity documents the effort range as model-dependent, so one `effort` key can be valid for one provider's model and invalid for another's. The Spec does not say whether the CLI then refuses, clamps or silently substitutes, and only refusal fits the completion condition.",
+  "passage": "effort are passed to the provider as given, unchecked, as",
+  "line": 32
+ },
+ {
+  "id": "model-choice#17",
+  "run": 1,
+  "finding": "The Spec names `.md` files only for the pause, the pairing, the alternation and the Codex-only mode. It also replaces other behaviour: `bare.py --runtime` and the bare check following the investigate agent's runtime (item 7), `outside_check.py --client opus|codex` (item 5), and Codex workers held to codex-ops' pin (item 3). It does not name, or report a search for, the `.md` files outside `docs/decisions/`, `docs/specs/` and `_dev/` that describe these, such as skill documentation for `bare.py`.",
+  "passage": "alternation or the Codex-only mode (searched 2026-11-29).",
+  "line": 186
+ },
+ {
+  "id": "model-choice#18",
+  "run": 1,
+  "finding": "`## Non-goals` should hold exclusions only, but this item adds a statement about today's state ('Today no command guard ... reaches a Codex worker ... and the same holds for agy'), which excludes nothing.",
+  "passage": "Today no command guard of `harness/config/hooks.toml` reaches a Codex",
+  "line": 278
+ },
+ {
+  "id": "model-choice#19",
+  "run": 2,
+  "finding": "agy's headless documentation gives a step's `state` as only `ACTIVE` or `DONE` and reports a failed tool through `tool_info.error`, so the rule that a denied step 'ends `ERROR`' does not match the documented event shape. If a denied step ends `DONE` with an error object, the item 6 rule on line 217 would fail every check in which agy tried and was refused a denied tool, so the Spec needs to say which field marks a denied step.",
+  "passage": "   rules denied ends `ERROR` and ran nothing.",
+  "line": 220
+ },
+ {
+  "id": "model-choice#20",
+  "run": 2,
+  "finding": "The rally resumes by 'the `conversation_id` its first event carries', but agy documents the first stream-json event as `init`, whose fields (cwd, tools, permission_mode, model, agent, json_schema) do not include `conversation_id`. The id is in `step_update` and `result` events.",
+  "passage": "   its first event carries (`--conversation`).",
+  "line": 225
+ },
+ {
+  "id": "model-choice#21",
+  "run": 2,
+  "finding": "The allowed tool names `search_web` and `read_url_content` are a premise that is not confirmed. The Preconditions measure only `read_file` and `run_command` tool steps, and agy's documentation gives only a partial tool list. A wrong name would make every agy check that used the web fail as incomplete, and agy's `init` event lists the tools, so the names can be read before the Spec rests on them.",
+  "passage": "   `search_web` or `read_url_content` fails that check as incomplete, as",
+  "line": 218
+ },
+ {
+  "id": "model-choice#22",
+  "run": 2,
+  "finding": "The completion condition says each role runs on the model its choice names, but a Claude worker's subagents can run on other models. Explore runs on the model the `opus` alias resolves to when used with a subscription, web-fetch runs on Haiku, and Claude can pass a per-invocation model. Question to settle: does a role's choice also cover its subagents, for example through CLAUDE_CODE_SUBAGENT_MODEL and CLAUDE_CODE_SUBAGENT_MODEL_FORCE? Otherwise the Sonnet writer runs Opus and Haiku turns, and the first Follow-up's check that 'every turn' ran on the chosen model fails.",
+  "passage": "Completion condition: each of the five workflow roles runs on the provider,",
+  "line": 5
+ },
+ {
+  "id": "model-choice#23",
+  "run": 2,
+  "finding": "An agy turn that has hung stays `working` forever, because print mode has no time limit by default and the Spec sets no `--print-timeout` and no other limit on a turn. Question to settle: what bounds an agy writer, reviewer or check turn? A herdr worker has a pane state and a blocked-launch hold to watch, and an agy turn has neither.",
+  "passage": "   - A turn whose process is alive, by its pid and start time, is",
+  "line": 156
+ },
+ {
+  "id": "model-choice#24",
+  "run": 2,
+  "finding": "Every agy turn that exits `SUCCESS` is `done` and has its report sealed, but a turn that ends on a question to the controller also exits `SUCCESS`, and the Supervisor does not see agy workers. Question to settle: how is an agy worker's question detected and kept apart from a finished report, so that the report is not sealed and the question is not left unanswered?",
+  "passage": "     `done`, and its report is sealed as a herdr `done` seals it.",
+  "line": 159
+ },
+ {
+  "id": "model-choice#25",
+  "run": 2,
+  "finding": "An agy writer or reviewer runs with `--dangerously-skip-permissions` under the owner's settings, which approves every tool call. Claude workers keep the denied tools of `flags.py` (escalation.md item 7). Question to settle: what keeps an agy lane worker from the actions those denied tools block, for example agy deny rules passed for the worker? Without one, a lane worker on agy loses the escalation guard.",
+  "passage": "     `agy -p <line> --output-format json --dangerously-skip-permissions --model <model> --effort <effort>`,",
+  "line": 131
+ },
+ {
+  "id": "model-choice#26",
+  "run": 2,
+  "finding": "Every agy role must pass `--effort`, but agy model slugs carry an effort level themselves (`gemini-4-hydrogen-high`, `gemini-3.8-flash-low`), and the measured run rejected an effort that conflicted with the slug. Question to settle: what does `effort` mean for an agy choice? Can it be left unset when the slug fixes it, and does passing the same effort as the slug run? Otherwise valid agy choices may always fail.",
+  "passage": "     - agy runs only in print mode (items 4 and 6), where it exits with an",
+  "line": 48
+ },
+ {
+  "id": "model-choice#27",
+  "run": 2,
+  "finding": "The round record holds the `outside` choice 'from its allocation', but rounds stored before this work were allocated without one and may already hold checks by the old alternation. Question to settle: which choice does a stored round's next outside check use, and do its earlier clean checks by the other family count toward the 'two checks by that choice' rule?",
+  "passage": "   - The round record holds that choice from its allocation, beside",
+  "line": 175
+ },
+ {
+  "id": "model-choice#28",
+  "run": 2,
+  "finding": "The search for `.md` files that describe the replaced behaviour skipped `docs/failures/`. The writing rules exempt only `docs/decisions/`, `docs/specs/` and `_dev/`, so failure records that describe codex-paused, the pairing or the alternation are not named for rewriting or removal.",
+  "passage": "   `docs/decisions/`, `docs/specs/`, `docs/failures/` and `_dev/` found",
+  "line": 260
+ },
+ {
+  "id": "model-choice#29",
+  "run": 2,
+  "finding": "An agy check writes its conversation state under its own HOME, and a rally's later need turns resume that conversation. Question to settle: is one HOME kept for the whole rally and removed afterwards? A HOME made fresh for each turn would lose the conversation, and a shared one stops holding 'only two things' after the first turn.",
+  "passage": "   in an empty working directory under a HOME of its own. That HOME holds",
+  "line": 205
+ },
+ {
+  "id": "model-choice#30",
+  "run": 2,
+  "finding": "Scope rests on decision records and an admitted Spec's Preconditions: d-ah-20261009-120938 for the `codex queue` route, d-ah-20261009-190153 for the launch, and docs/specs/lane-sonnet.md for Claude's loud model failure. None of them is listed under Preconditions, where the writing rules place a decision record the lane relies on.",
+  "passage": "   d-ah-20261009-190153). A later prompt goes by `codex queue` for Codex and",
+  "line": 96
+ },
+ {
+  "id": "model-choice#31",
+  "run": 3,
+  "finding": "The Spec says a Claude role fails loudly instead of running another model, and that nothing moves a role onto another model, but Claude Code's documented content-based fallback re-runs flagged requests from Opus 5.5 and Sonnet 5.5 on older models and keeps the session there. That fallback needs no fallbackModel and is governed by `switchModelsOnFlag`, which the Spec never sets. The question to settle is whether Claude workers and checks get `switchModelsOnFlag: false`, for example through `--settings`, which writes no settings file of the owner, and how a flagged turn then ends. Otherwise the completion condition can fail without any error, or an interactive pane can stop on the 'Ask each time' prompt.",
+  "passage": "- Claude shows the error, which ends the turn (docs/specs/lane-sonnet.md",
+  "line": 49
+ },
+ {
+  "id": "model-choice#32",
+  "run": 3,
+  "finding": "Item 6 says its deny list is the `*` form of every action except `read_url` in agy's permission table, but agy's CLI permission table does not have that set of actions. `download_url` belongs only to the Antigravity App tab, and the CLI's `unsandboxed` action is missing from the deny list.",
+  "passage": "every action but `read_url` in agy's permission table;",
+  "line": 242
+ },
+ {
+  "id": "model-choice#33",
+  "run": 3,
+  "finding": "Item 4 says what happens to an agy turn whose result status is `SUCCESS` or `ERROR`, or whose result does not parse, but agy documents five more terminal statuses: CANCELED, INTERRUPTED, INVALID, WAITING and RUNNING. The question to settle is how `wait_any.py`, `_reports.py` and `deliver.py` classify a turn that exits with one of these. WAITING in particular ('ended while waiting on input') is close to herdr's `blocked`, which the Spec says an agy worker never reaches.",
+  "passage": "- A turn whose process has exited with `status` `ERROR`, or with no",
+  "line": 178
+ },
+ {
+  "id": "model-choice#34",
+  "run": 3,
+  "finding": "The agy check command in item 6 gives no prompt. agy documents the prompt only as the argument to `-p`, and documents stdin only for `--input-format stream-json`, where a prompt passed through a flag is dropped. The question to settle is how the check's prompt (the review instructions and the Spec text) reaches agy, whether as the `-p` argument within argv limits or through stream-json stdin. As written, `--output-format` would be taken as the prompt.",
+  "passage": "`agy -p --output-format stream-json --model <model> --effort <effort>`",
+  "line": 232
+ },
+ {
+  "id": "model-choice#35",
+  "run": 3,
+  "finding": "The Spec assumes that allowing `read_url(*)` lets an agy check fetch pages through `read_url_content`, but the measurement never shows a `read_url_content` step ending `DONE`. When asked to fetch a page, agy chose `run_command` (`curl`), which was denied, and the permissions page does not say which tool `read_url` governs. Whether the outside rally can read web pages at all on agy can be confirmed by running it, and the rules require that before the Spec rests on it.",
+  "passage": "- `permissions.allow`: `read_url(*)`, so the check reads web pages",
+  "line": 243
+ },
+ {
+  "id": "model-choice#36",
+  "run": 3,
+  "finding": "Item 1 takes each of provider, model and effort separately from local git config or `models.toml`, so a repository that sets only `agent-harness.<role>.provider = codex` gets a Codex worker started with `claude-opus-5-5`. That worker passes every pre-start check and fails only later at the API. The question to settle is whether a provider override with no model override, or a model that is not the provider's, is refused before anything starts, as an agy non-`gemini-` model is. This matters because a lane round would otherwise allocate and start before failing.",
+  "passage": "`agent-harness.<role>.effort`. A role takes each key from the",
+  "line": 33
+ },
+ {
+  "id": "model-choice#37",
+  "run": 3,
+  "finding": "The Spec says an agy choice names a model by its base name and runs it at the given `--effort`, but it refuses only names that do not begin with `gemini-`. A suffixed name such as `gemini-3.8-flash-low` is accepted and then exits `ERROR` against the effort every role passes. The question to settle is whether effort-suffixed names are refused before start. This matters because otherwise a typo'd or suffixed setting fails only mid-round, as a died worker or a failed check.",
+  "passage": "An agy choice names a Gemini model by its base name, such as",
+  "line": 56
+ },
+ {
+  "id": "model-choice#38",
+  "run": 3,
+  "finding": "The Spec rules out subagents for a lane writer or reviewer on Claude (denied tools) and on agy (the turn fails), but says nothing about a Codex writer or reviewer. Such a worker could spawn Codex custom agents that run on the `render_harness.py` model map or codex-ops' pin. The question to settle is whether a Codex lane worker may start subagents, and if not, how that is prevented or detected. This matters because the rule that a lane worker starts no subagent would otherwise hold for only two of the three providers.",
+  "passage": "model of its own conversation. A lane writer or reviewer on Claude starts no",
+  "line": 11
+ },
+ {
+  "id": "model-choice#39",
+  "run": 3,
+  "finding": "Each agy check's HOME holds a link to the owner's real `~/Library` and is removed when the check ends. The Spec does not say that removal unlinks `Library` without following it, or what happens to a HOME left behind by a killed check. Settling this matters because a removal that follows the link would delete the owner's `~/Library`.",
+  "passage": "- a link named `Library` to the owner's `~/Library`, where agy's sign-in",
+  "line": 236
+ },
+ {
+  "id": "model-choice#40",
+  "run": 4,
+  "finding": "The Spec says a provider given an effort it cannot run fails loudly rather than running another, but Claude Code documents that an effort level the model does not support is lowered to the highest supported level, with only a stderr warning in plain-text --print runs, so a repository effort override can silently run a different effort.",
+  "passage": "effort it cannot run fails loudly rather than running another:",
+  "line": 48
+ },
+ {
+  "id": "model-choice#41",
+  "run": 4,
+  "finding": "Open premise: the Spec says every role names its effort to its provider, but CLAUDE_CODE_EFFORT_LEVEL takes precedence over --effort. The question to settle is whether Claude workers and checks start with that variable unset (for example cleared by CLAUDE_WORKER_ENV), because if it is present in the launching environment the chosen effort is silently replaced.",
+  "passage": "- Every role names its model and effort to its provider. None runs a",
+  "line": 57
+ },
+ {
+  "id": "model-choice#42",
+  "run": 4,
+  "finding": "Open premise: the Spec says Claude shows an error for a model it cannot run. Claude Code instead replaces a --model value outside an availableModels list with the default model and only shows a warning. The Spec does not confirm that no settings file in the owner's environment sets availableModels, which would put a role on another model without failing loudly.",
+  "passage": "- Claude shows the error, which ends the turn (docs/specs/lane-sonnet.md",
+  "line": 49
+ },
+ {
+  "id": "model-choice#43",
+  "run": 4,
+  "finding": "Open choice: under switchModelsOnFlag false, Claude Code documents that a flagged -p request 'ends as an error', which the Spec calls a refusal. The question to settle is how round.py and bare.py tell such an error or refusal apart from a check that found nothing. This matters because two checks that found nothing on the same commit finish a round.",
+  "passage": "- A round is done only when two checks by that choice found nothing on",
+  "line": 146
+ },
+ {
+  "id": "model-choice#44",
+  "run": 4,
+  "finding": "Open choice: the Spec relies on an unattended Claude pane worker stopping at a dialog and a Codex worker failing at the API after launch, but it does not say how a lane round detects either state and refuses, rather than waiting on or counting as idle a worker that will never proceed. 'Fails loudly' depends on this.",
+  "passage": "stops at the choice Claude shows, and a `-p` check ends its turn",
+  "line": 53
+ },
+ {
+  "id": "model-choice#45",
+  "run": 4,
+  "finding": "Open choice: the 'machine default' is a file under harness/config/, but the Spec does not say whether models.toml is tracked or local to the machine, or which checkout's copy a role reads. Comparable tools such as Aider layer per-home and per-repo config files explicitly. This matters because if a worktree reads its own branch's copy, a lane on the harness repository could change the model of its own reviewer and outside checks.",
+  "passage": "- The machine default is `harness/config/models.toml`. It holds one table",
+  "line": 22
+ },
+ {
+  "id": "model-choice#46",
+  "run": 4,
+  "finding": "Open premise: the Spec says DEPTH0_ARGS keeps a Codex worker from starting subagents, but this was confirmed only for the pinned model, while the work lets any Codex model be chosen. A Codex issue reports a model's catalog value overriding features.multi_agent_v2=false. The question to settle is whether the flags disable subagents for every model a role may name.",
+  "passage": "outside the five roles. `tui_args` keeps `DEPTH0_ARGS`",
+  "line": 113
+ },
+ {
+  "id": "model-choice#47",
+  "run": 4,
+  "finding": "Open premise: for Codex the Spec covers only an unknown model failing with a 400. Codex documents that the allowed reasoning efforts depend on the model and client, and neither the Spec nor the docs establish what happens with an unsupported effort (rejection, clamping or another value). That should be confirmed before 'fails loudly' rests on it.",
+  "passage": "- Codex accepts an unknown model at launch and fails at the API with a",
+  "line": 55
+ },
+ {
+  "id": "model-choice#48",
+  "run": 4,
+  "finding": "Unconfirmed premise: the Spec relies on lane-sonnet.md's earlier statement that no fallbackModel is set anywhere, while only switchModelsOnFlag was re-read on 2026-11-29. If any settings file now sets a fallback chain, Claude Code switches models when the primary is overloaded or unavailable. That would go against the Spec's rule that nothing moves a role onto another model, and against its Non-goal.",
+  "passage": "on main. Its Preconditions say that, with no `fallbackModel` set",
+  "line": 238
+ },
+ {
+  "id": "model-choice#49",
+  "run": 5,
+  "finding": "Scope promises that a role runs at the effort it names and that the start-time refusal is the only check needed. But Claude Code's `maxEffortLevel` can be set in any settings file, including a target repository's `.claude/settings.json` or a `modelSettings` entry, and it silently lowers `--effort` to the cap. The lowest cap wins, so `--settings` cannot lift it. The Preconditions only confirm that no file sets `fallbackModel` or `availableModels`. Question to settle: is it confirmed that no settings file a role reads sets `maxEffortLevel`, and does Scope say how a cap is caught? Otherwise a Sonnet or Opus role can run below `high` without a word.",
+  "passage": "       role reads sets `fallbackModel` or `availableModels`, and nothing",
+  "line": 70
+ },
+ {
+  "id": "model-choice#50",
+  "run": 5,
+  "finding": "Scope reads Claude's offered models from an `initialize` probe, but does not say which directory or settings sources the probe runs under. Pane workers load user and project settings in the lane worktree, while `bare.py` runs with `--setting-sources \"\"`. Claude Code applies `availableModels` and the picker settings per settings source. Question to settle: does the probe run under the same settings and cwd as the role it vouches for? Otherwise the probe can call a model offered that the role's own session then replaces, or the reverse.",
+  "passage": "       request, sent to `claude -p --input-format stream-json",
+  "line": 43
+ },
+ {
+  "id": "model-choice#51",
+  "run": 5,
+  "finding": "The Codex offer check says an effort is offered when it is \"in\" an entry's `supported_reasoning_levels`. In the Codex model catalog, that field is a list of objects, each with an `effort` and a `description`, not a list of strings. Question to settle: should the check compare against each object's `effort` field? A literal membership test never matches, so every Codex role would be refused.",
+  "passage": "       effort when it is in that entry's `supported_reasoning_levels`.",
+  "line": 49
+ },
+ {
+  "id": "model-choice#52",
+  "run": 5,
+  "finding": "Every Codex role start depends on `codex debug models`, which Codex's own documentation marks as Experimental. Question to settle: is a refusal of every Codex role the intended result when that command's output changes, or should Scope say what the harness does then? This is a premise the choice rests on, and the Spec does not state it.",
+  "passage": "     - Codex: `codex debug models`, which refreshes the catalog from the",
+  "line": 47
+ },
+ {
+  "id": "model-choice#53",
+  "run": 5,
+  "finding": "Item 1 says the one choice file is read when a role is started. Item 4 says every outside check of a round uses the choice recorded at allocation, and item 3 says a resumed worker keeps its recorded choice. So an edit to `models.toml` mid-round does not reach a check that starts after it. The two statements conflict over which source a newly started check reads.",
+  "passage": "1. The choice. One file, read when a role is started, chosen from what",
+  "line": 20
+ },
+ {
+  "id": "model-choice#54",
+  "run": 5,
+  "finding": "The refusal covers only a `models.toml` choice that the provider does not offer. Scope does not say whether a choice recorded in a round, used by resumed workers and later outside checks, is checked against the provider again, or what happens when that model is withdrawn mid-round. Question to settle: is a recorded choice re-validated, and can a round move to the current choice? The owner's own example is a model that disappears, and a round pinned to it could never finish its two clean checks.",
+  "passage": "   worker it already started, the choice its record holds.",
+  "line": 148
+ },
+ {
+  "id": "model-choice#55",
+  "run": 5,
+  "finding": "Scope says the work changes several decision records (d-ah-20261006-162029, d-ah-20261003-101812, d-ah-20261007-005052, d-ah-20261119-175814, d-ah-20261119-181603, d-ah-20261028-211649, d-ah-20261010-161500, d-ah-20261026-125400 and d-ah-20261026-125053). It does not say whether the lane appends a new decision unit linked to them. Under the append-only Constraint, the earlier records stay as written. Question to settle: does the finished work include a superseding decision record? Without one, the ledger still shows the old pairing, alternation and pin as current.",
+  "passage": "     This changes d-ah-20261006-162029, whose default writer profile is a",
+  "line": 36
+ },
+ {
+  "id": "model-choice#56",
+  "run": 5,
+  "finding": "The writing rules say Non-goals holds exclusions only. This sentence in Non-goals records what was not measured and why, which is not an exclusion.",
+  "passage": "  for a flagged request is not changed. What herdr reads for that choice",
+  "line": 381
+ },
+ {
+  "id": "model-choice#57",
+  "run": 6,
+  "finding": "Open premise: the Claude list treated as \"what the provider offers\" is the `/model` picker. Claude Code's docs show that picker leaves out models Claude Code can run: Haiku 5.5 is reached with `--model claude-haiku-5-5`, and the measured list holds `claude-haiku-4-5-20251001` instead. Local settings and environment variables also reshape the picker (`modelPicker`, `ANTHROPIC_CUSTOM_MODEL_OPTION`, `ANTHROPIC_DEFAULT_*_MODEL`), yet the probe is defined only by each role's settings flags, not by its environment such as `CLAUDE_WORKER_ENV`. Question to settle: is the picker really the intended set of offered models, and in which environment does the probe run? This decides which choices get refused and whether the list reflects the account or the CLI build.",
+  "passage": "     - Claude: the `models` of the response to an `initialize` control",
+  "line": 44
+ },
+ {
+  "id": "model-choice#58",
+  "run": 6,
+  "finding": "External mismatch: the claim that neither provider is left a way to run another model does not hold for Claude pane workers. Claude Code's docs say that with `switchModelsOnFlag` set to `false`, an interactive session pauses at a flagged request and offers to switch to the fallback model. Question to settle: can a later prompt sent with `herdr agent prompt` into a pane paused at that dialog select the switch option? If it can, the worker moves to another model without notice.",
+  "passage": "     today (docs/specs/lane-sonnet.md). Neither provider is left a way to",
+  "line": 84
+ },
+ {
+  "id": "model-choice#59",
+  "run": 6,
+  "finding": "External mismatch: for Codex, the Spec rests its claim that no other model can run only on the API's 400 for an unknown model, citing a repository manual rather than a measurement. OpenAI's Codex cyber-safety docs say a safeguard can reroute a request. Question to settle: how is a rerouted Codex worker or outside check detected? Without detection, a rerouted Codex check could count toward the two clean checks by one choice.",
+  "passage": "     - Codex fails at the API with a 400 for a model the service does not",
+  "line": 100
+ },
+ {
+  "id": "model-choice#60",
+  "run": 6,
+  "finding": "Open premise: Codex pane workers now start in the TUI on any chosen model, not only on the pin. Codex keeps a record of model-migration prompts it has shown (`notice.model_migrations`). The Spec does not settle whether a TUI worker started with `-m` on a model that has a migration stops at that prompt or is moved to the newer model. This bears on both the unattended start and the rule that no role is moved onto another model.",
+  "passage": "   - A Codex worker gets the chosen model and effort in place of codex-ops'",
+  "line": 148
+ },
+ {
+  "id": "model-choice#61",
+  "run": 6,
+  "finding": "Open premise: Codex's config supports `model_catalog_json`, a local catalog file loaded on startup. A third-party description of `codex debug models` says it prints the catalog after merging the bundled, remote and local-override layers, with the local file taking precedence. The Preconditions do not confirm that `~/.codex/config.toml` and its profiles set no `model_catalog_json`. Question to settle: should the harness confirm this, or guard against it? If such a file is set, the 'offered' Codex list comes from a local file rather than the service.",
+  "passage": "     - Codex: `codex debug models`, which refreshes the catalog from the",
+  "line": 56
+ },
+ {
+  "id": "model-choice#62",
+  "run": 6,
+  "finding": "Open premise: the Spec refuses a role when the provider's list cannot be read. It does not say what `codex debug models` does when the remote refresh fails: exit non-zero, or print the cached or bundled catalog with exit 0. In the second case a stale list passes as current, and a model the service has withdrawn would still count as offered. Question to settle: measure the failure behaviour and decide whether a list that was not refreshed counts as unreadable.",
+  "passage": "     A provider whose list cannot be read, or whose output does not hold the",
+  "line": 64
+ },
+ {
+  "id": "model-choice#63",
+  "run": 6,
+  "finding": "Incomplete premise: the Preconditions check only `fallbackModel`, `availableModels` and `maxEffortLevel`, and for managed policy only the managed-settings directory. Claude Code's docs say `modelOverrides` also changes the ID sent for an Anthropic model ID passed with `--model`. They also say managed settings can arrive through MDM policy or server-managed settings from the claude.ai console. Question to settle: confirm that none of these applies before resting the claim that the named model is the one run on it.",
+  "passage": "    `fallbackModel` or `availableModels`. No managed settings file exists",
+  "line": 315
+ },
+ {
+  "id": "model-choice#64",
+  "run": 6,
+  "finding": "Gap within the Spec: for rounds stored before this work, the Spec covers only workers not yet started. It does not say which model and effort a worker the old round already started uses when it is resumed. Its record names only `kind`, yet every resume must recheck \"the round's choice\" and no worker may run on a CLI default.",
+  "passage": "   Round records stored before this work stay readable as they are: their",
+  "line": 170
+ },
+ {
+  "id": "model-choice#65",
+  "run": 6,
+  "finding": "Open choice: every `models.toml` table must name an `effort`, and an effort counts as offered only when it is in the entry's `supportedEffortLevels`. A model that takes no effort, such as the measured `claude-haiku-4-5-20251001`, would therefore be printed as offered yet always refused. Question to settle: may `effort` be omitted for such models?",
+  "passage": "   - `harness/config/models.toml` holds one table per role, with",
+  "line": 24
+ },
+ {
+  "id": "model-choice#66",
+  "run": 6,
+  "finding": "Open choice: `models.toml` is tracked and read from the harness checkout, and a lane's edit to it reaches no role until it is on main. The Spec does not say how the owner changes a choice: by landing a commit, or by editing the main checkout directly. It matters because an uncommitted edit to a tracked file in the main checkout can get in the way of updating that checkout.",
+  "passage": "     `models.toml` is tracked in agent-harness. A role reads the copy in",
+  "line": 30
+ },
+ {
+  "id": "model-choice#67",
+  "run": 7,
+  "finding": "Item 1 accepts a Claude choice that matches an entry's `value`, which can be an alias such as `haiku`. Item 1 also fails a worker when any transcript line names another model, and the transcript records the resolved ID. A choice named by alias would therefore fail every run. Settle whether the check compares against the entry's `resolvedModel`, or whether only `resolvedModel` may be chosen.",
+  "passage": "       is an entry's `value` or `resolvedModel`, and an effort when it is in",
+  "line": 61
+ },
+ {
+  "id": "model-choice#68",
+  "run": 7,
+  "finding": "Open premise: `models.toml` is read from HEAD of the harness checkout, yet the Spec says a choice changes only by a commit landed on main. Settle whether that checkout is always on `main` and in step with origin/main, and whether a local unpushed commit counts. Without that, a commit that never landed on main could change a role.",
+  "passage": "     at HEAD of the harness checkout whose scripts start it",
+  "line": 31
+ },
+ {
+  "id": "model-choice#69",
+  "run": 7,
+  "finding": "The Codex catalog check always uses `~/.codex/models_cache.json`, but item 1 allows a client to run under its own `CODEX_HOME`. Settle which `CODEX_HOME` the `codex debug models` probe and the cache comparison use for such a client. Otherwise the list may not come from the configuration and account the check actually runs under.",
+  "passage": "       `~/.codex/models_cache.json`, which that run refreshes when due, and",
+  "line": 65
+ },
+ {
+  "id": "model-choice#70",
+  "run": 7,
+  "finding": "Open premise: the Claude probe is meant to run in 'the process environment of the worker'. A pane worker, though, is launched by a script run in the pane's idle shell, which spawn.py's own process does not share. Settle where the probe runs, so that the list reflects variables such as `CLAUDE_CODE_EFFORT_LEVEL` or `ANTHROPIC_*` that the pane shell may set.",
+  "passage": "       the working directory and the process environment of the worker or",
+  "line": 51
+ },
+ {
+  "id": "model-choice#71",
+  "run": 7,
+  "finding": "The refusal must name a retirement date, but the catalog fields the Spec lists hold no date. Codex's app-server docs define `upgrade` only as a recommended upgrade model for migration prompts, not as an announced retirement; its extra metadata is in a separate `upgradeInfo`. Settle where the date comes from, and whether any `upgrade` means retirement.",
+  "passage": "       moves it to the newer model (Preconditions). Its refusal names the",
+  "line": 75
+ },
+ {
+  "id": "model-choice#72",
+  "run": 7,
+  "finding": "Design choice: the Codex list comes from `codex debug models` plus a cache-equality heuristic, which Codex's official docs don't describe. Codex documents an app-server `model/list` that returns each model's `supportedReasoningEfforts`, `upgrade` and `hidden` for the signed-in account. Settle which interface the harness depends on, since the undocumented command already falls back to the bundled catalog silently.",
+  "passage": "     - Codex: the catalog `codex debug models` prints, taken only when it",
+  "line": 63
+ },
+ {
+  "id": "model-choice#73",
+  "run": 7,
+  "finding": "For Claude, a model is offered only if Claude Code's own picker lists it. For Codex, any catalog `slug` is offered, and Codex marks some models `hidden` from the default picker. Settle whether hidden Codex models are offered. As written, the two providers apply different rules for what is 'offered'.",
+  "passage": "       offered when it is an entry's `slug`, and an",
+  "line": 70
+ },
+ {
+  "id": "model-choice#74",
+  "run": 7,
+  "finding": "Design choice: the Claude list depends on sending a raw `initialize` control request to the CLI. Claude's docs describe the response type, but the documented interface is the Agent SDK's `supportedModels()` / `initializationResult()`, not a stable request contract for the CLI. Settle which interface to rely on, since a CLI update could change the raw exchange.",
+  "passage": "     - Claude: the `models` of the response to an `initialize` control",
+  "line": 48
+ },
+ {
+  "id": "model-choice#75",
+  "run": 7,
+  "finding": "Design choice: the per-turn check reads `message.model` and `effort` from transcript lines, a format Claude's docs don't define field by field. Claude Code documents a `claude_code.api_request` telemetry event, logged per API request, that carries `model` and `effort`. Settle which record to rely on.",
+  "passage": "     前に照合する」). For Claude, every `assistant` line of the session's",
+  "line": 99
+ },
+ {
+  "id": "model-choice#76",
+  "run": 7,
+  "finding": "Open question: Claude Code may write `assistant` lines that are not API answers, such as an API error it reports itself, and these may carry no real model or `effort`. Settle which lines the check compares. As written, any such line fails a worker that ran on its choice.",
+  "passage": "     transcript under `~/.claude/projects/` carries `message.model`, the",
+  "line": 100
+ },
+ {
+  "id": "model-choice#77",
+  "run": 7,
+  "finding": "Open premise: a check whose record cannot be found has failed. The Preconditions measured a transcript for a plain `claude -p`, not for `bare.py`'s flags. Claude Code writes no transcript under `--no-session-persistence` or `CLAUDE_CODE_SKIP_PROMPT_HISTORY`. Confirm that `bare.py`'s run persists one, or every Claude check fails.",
+  "passage": "     (`_reports.py` `complete`), and a check's answer is not taken, when any",
+  "line": 105
+ },
+ {
+  "id": "model-choice#78",
+  "run": 7,
+  "finding": "The Claude list may include Fable models. Claude's docs say an interactive session can stop at a usage-credits consent prompt whose alternative is switching to the default model. That is the same kind of pane stop the Spec refuses for Codex `upgrade` entries, and it conflicts with the rule that nothing moves a role onto another model. Settle whether such models are offered.",
+  "passage": "       (Preconditions). This list is what Claude Code offers to choose from,",
+  "line": 58
+ },
+ {
+  "id": "model-choice#79",
+  "run": 7,
+  "finding": "The writing rules say a decision record the lane relies on belongs in Preconditions. The kept-decisions list omits d-ah-20260930-134221, which Scope relies on to keep Codex workers from starting subagents, and d-ah-20261013-124703. It also doesn't confirm that the decisions item 6 supersedes are current on main.",
+  "passage": "- Decision records and an admitted Spec this Scope keeps, each current on",
+  "line": 345
+ },
+ {
+  "id": "model-choice#80",
+  "run": 8,
+  "finding": "The Non-goal and the Codex record compare assume a Codex safeguard reroute is never recorded and read only `turn_context` lines, but the official Codex app-server protocol documents a `model/rerouted` event naming the target model, so whether the rollout records a reroute must be confirmed and, if it does, the compare should treat it as a differing model.",
+  "passage": "  or rollout does not record, such as a Codex safeguard rerouting a",
+  "line": 587
+ },
+ {
+  "id": "model-choice#81",
+  "run": 8,
+  "finding": "Open premise: `git show main:` reads the checkout's local `main` ref, not what has landed on the remote, so the Spec should settle whether the ref is `main` or `origin/main` and what keeps it current. Otherwise a merged change has no effect until local main is updated, and an unpushed local commit takes effect without having landed.",
+  "passage": "     (`git show main:harness/config/models.toml`), the checkout `_common.py`",
+  "line": 32
+ },
+ {
+  "id": "model-choice#82",
+  "run": 8,
+  "finding": "Open choice: the record compare only blocks a worker's sealed report or a check's answer, and the investigate agent produces neither, although the completion condition covers all five roles. The Spec should settle when and against what the `investigate` role's transcript is compared and what a mismatch blocks.",
+  "passage": "     carries `model` and `effort`. A worker's report is not sealed",
+  "line": 139
+ },
+ {
+  "id": "model-choice#83",
+  "run": 8,
+  "finding": "Open premise: Claude Code documents that a skill's `effort` frontmatter (and `ultrathink`) changes a turn's effort, so the any-line effort compare would fail a worker that invokes such a skill. The Spec should decide whether a skill- or keyword-set effort counts as a mismatch, and confirm whether any skill these roles use sets `effort`.",
+  "passage": "     such line names another model or effort, or when the record cannot be",
+  "line": 141
+ },
+ {
+  "id": "model-choice#84",
+  "run": 8,
+  "finding": "Open choice: an unreadable list (for example a Codex catalog refresh that silently fell back to the bundled catalog) refuses a start the same way as a withdrawn choice, so a temporary network failure stops a lane round. The Spec should settle whether a mid-round unreadable list is retried on the same provider or stops the round like a withdrawal.",
+  "passage": "     longer offers it, that start is refused as above and the round stops",
+  "line": 125
+ },
+ {
+  "id": "model-choice#85",
+  "run": 8,
+  "finding": "Open choice: the Codex list counts only when the cache's `client_version` is the running codex's version, but codex-ops' pre-launch version check and update can change the binary at start. The Spec should state whether the catalog is read before or after that update, or the list may come from a different binary than the one that runs the worker.",
+  "passage": "       `client_version` is the running codex's version. When the",
+  "line": 92
+ },
+ {
+  "id": "model-choice#86",
+  "run": 8,
+  "finding": "Writing-rule violation: item 6 writes supersedes relations to decisions the lane relies on, but Preconditions record only d-ah-20261007-005052, d-ah-20261119-175814 and d-ah-20261010-161500 as current on main. d-ah-20261006-162029, d-ah-20261003-101812, d-ah-20261119-181603, d-ah-20261028-211649, d-ah-20261026-125400 and d-ah-20261026-125053 are not confirmed or recorded there.",
+  "passage": "   - extent `partial`: d-ah-20261006-162029 (its default writer profile),",
+  "line": 303
+ },
+ {
+  "id": "model-choice#87",
+  "run": 9,
+  "finding": "Claude Code's documentation says an `ultrathink` typed in the terminal prompt raises that turn to `xhigh`, which conflicts with the premise drawn from this investigation's transcript that ultrathink turns stay at `high`; the Spec has to settle whether such a turn in a pane worker or the investigate agent counts as a differing turn that fails the compare or refuses admission, or whether roles are started with `CLAUDE_CODE_DISABLE_ULTRATHINK=1`.",
+  "passage": "`effort` `high` on every line, the turns answering a message holding",
+  "line": 523
+ },
+ {
+  "id": "model-choice#88",
+  "run": 9,
+  "finding": "The investigate agent's transcript is compared only at `/adopt`, but Claude Code deletes session transcripts older than `cleanupPeriodDays` (30 days by default), and the Preconditions never check that setting; the Spec has to settle what happens to an investigation adopted after its transcript is swept, because as written it is refused admission with \"record cannot be found\".",
+  "passage": "The investigate agent has no report to seal, so its record is compared",
+  "line": 171
+ },
+ {
+  "id": "model-choice#89",
+  "run": 9,
+  "finding": "`admit` compares the transcript against the `investigate` choice and session recorded in `status.json`, but a `status.json` written before this work has neither; old files are given a compatibility rule only for `row_material.py`, so the Spec has to say whether investigations still in flight when this lands are refused at admission or read some other way.",
+  "passage": "check, compares every turn of that record with the `investigate`",
+  "line": 178
+ },
+ {
+  "id": "model-choice#90",
+  "run": 9,
+  "finding": "The Spec does not say what a role does when `git show main:harness/config/models.toml` fails or a role's table is missing or malformed; that can happen because the scripts may run from a checked-out branch whose local `main` does not yet hold the file, and the behaviour matters because every round, investigation and check start depends on it.",
+  "passage": "on the `main` branch of the harness checkout whose scripts start it",
+  "line": 31
+ },
+ {
+  "id": "model-choice#91",
+  "run": 9,
+  "finding": "The Spec presents \"Claude Code retries the same model and then surfaces the server's error\" as a quotation from model-config and settings-reference, but neither page holds that sentence; settings-reference instead says only that with no `fallbackModel`, a failed request is not retried on another model.",
+  "passage": "chain, \"Claude Code retries the same model and then surfaces the",
+  "line": 480
+ },
+ {
+  "id": "model-choice#92",
+  "run": 9,
+  "finding": "The Preconditions give two different commits as origin/main on the same date (881aee72a, where the named files were confirmed, and 7a338c6ae, where the decisions were confirmed), so it is unclear which main the presence of the Scope's files was confirmed on.",
+  "passage": "120906-1 by PR #445 (origin/main 881aee72a, read 2026-11-29). The files",
+  "line": 387
+ },
+ {
+  "id": "model-choice#93",
+  "run": 9,
+  "finding": "Once `bare.py --runtime` takes a provider, model and effort, the Spec does not say whether those arguments are required, default to the `models.toml` `bare` choice, or are free for whoever runs the barecheck skill outside the two roles; this matters because the owner asked to leave the AI no room to choose a model, and because the skill's own `.md` may then describe the invocation.",
+  "passage": "becomes a provider choice taking the provider, model and effort.",
+  "line": 336
+ },
+ {
+  "id": "model-choice#94",
+  "run": 9,
+  "finding": "The Spec checks a choice only when a role starts, so a `models.toml` commit that names a model or effort its provider does not offer reaches main and makes every later start of that role refuse until another commit lands; the Spec leaves open whether `providers.py`, or a test, checks the file against the providers' lists before a change lands.",
+  "passage": "role until the change is on main. A choice changes only by a commit",
+  "line": 37
+ },
+ {
+  "id": "model-choice#95",
+  "run": 10,
+  "finding": "Conflict: this Non-goal says the harness writes no Claude settings file of the owner, but Preconditions say harness install manages the `env` of the owner's Claude settings and removes any other entry, so either the Non-goal must be limited to this work or the statement is false as written.",
+  "passage": "- The harness writes no Claude or Codex settings file of the owner.",
+  "line": 729
+ },
+ {
+  "id": "model-choice#96",
+  "run": 10,
+  "finding": "Conflict: the README is to describe \"the list of what each offers\", but item 1 says the offered models and efforts are read from the provider at start rather than written in the harness, so a static list in README would go stale; the Scope should say whether README names `providers.py` as the way to get the list instead of listing the models.",
+  "passage": "     the list of what each offers.",
+  "line": 403
+ },
+ {
+  "id": "model-choice#97",
+  "run": 10,
+  "finding": "Writing-rule violation: this Follow-up depends on the earlier agy Follow-up landing, but adoption makes every Follow-up an `idea` row as soon as this Spec's row is done, so its condition \"Once agy is a provider\" cannot hold when it becomes reachable; it also folds an existing idea row into the same item.",
+  "passage": "- Once agy is a provider, decide whether it may be the `investigate`",
+  "line": 683
+ },
+ {
+  "id": "model-choice#98",
+  "run": 10,
+  "finding": "Writing-rule violation: `## Non-goals` holds exclusions only, but this item also states behaviour (an investigation whose record was deleted cannot be admitted), which Scope already states at item 1.",
+  "passage": "  or changes `cleanupPeriodDays`; an investigation whose record Claude",
+  "line": 714
+ },
+ {
+  "id": "model-choice#99",
+  "run": 10,
+  "finding": "Writing-rule violation: this Non-goal states a behaviour (`providers.py --check` is run when the owner chooses) rather than only an exclusion; Scope already states it.",
+  "passage": "  before a change lands; `providers.py --check` is run when the owner",
+  "line": 717
+ },
+ {
+  "id": "model-choice#100",
+  "run": 10,
+  "finding": "Open premise: the compare reads \"the session's transcript\" for Claude pane writers and reviewers, but the Spec says how the session is identified only for the investigate agent (`--session-id`) and the bare check, not for a pane worker or a resumed one; it also ignores Claude Code's set-aside `.superseded`/`.orphaned` transcripts of a session. Settle how `spawn.py`/`_reports.py` find every transcript file of a worker's session, because a missed file passes unchecked turns and a wrong file fails good work.",
+  "passage": "     transcript under `~/.claude/projects/` carries `message.model`, the",
+  "line": 148
+ },
+ {
+  "id": "model-choice#101",
+  "run": 10,
+  "finding": "Open premise: the Claude compare depends on an `effort` field and `message.model` on transcript `assistant` lines, which the Spec knows only from measurement, and Claude Code updates itself. Settle whether a Claude Code update that drops or renames the field should fail every report (the current wording, \"holds no such line\" fails the worker), because that would halt every Claude lane at once.",
+  "passage": "     A worker's report is not sealed (`_reports.py` `complete`), and a",
+  "line": 159
+ },
+ {
+  "id": "model-choice#102",
+  "run": 10,
+  "finding": "External mismatch and open premise: the Spec treats `model/list` as \"the documented\" interface as if `codex debug models` were not, but the Codex CLI reference documents `codex debug models` with the maturity label Experimental. The readability test also rests on undocumented `models_cache.json` internals (`client_version`, the `base_instructions` difference) while codex-ops updates codex before every launch. Settle how a codex update that changes this output is handled, because every Codex role would then be refused.",
+  "passage": "       is unreadable, as below. The documented `model/list` of",
+  "line": 102
+ },
+ {
+  "id": "model-choice#103",
+  "run": 10,
+  "finding": "Open premise: the readability test requires the printed catalog to equal the `models` of `models_cache.json` in the owner's shared `~/.codex`, but other Codex workers and the investigate agent running under that home can refresh the same cache between the print and the read. Settle how a concurrent refresh is told apart from a fallback, because a false \"unreadable\" stops the round and `round.py` has no retry.",
+  "passage": "       one, equal the `models` of `models_cache.json` in that `CODEX_HOME`,",
+  "line": 96
+ },
+ {
+  "id": "model-choice#104",
+  "run": 10,
+  "finding": "Scope omission: reading a Codex check's rollout \"before the client removes it\" needs a change in the codex-ops client that creates and removes that `CODEX_HOME`, but neither item 2's list of places nor any other Scope item names that file.",
+  "passage": "     (or the client's own `CODEX_HOME`, read before the client removes it)",
+  "line": 154
+ },
+ {
+  "id": "model-choice#105",
+  "run": 10,
+  "finding": "Open choice: the Spec says a Claude investigate agent's subagents run apart and are not compared, and that a Codex pane worker starts none through `DEPTH0_ARGS`, but it does not say whether `investigate.py` starts a Codex investigate agent with `DEPTH0_ARGS`, or whether a Codex subagent's thread is excluded from the `admit` compare. This matters because the `render_harness.py` model map gives such subagents other models.",
+  "passage": "     check, compares every turn of that record with the `investigate`",
+  "line": 178
+ },
+ {
+  "id": "model-choice#106",
+  "run": 10,
+  "finding": "Open premise: the refusal to resume a worker started before this work rests on its round record not naming the model, yet the spawn ledger already records `model` and `effort`. Settle whether resume checks against the spawn ledger instead, because the current rule stops every round in flight when this work lands.",
+  "passage": "   before this work ran on what its record does not name, so resuming it",
+  "line": 306
+ },
+ {
+  "id": "model-choice#107",
+  "run": 10,
+  "finding": "Open premise: `models.toml` is read from \"the harness checkout whose scripts start it\", but `bare.py` lives in a skill that can be run on its own command line, maybe from an installed or rendered copy. Settle how `bare.py` (and `todo_v3.py admit`) find that checkout, because `git show main:` run from a copy outside it fails or reads another repository.",
+  "passage": "     on the `main` branch of the harness checkout whose scripts start it",
+  "line": 31
+ },
+ {
+  "id": "model-choice#108",
+  "run": 10,
+  "finding": "Wrong cross-reference: \"(below)\" points to the ultrathink Precondition, which is above this line.",
+  "passage": "    word typed at the terminal prompt (below).",
+  "line": 580
+ },
+ {
+  "id": "model-choice#109",
+  "run": 10,
+  "finding": "Wrong cross-reference: \"(below)\" points to the `gpt-6-luna` `ultra`→`medium` measurement, which is above this line.",
+  "passage": "  asked for `ultra`, which ran at `medium` (below). `codex debug models` lists `multi_agent_version` `v2` for the",
+  "line": 656
+ },
+ {
+  "id": "model-choice#110",
+  "run": 11,
+  "finding": "Item 6 says the Supervisor reads the providers' lists when it starts, with no exception for `--config`. That read runs `claude -p` and `codex debug models` against the real services under the owner's `auth.json`. This contradicts the same bullet's promise that a Supervisor started with `--config` gives an isolated check that never touches the real machine.",
+  "passage": "     Supervisor also reads the providers' lists (item 1) when it starts,",
+  "line": 396
+ },
+ {
+  "id": "model-choice#111",
+  "run": 11,
+  "finding": "Item 6 says nothing the hourly job finds refuses or stops a start or a round. But item 1 makes an unreadable list read (one of the things the hourly job reports) refuse every start for that provider and stop a lane round in flight, so the two statements conflict.",
+  "passage": "     finds refuses or stops a start or a round (item 1); the main session",
+  "line": 465
+ },
+ {
+  "id": "model-choice#112",
+  "run": 11,
+  "finding": "The list of scripts that read `models.toml` from local `main` leaves out `supervisor.py`, which item 6 says reads it from its own checkout. It also names `todo_v3.py`, but no Scope item says what `todo_v3.py` does with the choice, so its behaviour is left undefined.",
+  "passage": "     `bare.py`, `todo_v3.py`, `providers.py`) finds that checkout from its",
+  "line": 69
+ },
+ {
+  "id": "model-choice#113",
+  "run": 11,
+  "finding": "Open premise: the Spec offers `fast_mode` true wherever `supportsFastMode` is true and warns about usage credits only for Fable. Claude Code documents that on subscription plans fast mode bills only to usage credits, even when plan usage remains, and needs usage credits turned on. A `-p` role, and the Supervisor's automatic try, would bill on any fast-mode choice. The question to settle is whether `fast_mode` true is offered on those terms, and whether the owner is told it bills, as with Fable.",
+  "passage": "     is always offered; `true` is offered when the model's entry has",
+  "line": 34
+ },
+ {
+  "id": "model-choice#114",
+  "run": 11,
+  "finding": "External mismatch: the Spec turns fast mode on by passing `\"fastMode\"` in `--settings` and offers `true` for `claude-fable-5-2`, because its entry has `supportsFastMode`. Claude Code documents that on Fable 5.2 the `fastMode` setting alone has no effect until `/fast` is run on that model, so a Fable 5.2 role chosen with `fast_mode` true would run at standard speed.",
+  "passage": "     A `claude` table's `fast_mode` is passed to that role as `\"fastMode\"`",
+  "line": 30
+ },
+ {
+  "id": "model-choice#115",
+  "run": 11,
+  "finding": "External mismatch: the Preconditions record `supportsFastMode` true for `claude-opus-4-8`, so under the Spec's rule `fast_mode` true is offered for it. Claude Code documents that fast mode for Opus 4.8 is removed on 2026-11-30 and that the API then rejects such requests. `supportsFastMode` alone therefore does not show that a fast-mode choice will run.",
+  "passage": "     `supportsFastMode` true. Claude Code runs a model without fast mode",
+  "line": 35
+ },
+ {
+  "id": "model-choice#116",
+  "run": 11,
+  "finding": "External mismatch: the Codex config reference names `fast` as the `service_tier` config value, says it maps to the request value `priority`, and does not list `default`. The Spec's offered set is `default` or a catalog `id` such as `priority`. It refuses the documented `fast` and relies on undocumented values. The question to settle is whether `models.toml` names config values or request values, since an undocumented value may stop working after the hourly update.",
+  "passage": "     is offered when it is `default` or the `id` of an object in the model",
+  "line": 44
+ },
+ {
+  "id": "model-choice#117",
+  "run": 11,
+  "finding": "Open premise: once this lands, every role start asks the resident Supervisor and is refused when it does not answer or holds no list. The launchd Supervisor is still running the pre-landing code, which has neither the new call nor the list. The Spec doesn't say what restarts it after landing, or whether that is a Precondition or a Follow-up. Until something does, every start is refused.",
+  "passage": "     (owner, 2026-11-29: 「Supervisor に問う」). A Supervisor that does not",
+  "line": 89
+ },
+ {
+  "id": "model-choice#118",
+  "run": 11,
+  "finding": "Open choice: the Supervisor reads the lists only at start and once an hour, and an unreadable read replaces the held list. So one transient failure, such as a Codex fetch that falls back to the bundled catalog, refuses every start for that provider and stops rounds for up to an hour. The question to settle is whether a failed read is retried sooner than the next hourly pass.",
+  "passage": "     reason named. The Supervisor's held list is the one its last read",
+  "line": 181
+ },
+ {
+  "id": "model-choice#119",
+  "run": 11,
+  "finding": "Open choice: the update moves from each pane start, where it ran before that start, to an hourly job that runs alongside lanes, and the lock is dropped. The Spec doesn't say whether the Homebrew upgrade of `codex` is kept from overlapping a Codex pane start, an outside-check rally or `codex debug models`, any of which could run the binary while it is being replaced.",
+  "passage": "     caller is the Supervisor's hourly job, which runs one pass at a time.",
+  "line": 455
+ },
+ {
+  "id": "model-choice#120",
+  "run": 11,
+  "finding": "Open choice: the hourly job installs each new `codex` release within the hour, and the try only reports afterwards, refusing nothing, so a regressed release reaches every Codex role at once. Comparable release channels delay adoption, for example Claude Code's stable channel. The question to settle is whether the Codex update waits for a release to age. Claude's own updating is out of scope under Non-goals.",
+  "passage": "     `update_codex()`, and reads both versions again. It is a scheduled",
+  "line": 391
+ },
+ {
+  "id": "model-choice#121",
+  "run": 11,
+  "finding": "Writing-rule violation: Scope names work outside the worker's reach, moving local `main` by fast-forwarding and pushing, which are the owner's acts. The rules put such work in `## Non-goals`.",
+  "passage": "     owner's (fast-forwarding and pushing main are the owner's acts). A",
+  "line": 66
+ },
+ {
+  "id": "model-choice#122",
+  "run": 12,
+  "finding": "The Preconditions record the owner's choice as the models and efforts being read from each provider when a role starts, but Scope item 1 says a start never reads a list and only asks the Supervisor for the list it read at startup or in its hourly job, so the Spec gives two different premises for when the lists are read.",
+  "passage": "- the models and efforts read from each provider when a role starts, and",
+  "line": 572
+ },
+ {
+  "id": "model-choice#123",
+  "run": 12,
+  "finding": "The Scope's completion condition, that every role actually runs on the model and effort its choice names, can't be delivered or shown inside the lane: confirming it is a Follow-up, the new code takes effect only after the owner restarts the Supervisor (also a Follow-up), and the Non-goals accept known cases where a role silently runs on a different model or effort that nobody detects. That breaks the rule that Scope leaves out outcomes assigned to Follow-ups and Non-goals.",
+  "passage": "Completion condition: each of the five workflow roles runs on the provider,",
+  "line": 5
+ },
+ {
+  "id": "model-choice#124",
+  "run": 12,
+  "finding": "The two sentences about what the Supervisor holds contradict each other: the first says it holds the list from its last readable read, which implies an older list survives, and the second says an unreadable read replaces that list with the reason. The worker could build either behaviour; the Spec should say whether a failed read clears the list it holds.",
+  "passage": "reason named. The Supervisor's held list is the one its last read",
+  "line": 169
+ },
+ {
+  "id": "model-choice#125",
+  "run": 12,
+  "finding": "Question to settle: does the Supervisor keep answering on its socket while its hourly job runs (`claude update`, the Homebrew Codex upgrade, both list reads and one try turn per untried choice), and how long does a start wait for an answer? This matters because a Supervisor that does not answer refuses the start and stops the lane round. If the job blocks the socket, every round that starts a worker or check during that pass would stop.",
+  "passage": "(owner, 2026-11-29: 「Supervisor に問う」). A Supervisor that does not",
+  "line": 79
+ },
+ {
+  "id": "model-choice#126",
+  "run": 12,
+  "finding": "The Claude try requires `standard` in `message.usage.speed` on every `assistant` line, but the Preconditions saw that field only in this investigation's own transcript. They don't confirm that a `claude -p` transcript records it, or that a model without fast mode (the `writer` choice `claude-sonnet-5-5`) does. If the field is missing, the writer's try would be reported as lacking a field. This can be checked now by reading an existing transcript, so it should be confirmed before the Spec relies on it.",
+  "passage": "`standard` in `message.usage.speed` (Preconditions).",
+  "line": 413
+ },
+ {
+  "id": "model-choice#127",
+  "run": 12,
+  "finding": "The claim that no variable changes a role's model or effort was checked only in the shell, the herdr server, `launchctl` and shell profiles. Two places were not checked: the `env` entries of the worked repositories' `.claude/settings*.json`, which pane workers load and which could set `CLAUDE_CODE_EFFORT_LEVEL` or `ANTHROPIC_MODEL`-family variables, and the Supervisor's own launchd environment for `ANTHROPIC_` variables, which the list read and the try run under. Claude Code puts `CLAUDE_CODE_EFFORT_LEVEL` above `--effort`. The try also runs with `--setting-sources \"\"`, so it would not catch such a value.",
+  "passage": "pane's shell sets no variable that changes the model or effort",
+  "line": 91
+ },
+ {
+  "id": "model-choice#128",
+  "run": 12,
+  "finding": "The Preconditions read main at two different commits: 7a338c6ae, said to equal origin/main, for file presence and the decision relations, and later 52bf43dba for one decision. So main moved during the investigation. The checks that every named file exists and that no relation supersedes the listed decisions should be redone on one current main before the Spec relies on them.",
+  "passage": "2026-11-29; d-ah-20261005-002700 read again on main 52bf43dba), and no",
+  "line": 596
+ },
+ {
+  "id": "model-choice#129",
+  "run": 12,
+  "finding": "Question to settle: are lane rounds still running when this lands expected to stop? 41 of the 44 recent Claude spawn-ledger entries hold `model` and `effort` null, and Scope refuses to resume any such worker. In practice, nearly every in-flight round with a Claude reviewer stops at its next resume after landing. The owner should decide whether to drain those rounds first or accept the stops.",
+  "passage": "(item 1). An entry with `model`",
+  "line": 306
+ },
+ {
+  "id": "model-choice#130",
+  "run": 13,
+  "finding": "Non-goals say lane 171211-1 was running on 2026-11-29, but Preconditions call row t-ah-20261124-171211 (whose lane, by the Spec's own lane naming, is 171211-1) an `idea` row under investigation with no Spec on main, which this work comes before; either that row has a running lane or the lane is another row's, and the stated order and the in-flight-round consequences depend on which.",
+  "passage": "  171211-1 were running and 043124-1 and 045852-1 waiting.",
+  "line": 974
+ },
+ {
+  "id": "model-choice#131",
+  "run": 13,
+  "finding": "Open choice: the Supervisor's hourly pass (claude update, brew-backed update_codex, the two list reads and the claude -p / codex exec tries) runs one pass at a time with no per-command time limit, so one hung command would stall every later pass, leaving lists unrefreshed and new versions untried; the Spec should settle a timeout for each command and what is recorded and reported when it is hit, as comparable model health checkers bound each probe.",
+  "passage": "     caller is the Supervisor's hourly job, which runs one pass at a time.",
+  "line": 445
+ },
+ {
+  "id": "model-choice#132",
+  "run": 13,
+  "finding": "Open choice: the Codex try judges only the rollout, yet the Spec records that a service reroute and an unadvertised-tier warning appear only as `error` items in the `codex exec --json` stream the try itself produces; settle whether the try also fails on such an item, since the try is called the only look at how a combination runs.",
+  "passage": "       returns what that home's rollout recorded before the directories",
+  "line": 427
+ },
+ {
+  "id": "model-choice#133",
+  "run": 13,
+  "finding": "Open choice: a Codex model with an announced `upgrade` is refused, but any Claude entry is offered, though Anthropic deprecates Claude models with retirement dates after which requests fail and the `initialize` ModelInfo entries carry no deprecation field; settle whether a deprecated Claude model is offered, since a round on one stops once it retires.",
+  "passage": "       is not offered. A model is offered when it is an entry's",
+  "line": 100
+ },
+ {
+  "id": "model-choice#134",
+  "run": 13,
+  "finding": "Open choice: the SDK documents `resolvedModel` as optional, and the Spec makes an entry without it unreadable alongside a malformed response, which as written would refuse every Claude role whenever any one entry lacks it; settle whether such an entry is only left out of the offered models or makes the whole list unreadable.",
+  "passage": "       2026-11-29). An entry with no `resolvedModel`, and a response that",
+  "line": 110
+ },
+ {
+  "id": "model-choice#135",
+  "run": 13,
+  "finding": "Unconfirmed premise: Claude Code documents a separate Fable 5.2 fast-mode opt-in that persists only when turned on while using Fable 5.2, but the Spec measured `\"fastMode\": false` only with no such opt-in, and the try runs with `--setting-sources \"\"` so it cannot see an owner fast-mode state reaching a pane worker; settle whether `\"fastMode\": false` holds after an owner `/fast` on Fable 5.2, or use the documented `CLAUDE_CODE_DISABLE_FAST_MODE=1`.",
+  "passage": "     `\"fastMode\": false` in its `--settings`, so a `/fast` the owner turns",
+  "line": 32
+ },
+ {
+  "id": "model-choice#136",
+  "run": 13,
+  "finding": "Writing rule: `## Non-goals` holds exclusions only, but this item also records a status fact, which lanes were running or waiting on 2026-11-29; that is not an exclusion.",
+  "passage": "  2026-11-29: 「止まるのを受け入れる」). On 2026-11-29 lanes 010535-1 and",
+  "line": 973
+ },
+ {
+  "id": "model-choice#137",
+  "run": 14,
+  "finding": "Scope item 1 depends on `harness/farm/controller.py` `TOOLS` to locate the checkout, but the Preconditions say lane 171211-1 deletes that file and is not yet on main. The Spec admits it must be \"brought to the main that holds it before adoption\", so it rests on a main nobody has confirmed. Preconditions are supposed to record outside work that is already complete, so this Scope cannot be delivered against the main it names.",
+  "passage": "`harness/farm/controller.py` runs `round.py` (`TOOLS`). Neither the",
+  "line": 48
+ },
+ {
+  "id": "model-choice#138",
+  "run": 14,
+  "finding": "Open premise to settle: can a `claude -p` turn, `claude update` and the Codex `auth.json` link actually log in when the Supervisor's launchd job starts them? The Spec measured list reads and tries only from an interactive session. The job's environment holds only PATH and a few other variables, and users report that `claude -p` says \"Not logged in\" when its process tree starts at launchd. Also, lane 171211-1 deletes the plist that defines this environment. If login fails there, every list read fails and every role start is refused.",
+  "passage": "Supervisor in a new empty directory with the `--settings` the Claude",
+  "line": 91
+ },
+ {
+  "id": "model-choice#139",
+  "run": 14,
+  "finding": "Open premise to settle: does `CLAUDE_CODE_DISABLE_FAST_MODE` set in the `env` of `--settings` actually disable fast mode, including a Fable 5.2 `/fast` preference the owner saved? The Preconditions measured only `fastMode` in `--settings` and an env entry reaching the shell. This can be checked without changing anything: the `initialize` response reports `fast_mode_disabled_reason` (`disabled_by_env`). It matters because the Spec relies on this to keep every role at standard speed.",
+  "passage": "`\"fastMode\": false` and, in its `env`, `CLAUDE_CODE_DISABLE_FAST_MODE`",
+  "line": 32
+ },
+ {
+  "id": "model-choice#140",
+  "run": 14,
+  "finding": "Open choice to settle: which setting sources should the Supervisor's Claude list read load, so the list matches what each kind of role runs under? The Spec fixes only the `--settings`. Pane workers load the owner's user settings and the worked repository's settings, while bare checks and the try use `--setting-sources \"\"`. A user-scope `availableModels`, `maxEffortLevel` or `modelOverrides` would therefore narrow or remap some roles but not the list the refusal checks against.",
+  "passage": "roles carry (below). The list then reflects those settings, such as",
+  "line": 92
+ },
+ {
+  "id": "model-choice#141",
+  "run": 14,
+  "finding": "Open choice to settle: should the Supervisor also try a combination when `models.toml` on main changes, or when a round in flight holds a choice? As written, tries run only after the hourly update and only for main's choices. A newly committed choice therefore runs untried for up to an hour, and a choice held by a round in flight but already changed on main is never tried. This matters because Non-goals make the try the only look at how a combination actually runs.",
+  "passage": "After the hourly update, for each role of `models.toml` as committed",
+  "line": 407
+ },
+ {
+  "id": "model-choice#142",
+  "run": 14,
+  "finding": "This Non-goals item states a behaviour, that a deprecated Claude model is offered, rather than an exclusion. The writing rules allow only exclusions under Non-goals, so this behaviour belongs in Scope item 1.",
+  "passage": "- A Claude model Anthropic has deprecated is offered while Claude Code",
+  "line": 998
+ },
+ {
+  "id": "model-choice#143",
+  "run": 15,
+  "finding": "Preconditions records outside work that has not completed (lane 171211-1 was still running and not on main) and says the Spec is to be brought to that main before adoption, so the Spec is not ready for adoption: Preconditions must identify completed prerequisites, and the Scope passages that rest on files that lane deletes or changes are not yet true of the main the lane will run on.",
+  "passage": "  (f-ah-20261129-191723); this Spec is to be brought to the main that",
+  "line": 547
+ },
+ {
+  "id": "model-choice#144",
+  "run": 15,
+  "finding": "Item 1 finds the harness checkout the way `harness/farm/controller.py` finds `TOOLS` (and names it as the file that runs `round.py`), but Preconditions say lane 171211-1, which this work follows, deletes `controller.py`, so the stated anchor will not exist on the main this work is built on.",
+  "passage": "     own resolved file path, as `controller.py` finds `TOOLS`",
+  "line": 62
+ },
+ {
+  "id": "model-choice#145",
+  "run": 15,
+  "finding": "The premise that the Supervisor's list reads, updates and tries find the owner's Claude and Codex login in its environment is explicitly left unconfirmed, though it can be checked by reading or running something, and the recorded launchd environment holds only PATH, HERDR_SOCKET_PATH, XPC_SERVICE_NAME, OSLogRateLimit and SSH_AUTH_SOCK. Question to settle: does a `claude -p` initialize, a `codex debug models` run and the tries succeed in the Supervisor's environment, including finding `~/.claude` user settings, `~/.claude/projects/` transcripts and `auth.json`? It matters because if they don't, every role start is refused.",
+  "passage": "  the premise that the Claude and Codex commands the Supervisor runs",
+  "line": 556
+ },
+ {
+  "id": "model-choice#146",
+  "run": 15,
+  "finding": "Item 6 says a start is refused only by the list it asks for, which conflicts with item 1's other refusals before a start: an unreadable `models.toml` or incomplete table, a provider the table does not hold, a Supervisor that does not answer, and item 3's refusal to resume a worker whose ledger entry has a null model or effort.",
+  "passage": "     refuses or stops a start or a round; a start is refused only by the",
+  "line": 474
+ },
+ {
+  "id": "model-choice#147",
+  "run": 15,
+  "finding": "Item 7's supersedes list covers none of the decisions behind the behaviour item 8 removes (the Codex-only workflow mode and its git config key, `_dev/farm/codex-paused`, and the bare check following the agent's runtime), and Preconditions checked supersession only for the listed decisions. Question to settle: do decision records establish those removed behaviours? It matters because the ledger is append-only, so any such record left unsuperseded stays current while its code is gone.",
+  "passage": "   each decision this Scope changes:",
+  "line": 482
+ },
+ {
+  "id": "model-choice#148",
+  "run": 15,
+  "finding": "Only a choice found not offered is deduplicated; nothing says whether a failed update, an unreadable list or a failed try that recurs every hour is reported again at each pass. Question to settle: does a recurring fault notify every main session hourly, or only when it first appears or changes? It matters because an outage of several hours would repeat the same notice to every non-worker main session.",
+  "passage": "   - An update that fails, a list that cannot be read, a choice not",
+  "line": 465
+ },
+ {
+  "id": "model-choice#149",
+  "run": 15,
+  "finding": "The Claude list read loads the owner's full user settings (no `--setting-sources`), so the hooks, plugins and MCP servers configured there may load in each Supervisor read, while item 6's try deliberately keeps settings and extensions out. The SDK's initialize response reports a `hooks_applied` field. Question to settle: should the list read keep extensions out (for example `--strict-mcp-config`) while still picking up model and effort limits? It matters because a user hook could run, or register a session, every hour from the Supervisor's empty directory.",
+  "passage": "       roles carry (below) and no `--setting-sources`, so the owner's user",
+  "line": 92
+ },
+ {
+  "id": "model-choice#150",
+  "run": 16,
+  "finding": "Preconditions rest on work that has not landed: the Spec relies on lane 171211-1 (farm-rebuild), which is still running, and on its Spec as read from a branch, and it says this Spec 'is to be brought to the main that holds it before adoption'. Preconditions may record only completed outside work, and a premise about what main holds must be confirmed before the Spec rests on it, so this Spec is not ready to adopt as written.",
+  "passage": "(f-ah-20261129-191723); this Spec is to be brought to the main that",
+  "line": 551
+ },
+ {
+  "id": "model-choice#151",
+  "run": 16,
+  "finding": "The Follow-up that restarts the Supervisor and the PATH premise both assume the launchd agent runs `serve`. The Preconditions say lane 171211-1 deletes `agent-supervisor.plist` and has the main session start `serve` instead, so on the main this Spec must be adopted onto there is no launchd agent to restart. Also, the launchd environment the Spec measured has no HOME, which the try's `~/.claude/projects/` transcript and the owner's linked `auth.json` both need.",
+  "passage": "launchd agent runs the new code; until then the Supervisor holds no",
+  "line": 1014
+ },
+ {
+  "id": "model-choice#152",
+  "run": 16,
+  "finding": "Item 1 says the Supervisor's try reports any difference a run still meets, but the try cannot see what pane workers load. The Claude try runs with `--safe-mode`, `--setting-sources \"\"` and an empty directory, and the Codex try runs under its own CODEX_HOME. Pane workers do load user and project settings, customizations and the owner's `~/.codex/config.toml`, and Claude Code documents that a customization can trigger automatic model fallback. The Spec needs to settle whether the try should run as a pane worker runs, or stop claiming to cover those differences.",
+  "passage": "(Preconditions), and a difference a run still meets is what the",
+  "line": 102
+ },
+ {
+  "id": "model-choice#153",
+  "run": 16,
+  "finding": "The Spec says no user setting limits effort, but its check covers only the top-level `maxEffortLevel`. Claude Code also documents a per-model cap inside `modelSettings`, which the Non-goals leave for the UI to write, which pane workers load, and which the list read (run with `--setting-sources \"\"`) never sees. The open question is whether `modelSettings.<model>.maxEffortLevel` was checked. If it is set, a pane worker would run silently below its listed effort.",
+  "passage": "settings would not be in it; none sets one (Preconditions). The",
+  "line": 100
+ },
+ {
+  "id": "model-choice#154",
+  "run": 16,
+  "finding": "The Supervisor installs new Claude Code releases every hour with no pinned version, and every `-p` use (the bare check, the Claude outside check, the list read and the try) relies on the owner's subscription login. Claude Code documents that `--bare` will become the default for `-p`, and that bare mode never reads OAuth credentials. The Spec needs to settle how those `-p` runs keep the login once that release arrives; otherwise one hourly update would refuse every Claude role.",
+  "passage": "and `codex --version`, runs `claude update` and codex-ops'",
+  "line": 391
+ },
+ {
+  "id": "model-choice#155",
+  "run": 16,
+  "finding": "Every hour the Supervisor's list reads and tries run Codex in new homes that link the owner's single `auth.json`, while pane workers and the owner's own sessions use the same file. OpenAI's auth guide says not to share one file across concurrent jobs, and lists a concurrent job rotating the token first as a cause of failure. The Spec needs to settle how a refresh racing between these processes is avoided or recovered from (for example by serializing or by not refreshing in the Supervisor's homes), since losing that race logs out the workers.",
+  "passage": "`CODEX_HOME` of its own that holds only a link to the owner's",
+  "line": 129
+ },
+ {
+  "id": "model-choice#156",
+  "run": 16,
+  "finding": "The Spec leaves open whether the Claude list should be read through the Agent SDK's documented `supportedModels()` rather than a hand-written `initialize` exchange, which it admits is not in the CLI reference. This matters because Claude Code updates every hour. For Codex the Spec says what happens when the output changes form, but nothing covers a change to the request side of the Claude exchange. The CLI reference's own stream-json example also adds `--verbose`, which the Spec's command leaves out.",
+  "passage": "request, sent to `claude -p --input-format stream-json",
+  "line": 88
+ },
+ {
+  "id": "model-choice#157",
+  "run": 16,
+  "finding": "One Non-goal says nothing keeps the hourly Codex update from overlapping a list read, but the Scope runs every list read inside the same job, after the update and one pass at a time, so the two never overlap. The Non-goal contradicts the Scope.",
+  "passage": "pane start or a list read, as `spawn.py`'s update today does not keep",
+  "line": 1066
+ },
+ {
+  "id": "model-choice#158",
+  "run": 17,
+  "finding": "Preconditions records outside work that is not complete (lane 171211-1 was running and not on main) and defers rebasing the Spec to 'before adoption', so the Scope's premises about the Supervisor's launchd agent and PATH, the LANE_STOPPED notice, spawn.py, scripts/investigate.py and supervisor.py are not confirmed against the main the lane will run on; the writing rules allow only completed outside work in Preconditions and require premises about main to be confirmed before the Spec rests on them.",
+  "passage": "(f-ah-20261129-191723); this Spec is to be brought to the main that",
+  "line": 559
+ },
+ {
+  "id": "model-choice#159",
+  "run": 17,
+  "finding": "The Follow-up has the restart make 'the launchd agent' run the new code, but Preconditions says lane 171211-1, which this work follows, deletes `harness/config/agent-supervisor.plist` and has the main session start `serve` itself, so there will be no launchd agent to run it.",
+  "passage": "launchd agent runs the new code; until then the Supervisor holds no",
+  "line": 1031
+ },
+ {
+  "id": "model-choice#160",
+  "run": 17,
+  "finding": "Item 1 says the refusal catches an effort 'above a cap' before a start, but the same item reads the Claude list with the owner's and repositories' settings kept out. A `maxEffortLevel` in user or project settings, which pane workers load and Claude Code applies as the lowest cap from any scope, is therefore never in the list and never caught; only a cap in the harness's own `--settings` JSON, which sets none, could be caught.",
+  "passage": "Each provider runs an effort it does not support, or one above a cap,",
+  "line": 178
+ },
+ {
+  "id": "model-choice#161",
+  "run": 17,
+  "finding": "Open choice: should Codex pane workers (writer, reviewer, investigate) start with `-c notice.hide_rate_limit_model_nudge=true`, and how does a round see a pane waiting at Codex's rate-limit model-switch reminder? This matters because the Spec handles Claude's model-switch prompts (switchModelsOnFlag, Fable consent) but not Codex's documented reminder, and a pane that meets it either waits for a person or is moved to another model, against 'No file, runtime setting or pairing rule moves a role onto another provider or model'.",
+  "passage": "- A Codex worker gets the chosen model and effort in place of codex-ops'",
+  "line": 299
+ },
+ {
+  "id": "model-choice#162",
+  "run": 17,
+  "finding": "Open choice: does a try that fails for a reason unrelated to the combination (its 5-minute limit, a network or login failure, a Supervisor restart) count as that combination's permanent record? This matters because records never expire and a recorded combination is never tried again, so one transient fault leaves a standing false notice and the combination is never actually tried on that version; the 'reported again once that command has succeeded' rule can never apply to a try.",
+  "passage": "The result is recorded either way, and a combination with a record",
+  "line": 455
+ },
+ {
+  "id": "model-choice#163",
+  "run": 17,
+  "finding": "Open choice: how do codex-ops' `update_codex()` and the new client.py try call, both Python functions, run as subprocesses that can be stopped at their time limits? This matters because an in-process call would block the Supervisor's event loop, so its socket stops answering, starts hit the 4 s rpc wait and are refused, and the 10- and 5-minute limits cannot stop the call.",
+  "passage": "`update_codex()`, and reads both versions again. It is a scheduled",
+  "line": 400
+ },
+ {
+  "id": "model-choice#164",
+  "run": 17,
+  "finding": "This Non-goals item states behaviour the work delivers (a round that resumes a worker whose ledger entry has a null model stops, naming the worker, and the next round starts on the models.toml choice), which belongs in Scope item 3; Non-goals should hold only exclusions.",
+  "passage": "- Lane rounds in flight when this work lands are not drained or carried",
+  "line": 1077
+ },
+ {
+  "id": "model-choice#165",
+  "run": 18,
+  "finding": "Preconditions must record completed outside work, but this one relies on farm-rebuild lane 171211-1, which was running and not on main when read; the Spec admits it must still be brought to the main that holds it before adoption, so passages that rest on that lane (the Supervisor's launchd agent and its PATH, the LANE_STOPPED notice, the Supervisor's environment) rest on an unconfirmed premise.",
+  "passage": "  171211-1 was running and not on main when read on 2026-11-29",
+  "line": 573
+ },
+ {
+  "id": "model-choice#166",
+  "run": 18,
+  "finding": "Preconditions describe the resident Supervisor as a launchd agent with a fixed PATH where claude and codex are found, while the same Preconditions say lane 171211-1 deletes harness/config/agent-supervisor.plist and has the main session start serve with a reduced environment; the Spec rests on two incompatible accounts of how the Supervisor that runs item 6 is started and what PATH it has.",
+  "passage": "  - Its launchd agent `local.agent-harness.agent-supervisor` runs",
+  "line": 723
+ },
+ {
+  "id": "model-choice#167",
+  "run": 18,
+  "finding": "After landing, every role start (the investigate agent included) is refused until the Supervisor is restarted, yet the restart is a Follow-up, which adoption turns into a row that reaches a lane only through its own investigation, an investigation whose investigate-agent start is itself refused; the question to settle is whether the landing restarts the Supervisor, or whether new starts tolerate an old Supervisor, since otherwise the whole workflow halts until the owner acts outside any row.",
+  "passage": "- Restart the resident Supervisor once this work is on main, so it runs",
+  "line": 1058
+ },
+ {
+  "id": "model-choice#168",
+  "run": 18,
+  "finding": "Open choice: a freshly started Supervisor holds no list until its startup read finishes (up to 2 minutes per provider), and a start meanwhile is refused and a lane round stops; settle whether a start during the first read waits for it or is refused, because every Supervisor (re)start otherwise stops rounds that happen to start a worker in that window, whereas comparable config clients answer from a stored last-good value or a default before their first read.",
+  "passage": "     answer, or that holds no readable list for that provider, refuses the",
+  "line": 86
+ },
+ {
+  "id": "model-choice#169",
+  "run": 18,
+  "finding": "Open premise: the Codex list is tied to the binary that produced it (cache client_version against the version just read), but the Claude list and `claude --version` are read by separate commands while a native install updates itself in the background, so the list held and the version under which tries are recorded can belong to different releases; settle whether the Claude read takes the `claude_code_version` that the initialize response documents and checks it against the version recorded.",
+  "passage": "     The cache's `client_version` is compared with the version of the",
+  "line": 204
+ },
+ {
+  "id": "model-choice#170",
+  "run": 18,
+  "finding": "Internal ambiguity: a try whose record cannot be read is not recorded and is retried, yet a record that 'lacks either field' is listed alongside records that name another model or effort, which are recorded and never tried again; the Spec does not say which group a record missing `effort` or `message.usage.speed` (null on `<synthetic>` lines) falls into, and the speed check it requires is not among the reported differences, so it is unsettled whether such a combination is marked tried forever or retried every hour.",
+  "passage": "     fails or reaches its limit, or whose record cannot be found or read,",
+  "line": 469
+ },
+ {
+  "id": "model-choice#171",
+  "run": 18,
+  "finding": "Open choice: Claude Code's `--effort` accepts `ultracode`, but the SDK's `supportedEffortLevels` type can never contain it, so under this rule `ultracode` is never offered and a `models.toml` naming it is refused; settle whether that exclusion is intended (ultracode also turns on dynamic workflows that start subagents) and say so, since a role cannot otherwise be chosen at that level.",
+  "passage": "       entry's `supportedEffortLevels`, a list of strings. This exchange is",
+  "line": 120
+ },
+ {
+  "id": "model-choice#172",
+  "run": 18,
+  "finding": "Writing-rule violation: Non-goals hold exclusions only, but this item and the auth item state behaviour the work produces (the list read fails and is reported and every Claude role start is refused; a failed login is reported as any failed command), which belongs in Scope.",
+  "passage": "  2026-11-30). Once the Supervisor installs such a release, its list read",
+  "line": 1117
+ },
+ {
+  "id": "model-choice#173",
+  "run": 19,
+  "finding": "Preconditions record outside work that is not complete: the farm-rebuild lane 171211-1 was running and not on main, and the Spec says it 'is to be brought to the main that holds it before adoption'. The writing rules allow Preconditions to identify only completed outside work, and require premises about what main holds to be confirmed before the Spec rests on them.",
+  "passage": "  (f-ah-20261129-191723); this Spec is to be brought to the main that",
+  "line": 589
+ },
+ {
+  "id": "model-choice#174",
+  "run": 19,
+  "finding": "Item 6's resident-Supervisor hourly job, its notices and the Non-goal on restarting it rest on a Supervisor launched in two incompatible ways: the Preconditions describe a launchd agent running `serve` from the main checkout, and also farm-rebuild's design in which the main session starts `serve`. That lane deletes `harness/config/agent-supervisor.plist` and changes `supervisor.py`, and the Spec itself says these passages still need rewriting for that main.",
+  "passage": "   - Once an hour (「1 時間ごと」), the resident Supervisor",
+  "line": 414
+ },
+ {
+  "id": "model-choice#175",
+  "run": 19,
+  "finding": "Open choice: a Supervisor started with `--config` that does not name the job never reads a provider list, and a start whose Supervisor holds no readable list is refused. Question to settle: should an isolated Supervisor answer list requests, for example from a fixture its config names? This matters because otherwise the repository's isolated checks either touch the real providers or cannot exercise any spawn, round, bare-check or outside-check start.",
+  "passage": "     started with `--config` the Supervisor runs it only when the file",
+  "line": 425
+ },
+ {
+  "id": "model-choice#176",
+  "run": 19,
+  "finding": "Every Codex role is passed `-c service_tier=default` as Codex's value for standard routing, but Codex's config reference documents only `fast` or a tier the active model advertises, and every catalog entry advertises only `priority`. The value rests on a source-code sentinel, not on documentation. A later Codex that treats it as unadvertised would omit it and apply the catalog's default tier, which only the hourly try would notice, and the try refuses nothing.",
+  "passage": "     `-c service_tier=default`, codex's value for standard routing chosen",
+  "line": 37
+ },
+ {
+  "id": "model-choice#177",
+  "run": 19,
+  "finding": "Open choice: the Spec reads the lists 'once when the Supervisor starts, before its first hourly pass' but does not say whether the first hourly pass (update, list read, tries) runs at start or one interval later. Question to settle: when does the first pass run? This matters because it decides whether the owner's restart at landing is followed straight away by the Codex update and the tries of the new choices, or by up to an hour in which every role runs untried and the startup-only list is all a start can check against.",
+  "passage": "     Supervisor starts, before its first hourly pass, and, like the rest of",
+  "line": 428
+ },
+ {
+  "id": "model-choice#178",
+  "run": 20,
+  "finding": "The Preconditions measurement says `initialize` was answered on `claude -p --input-format stream-json --output-format stream-json` with no `--verbose`. This contradicts the Scope, which says that without `--verbose` the command exits with an error.",
+  "passage": "`claude -p --input-format stream-json --output-format stream-json`",
+  "line": 834
+ },
+ {
+  "id": "model-choice#179",
+  "run": 20,
+  "finding": "Preconditions should record only completed outside work, but this one rests on farm-rebuild lane 171211-1, which was not on main when read, and leaves a pending step (the Spec 'is to be brought to the main that holds it before adoption'); the Spec is not ready to adopt until that lane lands and these passages are re-read on that main.",
+  "passage": "(f-ah-20261129-191723); this Spec is to be brought to the main that",
+  "line": 595
+ },
+ {
+  "id": "model-choice#180",
+  "run": 20,
+  "finding": "Item 6's Supervisor design rests on facts the Spec marks as to be replaced: the launchd agent and its PATH and environment, the session registry fields that pick the notice recipients, and the Non-goal on restarting the Supervisor. They come from the main before lane 171211-1, which deletes `agent-supervisor.plist` and changes `supervisor.py`, so they should be re-checked on the current main before the Spec rests on them.",
+  "passage": "- The Supervisor on main before lane 171211-1, read 2026-11-29 (to be",
+  "line": 751
+ },
+ {
+  "id": "model-choice#181",
+  "run": 20,
+  "finding": "The claim that no decision unit records what item 8 removes conflicts with item 1, which says d-ah-20261006-162029 sets a Codex writer with a Claude reviewer, the cross-runtime reviewer pairing item 8 removes; the search behind the claim only covered `codex-paused` and the Codex-only mode.",
+  "passage": "No decision unit records what item 8 removes: `_dev/farm/codex-paused`",
+  "line": 741
+ },
+ {
+  "id": "model-choice#182",
+  "run": 20,
+  "finding": "Open question: should the Supervisor's first pass read the provider lists before running `claude update` and `update_codex()`? Starts wait for the first list read, and that read comes after both updates, each allowed up to 10 minutes, so after every Supervisor start every role start can wait about 20 minutes or more.",
+  "passage": "Supervisor's first read since it started has not ended: the",
+  "line": 89
+ },
+ {
+  "id": "model-choice#183",
+  "run": 20,
+  "finding": "Open premise: why is the last good list thrown away when a read fails? Since all five default roles are on Claude, one failed Claude read stops every start until the next hourly pass. The common alternative is to keep serving the last good copy on error. The owner's choice of line 699 settles when the next read happens, not whether the earlier list is kept.",
+  "passage": "the reason; a list from an earlier read is not kept in its place. Nothing asks",
+  "line": 210
+ },
+ {
+  "id": "model-choice#184",
+  "run": 20,
+  "finding": "Open question: does stopping a command at its time limit stop its whole process group, and is it safe to stop an upgrade halfway? Stopping the `python3` child may leave the `brew` cask upgrade or installer it started still running, and with the `update_codex()` lock removed, an upgrade killed halfway could leave the Codex binary broken for every later start.",
+  "passage": "A command that reaches its limit is stopped, recorded as a fault of",
+  "line": 507
+ },
+ {
+  "id": "model-choice#185",
+  "run": 20,
+  "finding": "`-c service_tier=default` relies on a value the Codex config reference does not document: the reference allows `fast` or a tier the active model advertises, and the catalog advertises only `priority`, so the Spec rests on a sentinel found only in the source. Open question: should the Spec use that value or the documented `features.fast_mode` switch, which the Preconditions' source reading says drops `priority` when off?",
+  "passage": "`-c service_tier=default`, codex's value for standard routing chosen",
+  "line": 37
+ },
+ {
+  "id": "model-choice#186",
+  "run": 20,
+  "finding": "The claim that a `-c notice.hide_rate_limit_model_nudge=true` override hides the 'Approaching rate limits' picker was read on openai/codex `main`, not on the installed 0.171.0 tag the Spec uses for its other source checks; only the key's presence was checked in 0.171.0. This premise can be confirmed by reading the tag. The config reference does list the key.",
+  "passage": "- Codex's rate-limit model reminder, in openai/codex `main` (read",
+  "line": 617
+ },
+ {
+  "id": "model-choice#187",
+  "run": 21,
+  "finding": "Item 1 says the Supervisor's time limits bound a start's wait for the first list read, but item 6 says an update that reaches its limit is not stopped and the pass waits for it to end before reading the lists, so that wait has no bound: a `claude update` or `brew` upgrade that hangs leaves every start waiting and keeps every later hourly pass from running. The Spec should settle whether the first pass reads the lists before the updates, or whether the wait for that read gets its own bound.",
+  "passage": "Supervisor then answers once that read ends, which its time limits",
+  "line": 92
+ },
+ {
+  "id": "model-choice#188",
+  "run": 21,
+  "finding": "Open question: how old can the Supervisor's held list be before a start stops relying on it? The list is read once an hour, so 'no longer offers it' is judged on data up to an hour old, and `providers.py --check` reports 'now' from that same held list. A Codex pane worker refreshes its own catalog under `~/.codex`, so if the service sets `upgrade` on the chosen model between passes, the start passes and the pane stops at the migration choice whose first option moves it to the newer model. That is exactly the case the `upgrade` refusal exists to prevent.",
+  "passage": "worker, resumes one or starts an outside check. When the provider no",
+  "line": 202
+ },
+ {
+  "id": "model-choice#189",
+  "run": 21,
+  "finding": "Unconfirmed premise: with `switchModelsOnFlag` false, an interactive Claude pane worker does not stop the switch. It pauses on a two-option choice whose first option is 'switch to the fallback model', and after a switch the session stays on that model. The Spec handles the matching Codex picker that 'a prompt delivered with Enter could select', but does not confirm that a later `herdr agent prompt` cannot pick the switch here. So 'not moved to another model' is unconfirmed for the writer, the reviewer and the investigate agent.",
+  "passage": "false` in its `--settings`, so a request Claude flags is not moved to",
+  "line": 253
+ },
+ {
+  "id": "model-choice#190",
+  "run": 21,
+  "finding": "Writing-rule violation: Preconditions must record completed outside work, but this one records lane 171211-1 as running and not on main, cites that lane's Spec from an unlanded branch, and says the Spec is still 'to be brought to the main that holds it before adoption'. The Supervisor facts it rests on are marked 'to be replaced', so premises that should have been confirmed before the Spec relied on them are left open.",
+  "passage": "(f-ah-20261129-191723); this Spec is to be brought to the main that",
+  "line": 602
+ },
+ {
+  "id": "model-choice#191",
+  "run": 21,
+  "finding": "Item 6's design (the resident `serve`, a scheduled job beside `monitor.py`, notices sent to every live non-worker session of the main checkout) rests on `supervisor.py`, `spawn.py` and `scripts/investigate.py` as they were before lane 171211-1. That lane changes all three and deletes the launchd plist, so the registry fields, the notice routing and the Supervisor's environment the Scope relies on are unconfirmed for the main this work will land on.",
+  "passage": "The notice goes to every live session whose",
+  "line": 525
+ },
+ {
+  "id": "model-choice#192",
+  "run": 21,
+  "finding": "Open premise: the rule for an offered Codex model checks only `visibility`, `supported_reasoning_levels` and `upgrade`. A comparable harness reports that some catalog models need a newer Codex and that a turn on one fails with an update prompt. The Spec should confirm whether catalog entries carry a minimum client version and, if they do, whether a model above the installed codex counts as offered. Otherwise a start passes the check and then stops at an update prompt.",
+  "passage": "is the `slug` of an entry whose `visibility` is `list`, the models",
+  "line": 177
+ },
+ {
+  "id": "model-choice#193",
+  "run": 22,
+  "finding": "Item 6 says each command's time limit stops it, naming `update_codex()` among those commands, while lines 528-532 say an update that reaches its limit is not stopped and the pass waits for it; the two passages contradict each other on whether `claude update` and `update_codex()` are killed at their limit.",
+  "passage": "`python3` importing client.py), so its time limit (below) stops it",
+  "line": 439
+ },
+ {
+  "id": "model-choice#194",
+  "run": 22,
+  "finding": "Passes run one at a time (line 521) and wait for an over-limit update to end, so an update that never ends (a case lines 449-452 anticipate) leaves every later pass unstarted: lists are never re-read and choices never tried, so starts keep using a list of any age, contradicting the one-hour delay the Non-goals accept (lines 1160-1163). Question to settle: may a later pass or list read run while an over-limit update is still running, since otherwise a withdrawn or `upgrade`-marked model stays offered indefinitely?",
+  "passage": "waits for the update to end before it reads the lists (owner,",
+  "line": 531
+ },
+ {
+  "id": "model-choice#195",
+  "run": 22,
+  "finding": "The writer and reviewer carry an `availableModels` allowlist, which Claude Code's model-config documents as replacing a `--model` it does not match at startup and starting the session on the default model (measured at lines 868-871 as Sonnet running on Opus with no message), but the try runs without that allowlist and nothing reads a role's transcript. Question to settle: should the try or `providers.py --check` carry the role's own allowlist, so a mismatch between the chosen id and the allowlist's matching (alias, version prefix or full id) is reported instead of a silent switch to the default model?",
+  "passage": "the Claude roles share, without `availableModels`.",
+  "line": 275
+ },
+ {
+  "id": "model-choice#196",
+  "run": 22,
+  "finding": "Claude Code's model-config uses \"drops it at startup and resolves the Default option\" only for `deniedModels`; for an `availableModels` allowlist it says Claude Code \"replaces the value at startup with a warning naming both the requested and substituted models, and the session starts on the default model\", which differs from this passage's section attribution and from the \"without a word\" measurement at line 871.",
+  "passage": "allowlist and named with `--model` is dropped at startup for the",
+  "line": 858
+ },
+ {
+  "id": "model-choice#197",
+  "run": 22,
+  "finding": "The Codex config reference documents `features.fast_mode` only as \"Enable Fast mode controls advertised by the active model (stable; on by default), independently of `features.ultrafast_mode`\". It does not document that codex drops a `priority` tier from any source; that claim rests on the codex 0.171.0 source alone. The separately gated `ultrafast` tier is not covered by this switch, so standard routing rests on the undocumented `service_tier=default` sentinel and the try's `thread_settings` check.",
+  "passage": "`-c features.fast_mode=false`, the documented switch of Fast mode,",
+  "line": 37
+ },
+ {
+  "id": "model-choice#198",
+  "run": 22,
+  "finding": "Restarting the resident Supervisor with `supervisor.py stop` and `start` when the work lands is owner work done after landing, which the writing rules place under `## Follow-ups` as its own item; it sits in Non-goals as a statement of what will happen, although Scope lines 93-95 make every start refused until it is done.",
+  "passage": "- This work does not restart the resident Supervisor: it is restarted",
+  "line": 1190
+ },
+ {
+  "id": "model-choice#199",
+  "run": 22,
+  "finding": "This Non-goal states behaviour (an `upgrade`-marked model \"is offered until the next read\" and a pane started on it \"stops at the migration choice\") rather than an exclusion, which is all the writing rules allow under `## Non-goals`.",
+  "passage": "Supervisor reads is offered until the next read; a pane started on it",
+  "line": 1161
+ },
+ {
+  "id": "model-choice#200",
+  "run": 22,
+  "finding": "The owner sequenced this work after the farm-rebuild work, but its row is recorded as still `open` with no lane close record, so this is not completed outside work as Preconditions require. Question to settle: is landed PR #568 enough to rely on (Scope lines 214-217 rely on farm-rebuild item 4), or must this work wait for that row to close or be declared with `## Next step of`?",
+  "passage": "to origin/main (read 2026-12-02), the row is still `open` and the lane",
+  "line": 624
+ },
+ {
+  "id": "model-choice#201",
+  "run": 23,
+  "finding": "The Spec relies on `CLAUDE_DENIED_TOOLS` to stop a Claude writer or reviewer from starting subagents. Claude Code's dynamic workflows run through a `Workflow` tool that starts many subagents, possibly on other models. Workflows are available in pane sessions and in `-p`, and the `ultracode` word or the `ultracode` setting can start them. Question to settle: does `CLAUDE_DENIED_TOOLS` deny `Workflow`, or do the roles carry `CLAUDE_CODE_DISABLE_WORKFLOWS=1`? It matters because otherwise the 'starts no subagent' premise and the one-model-per-conversation condition fail.",
+  "passage": "no subagent: on Claude by `flags.py` `CLAUDE_DENIED_TOOLS`",
+  "line": 11
+ },
+ {
+  "id": "model-choice#202",
+  "run": 23,
+  "finding": "The Spec treats `ultracode` only as an `--effort` value that no model lists. Claude Code's settings reference documents it as an `ultracode` settings key, and the workflows page documents it as a word in a typed prompt; either one starts workflow orchestration. The Spec pins `fastMode` off and turns off the `ultrathink` word in the roles' `--settings`, but does nothing equivalent for `ultracode`, even though pane workers load the owner's user settings and receive typed prompts.",
+  "passage": "       entry's `supportedEffortLevels`, a list of strings. `ultracode`,",
+  "line": 129
+ },
+ {
+  "id": "model-choice#203",
+  "run": 23,
+  "finding": "An `availableModels` list holding only the chosen id does not always allow only that model. Claude Code's settings reference says a model ID entry such as `claude-opus-5` also allows later versions that extend it, such as Opus 5.5, and the model-config page gives `claude-fable-5` as allowing Fable 5.1 and 5.2. Several offered ids (`claude-opus-5`, `claude-fable-5`) are such prefixes. Question to settle: should the roles also set `availableModelsMatch` so each entry allows only the version it names? It matters because the guard against switching models on a flagged request depends on the fallback target being blocked.",
+  "passage": "       `\"availableModels\"` holding only their chosen model in their",
+  "line": 266
+ },
+ {
+  "id": "model-choice#204",
+  "run": 23,
+  "finding": "The Spec says a start refuses 'naming' that the Supervisor still runs code from before this work. It also says such a Supervisor 'does not answer', and the `rpc` client times out after 4 s. If the old Supervisor answers an unknown request with silence rather than an error, a start cannot tell old code from a Supervisor that is down. Question to settle: how does an old Supervisor reply to the new request? This can be measured now, and it decides whether the refusal can name the cause.",
+  "passage": "     from before this work does not answer the request, so every start",
+  "line": 96
+ },
+ {
+  "id": "model-choice#205",
+  "run": 23,
+  "finding": "Workers started before this work can be resumed on their ledger's model and effort. Those workers were launched without `fastMode` false, `CLAUDE_CODE_DISABLE_FAST_MODE`, `availableModels`, `-c features.fast_mode=false`, `-c service_tier=default` or `-c notice.hide_rate_limit_model_nudge=true`. Question to settle: does a resume relaunch the worker with the provider entry's current flags, or only send a prompt to the living pane? If the latter, a resumed Codex worker keeps the `service_tier` in the owner's `~/.codex/config.toml` and the 'Approaching rate limits' picker, contrary to item 1.",
+  "passage": "   before this work is resumed only when its spawn ledger entry names its",
+  "line": 363
+ },
+ {
+  "id": "model-choice#206",
+  "run": 23,
+  "finding": "Two notice rules conflict. Item 6 re-reports a choice that is not offered 'after the choice or the list changes'. The general rule a few lines later re-reports a fault only when its reason changes or after the command succeeded and then failed. Under the first rule, any unrelated change to a provider's list re-sends the same notice; under the second it does not.",
+  "passage": "     once, and again only after the choice or the list changes.",
+  "line": 525
+ },
+ {
+  "id": "model-choice#207",
+  "run": 23,
+  "finding": "Notices go to every 'live' session of the main checkout, but Preconditions say the registry records `liveness` as `open`, `unknown` or `closed`, and 'live' is not defined. Question to settle: does `unknown` count as live? It decides whether a notice goes out now or waits for a new registration, and the Supervisor keeps no notice it sent.",
+  "passage": "     The notice goes to every live session whose",
+  "line": 549
+ },
+ {
+  "id": "model-choice#208",
+  "run": 23,
+  "finding": "A start waits beyond `rpc`'s 4 s client timeout only while the Supervisor's first read has not ended. A client with a fixed 4 s timeout cannot know to wait longer unless the protocol gives it a way to tell. The Spec also does not say whether the two provider lists are read one after the other (up to 4 minutes) or in parallel (2 minutes). Question to settle: the protocol and the bound, because spawn starts from `round.py` and investigations block for that whole time after every Supervisor start.",
+  "passage": "     waits for the answer as `rpc` does today (4 s), except while the",
+  "line": 91
+ },
+ {
+  "id": "model-choice#209",
+  "run": 24,
+  "finding": "The rule that a try record 'any of whose lines lacks the model, the effort or the speed' is not read cannot be met by a Codex rollout, whose `turn_context` lines hold no tier (Preconditions: the tier is only in an `event_msg` line's `thread_settings`) and whose other lines hold no model; read as written, every Codex try (and every transcript with `user` lines) is unread, never recorded, and retried and reported every pass. The Spec must say which lines the rule applies to per provider and that Codex's speed is read from `thread_settings.service_tier`.",
+  "passage": "lines lacks the model, the effort or the speed (a `<synthetic>` line",
+  "line": 521
+ },
+ {
+  "id": "model-choice#210",
+  "run": 24,
+  "finding": "A round's choice is re-checked when it 'resumes' a worker, but the only callers that ask the Supervisor are `spawn.py`, `scripts/investigate.py start`, `bare.py`, `outside_check.py` and `providers.py`, while a resume goes by `deliver.py --answer-id` from `round.py` (Preconditions). Which script asks the Supervisor on a resume? Without that, the resume path never sees a withdrawn choice.",
+  "passage": "worker, resumes one or starts an outside check. When the provider no",
+  "line": 205
+ },
+ {
+  "id": "model-choice#211",
+  "run": 24,
+  "finding": "Open choice: a notice sent while no eligible session is `open` must be delivered once one opens, but `send_notice` keeps nothing and the Spec doesn't say where pending notices are held, whether they survive a Supervisor restart, or whether every session that opens later gets them. This decides whether faults are lost or repeated.",
+  "passage": "(`reserve`), and, while there is none, to such a session once one is",
+  "line": 560
+ },
+ {
+  "id": "model-choice#212",
+  "run": 24,
+  "finding": "Missing premise: the hourly job runs client.py through `python3`, but the Preconditions establish only that the Supervisor's `PATH` (`START_PATH`) holds `~/.local/bin` and `/opt/homebrew/bin` and that it runs under `INTERPRETER`. Does `python3` resolve there, and should the job use the Supervisor's own interpreter? If not, every update and Codex try fails each pass.",
+  "passage": "`python3` importing client.py), so its time limit (below) applies to",
+  "line": 449
+ },
+ {
+  "id": "model-choice#213",
+  "run": 24,
+  "finding": "Open premise: the investigate agent carries `switchModelsOnFlag: false` without `availableModels`, so a flagged request stops at a prompt whose first option switches the model, and the Spec relies on the owner answering it. Does anything other than the owner (Supervisor notices, `herdr agent prompt`) send prompts with Enter into that pane? If so, the switch the Spec blocks for workers can happen here.",
+  "passage": "`availableModels`, and the owner, in its tab, answers its choice",
+  "line": 277
+ },
+ {
+  "id": "model-choice#214",
+  "run": 24,
+  "finding": "Open premise: `-c features.fast_mode=false` drops only `priority`, while the Preconditions show codex gates `ultrafast` on the separate `ultrafast_mode` feature, which stays on. `service_tier=default` blocks config and catalog defaults but not a tier toggled in a running Codex pane. Should `features.ultrafast_mode=false` also be passed so 'every role runs at standard speed' holds?",
+  "passage": "`priority` tier from any source, and",
+  "line": 40
+ },
+ {
+  "id": "model-choice#215",
+  "run": 24,
+  "finding": "Writing-rule violation: the agy Follow-up also takes in a separate piece of work, idea row t-ah-20261127-015455 (whether an investigation needs a worktree), instead of one top-level `- ` item per piece of work.",
+  "passage": "provider, and takes in idea row t-ah-20261127-015455, which asks whether",
+  "line": 1178
+ },
+ {
+  "id": "model-choice#216",
+  "run": 25,
+  "finding": "The claim that a pane worker meeting Claude Code's Fable usage-credits consent prompt \"waits for a person\" conflicts with the Spec's own premise that deliver.py sends later prompts with Enter without reading whether a choice is showing (lines 277-282) and with the Non-goal accepting a turn continued on the default model at that prompt (lines 1264-1266). Claude Code's model-config docs add that continuing on Fable while signed in with /login is saved for later sessions, so a delivered prompt could consent to usage-credit billing that then carries into the owner's own sessions. Question to settle: may a pane role (writer, reviewer, investigate) name a Fable model while deliver.py does not guard this prompt? If yes, the \"waits for a person\" premise must be corrected, because it decides whether a delivered tell or review message can commit the owner to usage-credit billing.",
+  "passage": "and a pane worker that meets Claude Code's usage-credits consent",
+  "line": 159
+ },
+ {
+  "id": "model-choice#217",
+  "run": 25,
+  "finding": "The Spec refuses a role whose models.toml table is missing or lacks provider, model or effort, but leaves open whether unknown role tables or extra keys (for example a `speed`, `fallback` or misspelled key) are refused or silently ignored. Question to settle: is an unknown table or key in models.toml a refusal, or is it ignored? It matters because the Spec says no file chooses speed and the owner wants no room to steer a role's model, yet a silently ignored key would look to the owner like a setting that took effect.",
+  "passage": "- `harness/config/models.toml` holds one table per role, with",
+  "line": 25
+ },
+ {
+  "id": "model-choice#218",
+  "run": 26,
+  "finding": "Scope says no file, runtime setting or pairing rule moves a role onto another model, yet item 1 (lines 159-163) and the Non-goals (line 1257, lines 1282-1283) accept that a later prompt `deliver.py` sends with Enter may answer Fable's usage-credits consent prompt; model-config documents that answer as either continuing the turn on the default model or continuing on Fable and saving that choice for later sessions (which would also reach the owner's own sessions, against the Non-goal that the work adds nothing to the owner's settings); and with `availableModels` holding only the Fable id and no `enforceAvailableModels` (managed-only), the docs say the Default option stays on the account's runtime default, outside the allowlist — settle whether a Fable choice is refused for pane roles or the completion statement is narrowed, since otherwise the stated completion condition cannot hold.",
+  "passage": "its `availableModels` (item 1). No file, runtime setting or pairing rule moves a role onto another provider or model. Today the CLI",
+  "line": 16
+ },
+ {
+  "id": "model-choice#219",
+  "run": 26,
+  "finding": "Item 3 starts a not-yet-started worker of a round stored before this work on its role's current choice (and item 4, lines 406-408, gives such a round's next check the current `outside` choice), which carries in-flight rounds over, contradicting the Non-goal 'Lane rounds in flight when this work lands are not drained or carried over' (line 1305) and the owner's recorded choice that such rounds stop 'on a worker with no recorded choice' (line 802).",
+  "passage": "   such a round has not yet started is started on its role's current",
+  "line": 389
+ },
+ {
+  "id": "model-choice#220",
+  "run": 26,
+  "finding": "Open premise: Claude Code's subagents page says the `availableModels` substitution rule applies to subagents 'other than `web-fetch`', which has its own documented rule, and nothing in the Spec establishes what model WebFetch runs on, or whether it still works, when the allowlist holds only the role's Opus or Sonnet id; the writer and reviewer keep WebFetch (`CLAUDE_DENIED_TOOLS` denies only Monitor, Agent and Workflow) and the investigate agent depends on it, while the Supervisor's one-word try never exercises it — measure WebFetch under the one-model allowlist before adopting it, since a failure or silent model change there breaks or reprices web research in three roles.",
+  "passage": "       start with `\"availableModels\"` holding only their chosen model in",
+  "line": 282
+ },
+ {
+  "id": "model-choice#221",
+  "run": 26,
+  "finding": "Open choice: `models.toml` is read only from the local `main` of the script's own checkout, with no override; worktrees share that ref, and before landing `main` has no such file, so the Spec should say how the repository's tests and the lane's acceptance exercise reading, validation and refusal (for example, by building a scratch repository with its own `main`), since otherwise item 1's behaviour cannot be tested in the lane that builds it.",
+  "passage": "     The harness reads no repository setting, git config key or",
+  "line": 78
+ },
+ {
+  "id": "model-choice#222",
+  "run": 26,
+  "finding": "Open question: the Follow-up says idea row t-ah-20261127-015455 'is merged into this one's' (owner: make it a Follow-up 'up to merging'), but the Spec never names its own row and Scope item 7 lists no row merge; settle whether the merge is already done (then it is a Precondition) or is ledger work of this Spec (then Scope must state it), since otherwise the lane cannot tell whether to write it.",
+  "passage": "  prompt. The row is merged into this one's (owner, 2026-11-29:",
+  "line": 1223
+ },
+ {
+  "id": "model-choice#223",
+  "run": 26,
+  "finding": "Writing-rule violation: this Non-goal states required scheduling behaviour (no pass starts while the previous pass's update still runs) rather than an exclusion; that guarantee belongs in Scope item 6, which says only that the job 'runs one pass at a time' (line 558) and depends on it to drop `update_codex()`'s lock.",
+  "passage": "- Nothing starts a pass while an update of the previous pass is still",
+  "line": 1298
+ }
+]

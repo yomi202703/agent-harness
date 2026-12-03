@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261203-190209",
+  "question": "What does the investigate agent do with past decisions that bear on a choice it offers the owner?",
+  "choice": "Before it offers the owner a choice, it looks up the repository's decision units that bear on it, shows the owner each with its reason, and asks whether to keep or change it. The review is still given no decision unit.",
+  "rejected": [
+    "give the review the decision units - the review reads no repository history so that past decisions do not steer it"
+  ],
+  "unknown-then": "UNKNOWN",
+  "retrigger": "The owner finds the shown units a burden, or a choice is made against a decision the owner was not shown.",
+  "confirmation": "`grep -c \"look up the decision units\" scripts/investigate.py` prints 1",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; basis=owner 2026-12-03 「docsをbare agentに見せない理由て過去の意思決定に引っ張られないため、なんだよね。逆にinvestigateは過去の意思決定を引っ張ってownerに判断してもらうみたいな」; note=No measurement was made for this choice; kind=policy"
+}

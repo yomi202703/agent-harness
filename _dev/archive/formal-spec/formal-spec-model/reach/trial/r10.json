@@ -1,0 +1,263 @@
+{
+ "seconds": 267,
+ "findings": [
+  {
+   "label": "Consistent",
+   "finding": "`start` is to write \"every label of the checklist\" into the new Spec's `## Checklist`. By Terms, the checklist is the whole file of item 1, which holds two lists: the characteristics and the content items. Item 2 allows only the content items in `## Checklist`, and the form check refuses an added label. Case: built as written, `start` writes `Necessary`, `Appropriate` and the other characteristics into a new Spec. The form check then refuses that Spec at `checking`, even when every answer is filled in.",
+   "passages": [
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 147,
+     "text": "`scripts/investigate.py start` writes into the new Spec,\n   before its `## Constraints`, a `## Checklist` with every label of the\n   checklist and empty answers.",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 134,
+     "text": "A Spec's `## Checklist` holds only one list item\n   `- **LABEL**: ANSWER` for each content item, in the order of item 1;",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 69,
+     "text": "- the *checklist*: the one of item 1;",
+     "literal": true
+    }
+   ]
+  },
+  {
+   "label": "Consistent",
+   "finding": "Item 12 lists the decision units the work records: one for items 1, 2 and 6 to 8, one for items 3 to 5, and one for the `SPEC_RULES` sentence of item 10. None covers item 9. It then requires a relation saying that item 9 partly supersedes d-ah-20261129-122729. Case: the lane records the listed units and has no unit to carry that relation. Either the old decision stays in force against item 9, or the lane must invent a unit, with a provenance, that the Spec does not name.",
+   "passages": [
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 415,
+     "text": "The work records decision units, their provenance\n    stating the measurements in words, for: items 1, 2 and 6 to 8",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 431,
+     "text": "and that item 9 partly\n    supersedes d-ah-20261129-122729 (nothing changes in how bare-check\n    histories are kept).",
+     "literal": true
+    }
+   ]
+  },
+  {
+   "label": "Consistent",
+   "finding": "By Terms, a delivered finding belongs to a completed review, and only entries written after this work lands are completed reviews. So no finding of an older entry is delivered. Item 7 nevertheless sends the review \"every earlier delivered finding\", including those of entries written before this work. Case: an investigation open at landing has several old runs. By the Terms, its next review gets none of their findings. By item 7's parenthesis, it gets all of them as ungraded. The two builds send different prompts.",
+   "passages": [
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 287,
+     "text": "every earlier delivered finding\n     of the investigation with its id, grade, disposition and note,\n     grouped by run (those of entries written before this work as\n     ungraded)",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 85,
+     "text": "- a *completed review*: one that appended to `bare-history.json` an entry\n  carrying the fields of item 9, which only entries written after this\n  work lands carry;",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 90,
+     "text": "- a *delivered* finding: one of a completed review that item 7 does not\n  drop;",
+     "literal": true
+    }
+   ]
+  },
+  {
+   "label": "Robustness",
+   "finding": "A missing snapshot leaves an investigation with an open `major` finding stuck. Case: the latest completed review delivered a `major` finding, its snapshot is then lost, and the agent has fixed the Spec as the owner decided. T1, T4 and T7 refuse `changed`, `excluded` and `deferred`. `checking` stays refused `undisposed`, so no new review can make a new snapshot, and adoption is refused because the snapshot is missing. The only way out is `kept`, which would falsely record that the owner decided the Spec stays as it is. Items 5 and 7 let `checking` and the review go on without the snapshot, but this path never reaches them.",
+   "passages": [
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 454,
+     "text": "| T1 | open | `dispose --as changed` | the review's snapshot is missing | open | refuse: the review's snapshot is missing |",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 457,
+     "text": "| T4 | open | `dispose --as excluded` | the review's snapshot is missing | open | refuse: the review's snapshot is missing |",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 460,
+     "text": "| T7 | open | `dispose --as deferred` | the review's snapshot is missing | open | refuse: the review's snapshot is missing |",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 274,
+     "text": "`checking` is refused `undisposed` while\n   a delivered `major` finding of the latest completed review has no\n   disposition, and names those findings.",
+     "literal": true
+    }
+   ]
+  },
+  {
+   "label": "Robustness",
+   "finding": "A standalone `scripts/tlc.py DIR` that is killed leaves TLC running with nothing to stop it. TLC runs in a process group of its own, so it survives the death of its caller. The group is recorded only in an investigation's `status.json`, which the standalone run does not use. Item 10 tells the agent to avoid shell timeouts only for `checking` and `dispose`, not for `tlc.py`. Case: the agent's shell ends `tlc.py DIR` before the 5-minute limit on a model whose state space is too large. The JVM, with up to 2 GB of heap, runs on past the limit, its temporary files stay, and no later call knows to kill it. This contradicts \"leaves nothing behind\" and the 5-minute stop.",
+   "passages": [
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 259,
+     "text": "   - `scripts/tlc.py DIR`, run on its own, checks the model directory DIR\n     in the same way on a copy in a new temporary directory outside the\n     tree, with the configuration refusals above and without the `## Model`\n     comparison; it takes no lock, looks up and records no verdict, prints\n     TLC's output and the verdicts, leaves nothing behind, and exits 0 only\n     when every configuration passes.",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 218,
+     "text": "The group's id, its\n     leader's start time and command line are recorded in `status.json` while\n     it runs;",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 378,
+     "text": "    - to check the model with agent-harness's `scripts/tlc.py`, named by\n      its path, while writing it, to read TLC's counterexamples, and to\n      run `checking` and `dispose` where no shell timeout ends them",
+     "literal": true
+    }
+   ]
+  },
+  {
+   "label": "Robustness",
+   "finding": "The Spec settles a review that fails its three attempts, but not one that is killed. Case: the Mac restarts, or the `bare` process is killed, in the middle of a review. No entry is appended and `failed` is not recorded. The Spec does not say how `running` is told from a review that died, or what clears it. If the recorded state is trusted, `checking` is refused `running` and adoption is refused \"while a review runs\" for good. The Robustness answer names only a failed review.",
+   "passages": [
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 87,
+     "text": "A\n  review that fails its three attempts appends none and records `failed`\n  in `status.json`, as today;",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 203,
+     "text": "It\n   refuses, in this order, with reason `form`, `undisposed` (item 6),\n   `running`, `model`, then `unchanged`, removing the copy;",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 335,
+     "text": "refuse while a review runs, when the latest completed review's\n   snapshot is missing or differs from the current files",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 495,
+     "text": "- **Robustness**: item 5 (the copy, the limit, the process group, a\n  leftover copy or group)",
+     "literal": true
+    }
+   ]
+  },
+  {
+   "label": "Concurrency",
+   "finding": "The Concurrency answer points to item 8, but item 8 says nothing that keeps adoption's checks and its commit together. Items 5 and 6 name the investigation's directory lock for `checking`, `dispose` and `bare`. Item 8 names no lock, and does not say that the admission commit is made from the compared snapshot rather than from the files read again. Case: `adopt` finds the current files equal to the reviewed snapshot, and the investigate agent then saves an edit to the Spec or a model file before the admission commit reads them. Text that no review read and a model TLC never passed are admitted. A `checking` that starts a review between the check and the commit also slips past \"refuse while a review runs\".",
+   "passages": [
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 332,
+     "text": "8. **Adoption.** `scripts/investigate.py adopt`, and `scripts/todo_v3.py\n   admit` of a Spec not yet admitted",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 345,
+     "text": "The admission commit adds the model directory with the\n   Spec",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 492,
+     "text": "- **Concurrency**: items 5, 6 and 8 ([M13]);",
+     "literal": true
+    }
+   ]
+  },
+  {
+   "label": "Complete",
+   "finding": "The form check does not apply the `—`/`otherwise` rule to rows whose event is `Other` or `*`. The refusal covers only pairs over events \"other than `*` and `Other`\", and the next bullet asks only that such a row exist. Case: a state's only `Other` row has the condition `the lock is held`, with no `otherwise` row. The table passes the form check although it does not say what happens on an unnamed event when the lock is free. The review then takes the table as settled, so the undecided case gets through.",
+   "passages": [
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 163,
+     "text": "   - a pair of a current state and an event, over the table's current\n     states and the events its `event` column names other than `*` and\n     `Other`, has no rows, or rows not of the form above;",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 168,
+     "text": "   - a current state has neither an `Other` row, `Other` being the event\n     that stands for everything the table does not name, nor a `*` row,\n     or has both;",
+     "literal": true
+    }
+   ]
+  },
+  {
+   "label": "Correct",
+   "finding": "The guard against a constant entry replacing a property looks at every module in the directory, not at the modules the configuration checks. Item 4 puts independent protocols in one model directory. Case: `A.tla` declares `CONSTANT Done`, while the unrelated `B.tla` defines `Done` as its invariant, and `B.cfg` has `CONSTANT Done = TRUE`. Some module declares `Done` a constant and no `<-` is used, so the entry is not refused. As [M3] measured, it replaces B's failing invariant and turns it into a pass, which is what the refusal is meant to prevent.",
+   "passages": [
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 245,
+     "text": "when\n     a `CONSTANT` or `CONSTANTS` entry names what no module declares a\n     constant, or uses `<-`, since either can replace a property ([M3]);",
+     "literal": true
+    }
+   ]
+  },
+  {
+   "label": "System modes and states",
+   "finding": "The answer says the jar is written once and never changes, and on that ground gives it no state table. Item 11 says otherwise: a jar in place that does not match its checksum is removed and fetched again. Case: the jar on disk is corrupted after its first download. It then goes from present to removed to fetched again, which the answer says cannot happen.",
+   "passages": [
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 489,
+     "text": "The jar (item 11) and a recorded verdict (item 5)\n  are each written once and never change.",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 407,
+     "text": "a jar in place that does not match is removed\n    and fetched again.",
+     "literal": true
+    }
+   ]
+  },
+  {
+   "label": "Comprehensible",
+   "finding": "The Terms cite [M11] for how `bare` numbers runs today, but [M11] does not state the numbering. It says only that `bare` reads `bare-history.json` in order to append. The numbering, with its source line, is the last sentence of [M3], a measurement about TLC. A reader who follows the reference does not find the fact that the snapshot's RUN number rests on.",
+   "passages": [
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 81,
+     "text": "one more than the number of entries of `bare-history.json`,\n  read under the lock, as `bare` numbers runs today ([M11])",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 553,
+     "text": "`bare` numbers a run one more than the entries already in\n  `bare-history.json` (`scripts/investigate.py` line 658).",
+     "literal": true
+    }
+   ]
+  },
+  {
+   "label": "Stated once",
+   "finding": "Item 13 states that its material is in this investigation's worktree and that the lane uses that worktree, citing docs/specs/branch-lanes.md item 4. The Assumptions and dependencies answer states the same fact again in full, with the same citation, instead of only referring to item 13. If where the material lives changes, both places must be edited.",
+   "passages": [
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 443,
+     "text": "Both are in this\n    investigation's worktree, which the lane uses (docs/specs/branch-lanes.md\n    item 4).",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 482,
+     "text": "the lane using this investigation's worktree, which holds the\n  material of item 13 (docs/specs/branch-lanes.md item 4).",
+     "literal": true
+    }
+   ]
+  }
+ ]
+}

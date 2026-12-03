@@ -1,0 +1,22 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 107 and seed -6765886207344838145 with 1 worker on 10 cores with 7282MB heap and 64MB offheap memory [pid: 69577] (Mac OS X 26.4.1 aarch64, Amazon.com Inc. 11.0.30 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file _dev/explore/formal-spec-model/v3/Review.tla
+Parsing file /private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/Naturals.tla
+Semantic processing of module Naturals
+Semantic processing of module Review
+Starting... (2026-12-02 23:35:30)
+Implied-temporal checking--satisfiability problem has 1 branches.
+Computing initial states...
+Computed 2 initial states...
+Finished computing initial states: 4 distinct states generated at 2026-12-02 23:35:31.
+Progress(11) at 2026-12-02 23:35:31: 2,444 states generated, 916 distinct states found, 0 states left on queue.
+Checking temporal properties for the complete state space with 916 total distinct states at (2026-12-02 23:35:31)
+Finished checking temporal properties in 00s at 2026-12-02 23:35:31
+Model checking completed. No error has been found.
+  Estimates of the probability that TLC did not check all reachable states
+  because two distinct states had the same fingerprint:
+  calculated (optimistic):  val = 7.6E-14
+2444 states generated, 916 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 11.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 5 and the 95th percentile is 3).
+Finished in 00s at (2026-12-02 23:35:31)

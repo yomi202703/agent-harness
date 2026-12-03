@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261203-185650",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/formal-spec.md: Check by a script, before a review runs, each fact a Spec states about the tree: a path, a field, or what a script does, cited with its file and line.",
+  "summary_date": "2026-12-03"
+}

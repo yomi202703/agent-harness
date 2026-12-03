@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261203-185654",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/formal-spec.md: Give the Spec form a heading for the end-to-end runs a lane makes of what it builds, and have lanes make them.",
+  "summary_date": "2026-12-03"
+}

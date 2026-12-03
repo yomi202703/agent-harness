@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261203-185653",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/formal-spec.md: Mark each Scope item with whether what it names exists, is new or is removed, in a form the Spec form check can check.",
+  "summary_date": "2026-12-03"
+}

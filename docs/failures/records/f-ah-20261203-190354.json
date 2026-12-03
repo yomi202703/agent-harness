@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261203-190354",
+  "premise": "The formal-spec lane can record the supersedes relation for d-ah-20261105-190431 that item 6 of its Spec asks for, and finish with the repository's common check passing, using only the edits a lane worker may make.",
+  "source": "docs/specs/formal-spec.md, Scope item 6 and the first item of Constraints",
+  "broke": "With the relation written in the lane's worktree, python3 scripts/check.py passed 34 of 35 commands, and scripts/check_superseded_citations.py failed on docs/rows/20261203-142430.json, the current record of idea row t-ah-20261203-142429, which cites d-ah-20261105-190431 without its successor, while the worker brief reserves TODO writes to the controller.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-03; actor=claude; model=claude-sonnet-5-5; kind=lane; observed=2026-12-03; git=bea5e0bf1@investigate-formal-spec; run=check.py in lane 225709-1 round 1"
+}

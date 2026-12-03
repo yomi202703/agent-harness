@@ -1,0 +1,46 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 34 and seed 4315570789919434125 with 1 worker on 10 cores with 7282MB heap and 64MB offheap memory [pid: 66165] (Mac OS X 26.4.1 aarch64, Amazon.com Inc. 11.0.30 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file _dev/explore/formal-spec-model/v2/RowEnd.tla
+Parsing file /private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/Naturals.tla
+Semantic processing of module Naturals
+Semantic processing of module RowEnd
+Starting... (2026-12-02 05:27:00)
+Implied-temporal checking--satisfiability problem has 1 branches.
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-02 05:27:00.
+Error: Invariant KeptBeforeGone is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ kept = "none"
+/\ crashes = 0
+/\ phase = [remove |-> "idle", closed |-> "idle"]
+/\ mat = "present"
+
+State 2: <Start line 43, col 3 to line 45, col 37 of module RowEnd>
+/\ kept = "none"
+/\ crashes = 0
+/\ phase = [remove |-> "copying", closed |-> "idle"]
+/\ mat = "present"
+
+State 3: <Copy line 49, col 3 to line 55, col 31 of module RowEnd>
+/\ kept = "partial"
+/\ crashes = 0
+/\ phase = [remove |-> "copying", closed |-> "idle"]
+/\ mat = "present"
+
+State 4: <Copy line 49, col 3 to line 55, col 31 of module RowEnd>
+/\ kept = "partial"
+/\ crashes = 0
+/\ phase = [remove |-> "removing", closed |-> "idle"]
+/\ mat = "present"
+
+State 5: <Remove line 66, col 3 to line 69, col 32 of module RowEnd>
+/\ kept = "partial"
+/\ crashes = 0
+/\ phase = [remove |-> "finished", closed |-> "idle"]
+/\ mat = "gone"
+
+37 states generated, 23 distinct states found, 11 states left on queue.
+The depth of the complete state graph search is 5.
+The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 5 and the 95th percentile is 5).
+Finished in 00s at (2026-12-02 05:27:00)

@@ -1,0 +1,9 @@
+<<[l1 |-> "r1", l2 |-> "r1"], FALSE>>
+<<[l1 |-> "r1", l2 |-> "r2"], TRUE>>
+<<[l1 |-> "r1", l2 |-> "none"], TRUE>>
+<<[l1 |-> "r2", l2 |-> "r1"], TRUE>>
+<<[l1 |-> "r2", l2 |-> "r2"], FALSE>>
+<<[l1 |-> "r2", l2 |-> "none"], TRUE>>
+<<[l1 |-> "none", l2 |-> "r1"], TRUE>>
+<<[l1 |-> "none", l2 |-> "r2"], TRUE>>
+<<[l1 |-> "none", l2 |-> "none"], TRUE>>

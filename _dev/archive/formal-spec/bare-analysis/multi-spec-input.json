@@ -1,0 +1,457 @@
+[
+ {
+  "id": "multi-spec#1",
+  "run": 1,
+  "finding": "Preconditions says farm-rebuild's row has already landed on main, but the Scope's opening calls it work to build on 'once it has landed', and the owner's note says this work comes after it. Preconditions may only record completed work, and what main holds can be checked during the investigation. Question to settle: has t-ah-20261124-171211 actually landed, with `harness/farm/adopt.py` and the Supervisor's adoption request on main? If it hasn't, the Spec depends on a precondition that is false.",
+  "passage": "- farm-rebuild's row t-ah-20261124-171211 has landed on main, with",
+  "line": 101
+ },
+ {
+  "id": "multi-spec#2",
+  "run": 1,
+  "finding": "The number N is checked for collisions only when the Spec is added, not again at adoption, and the check never looks at main's `docs/specs/`. Between `--add` and `/adopt`, someone can run `start --name NAME-N`, which creates `_dev/explore/NAME-N/` and branch `investigate/NAME-N`, or a `docs/specs/NAME-N.md` can land on main. Either one breaks item 4: `git worktree add -b` refuses a branch that already exists, and merging main brings in a tracked `docs/specs/NAME-N.md` that clashes with the file being moved. Question to settle: does `start` refuse names recorded in another investigation's `parts`, and does adoption check the names again? Without one of these, adoption can fail partway, and the Non-goals leave a partial adoption unresolved.",
+  "passage": "   the smallest N from 2 up such that no Spec `parts` records is",
+  "line": 22
+ },
+ {
+  "id": "multi-spec#3",
+  "run": 1,
+  "finding": "Each `investigate/NAME-N` branch starts at the merged commit of `investigate/NAME`, so it carries every commit `investigate/NAME` has beyond main. That conflicts with the statement that each lane's PR carries only its own Spec, admission and implementation, unless `investigate/NAME` has no commits of its own at that point. Question to settle: confirm from farm-rebuild's adoption steps that `investigate/NAME` matches the selected main when the branches are made, or start the added branches from the selected main instead.",
+  "passage": "   - for each added Spec, create branch `investigate/NAME-N` at that",
+  "line": 63
+ },
+ {
+  "id": "multi-spec#4",
+  "run": 1,
+  "finding": "Each admission commits its own row, decision unit and `after` rows on its own branch, and the PRs land independently in parallel. If the ledger keeps rows or relations in a shared append-only file, the second PR to land will hit a merge conflict there. Comparable designs either sequence merges or give parallel work file areas that don't overlap. Question to settle: where does `todo_v3.py admit` write, and do several admissions on sibling branches merge cleanly in any landing order? If they don't, 'lands on its own' fails for every lane after the first.",
+  "passage": "     commits its own row, decision unit and one `after` row per item of its",
+  "line": 73
+ },
+ {
+  "id": "multi-spec#5",
+  "run": 1,
+  "finding": "SPEC_RULES only requires that sibling Specs don't rely on or contradict each other. It says nothing about overlapping files, yet the lanes run in parallel and land independently. Two Specs that edit the same file (a shared SKILL.md or script, for example) will conflict when the later PR lands. Comparable designs give parallel tasks file areas that don't overlap, or run such tasks in sequence. Question to settle: should the brief and the bare check also require, or at least flag, sibling Specs whose Scopes name the same files?",
+  "passage": "   the others, so no Spec's Scope relies on another Spec of the same",
+  "line": 40
+ },
+ {
+  "id": "multi-spec#6",
+  "run": 1,
+  "finding": "The new SPEC_RULES text says each Spec 'holds its own `## Non-goals` and `## Follow-ups`'. That reads as requiring a Follow-ups heading in every Spec, but the writing rules say to omit the heading when there is no such work.",
+  "passage": "   its own `## Non-goals` and `## Follow-ups`.",
+  "line": 42
+ },
+ {
+  "id": "multi-spec#7",
+  "run": 1,
+  "finding": "Work that needs a sibling Spec's work first is to stay a Follow-ups item, but the Spec doesn't say whose Follow-ups it goes in. An `after` row becomes an idea once the row of the Spec holding it is done. If it sits under the dependent Spec rather than the one it waits for, it can become ready before the work it needs has landed. Question to settle: does the brief tell the agent to put such work under the Follow-ups of the Spec it depends on?",
+  "passage": "- No order or dependency between the Specs of one investigation: work that",
+  "line": 122
+ },
+ {
+  "id": "multi-spec#8",
+  "run": 1,
+  "finding": "Item 5 says the added Specs, which are untracked files, go with the investigation's worktree when the row ends unadopted. However, `git worktree remove` refuses a worktree that has untracked files unless `--force` is used. Question to settle: confirm that the existing cleanup for an unadopted row force-removes the worktree. If it doesn't, the extra untracked Specs stop that cleanup.",
+  "passage": "   row, as today. Before adoption the added Specs are untracked files in the",
+  "line": 88
+ },
+ {
+  "id": "multi-spec#9",
+  "run": 1,
+  "finding": "Item 3 changes `idle`, `bare`, `render_spec`, the ledger review prompt and the bare record, but names a file only for the investigation review (`skills/barecheck/reference/check.md`). This breaks the writing rule that Scope names the relevant files.",
+  "passage": "   2026-11-29: 全Specをまとめて1回). `idle` and `bare` read every Spec from",
+  "line": 44
+ },
+ {
+  "id": "multi-spec#10",
+  "run": 2,
+  "finding": "Scope says the work builds on farm-rebuild \"once it has landed\", which reads as if it has not landed yet, while Preconditions says the row has already landed on main. The investigation should confirm on main whether row t-ah-20261124-171211 and `harness/farm/adopt.py` are there before the Spec relies on them. If they are not, this is not completed outside work yet, and the Spec cannot be adopted.",
+  "passage": "- farm-rebuild's row t-ah-20261124-171211 has landed on main, with",
+  "line": 123
+ },
+ {
+  "id": "multi-spec#11",
+  "run": 2,
+  "finding": "When `adopt.py check` refuses a number, the fix it gives is that the owner removes that Spec and adds it again. But `--remove` deletes the file and `--add` writes a fresh copy of the template, so the written Spec is lost. Item 2 also says only the agent runs `spec`, at the owner's request, and the remove/add cycle forces a new bare check. Item 4 needs to say how the Spec's content moves to a new number, for example by renumbering in place.",
+  "passage": "`docs/specs/NAME-N.md`; the owner then removes that Spec and adds it",
+  "line": 80
+ },
+ {
+  "id": "multi-spec#12",
+  "run": 2,
+  "finding": "The `--add` numbering does not exclude two things `adopt.py check` refuses: a worktree `investigate-NAME-N` that exists, and a `docs/specs/NAME-N.md` that reached the current main after the investigation's worktree branched. So the \"free number\" the remove/add fix picks can be the same refused N again. Should the numbering apply the same conditions as the adoption check, reading the current main?",
+  "passage": "the smallest N from 2 up such that no Spec `parts` records is",
+  "line": 22
+ },
+ {
+  "id": "multi-spec#13",
+  "run": 2,
+  "finding": "`start` refuses a NAME that another investigation's `parts` records, but that `status.json` lives in `_dev/explore/NAME/`, which belongs to the idea row and is removed with that row's material. Meanwhile the `investigate/NAME-N` branch, the lane and later `docs/specs/NAME-N.md` on main stay. Should `start` also refuse a NAME when the branch `investigate/NAME`, the worktree `investigate-NAME` or `docs/specs/NAME.md` on main already exists? Without that, a later `start NAME-2` can collide with a running or landed lane.",
+  "passage": "start` also refuses a NAME whose `docs/specs/NAME.md` the `parts` of",
+  "line": 32
+ },
+ {
+  "id": "multi-spec#14",
+  "run": 2,
+  "finding": "Lanes for added Specs get the branch `investigate/NAME-N` and the worktree `investigate-NAME-N`, the naming investigations use, but they have no investigation `_dev/explore/NAME-N/`. The Spec does not settle whether any existing tool (row_material.py, open_lane.py, investigate.py, the branch-lanes adoption path) treats an `investigate/` branch or `investigate-` worktree as an investigation. If one does, it could look for that investigation's status or force-remove the worktree as an unadopted investigation. Which naming should these lanes use, and is it confirmed that those tools key on the row rather than the branch prefix?",
+  "passage": "- for each added Spec, create branch `investigate/NAME-N` at the",
+  "line": 83
+ },
+ {
+  "id": "multi-spec#15",
+  "run": 2,
+  "finding": "Every admission commits a row, a decision unit and `after` rows to the ledger on its own branch, back to back in one adoption, and the lanes then land in any order. The Spec does not confirm two premises. First, that row and unit IDs stay unique across admissions made within the same second (IDs like t-ah-20261124-171211 look second-resolution). Second, that ledger additions from parallel branches merge without conflict. The bare same-file check only looks at files named in Scopes, so it never catches these shared ledger files. Comparable parallel-worktree setups report that shared files conflict at merge time.",
+  "passage": "commits its own row, decision unit and one `after` row per item of its",
+  "line": 93
+ },
+ {
+  "id": "multi-spec#16",
+  "run": 2,
+  "finding": "Every added Spec's admission gets the owner's `/adopt` arguments exactly as typed. The Spec does not settle whether every argument `/adopt` accepts can apply the same way to several rows. If some argument is per-row (a title, priority or note), it would be copied into every row. Which arguments apply to all rows, and which apply only to the idea row's Spec?",
+  "passage": "--spec docs/specs/NAME-N.md` with the owner's `/adopt` arguments as",
+  "line": 91
+ },
+ {
+  "id": "multi-spec#17",
+  "run": 2,
+  "finding": "This Non-goal relies on branch-lanes' behaviour (`## Next step of` left out of adoptions from an investigation's branch), but Preconditions does not record branch-lanes as landed work. Scope also never says whether the bare check, `adopt.py check` or `todo_v3.py admit` refuses an added Spec that contains `## Next step of`, or whether the existing branch-lanes handling already covers added Specs.",
+  "passage": "- No added Spec with `## Next step of`, as branch-lanes leaves that out of",
+  "line": 150
+ },
+ {
+  "id": "multi-spec#18",
+  "run": 2,
+  "finding": "Non-goals is meant to hold exclusions only, but this item also states positive behaviour: a failed step of a partial adoption is an ESCALATION as farm-rebuild makes it. Likewise, \"a Spec not wanted is removed before `/adopt NAME`\" (line 147) prescribes behaviour. Behaviour like this belongs in Scope.",
+  "passage": "undone by this work; its failed step is an ESCALATION as farm-rebuild",
+  "line": 154
+ },
+ {
+  "id": "multi-spec#19",
+  "run": 2,
+  "finding": "The Spec replaces the one-Spec, one-row, one-lane investigation and adoption behaviour but names only three SKILL.md files (plus `check.md` in item 3) to rewrite. The investigation should confirm by reading main that no other `.md` file outside `docs/decisions/`, `docs/specs/` and `_dev/` describes the old behaviour, for example the `scripts/investigation-spec.md` template the added Specs are written from, harness docs or a README. Any such file must be named for rewriting.",
+  "passage": "6. `skills/investigate/SKILL.md`, `skills/barecheck/SKILL.md` and",
+  "line": 114
+ },
+ {
+  "id": "multi-spec#20",
+  "run": 3,
+  "finding": "The adoption creates every `investigate/NAME-N` branch and worktree and moves each added Spec out of the investigation's worktree before `admit` runs, so an admission refusal leaves those branches and moved files in place. After that, the item-4 `check` refuses every later adoption because `investigate/NAME-N` exists, and the `--renumber` remedy it prescribes cannot work because the investigation's worktree no longer holds `docs/specs/NAME-N.md`. Today a refused admission does not leave the investigation stuck like this. The question to settle is whether the branches are created after every admission check has passed, or are undone when the adoption is refused.",
+  "passage": "   - After `merge` has merged the selected main into `investigate/NAME`, for",
+  "line": 95
+ },
+ {
+  "id": "multi-spec#21",
+  "run": 3,
+  "finding": "Each admission commits its own row, so if a later added Spec's `todo_v3.py admit` is refused after earlier ones have committed, the Scope calls it \"a refusal of the adoption as `admit` makes one today\" even though rows are already admitted. That is the partial adoption the Non-goals exclude (\"No adoption of part of an investigation's Specs\"). The question to settle is whether every Spec's admission checks (form, digest, the `--spec` match against `status.json`) run before any row is committed, because otherwise an ordinary refusal produces a partial adoption that nothing resumes or undoes.",
+  "passage": "     review's record. A refused admission is a refusal of the adoption as",
+  "line": 115
+ },
+ {
+  "id": "multi-spec#22",
+  "run": 3,
+  "finding": "Item 4 admits every added Spec \"as a new row\" and opens a new lane for it. The Non-goal says a Spec with `## Next step of` is neither admitted nor refused differently from today, but today such a Spec goes to an existing row's lane, not a new row and lane. So the Scope requires the excluded case to be handled differently from today, unless `--add`, the review or `adopt.py check` refuses an added Spec that has `## Next step of`. The question to settle is which of these happens, because a Next-step Spec admitted as a new parallel lane breaks the rule that the work belongs to that row's lane.",
+  "passage": "- A Spec of the investigation that has `## Next step of` is not covered:",
+  "line": 202
+ },
+ {
+  "id": "multi-spec#23",
+  "run": 3,
+  "finding": "The Scope does not say whether the behaviour stated for `harness/farm/row_material.py` (finding an investigation by `idea_row`) and for `scripts/land_records.py` (refusing an `investigate/` branch) already exists or must be built. If either must change, that conflicts with the Scope's statement that row-material removal is unchanged and with the Non-goal that this work changes nothing farm-rebuild built outside the adoption. The question to settle is whether these two files are part of the work, because the lane needs to know whether to edit them.",
+  "passage": "   No tool treats a branch named `investigate/` or a worktree named",
+  "line": 131
+ },
+ {
+  "id": "multi-spec#24",
+  "run": 3,
+  "finding": "The free-number test for `spec --add` and `--renumber` checks \"the selected main\", but that term comes from the Supervisor's adoption, and these commands run earlier, from the agent's worktree or the main checkout. The question to settle is which ref they read (local `main`, a freshly fetched `origin/main`, or the ref the investigation started from), because a stale ref lets a number pass at add time that `adopt.py check` later refuses, which forces a renumber and another full review.",
+  "passage": "   worktree, the selected main holds no `docs/specs/NAME-N.md`, no",
+  "line": 24
+ },
+ {
+  "id": "multi-spec#25",
+  "run": 3,
+  "finding": "Same-file overlap between parallel lanes is caught only when two Scopes name the same file, but lanes often touch files their Scopes do not name. Comparable parallel-worktree tools also compare each worktree's actual changed files against the base before merging. The question to settle is whether a lane's landing (or the Supervisor) checks its diff against its sibling lanes' diffs, or whether the review's check by named files is accepted as the only guard, because a missed overlap shows up as a conflict or a silent behaviour break in whichever lane lands later.",
+  "passage": "   reports, as a `contradiction`, a Spec that relies on another Spec of the",
+  "line": 68
+ },
+ {
+  "id": "multi-spec#26",
+  "run": 3,
+  "finding": "Nothing limits how many Specs one investigation may add, and the adoption opens every lane at once, each starting its first round right away. The question to settle is whether the Supervisor caps the number of concurrently running lanes, or the number of added Specs, because each lane runs its own agent rounds and opening them all at once can exceed session, rate or cost limits that one lane at a time never reached.",
+  "passage": "   The lanes run in parallel, and none waits for another (owner, 2026-11-29:",
+  "line": 121
+ },
+ {
+  "id": "multi-spec#27",
+  "run": 4,
+  "finding": "Design gap: the same-file `design-gap` rule fires on any file two Scopes name, but Scopes also name files they only read or cite. This Spec itself names `harness/farm/row_material.py` and `scripts/land_records.py` and says neither changes. Question to settle: should the rule count only files a Scope changes? It matters because otherwise sibling Specs that both cite a shared resolver or script draw design-gap findings, and each one costs a review round or forces a Preconditions entry, even though their lanes cannot meet at landing.",
+  "passage": "Specs of the same investigation whose Scopes name the same file, since",
+  "line": 72
+ },
+ {
+  "id": "multi-spec#28",
+  "run": 4,
+  "finding": "Open choice: the brief changes in item 2 add sibling-independence rules to `SPEC_RULES`, but they do not say that two Specs of one investigation should not name the same file. They also do not say how to record the owner's choice in `## Preconditions` to keep both changes in separate lanes, which is the exemption item 3 gives the review. Question to settle: should `SPEC_RULES` state the same-file rule and its Preconditions exemption? It matters because otherwise the agent learns the rule only from review findings, and every investigation that splits work pays an extra review round.",
+  "passage": "in place of the one prepared file they name today, and `SPEC_RULES` adds",
+  "line": 53
+ },
+ {
+  "id": "multi-spec#29",
+  "run": 4,
+  "finding": "Open choice: an added Spec that has `## Next step of` is refused only at `adopt.py check`. The form check that `state ... checking` runs on each Spec (item 3) is not asked to flag it, although whether a Spec is an added one is known from `parts` at that point. Question to settle: should `state ... checking` (or `spec_form_breaks` for added Specs) report it as a form break? It matters because the defect would then be found before the review, not after a reviewed adoption that the owner must redo with another edit and review.",
+  "passage": "Specs has completed. It also refuses, naming it, an added Spec that has",
+  "line": 97
+ },
+ {
+  "id": "multi-spec#30",
+  "run": 4,
+  "finding": "Conflict: the Non-goal says a refused admission is an implementation defect because 'once the review has read the Specs, no admission is expected to be refused'. But `docs/specs/NAME.md` with `## Next step of` is still 'admitted or refused as today'. That refusal depends on the named row's state, which the review cannot see. Item 4 creates the added Specs' branches and worktrees, and moves their files out of the investigation's worktree, before `admit` runs. So an expected refusal leaves orphan `investigate/NAME-N` branches, and the investigation's worktree no longer holds the reviewed Specs. Question to settle: should that refusal be checked in `adopt.py check`, or the branches created only after `NAME.md` is admitted?",
+  "passage": "- After `merge` has merged the selected main into `investigate/NAME`, for",
+  "line": 100
+ },
+ {
+  "id": "multi-spec#31",
+  "run": 4,
+  "finding": "Writing-rule violation: `## Non-goals` must hold exclusions only, but this item states positive behaviour that belongs in Scope: 'is admitted or refused as today; only an added Spec with it is refused'. The item at line 216 does the same: 'a lane that meets a sibling's change at landing takes in main as any lane does today'.",
+  "passage": "- `docs/specs/NAME.md` with `## Next step of` is admitted or refused as",
+  "line": 207
+ },
+ {
+  "id": "multi-spec#32",
+  "run": 4,
+  "finding": "Missing premise: the free-N checks in item 1 and the refusal in `adopt.py check` look only at local branches and worktrees (and at `docs/specs/NAME-N.md` on the selected main). They do not check whether the hosting service already holds a branch `investigate/NAME-N`, for example one left by a closed, unmerged PR. Each added lane's PR is pushed from that branch name. Question to settle: should 'branch exists' include the hosted remote's branches? It matters because a lingering remote branch would make the lane's push fail as non-fast-forward, or attach the new work to a stale branch, after the adoption has already admitted the row.",
+  "passage": "branch `investigate/NAME-N` exists and no worktree `investigate-NAME-N`",
+  "line": 29
+ },
+ {
+  "id": "multi-spec#33",
+  "run": 5,
+  "finding": "Open premise: Scope says each `investigate-NAME-N` worktree \"is removed as any lane's\" while `harness/farm/row_material.py` stays unchanged and finds investigation worktrees only through the `idea_row` of a `status.json`. Settle which record row-material removal and lane closing use to find and remove a worktree named `investigate-NAME-N`, and its branch `investigate/NAME-N`, when that worktree was created by the adoption and not by the lane's own opening. This matters because, without such a record, dropping or closing an added row leaves its worktree and branch behind, and those leftovers keep number N in use for item 1's free check and item 4's adoption check.",
+  "passage": "worktree is its lane's worktree and is removed as any lane's.",
+  "line": 149
+ },
+ {
+  "id": "multi-spec#34",
+  "run": 5,
+  "finding": "Open premise: the free-number check and the adoption refusal test whether \"the branch `investigate/NAME-N` exists\" without saying whether a branch on the hosting service counts. Settle whether a remote `investigate/NAME-N` (for example one left by an earlier dropped lane, which GitHub keeps unless head branches are deleted automatically) makes N taken. This matters because the lane must push that branch and open a PR from it, and a stale remote branch with that name would make the push or the PR fail or point at the wrong history after the adoption has already admitted rows, which the Non-goals say is not resumed or undone.",
+  "passage": "added Spec, the branch `investigate/NAME-N` or the worktree",
+  "line": 97
+ },
+ {
+  "id": "multi-spec#35",
+  "run": 5,
+  "finding": "Writing-rule gap: the new adoption step that creates each `investigate/NAME-N` branch and worktree and moves `docs/specs/NAME-N.md` into it does not name the file or command that performs it, unlike the neighbouring steps (`adopt.py check`, `merge`, `admit`, `close-tab`, `contract`). Settle whether it is a new `harness/farm/adopt.py` subcommand, part of `merge`, or Supervisor code in `harness/supervisor/farm.py`. This matters because the rules require Scope to name the relevant files, and the answer decides which part reports a failed step as an ESCALATION.",
+  "passage": "- After `merge` has merged the selected main into `investigate/NAME`, for",
+  "line": 102
+ },
+ {
+  "id": "multi-spec#36",
+  "run": 5,
+  "finding": "Open choice: with several rows adopted at once, `contract` picks a lane name for each row back to back, but the Spec does not say how those names are kept distinct. In particular it does not say what happens when an earlier sibling's lane is not yet open, for instance because its open was refused and is waiting on an ESCALATION. Settle whether all contracts are written before any lane is opened or each contract is followed by its open, and what stops two sibling contracts from choosing the same lane name. This matters because today `contract` is only ever written for the single idea row, so any check against already-open lanes may not see a sibling's name that has been chosen but not yet opened.",
+  "passage": "`contract` chooses that row's lane name and writes its contract, as it",
+  "line": 125
+ },
+ {
+  "id": "multi-spec#37",
+  "run": 5,
+  "finding": "Open premise: Scope states that `harness/farm/row_material.py` and `scripts/land_records.py` do not change. However, the added rows are rows whose worktrees and branches carry the `investigate-` / `investigate/` names without being any investigation's `idea_row`. Settle whether farm-rebuild's lane-closing and row-drop paths already handle a lane worktree that neither tool treats as an investigation, or whether one of these files must change after all. This matters because Scope rules out changing them, so if a change is needed the lane cannot finish within its own Scope.",
+  "passage": "these branches to their lanes' PRs; neither file changes in this work.",
+  "line": 143
+ },
+ {
+  "id": "multi-spec#38",
+  "run": 6,
+  "finding": "git's source (builtin/worktree.c, add()) creates the -b branch before add_worktree() runs check_candidate_path(), so when worktree `investigate-NAME` exists with files in it but the branch does not, `git worktree add -b` leaves a stray `investigate/NAME` branch that blocks a later `start` of that NAME, and an existing empty directory is not refused at all; the Spec needs to settle whether `start` checks the path itself before running git or removes the branch git leaves behind.",
+  "passage": "`git worktree add -b`, which fails before `start` writes anything.",
+  "line": 45
+ },
+ {
+  "id": "multi-spec#39",
+  "run": 6,
+  "finding": "The premise that the last part of each admitted row's id differs for every row one adoption admits does not hold, because the idea row's id was claimed when the investigation started (e.g. t-ah-20261124-171211) and the new rows' ids are claimed at adoption, so their last parts (times of day) can coincide; the Spec should settle whether the 'skips a name a lane record already holds' rule is the guarantee it relies on, and what name is chosen instead, especially when an earlier row's open was refused and may have left no lane record.",
+  "passage": "id, which differs for every row one adoption admits, and skips a name a",
+  "line": 132
+ },
+ {
+  "id": "multi-spec#40",
+  "run": 6,
+  "finding": "The Spec does not say whether `contract` and `open_lane.py` change or how they find a row that is not the investigation's idea row: today they act on the idea row and its `investigate/NAME` branch, and the Spec says only 'as it does for the idea row today' and gives `open_lane.py` without its directory; this matters because if they key on the idea row, the new lanes would not record their `investigate-NAME-N` worktree or get their branch renamed, and closing the lane or removing the row's material would not remove that worktree and branch.",
+  "passage": "as it does for the idea row today, and `open_lane.py` opens that lane",
+  "line": 129
+ },
+ {
+  "id": "multi-spec#41",
+  "run": 7,
+  "finding": "Conflict with the Non-goals: Scope says the Supervisor refuses another adoption of the same investigation only \"while it holds any lane of this one\", which implies it accepts one once it holds none (for example after a failed `admit`, before any lane opens, or after every lane has closed). The Non-goals exclude any second adoption of the same investigation (line 226). Scope should state a refusal that matches that exclusion.",
+  "passage": "refuses another adoption of the same investigation while it holds any",
+  "line": 157
+ },
+ {
+  "id": "multi-spec#42",
+  "run": 7,
+  "finding": "Open premise: the Spec doesn't say where the ids and worktrees of the rows that `admit` creates for added Specs are recorded. Today `contract` reads the idea row and worktree from `status.json`, and the open-lane step reads them from the adoption request, but neither holds the new rows. Question to settle: what record lets `contract`, each open-lane run and an ESCALATION's reopen find every admitted row and its worktree, including after a Supervisor restart partway through? Without one, these steps cannot find the rows they act on.",
+  "passage": "- `close-tab` closes the agent's tab once; then `contract`, one step,",
+  "line": 130
+ },
+ {
+  "id": "multi-spec#43",
+  "run": 7,
+  "finding": "Open choice: the rule puts later work that needs another Spec's work into that Spec's `## Follow-ups`, so the resulting `after` row waits for one row only. Question to settle: where does integration work go when it needs two or more sibling Specs' work first? Splitting work into parallel parts often leaves exactly this kind of joining work, and an `after` row that waits for one sibling can start before the other has landed.",
+  "passage": "and later work that needs another Spec's work first is a `## Follow-ups`",
+  "line": 61
+ },
+ {
+  "id": "multi-spec#44",
+  "run": 7,
+  "finding": "Missing premise: sibling lanes start from the same main commit, run in parallel and land one after another. A PR that passed its checks against the old main can break main once a sibling has landed, even when the two change different files. GitHub's merge-queue documentation describes this as the reason to test each PR against the latest base plus the PRs ahead of it. Question to settle: does farm-rebuild's unchanged landing re-verify a lane against the main that already holds its landed siblings? Specs from one investigation are more closely coupled than unrelated lanes, so this matters more here.",
+  "passage": "The lanes run in parallel, and none waits for another (owner, 2026-11-29:",
+  "line": 149
+ },
+ {
+  "id": "multi-spec#45",
+  "run": 7,
+  "finding": "Open choice: the open-lane step runs \"for each admitted row in turn\", and the Spec only says that a refused open leaves the other rows' names and contracts as they are. Question to settle: after one row's open is refused, does the Supervisor go on to open the remaining rows, or stop until that ESCALATION is answered? The answer decides whether independent lanes sit unopened behind one failure, which the requirement that \"none waits for another\" suggests they should not.",
+  "passage": "refused open leaves the other rows' names and contracts as they are.",
+  "line": 142
+ },
+ {
+  "id": "multi-spec#46",
+  "run": 7,
+  "finding": "Writing-rule violation: `## Non-goals` holds exclusions only, but this item also states a positive rule (\"work that needs another Spec's work first stays a `## Follow-ups` item\"). That rule belongs in Scope, where item 2 already states it.",
+  "passage": "- No order or dependency between the Specs of one investigation: work that",
+  "line": 224
+ },
+ {
+  "id": "multi-spec#47",
+  "run": 8,
+  "finding": "Open choice: Scope changes the adoption request from one row, worktree, lane and contract to one entry per row, and the Supervisor's registry keeps requests across restarts, but it does not say that the one-row form is removed or what happens to a request still saved in that form when this lands. The question to settle is whether the new Supervisor converts an in-flight one-row request into a single entry, refuses it, or can assume none exists. It matters because a restart after deploy would otherwise read a registry format that no code handles any more.",
+  "passage": "contract once `contract` has chosen them, where today the request holds",
+  "line": 131
+ },
+ {
+  "id": "multi-spec#48",
+  "run": 8,
+  "finding": "Conflict and open choice: item 4 makes a failed `parts` run, and any failed step after it, 'an ESCALATION, as today', but the Non-goals say an adoption that stops after creating the added Specs' branches or admitting some Specs 'is not resumed or undone'. The question to settle is what the answer to that ESCALATION does: end the request, or rerun the step. If it reruns the step, `parts` and `admit` must skip branches, worktrees and admissions already made, because `git worktree add -b` refuses an existing branch. This matters because today's ESCALATION answer for a failed step may itself be a resume, which the Non-goal excludes.",
+  "passage": "`admit`, a failed run of it being a failed step like the others',",
+  "line": 108
+ },
+ {
+  "id": "multi-spec#49",
+  "run": 8,
+  "finding": "Internal conflict: the Scope preamble says an investigation that adds no Spec behaves as it does today. Item 1, though, adds new `start` refusals that apply to every investigation: an existing `investigate/NAME` branch, an existing `investigate-NAME` worktree path, and a NAME that another investigation's `parts` records. Item 4 also changes the request shape for every adoption. So an investigation with no added Spec does behave differently, and the preamble should be narrowed to match.",
+  "passage": "any lane. An investigation that adds no Spec behaves as it does today.",
+  "line": 14
+ },
+ {
+  "id": "multi-spec#50",
+  "run": 9,
+  "finding": "Conflict: the Scope says an investigation with no added Spec is adopted as today except for `start`'s new refusals and the one-entry request, but item 4 also changes that case: the Supervisor always runs the new `adopt.py parts` step between `merge` and `admit`, `contract` reads the row and worktree from the request entry instead of `status.json`, and `investigate.py adopt` and `state ... checking` now check `parts`/`parts_sha256`; either list these changes as further exceptions or say that they leave the single-Spec case unchanged.",
+  "passage": "any lane. An investigation that adds no Spec is investigated, reviewed and",
+  "line": 14
+ },
+ {
+  "id": "multi-spec#51",
+  "run": 9,
+  "finding": "Open premise: `_dev/explore/NAME/` (with `status.json`, its `parts` and the review record) stays tied to the idea row, so it is removed once the idea row's lane closes, even while sibling lanes are still running. The question to settle is whether the investigation material must last until every row of the investigation has ended. This matters because sibling workers may need the investigation's evidence, and once `parts` is gone, `start`'s refusal of a NAME that `parts` records no longer protects a sibling whose row was dropped before landing.",
+  "passage": "5. The investigation's `_dev/explore/NAME/` material stays tied to the idea",
+  "line": 190
+ },
+ {
+  "id": "multi-spec#52",
+  "run": 9,
+  "finding": "Open choice: an added Spec is admitted 'as a new row', but the Spec does not say what that row records: its title, its initial state, or any link back to the investigation or its idea row. Only 'that Spec's own title as its reason' is given. This should be settled because `todo_v3.py admit` must create a row in a new way, and any tool that later maps a row to its investigation (row-material removal, the origin-session notice) relies on that link.",
+  "passage": "worktree as a new row, through `todo_v3.py admit --investigation NAME",
+  "line": 118
+ },
+ {
+  "id": "multi-spec#53",
+  "run": 9,
+  "finding": "Writing-rule violation: `## Non-goals` must hold only exclusions, but this item also states a premise and how to classify a failure ('once the review has read the Specs, no admission is expected to be refused, and one that is refused is an implementation defect'), which is not an exclusion.",
+  "passage": "2026-12-02: 「a」); once the review has read the Specs, no admission is",
+  "line": 270
+ },
+ {
+  "id": "multi-spec#54",
+  "run": 9,
+  "finding": "Open choice: the Spec has no `## Follow-ups` section, but this work is adopted through today's one-entry form, so a real multi-Spec adoption can only happen after it lands. That run would cover parallel lanes on the hosted main landing in either order, a sibling sent back on conflict, and old-form requests read after a restart. The question to settle is whether a first real multi-Spec adoption should be a Follow-up, since the measurement Constraint leaves it otherwise unassigned.",
+  "passage": "- What can be measured now is measured now, not left for later. When a",
+  "line": 222
+ },
+ {
+  "id": "multi-spec#55",
+  "run": 10,
+  "finding": "`adopt.py check` (and the free-N test in item 1) refuses only when the *worktree* `investigate-NAME-N` exists, while item 1 makes `start` check the *path*, because git creates the `-b` branch before refusing a non-empty path and accepts an empty directory. If an ordinary directory sits at `investigate-NAME-N`, `parts` would leave a stray `investigate/NAME-N` branch behind, or check out into a directory it did not create. Under the Non-goal, `parts` does not skip what an earlier run made, so running the step again then fails on that branch. The question to settle: should the check and the free-N test also refuse when anything exists at that path, as `start` does?",
+  "passage": "     added Spec, the branch `investigate/NAME-N` or the worktree",
+  "line": 102
+ },
+ {
+  "id": "multi-spec#56",
+  "run": 10,
+  "finding": "The claim that a later sibling is checked against the main that already holds the earlier one assumes landing judgements are serialized. If two sibling lanes can pass `--check-only` against the same main before either merges, a semantic conflict between them goes uncaught; merge queues such as GitHub's handle this by testing each PR on top of every change ahead of it. Siblings that become ready together are now the normal case, so the question to settle is whether farm-rebuild's turns keep a lane from landing on a check made before a sibling landed, or whether a sibling's landing makes the other lane check again.",
+  "passage": "   `--check-only` run on the virtual merge of the lane onto the main the",
+  "line": 174
+ },
+ {
+  "id": "multi-spec#57",
+  "run": 10,
+  "finding": "Requests in today's one-row form exist now (supervisor-path's request for lane 031538-1, and this work's own), so the lane can test the new Supervisor reading a copy of a real saved request now. The Spec leaves that check entirely to the Follow-up, against the Constraint that what can be measured now is measured now.",
+  "passage": "     neither converting nor refusing it: such requests are held when this",
+  "line": 144
+ },
+ {
+  "id": "multi-spec#58",
+  "run": 10,
+  "finding": "The single Follow-ups item bundles a separate piece of work with adopting a real multi-Spec investigation: checking that the Supervisor reads a one-row request saved in today's form after a restart. That check does not need an investigation with added Specs, so it breaks the rule of one top-level item per piece of work.",
+  "passage": "- Adopt a real investigation that holds added Specs once this work has",
+  "line": 291
+ },
+ {
+  "id": "multi-spec#59",
+  "run": 11,
+  "finding": "Inside this Spec's item 4, the bare references \"(item 2)\" and \"(item 4)\" mean farm-rebuild's items but read as this Spec's own item 2 (the agent adding Specs) and item 4 (adoption), so they point to the wrong passages; they should name docs/specs/farm-rebuild.md as the Non-goals at line 287 do.",
+  "passage": "left, one judgment and landing of a repository at a time (item 2), and a",
+  "line": 176
+ },
+ {
+  "id": "multi-spec#60",
+  "run": 11,
+  "finding": "Open premise: the added rows are admitted by the Supervisor's `adopt.py admit` and get \"the admitting session's `session` and `runtime`\". Settle which session that is when the Supervisor runs the admission, since the Spec relies on that `session` to carry the open-lane notice to the owner's origin session, and a Supervisor-side session would leave that notice undelivered.",
+  "passage": "new id, status `open`, the admitting session's `session` and",
+  "line": 124
+ },
+ {
+  "id": "multi-spec#61",
+  "run": 11,
+  "finding": "Open premise: the review reports two Specs that change the same file only from the files their Scopes name, but the writing rules ask a Scope to name only \"the relevant files\". Settle whether a Spec of an investigation must name every file it changes, since otherwise overlaps between parallel lanes go unreported and show up only as conflicts at landing.",
+  "passage": "Specs of the same investigation whose Scopes both change the same file,",
+  "line": 80
+ },
+ {
+  "id": "multi-spec#62",
+  "run": 11,
+  "finding": "Open choice: it is unclear whether \"Two Specs of one investigation do not both change the same file\", with its `## Preconditions` exception, is text the brief's `SPEC_RULES` states or only a statement of expected outcome. Settle it, since the agent writing the Specs follows only what the brief tells it and would otherwise keep producing the pairs the review flags as `design-gap`.",
+  "passage": "becomes waits for the row of the Spec that holds it. Two Specs of one",
+  "line": 65
+ },
+ {
+  "id": "multi-spec#63",
+  "run": 11,
+  "finding": "Open choice: `check` and `merge` each work from a freshly fetched selected main, and the Spec does not say they use the same commit. Settle whether `check`'s refusal of a main holding `docs/specs/NAME-N.md` is tied to the commit `merge` takes in (or repeated in `parts`), since a main that moves in between can bring in that file and collide with the untracked Spec that `parts` moves onto a branch made at that commit.",
+  "passage": "selected main commit that merge took in, checked out in the worktree",
+  "line": 113
+ },
+ {
+  "id": "multi-spec#64",
+  "run": 11,
+  "finding": "Open premise: lane names only have to differ from names this step chooses and names already in lane records. Settle whether the Supervisor runs different investigations' adoption steps one at a time, since two concurrent `contract` steps could otherwise pick the same name before either writes its lane record.",
+  "passage": "name is made from the last part of its row's id as today and is",
+  "line": 154
+ },
+ {
+  "id": "multi-spec#65",
+  "run": 11,
+  "finding": "Open choice: the one review puts every Spec in one prompt, and the Non-goals set no limit on how many Specs an investigation holds. Settle what happens when that prompt is too large for the reviewer model's context, since a review that fails or reads only part of the Specs blocks the adoption or weakens the cross-Spec checks of item 3.",
+  "passage": "review every Spec in one prompt, each under its own path",
+  "line": 75
+ }
+]

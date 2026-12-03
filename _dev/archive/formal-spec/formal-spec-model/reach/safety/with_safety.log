@@ -1,0 +1,119 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Warning: Please run the Java VM which executes TLC with a throughput optimized garbage collector by passing the "-XX:+UseParallelGC" property.
+(Use the -nowarning option to disable this warning.)
+Running breadth-first search Model-Checking with fp 52 and seed -412805945129768687 with 1 worker on 10 cores with 8192MB heap and 64MB offheap memory [pid: 61980] (Mac OS X 26.4.1 aarch64, Amazon.com Inc. 11.0.30 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file ~/.claude/jobs/f8c8cd81/tmp/safe/model.tla
+Parsing file ~/.claude/jobs/f8c8cd81/tmp/safe/t/Naturals.tla
+Semantic processing of module Naturals
+Semantic processing of module model
+Starting... (2026-12-03 10:04:01)
+Implied-temporal checking--satisfiability problem has 4 branches.
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-03 10:04:01.
+Error: Invariant OnePass is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ flag = FALSE
+/\ lock = "none"
+/\ started = 0
+/\ pc = (p1 :> "idle" @@ p2 :> "idle")
+/\ served = (p1 :> 0 @@ p2 :> 0)
+/\ writes = (p1 :> 0 @@ p2 :> 0)
+
+State 2: <Call line 22, col 12 to line 25, col 49 of module model>
+/\ flag = TRUE
+/\ lock = "none"
+/\ started = 0
+/\ pc = (p1 :> "try" @@ p2 :> "idle")
+/\ served = (p1 :> 0 @@ p2 :> 0)
+/\ writes = (p1 :> 1 @@ p2 :> 0)
+
+State 3: <Try line 27, col 11 to line 31, col 56 of module model>
+/\ flag = TRUE
+/\ lock = p1
+/\ started = 0
+/\ pc = (p1 :> "del" @@ p2 :> "idle")
+/\ served = (p1 :> 0 @@ p2 :> 0)
+/\ writes = (p1 :> 1 @@ p2 :> 0)
+
+State 4: <Call line 22, col 12 to line 25, col 49 of module model>
+/\ flag = TRUE
+/\ lock = p1
+/\ started = 0
+/\ pc = (p1 :> "del" @@ p2 :> "try")
+/\ served = (p1 :> 0 @@ p2 :> 0)
+/\ writes = (p1 :> 1 @@ p2 :> 1)
+
+State 5: <Try line 27, col 11 to line 31, col 56 of module model>
+/\ flag = TRUE
+/\ lock = p2
+/\ started = 0
+/\ pc = (p1 :> "del" @@ p2 :> "del")
+/\ served = (p1 :> 0 @@ p2 :> 0)
+/\ writes = (p1 :> 1 @@ p2 :> 1)
+
+The coverage statistics at 2026-12-03 10:04:01
+<Init line 16, col 1 to line 16, col 4 of module model>: 2:2
+  line 16, col 9 to line 20, col 22 of module model: 2
+<Call line 22, col 1 to line 22, col 7 of module model>: 5:11
+  line 22, col 15 to line 22, col 28 of module model: 37
+  |line 22, col 15 to line 22, col 19 of module model: 26
+  line 22, col 33 to line 22, col 49 of module model: 11
+  line 23, col 15 to line 23, col 68 of module model: 11
+  line 24, col 15 to line 24, col 44 of module model: 11
+  line 25, col 15 to line 25, col 49 of module model: 11
+<Try line 27, col 1 to line 27, col 6 of module model>: 4:9
+  line 27, col 14 to line 27, col 26 of module model: 32
+  |line 27, col 14 to line 27, col 18 of module model: 24
+  line 28, col 17 to line 28, col 20 of module model: 9
+  line 29, col 21 to line 29, col 29 of module model: 8
+  |line 29, col 29 to line 29, col 29 of module model: 9
+  line 29, col 34 to line 29, col 63 of module model: 8
+  |line 29, col 40 to line 29, col 63 of module model: 9
+  line 30, col 21 to line 30, col 34 of module model: 0
+  line 30, col 39 to line 30, col 69 of module model: 0
+  line 31, col 14 to line 31, col 56 of module model: 8
+<Del line 33, col 1 to line 33, col 6 of module model>: 3:5
+  line 33, col 14 to line 33, col 26 of module model: 26
+  |line 33, col 14 to line 33, col 18 of module model: 21
+  line 33, col 31 to line 33, col 43 of module model: 5
+  line 34, col 14 to line 34, col 44 of module model: 5
+  line 35, col 14 to line 35, col 56 of module model: 5
+<Pass line 38, col 1 to line 38, col 7 of module model>: 1:1
+  line 38, col 15 to line 38, col 28 of module model: 22
+  |line 38, col 15 to line 38, col 19 of module model: 21
+  line 39, col 15 to line 39, col 56 of module model: 1
+  line 40, col 15 to line 40, col 44 of module model: 1
+  line 41, col 15 to line 41, col 46 of module model: 1
+<Rel line 43, col 1 to line 43, col 6 of module model>: 0:0
+  line 43, col 14 to line 43, col 26 of module model: 21
+  line 43, col 31 to line 43, col 44 of module model: 0
+  line 44, col 14 to line 44, col 45 of module model: 0
+  line 45, col 14 to line 45, col 56 of module model: 0
+<Check line 47, col 1 to line 47, col 8 of module model>: 0:0
+  line 47, col 16 to line 47, col 30 of module model: 21
+  line 50, col 30 to line 50, col 38 of module model: 0
+  line 50, col 43 to line 50, col 72 of module model: 0
+  line 51, col 30 to line 51, col 43 of module model: 0
+  line 51, col 48 to line 51, col 78 of module model: 0
+  line 52, col 23 to line 52, col 36 of module model: 0
+  line 52, col 41 to line 52, col 71 of module model: 0
+  line 53, col 16 to line 53, col 58 of module model: 0
+<Done line 56, col 1 to line 56, col 4 of module model>: 0:0
+  line 55, col 30 to line 55, col 43 of module model: 9
+  line 55, col 48 to line 55, col 64 of module model: 4
+  line 55, col 22 to line 55, col 26 of module model: 9
+  line 56, col 18 to line 56, col 31 of module model: 0
+<OnePass line 64, col 1 to line 64, col 7 of module model>
+  line 64, col 12 to line 64, col 110 of module model: 14
+  |line 64, col 32 to line 64, col 110 of module model: 54
+  ||line 64, col 33 to line 64, col 100 of module model: 54
+  |||line 64, col 33 to line 64, col 64 of module model: 54
+  |||line 64, col 69 to line 64, col 100 of module model: 20
+  ||line 64, col 106 to line 64, col 110 of module model: 11
+  |line 64, col 24 to line 64, col 28 of module model: 14
+End of statistics.
+17 states generated, 14 distinct states found, 5 states left on queue.
+The depth of the complete state graph search is 5.
+The average outdegree of the complete state graph is 2 (minimum is 1, the maximum 2 and the 95th percentile is 2).
+Finished in 00s at (2026-12-03 10:04:01)

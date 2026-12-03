@@ -1,0 +1,197 @@
+{
+ "seconds": 238,
+ "findings": [
+  {
+   "label": "Consistent",
+   "finding": "When `settled` refuses an unreviewed Spec and `checking` returns `form` for a fix that needs the owner's decision, Scope requires the agent to ask and set `escalation`. Its reporting rule also requires a single line saying that the review started or was already running. Neither report is true in this case.",
+   "passages": [
+    {
+     "path": "docs/specs/settled.md",
+     "line": 20,
+     "text": "   - `status.json` holds no `bare` record: the message says no review of the\n     Spec has completed and that `checking` starts one, or reports one\n     already running;",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/settled.md",
+     "line": 68,
+     "text": "     `escalation` when it has a question for the owner. When `checking`\n     prints `{\"state\": \"form\"}`, the agent fixes the breaks it names and\n     tries `settled` again, or runs `checking` again when it ran `checking`\n     directly to run a failed review again on the owner's word; it asks the\n     owner and sets `escalation` only when a fix needs the owner's decision.",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/settled.md",
+     "line": 81,
+     "text": "   In a turn where the agent sets a state, it decides the state from what it\n   tells the owner in that turn and sets it at the end of the turn. When `settled` is refused and the agent\n   runs `checking`, the only text after that last state command is one line\n   telling the owner that the Spec had changed or had no completed review and\n   what `checking` printed: that a review has started or that one is already\n   running.",
+     "literal": true
+    }
+   ]
+  },
+  {
+   "label": "Unambiguous",
+   "finding": "The claim that every Spec accepted by `settled` passes `adopt` can mean that both checks agree given the same `bare` record, or that a later adoption check passes as long as the Spec stays unchanged. Suppose A was reviewed, a review of B is running, and the current Spec is restored to A. `settled` accepts A against the old record. After B's result replaces that record, `adopt` refuses A even though the Spec stayed unchanged between the two commands.",
+   "passages": [
+    {
+     "path": "docs/specs/settled.md",
+     "line": 31,
+     "text": "   Whether a review is running does not enter the decision: a running review\n   leaves the `bare` record of the review before it in place until it\n   records its own result, and its `[review] ` message, delivered after that,\n   sets `escalation` as today.",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/settled.md",
+     "line": 38,
+     "text": "   `require_reviewed_spec` compares only the sha256 of the rendered Spec that\n   `review_spec` returns with the review record's `spec_sha256`, which the\n   review took of the same rendering; it does not read the review's",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/settled.md",
+     "line": 45,
+     "text": "   what the agent declared. Because it calls the same\n   `review_spec` and `require_reviewed_spec` as `investigate.py adopt` and\n   also requires a completed review, every Spec `settled` accepts passes\n   `investigate.py adopt`'s own check.",
+     "literal": true
+    }
+   ]
+  },
+  {
+   "label": "Concurrency",
+   "finding": "Scope holds the investigation lock for `settled` but leaves it unspecified whether the review's result writer shares that lock. If the result writer replaces `bare` after `settled` reads `status.json` and before it writes `agent_state`, a write based on the earlier contents can restore the old `bare` record and lose the new result.",
+   "passages": [
+    {
+     "path": "docs/specs/settled.md",
+     "line": 8,
+     "text": "   completed review read. Inside `accepting_bare`, which holds the\n   investigation's lock for the whole of reading, comparing and writing\n   `status.json` as it does for the other two states, it refuses, exits",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/settled.md",
+     "line": 28,
+     "text": "   A `bare` record is written only when a review ends, and its state is\n   `completed` or `failed`; `checking` writes none.\n\n   Whether a review is running does not enter the decision: a running review\n   leaves the `bare` record of the review before it in place until it\n   records its own result, and its `[review] ` message, delivered after that,\n   sets `escalation` as today.",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/settled.md",
+     "line": 36,
+     "text": "   When none of these refuses, it records `agent_state` `settled` in\n   `status.json`, starts nothing and prints `{\"state\": \"settled\"}`.",
+     "literal": true
+    }
+   ]
+  },
+  {
+   "label": "Robustness",
+   "finding": "If a review records a completed result and the process is killed before delivering its `[review]` message, the brief still requires the agent to wait for that message. Scope gives the agent no way to resume even though the completed result is already in `bare`.",
+   "passages": [
+    {
+     "path": "docs/specs/settled.md",
+     "line": 31,
+     "text": "   Whether a review is running does not enter the decision: a running review\n   leaves the `bare` record of the review before it in place until it\n   records its own result, and its `[review] ` message, delivered after that,\n   sets `escalation` as today.",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/settled.md",
+     "line": 55,
+     "text": "   - `settled` first whenever it has none, whether or not it has edited the\n     Spec, except while it waits for a running review's `[review] ` message\n     and after a failed review, both below, so that the comparison in",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/settled.md",
+     "line": 66,
+     "text": "     After `checking` starts a review or reports one running, the agent sets\n     no state until that review's `[review] ` message arrives, except\n     `escalation` when it has a question for the owner.",
+     "literal": true
+    }
+   ]
+  },
+  {
+   "label": "Robustness",
+   "finding": "If `bare` holds a completed result but the current Spec cannot be read, `review_spec` cannot supply the rendered Spec for the comparison. Scope defines the refusal after `require_reviewed_spec` receives its inputs and leaves the exit behavior, effect on `status.json`, and agent's next step unspecified when obtaining those inputs fails.",
+   "passages": [
+    {
+     "path": "docs/specs/settled.md",
+     "line": 10,
+     "text": "   `status.json` as it does for the other two states, it refuses, exits\n   non-zero and leaves `status.json` unchanged in each of these cases, checked\n   in this order and refused for the first that holds, with a refusal message\n   that names the case and the agent's next step. The refusal goes out as\n   every refusal of `scripts/investigate.py` does: `ERROR investigation\n   refused: MESSAGE` on stderr and exit status 1:",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/settled.md",
+     "line": 23,
+     "text": "   - `require_reviewed_spec`, called with `review_spec` of the current Spec\n     and the `bare` record exactly as `adopt` calls it, refuses: the message\n     says the Spec differs from the Spec the completed review read and that\n     `checking` starts its review, or reports one already running.",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/settled.md",
+     "line": 59,
+     "text": "     messages, decides whether a review is needed. When\n     `settled` refuses, the agent does the next step the refusal message\n     names: it reports a failed review to the owner and sets `escalation`,\n     and otherwise runs `checking`;",
+     "literal": true
+    }
+   ]
+  },
+  {
+   "label": "Consistent",
+   "finding": "Scope item 2 requires the agent to insert a deferred exclusion during the next unrelated edit. If that revision is reviewed and then adopted, this instruction makes the exclusion reach the admitted Spec, an outcome the Non-goal excludes.",
+   "passages": [
+    {
+     "path": "docs/specs/settled.md",
+     "line": 104,
+     "text": "   When the owner answers a review's finding without asking for the Spec's\n   text to change now, excluding the behaviour the finding raises included,\n   the agent does not change the Spec for that answer at that time,\n   `## Non-goals` included. When the agent next edits the Spec for another\n   reason, it records in `## Non-goals`, in that edit, every exclusion of\n   behaviour the owner has settled that way that `## Non-goals` does not yet\n   hold, so the review that edit leads to reads them.",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/settled.md",
+     "line": 143,
+     "text": "- An exclusion the owner settles by leaving a review's finding as it is is\n  not made to reach the Spec that `adopt` admits. When the agent makes no\n  later edit to the Spec before adoption, that exclusion stays outside the\n  Spec: the reviewer's finding stays in `bare-history.json` and the owner's\n  answer only in the agent's conversation.",
+     "literal": true
+    }
+   ]
+  },
+  {
+   "label": "Singular",
+   "finding": "The success sentence combines three independently testable effects. A call could print the required JSON and start no review while leaving the old `agent_state` in `status.json`.",
+   "passages": [
+    {
+     "path": "docs/specs/settled.md",
+     "line": 36,
+     "text": "   When none of these refuses, it records `agent_state` `settled` in\n   `status.json`, starts nothing and prints `{\"state\": \"settled\"}`.",
+     "literal": true
+    }
+   ]
+  },
+  {
+   "label": "Stated once",
+   "finding": "Scope item 2 states the owner-authorized retry trigger twice. Both the state list and the failed-review paragraph tell the agent to run `checking` when the owner asks for another review after failure.",
+   "passages": [
+    {
+     "path": "docs/specs/settled.md",
+     "line": 63,
+     "text": "   - `checking` when a refused `settled` names it, or when the owner says to\n     run a review again after a failed one.",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/settled.md",
+     "line": 97,
+     "text": "   dealt with and the review should run, and sets `escalation`. When the\n   owner says to run it, the agent runs `checking` directly, without\n   `settled`.",
+     "literal": true
+    }
+   ]
+  },
+  {
+   "label": "Verification",
+   "finding": "A command check can show that a failed `bare` record makes `settled` refuse. The Follow-ups leave unverified whether the agent obeys the brief when the owner requests a Spec edit after failure and gives no permission to retry. Either listed Follow-up could pass while the agent incorrectly runs `checking` in that turn.",
+   "passages": [
+    {
+     "path": "docs/specs/settled.md",
+     "line": 16,
+     "text": "   - the `bare` record's state is `failed`: the message says the last review\n     failed, gives each attempt's reason as the record's `failed` list holds\n     it, and says that the agent reports the failure to the owner and waits\n     for the owner's word to run the review again;",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/settled.md",
+     "line": 97,
+     "text": "   dealt with and the review should run, and sets `escalation`. When the\n   owner says to run it, the agent runs `checking` directly, without\n   `settled`. Until then the agent sets neither `settled` nor `checking`,\n   the rule to try `settled` first included, whatever else the owner and it\n   do meanwhile, Spec edits the owner asks for included, and the\n   investigation stays in `escalation`.",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/settled.md",
+     "line": 188,
+     "text": "- In the investigations run after this work lands, check that an owner's\n  answer leaving a review's finding as it is leads the agent to set\n  `settled` without editing the Spec, so that `/adopt` is not refused for a\n  Spec that differs from the reviewed one; file each contradiction as a\n  failure.\n- In the investigations run after this work lands, check that the agent\n  tries `settled`, and reaches `checking` through its refusal, without asking\n  the owner whether to start a review once the Spec holds every change the\n  owner decided; file each contradiction as a failure.",
+     "literal": true
+    }
+   ]
+  }
+ ]
+}

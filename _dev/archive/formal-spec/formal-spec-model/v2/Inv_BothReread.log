@@ -1,0 +1,69 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 79 and seed 1318721490141125850 with 1 worker on 10 cores with 7282MB heap and 64MB offheap memory [pid: 64860] (Mac OS X 26.4.1 aarch64, Amazon.com Inc. 11.0.30 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file _dev/explore/formal-spec-model/v2/Investigation.tla
+Parsing file /private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/Naturals.tla
+Semantic processing of module Naturals
+Semantic processing of module Investigation
+Starting... (2026-12-02 05:25:43)
+Computing initial states...
+Finished computing initial states: 2 distinct states generated at 2026-12-02 05:25:43.
+Error: Invariant AdoptedModelPassed is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ modelRec = [c |-> "none", ok |-> FALSE]
+/\ edits = 0
+/\ run = "none"
+/\ adopted = "none"
+/\ bare = [c |-> "none", st |-> "none"]
+/\ content = "x"
+/\ kills = 0
+
+State 2: <CheckStart line 60, col 3 to line 63, col 65 of module Investigation>
+/\ modelRec = [c |-> "none", ok |-> FALSE]
+/\ edits = 0
+/\ run = "x"
+/\ adopted = "none"
+/\ bare = [c |-> "none", st |-> "none"]
+/\ content = "x"
+/\ kills = 0
+
+State 3: <Edit line 52, col 3 to line 56, col 54 of module Investigation>
+/\ modelRec = [c |-> "none", ok |-> FALSE]
+/\ edits = 1
+/\ run = "x"
+/\ adopted = "none"
+/\ bare = [c |-> "none", st |-> "none"]
+/\ content = "y"
+/\ kills = 0
+
+State 4: <CheckEnd line 68, col 3 to line 78, col 49 of module Investigation>
+/\ modelRec = [c |-> "y", ok |-> TRUE]
+/\ edits = 1
+/\ run = "none"
+/\ adopted = "none"
+/\ bare = [c |-> "y", st |-> "running"]
+/\ content = "y"
+/\ kills = 0
+
+State 5: <BareDone line 89, col 3 to line 91, col 64 of module Investigation>
+/\ modelRec = [c |-> "y", ok |-> TRUE]
+/\ edits = 1
+/\ run = "none"
+/\ adopted = "none"
+/\ bare = [c |-> "y", st |-> "completed"]
+/\ content = "y"
+/\ kills = 0
+
+State 6: <Adopt line 100, col 3 to line 103, col 61 of module Investigation>
+/\ modelRec = [c |-> "y", ok |-> TRUE]
+/\ edits = 1
+/\ run = "none"
+/\ adopted = "y"
+/\ bare = [c |-> "y", st |-> "completed"]
+/\ content = "y"
+/\ kills = 0
+
+99 states generated, 77 distinct states found, 34 states left on queue.
+The depth of the complete state graph search is 6.
+The average outdegree of the complete state graph is 2 (minimum is 1, the maximum 4 and the 95th percentile is 3).
+Finished in 00s at (2026-12-02 05:25:43)

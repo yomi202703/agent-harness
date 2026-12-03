@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261203-190211",
+  "subject": "d-ah-20261203-190206",
+  "type": "constrained-by",
+  "object": "d-ah-20261117-163326",
+  "description": "The checklist's findings carry no severity.",
+  "provenance": "date=2026-12-02; actor=owner; kind=policy"
+}

@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261203-190208",
+  "question": "How many reviews does an investigation need before its Spec is adopted, who starts a further one, and what decides which findings hold up adoption?",
+  "choice": "One completed review and none running are enough for `settled`, `/adopt` and the admission of a new Spec. The Spec may be edited after the review and adopted without another, and may be adopted after a later review failed. The investigate agent starts only the first review by itself, or one `settled` names, and any other only on the owner's word. No script, mark or record decides which findings hold up adoption.",
+  "rejected": [
+    "adopt only the text a review read, with the agent asking the owner only about the findings that matter - it would have ended the rounds at one of 24 reviews",
+    "a script that lets only a finding in text changed since the previous review hold up adoption - where a finding shows does not tell whether it matters",
+    "a severity or grade on each finding - findings carry no severity, and the owner holds that grading does not solve the problem"
+  ],
+  "unknown-then": "How often a correction made after the review brings in a fault that reaches the lane, where only the writer and the fixing reviewer read the Spec.",
+  "retrigger": "The lanes of Specs adopted under this rule keep meeting faults that another review would have caught.",
+  "confirmation": "`grep -c require_reviewed_spec scripts/todo_v3.py scripts/investigate.py` prints 0 for both files",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; basis=owner 2026-12-03 shown that almost every review had a finding worth a change and that adopting only the reviewed text turns each change into another review: 「OK」 to adopting a Spec edited after its review and to repeating a review only on the owner's word, then 「できていい。」 to adopting after a later review failed, one having completed. 2026-12-02 「正直どっちでもいいだろ、みたいな部分もあるっちゃあるんだよな。　これ人間が判断していたらキリがないだろって.でも私はgrade付けは本質的解決ではないから避けた。それは過去に記録している。」 and 2026-12-03 「そのスクリプト必要なくね?」 then 「OK」; note=Every comparison before adoption was of the Spec's hash with that of the text the last completed review read, and none read a finding. Of 17 reviews of one investigation one had no finding that changed what the owner gets or would have had the lane build something wrong, and of 7 reviews of another none had. Of 53 findings of one investigation, 18 had their passage in a sentence changed since the previous review; kind=policy"
+}

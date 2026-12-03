@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261203-190207",
+  "question": "How does a Spec whose work keeps a state say what happens in each state, and what checks it?",
+  "choice": "A Spec writing rule gives each state machine one Markdown transition table in Scope that covers every event in every state. The investigate agent and the review apply the rule, and no script checks it.",
+  "rejected": [
+    "a script that refuses a gap in a table, or a checklist section in each Spec with scripts that refuse a missing answer - left out until use shows they are needed, at the accepted cost that a gap the agent and the review miss stays",
+    "a formal model of each Spec checked by a model checker - dropped for its weight"
+  ],
+  "unknown-then": "Whether the investigate agent and the review find the gaps of a table without a script.",
+  "retrigger": "Investigations adopted under this rule keep showing gaps in state transition tables.",
+  "confirmation": "`grep -c \"state machine one Markdown table\" scripts/investigate.py` prints 1",
+  "provenance": "date=2026-12-02; actor=owner; model=claude-sonnet-5-5; basis=owner 2026-12-02 「状態さえ十分かけたらいいというか。　証明し切ることが重要と言うわけではない」 and 2026-12-03 「残していいよ」; note=Of 354 findings that were not repeats, 94 were undecided design cases, about 34 of them a behaviour lacking in some state or on some event and about 25 a branch lacking for an input the rules do not name; kind=policy"
+}

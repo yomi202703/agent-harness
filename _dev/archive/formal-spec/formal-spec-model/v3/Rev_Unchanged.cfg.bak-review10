@@ -1,0 +1,12 @@
+CONSTANTS
+  Texts = {"t1","t2"}
+  Models = {"m1","m2"}
+  Good = {"m1"}
+  MaxEdits = 2
+  MaxEnv = 1
+  CacheEnv = FALSE
+  ChangedNeedsEdit = TRUE
+  ReviewWhenBlocked = FALSE
+SPECIFICATION Spec
+INVARIANTS TypeOK AdoptedModelPassed AdoptedWasReviewed AdoptedMajorKept NoReviewOverOpenFindings
+PROPERTIES GoodIsAdopted

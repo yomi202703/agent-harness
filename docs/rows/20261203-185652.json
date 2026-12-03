@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261203-185649",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/formal-spec.md: Keep an investigation's `bare-history.json` when `harness/farm/row_material.py` removes its directory, so that what its reviews found can still be read ([M9]).",
+  "summary_date": "2026-12-03"
+}

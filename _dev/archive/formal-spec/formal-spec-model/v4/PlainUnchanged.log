@@ -1,0 +1,98 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 66 and seed 3378360097798309335 with 1 worker on 10 cores with 7282MB heap and 64MB offheap memory [pid: 82961] (Mac OS X 26.4.1 aarch64, Amazon.com Inc. 11.0.30 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file _dev/explore/formal-spec-model/v4/Review.tla
+Parsing file /private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/Naturals.tla
+Semantic processing of module Naturals
+Semantic processing of module Review
+Starting... (2026-12-03 14:24:54)
+Implied-temporal checking--satisfiability problem has 1 branches.
+Computing initial states...
+Computed 2 initial states...
+Finished computing initial states: 3 distinct states generated at 2026-12-03 14:24:54.
+Progress(11) at 2026-12-03 14:24:54: 2,157 states generated, 822 distinct states found, 0 states left on queue.
+Checking temporal properties for the complete state space with 822 total distinct states at (2026-12-03 14:24:54)
+Error: Temporal properties were violated.
+
+Error: The following behavior constitutes a counter-example:
+
+State 1: <Initial predicate>
+/\ results = [m |-> "none"]
+/\ atAdopt = [s |-> <<>>, open |-> FALSE, blocks |-> FALSE, kept |-> FALSE]
+/\ edits = 0
+/\ adopted = <<>>
+/\ review = <<>>
+/\ envs = 0
+/\ snap = <<"t1", "m">>
+/\ latest = [s |-> <<>>, open |-> FALSE, blocks |-> FALSE, kept |-> FALSE]
+/\ hist = "none"
+
+State 2: <Checking line 82, col 3 to line 95, col 62 of module Review>
+/\ results = [m |-> "pass"]
+/\ atAdopt = [s |-> <<>>, open |-> FALSE, blocks |-> FALSE, kept |-> FALSE]
+/\ edits = 0
+/\ adopted = <<>>
+/\ review = <<"t1", "m">>
+/\ envs = 0
+/\ snap = <<"t1", "m">>
+/\ latest = [s |-> <<>>, open |-> FALSE, blocks |-> FALSE, kept |-> FALSE]
+/\ hist = "none"
+
+State 3: <Record line 99, col 3 to line 104, col 53 of module Review>
+/\ results = [m |-> "pass"]
+/\ atAdopt = [s |-> <<>>, open |-> FALSE, blocks |-> FALSE, kept |-> FALSE]
+/\ edits = 0
+/\ adopted = <<>>
+/\ review = <<>>
+/\ envs = 0
+/\ snap = <<"t1", "m">>
+/\ latest = [s |-> <<"t1", "m">>, open |-> TRUE, blocks |-> TRUE, kept |-> FALSE]
+/\ hist = "none"
+
+State 4: <Edit line 69, col 3 to line 73, col 72 of module Review>
+/\ results = [m |-> "pass"]
+/\ atAdopt = [s |-> <<>>, open |-> FALSE, blocks |-> FALSE, kept |-> FALSE]
+/\ edits = 1
+/\ adopted = <<>>
+/\ review = <<>>
+/\ envs = 0
+/\ snap = <<"t3", "m">>
+/\ latest = [s |-> <<"t1", "m">>, open |-> TRUE, blocks |-> TRUE, kept |-> FALSE]
+/\ hist = "none"
+
+State 5: <Edit line 69, col 3 to line 73, col 72 of module Review>
+/\ results = [m |-> "pass"]
+/\ atAdopt = [s |-> <<>>, open |-> FALSE, blocks |-> FALSE, kept |-> FALSE]
+/\ edits = 2
+/\ adopted = <<>>
+/\ review = <<>>
+/\ envs = 0
+/\ snap = <<"t2", "m">>
+/\ latest = [s |-> <<"t1", "m">>, open |-> TRUE, blocks |-> TRUE, kept |-> FALSE]
+/\ hist = "none"
+
+State 6: <Dispose line 108, col 3 to line 113, col 71 of module Review>
+/\ results = [m |-> "pass"]
+/\ atAdopt = [s |-> <<>>, open |-> FALSE, blocks |-> FALSE, kept |-> FALSE]
+/\ edits = 2
+/\ adopted = <<>>
+/\ review = <<>>
+/\ envs = 0
+/\ snap = <<"t2", "m">>
+/\ latest = [s |-> <<"t1", "m">>, open |-> FALSE, blocks |-> TRUE, kept |-> FALSE]
+/\ hist = "changed"
+
+State 7: <Edit line 69, col 3 to line 73, col 72 of module Review>
+/\ results = [m |-> "pass"]
+/\ atAdopt = [s |-> <<>>, open |-> FALSE, blocks |-> FALSE, kept |-> FALSE]
+/\ edits = 3
+/\ adopted = <<>>
+/\ review = <<>>
+/\ envs = 0
+/\ snap = <<"t1", "m">>
+/\ latest = [s |-> <<"t1", "m">>, open |-> FALSE, blocks |-> TRUE, kept |-> FALSE]
+/\ hist = "changed"
+
+State 8: Stuttering
+Finished checking temporal properties in 00s at 2026-12-03 14:24:54
+2157 states generated, 822 distinct states found, 0 states left on queue.
+Finished in 00s at (2026-12-03 14:24:54)

@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261203-185646",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/formal-spec.md: When those investigations keep showing gaps in state transition tables, have a script refuse such gaps before a review starts.",
+  "summary_date": "2026-12-03"
+}

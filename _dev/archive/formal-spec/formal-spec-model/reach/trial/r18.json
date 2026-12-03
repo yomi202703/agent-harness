@@ -1,0 +1,119 @@
+{
+ "seconds": 359,
+ "findings": [
+  {
+   "label": "Unambiguous",
+   "finding": "The Spec does not say whether one model check runs its configurations one after another or at the same time. The Concurrency answer speaks of \"TLC runs at the same time\", and item 5 gives each run its own temporary directory because concurrent runs break each other. The process group table, however, has a single record. Case: a model directory has two configurations. Read as sequential, T37 never meets a live earlier run. Read as parallel, starting the second run overwrites the first run's record (T37), and the end of either run removes the record of the one still running (T38). If the call is then killed, the next `checking` kills at most one group, empties `tlc-run/` under the other live TLC, and starts new runs beside it.",
+   "passages": [
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 362,
+     "text": "The check runs\n     every configuration, whatever the others' ends.",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 715,
+     "text": "| T37 | recorded | a call starts a TLC run | — | recorded | record the run's group in place of the old |",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 716,
+     "text": "| T38 | recorded | the run ends | the call that started it still lives | none recorded | remove the record |",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 739,
+     "text": "TLC runs at the same time, which share only the",
+     "literal": true
+    }
+   ]
+  },
+  {
+   "label": "Unambiguous",
+   "finding": "\"A verdict is recorded once in `status.json`, with the time\" has two readings: the clock time at which the verdict was recorded, or how long TLC took on that configuration. Case: a model has two configurations, one taking 10 seconds and one 4 minutes. Under the first reading the record holds only two timestamps, and item 9 holds only one duration for the whole model check. The time for each configuration, which the second Follow-up is to confirm, is then in no record. Under the second reading it is there.",
+   "passages": [
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 402,
+     "text": "recorded once in `status.json`, with the time, under the SHA-256 of the",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 540,
+     "text": "attempts, and the duration of the model check before it.",
+     "literal": true
+    }
+   ]
+  },
+  {
+   "label": "Robustness",
+   "finding": "The Spec does not settle what happens when a write of `bare-history.json` is cut short, or when the file is malformed. This work makes the file decide `undisposed`, `unchanged`, the run number, the difference and adoption, and `dispose` now rewrites it. Case: `dispose` is killed (a shell timeout, which item 10 itself expects) while rewriting the file, leaving truncated JSON. The lock does not prevent this. The Spec requires no write to a temporary file followed by a rename, as it does for the jar, and gives no outcome for a reader that meets the broken file. Every past finding and disposition can be lost, and `checking`, `dispose`, `adopt` and `admit` have no defined behaviour. The Robustness answer names leftover copies, groups, snapshots and the jar, but not this file.",
+   "passages": [
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 451,
+     "text": "writes `bare-history.json` under it; `bare` reads, drops, marks and",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 741,
+     "text": "- **Robustness**: item 5 and table \"TLC's process group\" (the copy, the",
+     "literal": true
+    }
+   ]
+  },
+  {
+   "label": "Complete",
+   "finding": "The outcome is not settled for a review of a Spec that a row already holds and that was admitted before this work. Item 2 exempts such a Spec from the form check in `checking`, so it can reach the review without `## Checklist`. The review is still given `SPEC_RULES`, which under item 10 say without exception what items 2 to 4 require of a Spec, and the checklist's `Conforming` question asks whether the Spec follows each of those rules. Case: an investigation runs `checking` on an older admitted Spec. Its first review rightly reports the missing `## Checklist`, tables or model. Every finding of a first review blocks, so adoption is held up until the owner decides, although the Stickiness answer says an admitted Spec is neither changed nor refused.",
+   "passages": [
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 233,
+     "text": "The form check runs where it runs today, in `checking` for\n   a Spec no row holds and in `scripts/todo_v3.py admit` of a Spec not yet\n   admitted;",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 545,
+     "text": "`SPEC_RULES`,\n    given to the investigate agent and to the review, and the role and\n    prohibitions, given to the agent, say what items 2 to 4 require of a\n    Spec",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 750,
+     "text": "An\n  admitted Spec is neither changed nor refused, as the form check does not\n  run at a readmission or a lane's start (item 2).",
+     "literal": true
+    }
+   ]
+  },
+  {
+   "label": "Stated once",
+   "finding": "The fact that the next review's snapshot replaces the one left by a review that appended no entry is stated in full in three places: the Terms entry for a snapshot, item 5, and row T24. None of them refers to another for this fact. The wordings already differ: Terms covers only a review that fails, item 5 a failed or killed one, and T24 any review with no entry appended.",
+   "passages": [
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 124,
+     "text": "a review that fails leaves\n  its snapshot to be replaced by the next review's;",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 334,
+     "text": "replacing a directory a failed or killed\n   review left there",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/formal-spec.md",
+     "line": 684,
+     "text": "| T24 | running | the review's processes end | — | none running | nothing; when no entry was appended, the next review's snapshot replaces its snapshot |",
+     "literal": true
+    }
+   ]
+  }
+ ]
+}

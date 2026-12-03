@@ -8,7 +8,8 @@ checkout, and `open_lane.py` after them:
   check        refuse an adoption whose idea row `investigate/NAME` already
                holds as admitted (exit 3, the reason on standard output)
   merge        merge the selected main into `investigate/NAME`
-  admit        admit the bare-checked Spec on that branch with `todo_v3.py admit`,
+  admit        admit on that branch with `todo_v3.py admit` the investigation's
+               Spec as it stands after a completed review,
                giving the owner's `/adopt` arguments as typed; a refused admit
                (a failed leak scan among its refusals) admits nothing and is
                exit 3 with admit's whole output on standard output; an admit

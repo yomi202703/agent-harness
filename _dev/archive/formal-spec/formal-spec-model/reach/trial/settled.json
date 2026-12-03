@@ -1,0 +1,47 @@
+{
+ "seconds": 68,
+ "findings": [
+  {
+   "label": "Robustness",
+   "finding": "The brief does not say what the agent does when a running review ends without delivering its `[review] ` message. Case: `checking` starts a review, and its process is killed (for example by a machine restart) before it records a result or delivers its message. No `bare` record is written for it and no message ever arrives. The brief tells the agent to set no state except `escalation` until that message arrives, and the rule to try `settled` first is suspended for the same wait. So the agent never runs `settled` or `checking` again, even when the owner writes to it later. The Spec stays unreviewed and cannot be adopted. The failed-review rules do not cover this, because they begin only when a failure message arrives or a `failed` record exists. The removed two-state instruction would have led the agent to run `checking` again on its next turn without a question.",
+   "passages": [
+    {
+     "path": "docs/specs/settled.md",
+     "line": 66,
+     "text": "After `checking` starts a review or reports one running, the agent sets\n     no state until that review's `[review] ` message arrives, except\n     `escalation` when it has a question for the owner.",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/settled.md",
+     "line": 77,
+     "text": "While a review\n   runs, the agent waits for its message as above, and after a failed review\n   it waits for the owner's word, below.",
+     "literal": true
+    }
+   ]
+  },
+  {
+   "label": "Verification",
+   "finding": "The Follow-ups observe only two of the agent behaviours the new brief requires: setting `settled` without an edit after a finding is left as it is, and reaching `checking` without asking. The repository's common check can show the text of `ROLE`, but not whether an agent follows it. No Follow-up covers the failed-review rule or the deferred recording of exclusions. Case: after a failed review the owner asks for a Spec edit, and the agent then runs `checking` on its own without the owner's word. Or the agent makes its next edit and omits from `## Non-goals` an exclusion the owner settled earlier. Either one contradicts Scope item 2, and no planned observation looks for it.",
+   "passages": [
+    {
+     "path": "docs/specs/settled.md",
+     "line": 99,
+     "text": "Until then the agent sets neither `settled` nor `checking`,",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/settled.md",
+     "line": 107,
+     "text": "When the agent next edits the Spec for another\n   reason, it records in `## Non-goals`, in that edit, every exclusion of",
+     "literal": true
+    },
+    {
+     "path": "docs/specs/settled.md",
+     "line": 193,
+     "text": "- In the investigations run after this work lands, check that the agent\n  tries `settled`, and reaches `checking` through its refusal, without asking",
+     "literal": true
+    }
+   ]
+  }
+ ]
+}

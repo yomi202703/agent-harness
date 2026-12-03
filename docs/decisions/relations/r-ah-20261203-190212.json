@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261203-190212",
+  "subject": "d-ah-20261203-190208",
+  "type": "supersedes",
+  "object": "d-ah-20261111-153313",
+  "description": "/adopt no longer adopts only the Spec the latest review read, and the first review no longer waits for the owner to start it, while any further review still runs only on the owner's word or when settled names it.",
+  "extent": "partial",
+  "provenance": "date=2026-12-03; actor=owner; kind=policy"
+}

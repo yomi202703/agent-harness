@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261203-190211",
+  "question": "Is a Spec checked by a formal model before it is adopted?",
+  "choice": "No. No Spec carries a TLA+, Quint or Alloy model and nothing runs a model checker. Implementing formal verification some day is kept as the idea row t-ah-20261203-142429.",
+  "rejected": [
+    "a TLA+ model of each Spec with interleaving actors that the checker passes before a review starts - worked out, then dropped for its weight, at the accepted cost that a fault of order, crash or progress that the tables and the review miss reaches the lane",
+    "an option used only when a work really needs the upkeep - the owner judged that a review alone, which tolerates some mistakes, is normally better, and then dropped it entirely"
+  ],
+  "unknown-then": "How many faults of order, crash or progress reach lanes without a model.",
+  "retrigger": "The owner takes up the idea row, or lanes keep meeting faults of order, crash or progress that a model would have shown.",
+  "confirmation": "UNKNOWN: the choice is that something is absent, and no single command can show that no Spec carries a model and nothing runs a checker",
+  "provenance": "date=2026-12-03; actor=owner; model=claude-sonnet-5-5; basis=owner 2026-11-30 「barecheckで裏を探しているならそれこそ形式検証が相性良さそうだよね。spec自体を形式検証」, 2026-12-03 「やっぱ形式検証はinvestigateごとにやるにしては重すぎるわ。なんだろうなぁ。本当に保守が必要になった時、みたいなオプションとして機能するのはありだが、普通はある程度のミスを許容するbarecheckだけ、の方が優れている気がする.」 then 「てことは形式検証に関しては完全dropしていいや。　で今回得たことを元に形式検証をいつか実装することをideaにしておいて」; note=Of 354 findings that were not repeats, 48 concerned ordering, crash or progress. The earlier policy of a model for every Spec with steps or state had been ended by docs/specs/spec-bare-check.md without any unit superseding it; kind=policy"
+}

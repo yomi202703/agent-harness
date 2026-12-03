@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261203-190214",
+  "subject": "d-ah-20261203-190208",
+  "type": "supersedes",
+  "object": "d-ah-20261202-180344",
+  "description": "In the adopted settled Spec, what settled asks of a review becomes one completed review and none running, and an exclusion settled by answering a finding is recorded with that review's other changes instead of waiting for a later edit.",
+  "extent": "partial",
+  "provenance": "date=2026-12-03; actor=owner; kind=policy"
+}
