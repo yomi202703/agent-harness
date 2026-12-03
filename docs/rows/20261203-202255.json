@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261203-202253",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-12-03: From docs/specs/formal-spec.md: Mark each Scope item with whether what it names exists, is new or is removed, in a form the Spec form check can check.\n\n2026-12-03: Make the Spec template binding: a Spec holds exactly the headings of scripts/investigation-spec.md, every one of them, none added and none missing, and a heading's body may be empty; the Spec form check (scripts/todo_v3.py spec_form_breaks) refuses any other shape. Today spec_form_breaks refuses only a ## heading outside AUTHORED_HEADINGS, a repeated one, a missing or empty ## Scope and a ## Follow-ups with no item; it allows the other ## headings to be missing and does not look at ### headings, and SPEC_RULES of scripts/investigate.py asks for a ### heading of its own for each state transition table. On 2026-12-03 the keep-investigate agent's Spec had ten ### headings under ## Scope of its own choosing (The owner's words, Aim, Alternatives considered, Measurements and others), as docs/specs/formal-spec.md has; asked whether 'owner words' was part of the form, the agent said no rule or template asks for it and it followed earlier Specs. Owner, 2026-12-03, on that answer: 「こういうのされるの困るんだよなぁ。だからspecテンプレートを必ず守る（全見出し必須、それより多い、未満ng）という設計にするべきなんだよなぁ。もちろん空欄でもいいし」",
+  "summary_date": "2026-12-03",
+  "merged_from": [
+    "t-ah-20261203-185653"
+  ]
+}
