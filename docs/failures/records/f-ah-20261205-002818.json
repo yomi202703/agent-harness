@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261205-002818",
+  "premise": "Every herdr command that scripts/open_session.py runs prints a JSON response when it succeeds.",
+  "source": "scripts/open_session.py, function herdr",
+  "broke": "On 2026-12-05 open_session.py open ended with \"opened\": false and the reason \"herdr pane run: \", before it started the agent. The pane showed that the command given to herdr pane run had run. The worktree, branch and tab existed, and the main session started the agent in that tab with herdr agent start.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-05; actor=main session; model=claude-opus-5-5; kind=operation; observed=2026-12-05; git=2f9146824; run=open_session.py open --name review-guard-fix"
+}
