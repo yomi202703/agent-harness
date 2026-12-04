@@ -30,10 +30,12 @@ whose result is not that shape is a `protocol` failure naming the build.
 Access modes (the allowed values are in ACCESS): READ_ONLY disables network;
 READ_ONLY_NETWORK permits outbound network and live native web search with
 no writable filesystem roots; WEB_NO_SHELL removes the shell command tool.
-WEB_ONLY also disables local image reads and runs with isolated homes through
-run_exec(). WORKSPACE_WRITE permits edits inside cwd;
+WORKSPACE_WRITE permits edits inside cwd;
 BYPASS relies on containment outside Codex. These modes leave reads open to the
-whole disk. ISOLATED restricts reads too: isolated_profile(name, home=,
+whole disk. READ_CWD_WEB reads only the cwd besides what isolated_profile()
+lets every profile read, writes nothing, has no network and searches the web
+live; it has no local image tool and runs with isolated homes through
+run_exec(). ISOLATED restricts reads too: isolated_profile(name, home=,
 writable=, readable=) writes a profile in the home the run loads, selected by
 exec_argv(access=ISOLATED, profile=name, home=). The caller owns that process
 and removes its profile afterwards; run_exec() refuses ISOLATED.
@@ -77,7 +79,7 @@ COMPACT_PERCENT = 90
 READ_ONLY = "read-only"
 READ_ONLY_NETWORK = "read-only-network"
 WEB_NO_SHELL = "web-no-shell"
-WEB_ONLY = "web-only"
+READ_CWD_WEB = "read-cwd-web"
 WORKSPACE_WRITE = "workspace-write"
 BYPASS = "bypass"
 # ISOLATED is not a --sandbox level. The legacy levels leave reads open to
@@ -93,7 +95,7 @@ BYPASS = "bypass"
 # `codex exec -p` on the same day: the three read probes denied, the cwd
 # readable and writable, writes outside and DNS denied.
 ISOLATED = "isolated"
-ACCESS = (READ_ONLY, READ_ONLY_NETWORK, WEB_NO_SHELL, WEB_ONLY, WORKSPACE_WRITE, BYPASS, ISOLATED)
+ACCESS = (READ_ONLY, READ_ONLY_NETWORK, WEB_NO_SHELL, READ_CWD_WEB, WORKSPACE_WRITE, BYPASS, ISOLATED)
 # A named permissions policy separates filesystem and network access
 # without selecting a legacy sandbox level (measured on 0.161.0;
 # see the manual §6). Pin the whole policy, including temp roots, so the
@@ -108,6 +110,9 @@ READ_ONLY_NETWORK_ARGS = (
 # Removes the command tool, including unified exec (remeasure.py --live).
 NO_SHELL_ARGS = ("--disable", "shell_tool")
 NO_IMAGE_ARGS = ("--disable", "view_image")
+# READ_CWD_WEB's profile, which run_exec() writes in the call's own home. The
+# shell tool stays: it is what lists, searches and reads the cwd.
+READ_CWD_WEB_PROFILE = "codex_ops_read_cwd_web"
 BYPASS_FLAG = "--dangerously-bypass-approvals-and-sandbox"
 PROFILE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 # What every isolated profile reads besides the caller's paths. Without the
@@ -287,8 +292,9 @@ def isolated_profile(name, *, home, writable, readable=(), bin="codex"):
     profile=name, home=home).
 
     The profile denies `:root` and `:slash_tmp`, reads `:minimal` and the
-    codex binary's prefixes, reads `readable`, writes `writable` (the cwd
-    among them) and turns network off. Nothing else is reachable: no $HOME, no
+    codex binary's prefixes, reads `readable`, writes `writable` and turns
+    network off. The cwd is among `writable`, or among `readable` for a run
+    that writes nothing. Nothing else is reachable: no $HOME, no
     /tmp, no live tree. A `.git` under a writable path stays read-only unless
     named in `writable` itself (measured 2026-10-06). Paths must be absolute.
     The caller removes the file when the run ends; one name per concurrent
@@ -298,8 +304,8 @@ def isolated_profile(name, *, home, writable, readable=(), bin="codex"):
         raise CodexOpsError("argument", f"profile name must match {PROFILE_NAME.pattern}, got {name!r}")
     writable = [Path(p) for p in writable]
     readable = [Path(p) for p in readable]
-    if not writable:
-        raise CodexOpsError("argument", "an isolated profile needs at least one writable path (the cwd)")
+    if not writable and not readable:
+        raise CodexOpsError("argument", "an isolated profile needs the cwd among its writable or readable paths")
     for p in writable + readable:
         if not p.is_absolute():
             raise CodexOpsError("argument", f"profile paths must be absolute, got {p}")
@@ -463,8 +469,10 @@ def exec_argv(prompt, *, access, cwd, schema_path=None, last_message_path=None,
     READ_ONLY_NETWORK selects the client's named read-only filesystem policy
     with outbound network and live native search; no legacy sandbox flag may
     override that policy. WEB_NO_SHELL adds NO_SHELL_ARGS to remove the shell
-    command tool. WEB_ONLY also disables the local image tool. Its caller
-    supplies an isolated home, as run_exec() does.
+    command tool. READ_CWD_WEB selects with -p the profile run_exec() wrote in
+    the isolated home its caller supplies, searches the web live, disables the
+    local image tool and loads no local config, rules, hooks or project
+    instructions.
     """
     if access not in ACCESS:
         raise CodexOpsError("argument", f"access must be one of {ACCESS}, got {access!r}")
@@ -490,12 +498,12 @@ def exec_argv(prompt, *, access, cwd, schema_path=None, last_message_path=None,
         cmd += ["resume", str(resume)]
     if access == BYPASS:
         cmd.append(BYPASS_FLAG)
-    elif access in (READ_ONLY_NETWORK, WEB_NO_SHELL, WEB_ONLY):
+    elif access in (READ_ONLY_NETWORK, WEB_NO_SHELL):
         cmd += list(READ_ONLY_NETWORK_ARGS)
-        if access in (WEB_NO_SHELL, WEB_ONLY):
+        if access == WEB_NO_SHELL:
             cmd += list(NO_SHELL_ARGS)
-        if access == WEB_ONLY:
-            cmd += list(NO_IMAGE_ARGS)
+    elif access == READ_CWD_WEB:
+        cmd += ["-p", READ_CWD_WEB_PROFILE, "-c", 'web_search="live"', *NO_IMAGE_ARGS]
     elif access == ISOLATED:
         cmd += ["-p", profile]
     elif resume:
@@ -514,12 +522,13 @@ def exec_argv(prompt, *, access, cwd, schema_path=None, last_message_path=None,
         cmd += _pins(effort, model) + list(CHOICE_ARGS) + list(DEPTH0_ARGS)
     else:
         cmd += _pins() + list(DEPTH0_ARGS)
-    if load_user_config and access != WEB_ONLY:
+    if load_user_config and access != READ_CWD_WEB:
         cmd += tool_args(home)
     else:
         cmd += [*TOOL_ARGS, "--ignore-rules", "--disable", "hooks",
                 "-c", "project_doc_max_bytes=0"]
-        if access != WEB_ONLY:
+        if access != READ_CWD_WEB:
+            # Not with a profile of the isolated home, which holds no user config.
             cmd += ["--ignore-user-config"]
     if not resume:
         cmd += ["-C", str(cwd)]
@@ -623,7 +632,8 @@ def run_exec(prompt, *, access, cwd, schema=None, resume=None, timeout=TIMEOUT,
     text. The prompt is sent as UTF-8 bytes on stdin, which is then closed.
     runner(argv, cwd=, env=, timeout=, input=) -> (code, stdout, stderr) is for
     tests; input is the encoded prompt and stdout/stderr are strings.
-    WEB_ONLY uses disposable homes holding only the caller's login at startup.
+    READ_CWD_WEB uses disposable homes holding only the caller's login at
+    startup and its permissions profile; it starts a fresh thread only.
     The caller can supply a scratch_dir to own the placement of temporary files.
     choice is a workflow role's choice (see exec_argv).
 
@@ -636,6 +646,9 @@ def run_exec(prompt, *, access, cwd, schema=None, resume=None, timeout=TIMEOUT,
         # owner's, which no caller writes profiles into. Own the process:
         # isolated_profile() + exec_argv(..., home=) + outcome().
         raise CodexOpsError("argument", "run_exec does not take access=ISOLATED; use exec_argv with a profile")
+    if access == READ_CWD_WEB and resume is not None:
+        # The profile and the rollout go with the call's home.
+        raise CodexOpsError("argument", "access=READ_CWD_WEB starts a fresh thread only")
     runner = runner or _subprocess_runner
     with tempfile.TemporaryDirectory(prefix="codex-ops-", dir=scratch_dir) as tmp:
         root = Path(tmp)
@@ -645,9 +658,12 @@ def run_exec(prompt, *, access, cwd, schema=None, resume=None, timeout=TIMEOUT,
             schema_path.write_text(json.dumps(strict_schema(schema)), encoding="utf-8")
         answer = root / "answer.out"
         run_env = auth_env(env or os.environ)
-        if access == WEB_ONLY:
+        if access == READ_CWD_WEB:
             owner_auth = Path(run_env["CODEX_HOME"]) / "auth.json"
             run_env = _prompt_environment(root, owner_auth, run_env)
+            if cwd and Path(cwd).is_dir():  # exec_argv refuses any other
+                isolated_profile(READ_CWD_WEB_PROFILE, home=run_env["CODEX_HOME"], writable=(),
+                                 readable=[Path(cwd).resolve()], bin=bin)
         argv = exec_argv(prompt, access=access, cwd=cwd, schema_path=schema_path,
                          last_message_path=answer, resume=resume, bin=bin, prompt_stdin=True,
                          load_user_config=load_user_config, choice=choice)
@@ -657,7 +673,7 @@ def run_exec(prompt, *, access, cwd, schema=None, resume=None, timeout=TIMEOUT,
         except subprocess.TimeoutExpired as exc:
             raise CodexOpsError("timeout", f"no exit after {timeout}s") from exc
         finally:
-            if access == WEB_ONLY:
+            if access == READ_CWD_WEB:
                 _keep_refreshed_login(Path(run_env["CODEX_HOME"]) / "auth.json", owner_auth)
         return _judged(code, out, err, answer, schema is not None, bin)
 

@@ -1,0 +1,22 @@
+{
+  "id": "32890b6f6d80d860939b",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261203-202812"
+  ],
+  "lane": "202812-1",
+  "decision": "Lane 202812-1 stopped before its PR opens, at commit 4775a0b24f6c: the round is ready; make the lane tests\nThe lane tests are in _dev/explore/spec-form/lane-tests/ of the main checkout; run them with `python3 ~/harness/agent-harness/scripts/investigate.py lane-tests --name spec-form` and sort each failure before you answer. A session that has this item in the agent's place asks the owner whether to make the tests there or to open the PR without them, and leaves a tests.json either way, an empty one with its reason.\nThe lane is stopped until this item is answered.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id 32890b6f6d80d860939b --text W`.",
+  "evidence": {
+    "kind": "lane-tests",
+    "resume": "lane",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/202812-1/round-4.json",
+    "commit": "4775a0b24f6cba6f9bb5d61fcc4b0d8dd32bea8b",
+    "starts_round": true
+  },
+  "created_at": "2026-12-04T18:19:05.763195+09:00",
+  "origin_writer": true,
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude",
+  "kept": "spec-form"
+}

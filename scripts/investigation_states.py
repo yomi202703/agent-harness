@@ -1,21 +1,20 @@
-"""The states of an investigation (docs/specs/keep-investigate.md items 8, 11,
-12 and 14, rows T25-T56) and its kept messages (docs/specs/notice-route.md items
-2 to 4, rows T1-T14 there).
+"""The states of an investigation (docs/specs/spec-form.md, "States of an
+investigation", rows T1-T31; docs/specs/keep-investigate.md for the lane) and its
+kept messages (docs/specs/notice-route.md items 2 to 4, rows T1-T14 there).
 
-`status.json` holds the state as `agent_state`: escalation, checking,
-reviewing, fixing, adopting, adopted or ended. Its `state` field is, as
-before, the state of the review process. `investigate.py state` is the only
-command that is an event of the table; the review (`investigate.py bare`), the
-turn watcher (`investigate.py watch`, which the Supervisor runs) and the farm
-make the other events happen. Every change is made under the investigation's
-lock.
+`status.json` holds the state as `agent_state`: escalation, checking, adopting,
+adopted or ended. Its `state` field is, as before, the state of the review
+process. `investigate.py state` is the only command that is an event of the
+table; the review (`investigate.py bare`), the watcher (`investigate.py watch`,
+which the Supervisor runs) and the farm make the other events happen. Every
+change is made under the investigation's lock.
 
 A *kept message* is one the Supervisor sends to the agent for the investigation:
-the result of a review without the owner's approval, that of a review that
-failed under it, and that the lane is open. Each has a file of its own in the
-investigation's directory and a record in `status.json` under `messages`, whose
-`state` is waiting, sending or ended; the watcher sends it. The main session is
-told only of one that did not arrive, and where its file is.
+the result of a review, a refused adoption, and that the lane is open. Each has a
+file of its own in the investigation's directory and a record in `status.json`
+under `messages`, whose `state` is waiting, sending or ended; the watcher sends
+it. The main session is told only of one that did not arrive, and where its file
+is.
 """
 from __future__ import annotations
 
@@ -35,26 +34,13 @@ import investigate as I
 import records
 
 SCRIPT = Path(__file__).resolve().with_name("investigate.py")
-EVENTS = ("escalation", "checking", "approved", "stopped")
-FOUR_STATES = ("`escalation`, when you wait for the owner; `checking`, to have the Spec reviewed before the "
-               "owner has said to go ahead; `approved --words TEXT`, when the owner has said to go ahead, TEXT "
-               "being the owner's words; `stopped`, when the owner has said to give the investigation up")
-UNDER_APPROVAL = (
-    "The owner has approved. Settle each by changing the Spec so that a fresh reader does not raise it again, "
-    "and ask the owner only where the answer changes what the owner gets; an exclusion the owner decides goes "
-    "into `## Non-goals`. To ask the owner, or when the owner says to wait, run `{state} escalation`, which ends "
-    "the approval; when the owner has answered and not taken the go-ahead back, run `{state} approved --words "
-    "TEXT` again with the same words. When a cause outside the Spec is gone, run that without changing the Spec. "
-    "Otherwise just end your turn: the end of a turn that changed the Spec starts the next review, and a review "
-    "of the text that finds nothing adopts it. Never set `approved` on your own judgment.")
+FOUR_STATES = ("`escalation`, when you wait for the owner; `checking`, to have the Spec reviewed; `approved --words "
+               "TEXT`, when a review of the Spec as it stands has found nothing and the owner has said to go ahead, "
+               "TEXT being the owner's words; `stopped`, when the owner has said to give the investigation up")
 
 
 def state_command(name: str) -> str:
     return f"python3 {SCRIPT} state --name {name}"
-
-
-def under_approval(name: str) -> str:
-    return UNDER_APPROVAL.replace("{state}", state_command(name))
 
 
 def sha(content: bytes) -> str:
@@ -88,7 +74,7 @@ def review_text(root: Path, name: str, status: dict) -> bytes:
 
 def form_breaks(root: Path, name: str, status: dict, content: bytes) -> list[str]:
     import todo_v3
-    breaks = todo_v3.spec_form_breaks(content.decode("utf-8"))
+    breaks = todo_v3.spec_form_breaks(content.decode("utf-8"), name)
     return breaks + missing_references(I.run_path(root, name), content.decode("utf-8"))
 
 
@@ -97,9 +83,17 @@ REFERENCE = re.compile(r"_dev/explore/references/([^\s`'\")\]>,]+)")
 
 
 def judged_list(text: str) -> str | None:
-    """What stands under `### Judged by the owner` in `## Scope`, or None."""
+    """The text of `## Judged by the owner`, or None when it is empty. A Spec
+    without that section holds it under `### Judged by the owner` in `## Scope`."""
     import todo_v3
-    scope = todo_v3.sections(text).get("Scope", "")
+    headers = todo_v3.header_positions(text)
+    bodies = {}
+    for index, (heading, _, body) in enumerate(headers):
+        end = headers[index + 1][1] if index + 1 < len(headers) else len(text)
+        bodies.setdefault(heading, text[body:end])
+    if JUDGED in bodies:
+        return bodies[JUDGED].strip() or None
+    scope = bodies.get("Scope", "")
     found = re.search(rf"(?m)^### {JUDGED}[ \t]*$", scope)
     if not found:
         return None
@@ -109,13 +103,13 @@ def judged_list(text: str) -> str | None:
 
 
 def missing_references(directory: Path, text: str) -> list[str]:
-    """Each reference the list names that has no file (item 15)."""
+    """Each reference the list names that has no file."""
     breaks = []
     for name in dict.fromkeys(REFERENCE.findall(judged_list(text) or "")):
         name = name.rstrip(".:;")
         target = directory / "references" / name
         if not target.resolve().is_relative_to((directory / "references").resolve()) or not target.exists():
-            breaks.append(f"### {JUDGED} names _dev/explore/references/{name}, which has no file in "
+            breaks.append(f"## {JUDGED} names _dev/explore/references/{name}, which has no file in "
                           f"{directory.name}'s references/")
     return breaks
 
@@ -125,8 +119,9 @@ def history(directory: Path) -> list[dict]:
     return I.read_json(path) if path.exists() else []
 
 
-def last_completed(directory: Path, status: dict) -> tuple[str | None, list] | None:
-    """(the text's hash, the findings) of the last completed review."""
+def last_completed(directory: Path, status: dict) -> tuple[str | None, list, str | None] | None:
+    """(the text's hash, the findings, the commit its copy was made from) of the
+    last completed review. A review from before the copy holds no commit."""
     entries = history(directory)
     if not entries:
         return None
@@ -135,20 +130,46 @@ def last_completed(directory: Path, status: dict) -> tuple[str | None, list] | N
     record = status.get("bare") or {}
     if digest is None and record.get("state") == "completed":
         digest = record.get("spec_sha256")  # Appended before entries held it.
-    return digest, found.get("findings") or []
+    return digest, found.get("findings") or [], found.get("commit")
+
+
+def sentences(findings: list) -> list[str]:
+    """The sentence of each finding, and nothing else of it."""
+    return [" ".join(str(finding.get("finding", "")).split()) for finding in findings]
+
+
+def unclean_reviews(directory: Path) -> int:
+    """The completed reviews after the last one that found nothing, or all of them."""
+    count = 0
+    for entry in reversed(history(directory)):
+        if not entry.get("findings"):
+            break
+        count += 1
+    return count
 
 
 def not_clean(directory: Path, status: dict, content: bytes) -> str | None:
-    """Why the condition of row T31 does not hold for this text, or None."""
+    """Why this text is not clean, or None: a clean Spec is one whose text the
+    last completed review read and found nothing in."""
     review = last_completed(directory, status)
     if review is None:
         return "no review of the Spec has completed"
-    digest, findings = review
+    digest, findings, _ = review
     if digest != sha(content):
         return "the last completed review did not read this text"
     if findings:
         return f"the last completed review found {len(findings)} findings in this text"
     return None
+
+
+def main_moved(root: Path, commit: str | None) -> bool:
+    """Whether the selected main is another commit than the one a review read."""
+    if not commit:
+        return True
+    try:
+        return I.selected_main(root) != commit
+    except I.Refused:
+        return True
 
 
 def supervisor_rows():
@@ -190,8 +211,9 @@ def current(root: Path, name: str, status: dict) -> str:
     result has ended and failed; an adoption the Supervisor holds is adopting
     and an opened lane is adopted, whatever `status.json` says."""
     recorded = status.get("agent_state")
-    if recorded in (None, "settled", "running"):
-        recorded = "escalation"
+    # `reviewing` and `fixing` are states from before docs/specs/spec-form.md.
+    recorded = {None: "escalation", "settled": "escalation", "running": "escalation",
+                "fixing": "escalation", "reviewing": "checking"}.get(recorded, recorded)
     if recorded in ("adopted", "ended"):
         return recorded
     held = held_adoption(root, name)
@@ -203,7 +225,7 @@ def current(root: Path, name: str, status: dict) -> str:
         return "adopting"
     if lanes:
         return "adopted" if any(not lane.get("closed_at") for lane in lanes) else "ended"
-    if recorded in ("checking", "reviewing") and not I.bare_running(status):
+    if recorded == "checking" and not I.bare_running(status):
         return "escalation"
     return recorded
 
@@ -263,20 +285,16 @@ def hand_over_watch(root: Path, name: str) -> None:
         raise I.Refused(str(error)) from error
 
 
-def enter_fixing(status: dict, message: str) -> None:
-    status.update(agent_state="fixing", told=message, told_again=False, outbox=message)
-    status.pop("hold_until", None)
-    status.pop("lost", None)
-
-
 # ---------------------------------------------------------- kept messages
 
 # What a message that did not arrive is told as (item 3 of notice-route).
 CASES = {"gone": "did not arrive: the agent is gone",
          "unsent": "did not arrive: it could not be sent",
          "unstarted": "was sent, and the agent was not seen to start on it; its tab shows whether it arrived"}
-PROCESS_GONE = ("[review] the review failed: its process is gone without a result. "
-                "Tell the owner; set approved or checking again on the owner's word.")
+# A message of these kinds says what is to be done before a go-ahead, so an
+# `approved` that is taken ends it.
+BEFORE_APPROVED = ("review", "refused", "go-ahead")
+OLDER_BRIEF = "This message goes before what your start brief says."
 
 
 def message_file(directory: Path, text: str) -> Path:
@@ -304,38 +322,69 @@ def pending_messages(status: dict) -> list[dict]:
     return [each for each in status.get("messages", []) if each["state"] != "ended"]
 
 
-def review_body(status: dict, record: dict, findings: list) -> str:
-    if record["state"] == "failed":
-        return "[review] the review failed: " + json.dumps(record["failed"], ensure_ascii=False)
-    body = f"[review] {len(findings)} findings."
-    if findings:
-        body += (f" Line numbers for {status['spec']} refer to the rendered Spec reviewed by the check."
-                 " A quoted passage is one place where its finding's concern shows, not the only one"
-                 " to change.\n" + json.dumps(findings, ensure_ascii=False, indent=1))
-    return body
+def findings_steps(name: str, reviews: int) -> str:
+    """What the agent does about a review's findings; `reviews` counts the
+    completed reviews since the last one that found nothing. Every message that
+    asks for it carries it, so an agent whose start brief is older can act."""
+    command = state_command(name)
+    steps = ("Settle each by changing the Spec so that a fresh reader does not raise it again, rereading the "
+             "whole Spec and changing every passage it touches. Ask the owner only where the answer changes what "
+             "the owner gets; put an exclusion the owner decides into `## Non-goals`. Tell the owner briefly what "
+             f"was found and changed, and run `{command} checking` again without asking whether to. With a question "
+             f"for the owner, run `{command} escalation`, and run `checking` once it is answered and the Spec "
+             "changed.")
+    if reviews and not reviews % 10:
+        return (f"{reviews} reviews have completed since the last one that found nothing, or since the "
+                "investigation began. Change nothing yet: tell the owner how many reviews there were and what "
+                f"keeps coming up, and run `{command} escalation`. When the owner says so, go on as follows.\n"
+                + steps)
+    return steps
 
 
-def keep_review(directory: Path, status: dict, record: dict, findings: list, text: str | None = None) -> None:
+def review_message(name: str, spec: str, message: dict, earlier: bool) -> str:
+    """The `[review] ` message of a review that completed or failed. `earlier`
+    says that the Spec has changed since the review read it."""
+    command = state_command(name)
+    if message["failed"]:
+        return (f"[review] The review failed. {OLDER_BRIEF}\n"
+                + "".join(f"- {reason}\n" for reason in message["reasons"])
+                + f"\nTell the owner the reason of each attempt, run `{command} escalation`, and run "
+                f"`{command} checking` only when the owner says that the cause is dealt with.")
+    changed = f"\nThis review read an earlier version of {spec}; it has changed since." if earlier else ""
+    if message["sentences"]:
+        return (f"[review] The review found {len(message['sentences'])} findings. {OLDER_BRIEF}\n"
+                + "".join(f"- {sentence}\n" for sentence in message["sentences"]) + changed
+                + "\n" + findings_steps(name, message["reviews"]))
+    if earlier:
+        return (f"[review] The review found nothing. {OLDER_BRIEF}{changed}\nRun `{command} checking` again once "
+                "the Spec holds every change decided.")
+    return (f"[review] The review found nothing in the Spec as it stands. {OLDER_BRIEF}\nTell the owner, ask for "
+            f"the word to go ahead and run `{command} escalation`; run `{command} approved --words TEXT` only on "
+            "that word, TEXT being the owner's words.")
+
+
+def keep_review(directory: Path, name: str, status: dict, record: dict, findings: list) -> None:
+    """A review's result becomes a kept message. Its text is made again when it
+    is sent, for the Spec as it stands then."""
     failed = record["state"] == "failed"
-    add_message(directory, status, "review", text or review_body(status, record, findings), failed=failed,
-                findings=None if failed else len(findings), spec_sha256=record.get("spec_sha256"))
+    fields = dict(failed=failed, reasons=record["failed"] if failed else [],
+                  findings=None if failed else len(findings), sentences=sentences(findings),
+                  reviews=unclean_reviews(directory), spec_sha256=record.get("spec_sha256"))
+    add_message(directory, status, "review", review_message(name, status["spec"], fields, False), **fields)
 
 
 def text_to_send(root: Path, name: str, status: dict, message: dict) -> str:
-    """The message's text as it is sent now: a review's says when the Spec has
-    changed since the review read it, and its file holds that too."""
+    """The message's text as it is sent now; its file holds that too. A result
+    kept before docs/specs/spec-form.md goes as its file holds it."""
     path = Path(message["file"])
-    text = path.read_text(encoding="utf-8").rstrip("\n")
-    if message.get("spec_sha256"):
-        note = f"\nThis review read an earlier version of {status['spec']}; it has changed since."
-        text = text.removesuffix(note)
-        try:
-            changed = sha(review_text(root, name, status)) != message["spec_sha256"]
-        except ValueError:
-            changed = True  # No longer a file a review could read.
-        if changed:
-            text += note
-        path.write_text(text + "\n", encoding="utf-8")
+    if message["kind"] != "review" or "sentences" not in message:
+        return path.read_text(encoding="utf-8").rstrip("\n")
+    try:
+        earlier = sha(review_text(root, name, status)) != message["spec_sha256"]
+    except ValueError:
+        earlier = True  # No longer a file a review could read.
+    text = review_message(name, status["spec"], message, earlier)
+    path.write_text(text + "\n", encoding="utf-8")
     return text
 
 
@@ -345,11 +394,12 @@ def append_output(path: str, output: str) -> None:
 
 
 def approve(status: dict) -> None:
-    """`approved` is taken (rows T29 and T31 to T33): a review's result that
-    waits is ended, for the approval goes on from the Spec as it stands (T4)."""
+    """`approved` is taken (row T8 of docs/specs/spec-form.md): what waits of
+    the time before it is ended, for the adoption goes on from the Spec as it
+    stands (T4)."""
     status["approvals"] = status.get("approvals", 0) + 1
     for each in status.get("messages", []):
-        if each["kind"] == "review" and each["state"] == "waiting":
+        if each["kind"] in BEFORE_APPROVED and each["state"] == "waiting":
             each.update(state="ended", ended_by="approved")
 
 
@@ -394,15 +444,9 @@ def end_messages(status: dict) -> None:
 
 
 def needs_watch(root: Path, name: str, status: dict) -> bool:
-    """Whether a watcher has something to do for this investigation."""
+    """Whether a watcher has something to do for this investigation. `reviewing`
+    and `fixing` are states from before docs/specs/spec-form.md (its item 13)."""
     waits = status.get("agent_state") in ("checking", "reviewing", "fixing") or pending_messages(status)
-    return bool(waits) and not over(root, name, status)
-
-
-def pending_at_start(root: Path, name: str, status: dict) -> bool:
-    """Whether a Supervisor that starts runs a watcher for it, whatever it holds
-    already of an approval."""
-    waits = status.get("agent_state") == "checking" or pending_messages(status)
     return bool(waits) and not over(root, name, status)
 
 
@@ -421,6 +465,10 @@ def tell_undelivered(root: Path, name: str, directory: Path, identity: int, case
         if message["kind"] == "opened":
             what = (f"that the lane is open (row {message['row']} is admitted and its lane {message['lane']} "
                     "is open)")
+        elif message["kind"] == "refused":
+            what = "that its adoption was refused"
+        elif message["kind"] == "go-ahead":
+            what = "that its go-ahead has ended"
         elif message.get("failed"):
             what = "the result of a review, which failed"
         else:
@@ -475,7 +523,7 @@ def send_kept(T, root: Path, name: str, directory: Path) -> None:
             elif outcome == "started":  # T8
                 message.update(state="ended", ended_by="delivered")
             elif outcome == "held":
-                if message["kind"] == "review" and status.get("approvals", 0) != message["approvals_at_send"]:
+                if message["kind"] in BEFORE_APPROVED and status.get("approvals", 0) != message["approvals_at_send"]:
                     message.update(state="ended", ended_by="approved")  # T9
                 else:
                     message["state"] = "waiting"  # T10
@@ -499,15 +547,6 @@ def adoption_request(root: Path, name: str, status: dict) -> dict:
                 **origin(root, status))
 
 
-def enter_adopting(root: Path, name: str, status: dict, content: bytes) -> dict:
-    """Mark the investigation adopting; the caller writes the status, then
-    hands the returned request over."""
-    status.update(agent_state="adopting", adopting_sha256=sha(content))
-    status["refused"] = [d for d in status.get("refused", []) if d != sha(content)]
-    status.pop("outbox", None)
-    return adoption_request(root, name, status)
-
-
 def start_review(root: Path, directory: Path, name: str, status: dict) -> None:
     command = [sys.executable, str(SCRIPT), "bare", "--name", name]
     with open(directory / "bare.log", "ab") as log:
@@ -520,12 +559,9 @@ def start_review(root: Path, directory: Path, name: str, status: dict) -> None:
 
 
 def refusal(state: str, event: str, name: str) -> str:
-    """What row T56 says: why, and what comes next."""
+    """Why an event is refused in this state, and what comes next."""
     why = {
-        "escalation": "the investigation waits for the owner",
         "checking": "a review is running; wait for its `[review] ` message",
-        "reviewing": "the owner's approval holds and a review is running; wait for its `[review] ` message",
-        "fixing": "the owner's approval holds; settle what the last message names and end your turn",
         "adopting": "the adoption is under way; wait until its lane opens or the refusal reaches you",
         "adopted": "the investigation is adopted and its lane is open; what changes now is the lane's, "
                    "through `amend`",
@@ -535,7 +571,8 @@ def refusal(state: str, event: str, name: str) -> str:
 
 
 def state(args, root: Path) -> dict:
-    """One `state` command of the agent or of a main session."""
+    """One `state` command of the agent or of a main session (rows T1-T31).
+    A refused command changes nothing."""
     name = I.component(args.name)
     directory = I.run_path(root, name)
     event = args.state
@@ -544,282 +581,117 @@ def state(args, root: Path) -> dict:
     words = getattr(args, "words", None)
     if event == "approved" and not (words or "").strip():
         raise I.Refused("approved needs --words TEXT, the owner's words")
-    requests = []
+    if not (directory / "status.json").exists():
+        # The material of an ended investigation is removed.
+        raise I.Refused(f"no investigation {name!r} is open here: it has ended or was never started; "
+                        "a new one starts with the owner's /investigate")
     with I.accepting_bare(directory):
-        before = I.read_json(directory / "status.json")
-        status = copy.deepcopy(before)
+        status = I.read_json(directory / "status.json")
         now = current(root, name, status)
+        before = copy.deepcopy(status)
 
         def recorded(result, **changes):
             status.update(changes)
             I.write_json(directory / "status.json", status)
             return result
 
+        def handed(request, result, **changes):
+            # Written before the Supervisor can act on the request, and under
+            # the lock, so a refusal restores what no one else has changed.
+            recorded(result, **changes)
+            try:
+                hand_over(request)
+            except (OSError, ValueError) as error:
+                I.write_json(directory / "status.json", before)
+                raise I.Refused(str(error)) from error
+            return result
+
         if event == "escalation":
             if now in ("adopting", "ended"):
                 raise I.Refused(refusal(now, event, name))
-            status["escalations"] = status.get("escalations", 0) + 1
-            # T43 the review goes on; T44, T49, T50.
-            after = {"reviewing": "checking", "fixing": "escalation"}.get(now, now)
-            status.pop("outbox", None)
-            status.pop("lost", None)
-            return recorded({"state": "escalation"}, agent_state=after)
+            # A review that runs goes on, and one whose process is gone is left to
+            # the watcher, which records that it failed (T14).
+            gone = now == "escalation" and status.get("agent_state") in ("checking", "reviewing")
+            return recorded({"state": "escalation"}, agent_state="checking" if gone else now,
+                            escalations=status.get("escalations", 0) + 1)
         if event == "stopped":
             if now == "adopting":
-                step = failed_step(root, name)
-                if step is None:
+                if failed_step(root, name) is None:
                     raise I.Refused("`stopped` is refused: the adoption is under way")
-            elif now not in ("escalation", "checking", "reviewing", "fixing"):
+            elif now not in ("escalation", "checking"):
                 raise I.Refused(refusal(now, event, name))
             request = dict(kind="stop-investigation", repository=str(root), investigation=name,
                            row=status.get("idea_row"), summary=getattr(args, "summary", None),
                            **origin(root, status))
-            status.pop("outbox", None)
-            result = recorded({"state": "ended"}, agent_state="ended", stopping=True)
-            requests.append(request)
-        elif event == "checking":
-            if now != "escalation":
-                raise I.Refused(refusal(now, event, name))
-            content = review_text(root, name, status)
-            breaks = form_breaks(root, name, status, content)
+            return handed(request, {"state": "ended"}, agent_state="ended", stopping=True)
+        if now != "escalation":
+            raise I.Refused(refusal(now, event, name))
+        content = review_text(root, name, status)
+        breaks = form_breaks(root, name, status, content)
+        if breaks:
+            return {"state": "form", "breaks": breaks}
+        if event == "checking":
             review = last_completed(directory, status)
-            if breaks:
-                return recorded({"state": "form", "breaks": breaks})
-            if review is not None and review[0] == sha(content):
-                return recorded({"state": "unchanged", "note": "this text is reviewed"})
+            if review is not None and review[0] == sha(content) and (
+                    not review[1] or not main_moved(root, review[2])):
+                return {"state": "unchanged", "note": "the last completed review read this text",
+                        "findings": sentences(review[1])}
             if I.bare_running(status):
                 # A review's process is still ending.
-                return recorded({"state": "running"})
+                return {"state": "running"}
             # Before the review starts, so that nothing its process does after
-            # recording the result can hold the result back.
+            # recording the result can hold the result back (T31).
             hand_over_watch(root, name)
             start_review(root, directory, name, status)
             return recorded({"state": "checking"}, agent_state="checking")
-        else:  # approved
-            status["words"] = words
-            if now == "checking":
-                approve(status)
-                result = recorded({"state": "reviewing"}, agent_state="reviewing")
-                requests.append(watch_request(root, name))
-            elif now == "escalation":
-                content = review_text(root, name, status)
-                breaks = form_breaks(root, name, status, content)
-                if breaks:
-                    return {"state": "form", "breaks": breaks}
-                review = last_completed(directory, status)
-                if not_clean(directory, status, content) is None:
-                    approve(status)
-                    requests.append(enter_adopting(root, name, status, content))
-                    result = recorded({"state": "adopting"})
-                elif review is not None and review[0] == sha(content):
-                    approve(status)
-                    enter_fixing(status, findings_message(name, review[1]))
-                    result = recorded({"state": "fixing", "note": "the findings reach the agent as a message"})
-                    requests.append(watch_request(root, name))
-                else:
-                    if I.bare_running(status):
-                        raise I.Refused("a review's process is still ending; run `approved` again")
-                    hand_over_watch(root, name)
-                    approve(status)
-                    start_review(root, directory, name, status)
-                    result = recorded({"state": "reviewing"}, agent_state="reviewing")
-            elif now == "fixing":
-                content = review_text(root, name, status)
-                if not_clean(directory, status, content) is None:
-                    requests.append(enter_adopting(root, name, status, content))
-                    result = recorded({"state": "adopting"})
-                else:
-                    result = recorded({"state": "fixing", "note": "the next review starts at the end of a turn "
-                                                                  "that has changed the Spec"})
-                    requests.append(watch_request(root, name))
-            else:
-                raise I.Refused(refusal(now, event, name))
-        # Under the lock, so that nobody acts on a state that is taken back, and
-        # after the write, as the Supervisor may act on a request at once.
-        try:
-            for request in requests:
-                hand_over(request)
-        except (OSError, ValueError) as error:
-            I.write_json(directory / "status.json", before)
-            raise I.Refused(str(error)) from error
-    return result
-
-
-def findings_message(name: str, findings: list) -> str:
-    return (f"[review] The last completed review read this text and found {len(findings)} findings.\n"
-            + json.dumps(findings, ensure_ascii=False, indent=1) + "\n\n" + under_approval(name))
+        why = not_clean(directory, status, content)
+        if why:
+            raise I.Refused(f"`approved` is refused: {why}. It can be set once a review of the Spec as it "
+                            "stands has found nothing")
+        status["words"] = words
+        approve(status)
+        return handed(adoption_request(root, name, status), {"state": "adopting"}, agent_state="adopting")
 
 
 # ---------------------------------------------------------- a review ended
 
 
-def after_review(root: Path, directory: Path, name: str, content: bytes, record: dict,
-                 findings: list) -> tuple[str, list]:
-    """Rows T28 and T34 to T37: record the result of the review of `content` and,
-    in the same write, the state its end leads to and the kept message it
-    becomes. Returns what the review process does next: "report" (its result
-    waits to be sent to the agent), "again" (another review), "failed" (each
-    attempt's reason waits to be sent) or "done"; and the requests to hand
-    over."""
+def after_review(root: Path, directory: Path, name: str, record: dict, findings: list) -> None:
+    """A review that completes or fails puts the investigation in escalation,
+    and in the same write its result becomes a kept message. An investigation
+    adopting, adopted or ended while it ran takes nothing from it."""
     with I.investigation_lock.locked(directory):
         status = I.read_json(directory / "status.json")
         status.update(bare=record, state="completed" if record["state"] == "completed" else "idle")
-        state_now = status.get("agent_state")
-        if state_now != "reviewing":
-            # An investigation approved, adopting or ended while it ran takes
-            # nothing from it.
-            report = state_now in ("checking", "escalation", "settled", None)
-            if state_now in ("checking", "settled", None):
-                status["agent_state"] = "escalation"
-            if report:
-                keep_review(directory, status, record, findings)  # T28
-            I.write_json(directory / "status.json", status)
-            return ("report" if report else "done"), []
-        if record.get("state") != "completed":
+        if status.get("agent_state") not in ("adopting", "adopted", "ended"):
             status["agent_state"] = "escalation"
-            keep_review(directory, status, record, findings)  # T35
-            I.write_json(directory / "status.json", status)
-            return "failed", []
-        text = review_text(root, name, status)
-        if not findings and sha(text) == sha(content):
-            requests = [enter_adopting(root, name, status, text)]
-            I.write_json(directory / "status.json", status)
-            return "done", requests
-        breaks = form_breaks(root, name, status, text)
-        if not findings and not breaks:
-            status["state"] = "checking"  # The same process reviews once more.
-            I.write_json(directory / "status.json", status)
-            return "again", []
-        parts = [f"[review] The review found {len(findings)} findings."]
-        if findings:
-            parts.append(f"Line numbers for {status['spec']} refer to the rendered Spec reviewed by the check. A "
-                         "quoted passage is one place where its finding's concern shows, not the only one to change.\n"
-                         + json.dumps(findings, ensure_ascii=False, indent=1))
-        if breaks:
-            parts.append("The Spec breaks the Spec form: " + "; ".join(breaks))
-        if sha(text) != sha(content):
-            parts.append(f"This review read an earlier version of {status['spec']}; it has changed since.")
-        enter_fixing(status, "\n".join(parts) + "\n\n" + under_approval(name))
+            keep_review(directory, name, status, record, findings)
         I.write_json(directory / "status.json", status)
-        return "done", [watch_request(root, name)]
 
 
 # ------------------------------------------------------------ the watcher
 
 
-def stopped_agent(root: Path, name: str, status: dict, why: str, file: str | None = None) -> None:
-    """Rows T41 and T42. The notice is written first, so a state that says the
-    agent stopped has been told."""
-    notice(root, status, f"The investigate agent of {name} stopped under the owner's approval: {why}. The "
-                         "investigation is back in escalation; talk to the agent in its tab, or set "
-                         f"`{state_command(name)} approved --words TEXT` on the owner's word."
-                         + (f"\n\nThe message is in {file}." if file else ""))
+def end_go_ahead(directory: Path, name: str, status: dict) -> None:
+    """The go-ahead of an investigation in `fixing` ended with the automatic
+    reviews after it (docs/specs/spec-form.md item 13); the caller writes the
+    status."""
     status["agent_state"] = "escalation"
-    status.pop("outbox", None)
-    status.pop("lost", None)
-
-
-LOST = {"gone": "a message did not arrive, as the agent is gone",
-        "unsent": "a message did not arrive, as it could not be sent",
-        "unstarted": "a message was sent, and the agent was not seen to start on it; its tab shows whether it "
-                     "arrived"}
-
-
-def tell_lost(root: Path, name: str, directory: Path) -> None:
-    """Tell of the message under the approval that did not arrive; kept to try
-    again when the notice cannot be written."""
-    with I.accepting_bare(directory):
-        status = I.read_json(directory / "status.json")
-        lost = status.get("lost")
-        if status.get("agent_state") != "fixing" or not lost:
-            return
-        try:
-            stopped_agent(root, name, status, LOST[lost["case"]], lost["file"])
-        except (OSError, ValueError) as error:
-            print(f"investigation: the notice of {lost['file']} was not handed over: {error}", file=sys.stderr)
-            return
-        I.write_json(directory / "status.json", status)
-
-
-def send_approval_message(T, root: Path, name: str, directory: Path) -> bool:
-    """Send the message of the approval (rows T32, T37, T40 and T47) to a free
-    agent. True once the agent has started on it."""
-    with T.sending(root, name) as lock:
-        with I.accepting_bare(directory):
-            status = I.read_json(directory / "status.json")
-        pending, herdr = status.get("outbox"), status.get("herdr") or {}
-        if status.get("agent_state") != "fixing" or not pending:
-            return False
-        agent, _ = T.observe(herdr)
-        output = None
-        if agent in (T.GONE, T.UNSHOWN):
-            outcome = "gone" if agent == T.GONE else "unsent"
-        elif agent in T.FREE:
-            outcome, output = T.send(root, name, herdr, pending, lock)
-            if outcome == "unsent" and T.observe(herdr)[0] == T.GONE:
-                outcome = "gone"
-        else:
-            return False
-        if outcome == "held":
-            return False
-        with I.accepting_bare(directory):
-            status = I.read_json(directory / "status.json")
-            if status.get("agent_state") != "fixing" or status.get("outbox") != pending:
-                return False
-            status.pop("outbox")
-            status.pop("hold_until", None)
-            if outcome != "started":
-                file = message_file(directory, pending)
-                if output:
-                    append_output(str(file), output)
-                status["lost"] = dict(case=outcome, file=str(file))
-            I.write_json(directory / "status.json", status)
-    if outcome == "started":
-        return True
-    tell_lost(root, name, directory)
-    return False
-
-
-def turn_ended(root: Path, directory: Path, name: str, failure) -> list:
-    """Rows T38 to T41, at the end of a turn of the agent in `fixing`."""
-    status = I.read_json(directory / "status.json")
-    content = review_text(root, name, status)
-    if not_clean(directory, status, content) is None and sha(content) not in status.get("refused", []):
-        requests = [enter_adopting(root, name, status, content)]
-        I.write_json(directory / "status.json", status)
-        return requests
-    breaks = form_breaks(root, name, status, content)
-    reviewed = (status.get("bare") or {}).get("spec_sha256")
-    if failure is None and sha(content) != reviewed and not breaks:
-        start_review(root, directory, name, status)
-        status["agent_state"] = "reviewing"
-    elif not status.get("told_again"):
-        status["told_again"] = True
-        again = status.get("told", "")
-        if breaks:
-            again += "\n\nThe Spec breaks the Spec form: " + "; ".join(breaks)
-        status["outbox"] = again
-        if failure and failure[0] == "limit" and failure[1]:
-            status["hold_until"] = failure[1]
+    review = last_completed(directory, status)
+    if review is None:
+        found = "No review has completed."
+    elif not review[1]:
+        found = "The last completed review found nothing."
     else:
-        stopped_agent(root, name, status, "two turns ended without a change that starts the next review")
-    I.write_json(directory / "status.json", status)
-    return []
-
-
-def reap(pid) -> None:
-    """End the zombie of a review this watcher started (T39), which would count
-    as a running one."""
-    try:
-        os.waitpid(pid, os.WNOHANG)
-    except (ChildProcessError, TypeError):
-        pass  # `state` started it, or none is recorded.
+        found = "The last completed review found:\n" + "".join(f"- {s}\n" for s in sentences(review[1]))
+    add_message(directory, status, "go-ahead", (
+        f"[review] The go-ahead has ended and no review starts by itself any more. {OLDER_BRIEF}\n\n"
+        f"{found.rstrip()}\n\n" + findings_steps(name, unclean_reviews(directory))))
 
 
 def watch(args, root: Path) -> dict:
-    """Wait for a review, send the investigation's messages to its agent and,
-    under approval, take each end of its turns. The Supervisor runs this, and
-    runs it again after a restart."""
+    """Wait for a review and send the investigation's messages to its agent. The
+    Supervisor runs this, and runs it again after a restart."""
     sys.path.insert(0, str(I.HERDR_OPS))
     import _turn as T
     name = I.component(args.name)
@@ -828,68 +700,37 @@ def watch(args, root: Path) -> dict:
         return {"watched": name, "state": "gone"}
     with (directory / "watch.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        turn = None
         while directory.is_dir():
-            requests = []
             try:
                 with I.accepting_bare(directory):
                     status = I.read_json(directory / "status.json")
-                    reap(status.get("bare_pid"))
-                    if status.get("agent_state") in ("checking", "reviewing") and not I.bare_running(status):
-                        # Its process is gone without a result (T28 and T35).
-                        record = {"state": "failed", "failed": ["the review's process is gone without a result"]}
-                        status.update(bare=record, state="idle", agent_state="escalation")
-                        keep_review(directory, status, record, [], PROCESS_GONE)
-                        I.write_json(directory / "status.json", status)
                     if over(root, name, status):
                         if pending_messages(status):
                             end_messages(status)
                             I.write_json(directory / "status.json", status)
                         break
-                    state_now = status.get("agent_state")
+                    running = I.bare_running(status)
+                    if status.get("agent_state") in ("checking", "reviewing") and not running:
+                        # T14: its process is gone without a result.
+                        record = {"state": "failed", "failed": ["the review's process is gone without a result"]}
+                        status.update(bare=record, state="idle", agent_state="escalation")
+                        keep_review(directory, name, status, record, [])
+                        I.write_json(directory / "status.json", status)
+                    elif status.get("agent_state") == "fixing":
+                        end_go_ahead(directory, name, status)
+                        I.write_json(directory / "status.json", status)
                     waiting = pending_messages(status)
                     # A review run by hand goes on in any state.
-                    if (state_now not in ("checking", "reviewing", "fixing") and not waiting
-                            and not I.bare_running(status)):
+                    if not waiting and not running:
                         break
-                herdr = status.get("herdr") or {}
                 if waiting:
                     send_kept(T, root, name, directory)
-                if state_now == "fixing":
-                    pending = status.get("outbox")
-                    hold = status.get("hold_until")
-                    if status.get("lost"):
-                        tell_lost(root, name, directory)
-                    elif pending:
-                        if not hold or time.time() >= hold:
-                            if send_approval_message(T, root, name, directory):
-                                turn = T.Turn(herdr, delivered=True)
-                    else:
-                        # A watcher started anew finds the last message delivered.
-                        turn = turn or T.Turn(herdr, delivered=True)
-                        found = turn.poll()
-                        if found:
-                            turn = None
-                            with I.accepting_bare(directory):
-                                status = I.read_json(directory / "status.json")
-                                if (status.get("agent_state") == "fixing" and not status.get("outbox")
-                                        and not status.get("lost")):
-                                    if found == T.GONE:
-                                        stopped_agent(root, name, status, "its session has ended")
-                                        I.write_json(directory / "status.json", status)
-                                    else:
-                                        requests = turn_ended(root, directory, name,
-                                                              T.turn_failure(herdr, status.get("provider")))
-                            if not requests:
-                                turn = T.Turn(herdr, delivered=False)
             except I.InvestigationEnding:
                 break
             except FileNotFoundError:
                 if directory.is_dir():
                     raise
                 break
-            for request in requests:
-                hand_over(request)
             time.sleep(T.poll_seconds())
     status = I.read_json(directory / "status.json") if directory.is_dir() else {}
     return {"watched": name, "state": status.get("agent_state")}
@@ -899,8 +740,9 @@ def watch(args, root: Path) -> dict:
 
 
 def refused(root: Path, name: str, reason: str) -> bool:
-    """Row T47: the refusal reaches the agent whole. False when there is no
-    investigation to take it, so the origin session is told instead."""
+    """A refused adoption: the investigation goes back to escalation, and in the
+    same write the refusal, whole, becomes a kept message. False when there is
+    no investigation to take it, so the origin session is told instead."""
     directory = I.run_path(root, name)
     if not (directory / "status.json").is_file():
         return False
@@ -908,8 +750,13 @@ def refused(root: Path, name: str, reason: str) -> bool:
         status = I.read_json(directory / "status.json")
         if status.get("agent_state") == "ended" or not (status.get("herdr") or {}).get("ledger"):
             return False
-        status["refused"] = [*status.get("refused", []), status.get("adopting_sha256")]
-        enter_fixing(status, f"[review] The adoption was refused:\n{reason}\n\n{under_approval(name)}")
+        status["agent_state"] = "escalation"
+        command = state_command(name)
+        add_message(directory, status, "refused", (
+            f"[review] The adoption was refused:\n{reason}\n\n{OLDER_BRIEF} When the cause lies in the Spec, "
+            f"change it and run `{command} checking`. Otherwise tell the owner, and when the cause is gone and the "
+            f"owner has not taken the go-ahead back, run `{command} approved --words TEXT` again with the same "
+            "words."))
         I.write_json(directory / "status.json", status)
     return True
 
@@ -949,24 +796,18 @@ def write_item(text: str, identity: str, words: str, old: str | None) -> str:
     for index, (heading, _, _) in enumerate(headers):
         if heading == "Follow-ups":
             end = headers[index + 1][1] if index + 1 < len(headers) else len(text)
-            return text[:end].rstrip("\n") + "\n" + item + ("\n" + text[end:] if end < len(text) else "")
+            # The first item of an empty section stands apart from its heading.
+            gap = "\n" if text[headers[index][2]:end].strip() else "\n\n"
+            return text[:end].rstrip("\n") + gap + item + ("\n" + text[end:] if end < len(text) else "")
     return text.rstrip("\n") + "\n\n## Follow-ups\n\n" + item
 
 
 def remove_item(text: str, identity: str) -> str:
-    """The Spec without the item, and without a `## Follow-ups` it leaves empty."""
+    """The Spec without the item; `## Follow-ups` stays when it is left empty."""
     span = follow_up_items(text, identity)
     if not span:
         return text
-    text = text[:span[0]] + text[span[1]:]
-    import todo_v3
-    headers = todo_v3.header_positions(text)
-    for index, (heading, start, body) in enumerate(headers):
-        if heading == "Follow-ups":
-            end = headers[index + 1][1] if index + 1 < len(headers) else len(text)
-            if not text[body:end].strip():
-                return (text[:start] + text[end:]).rstrip("\n") + "\n"
-    return text
+    return (text[:span[0]] + text[span[1]:]).rstrip("\n") + "\n"
 
 
 def land_idea(root: Path, summary: str) -> dict:

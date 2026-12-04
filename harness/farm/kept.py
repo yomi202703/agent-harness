@@ -133,7 +133,8 @@ def what_to_do(main: Path, data: dict, evidence: dict) -> str:
                 f"{name} --spec FILE --words TEXT` again, bring the lane tests into line, then answer.")
     elif kind == TESTS:
         text = (f"Make the lane tests, or sort their failures. Tests are property-based or end-to-end tests of what "
-                f"the owner's words and the Spec ask for, each resting on a quoted ground, in {tests}/, listed in "
+                f"the owner's words and the Spec ask for, each resting on a quoted ground (what the Spec leaves "
+                f"to the owner's eye is no ground), in {tests}/, listed in "
                 "its tests.json as {\"tests\": [{\"id\", \"ground\", \"expected\", \"command\", "
                 "\"limit_seconds\"}], \"reason\"}; commands run in the lane worktree, which holds a copy of that "
                 "directory at _dev/explore/lane-tests/, and pass with exit status 0; a limit is at most 600 seconds "
@@ -150,7 +151,8 @@ def what_to_do(main: Path, data: dict, evidence: dict) -> str:
                 f"it, run `python3 {script} accept --name {name} --words TEXT`, TEXT being the owner's words, then "
                 "answer. When the owner does not, work out what is to change and pass it on before you answer: add "
                 "the lane test that shows it where the Spec already asks for it and a test can decide it, else amend "
-                "the Spec. " + amend)
+                "the Spec, adding in the owner's words what the work still lacks; what a test can decide of an "
+                "amendment also becomes a lane test. " + amend)
     else:
         text = "A worker of the lane asks the question above; your answer reaches it. " + amend
     return text + common

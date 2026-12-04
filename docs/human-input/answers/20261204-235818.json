@@ -1,0 +1,5 @@
+{
+  "input": "8e692079c16622131221",
+  "answer": "The owner ran `git merge --no-ff --no-commit 15ad6be4fe3ec81d3c0c0fec7394dd12931caa75` in ~/harness/investigate-spec-form. The merge is in progress there: HEAD is 4775a0b24, MERGE_HEAD is 15ad6be4f, and README.md and harness/supervisor/farm.py are unmerged. Do not start the merge again. Resolve the two conflicts as you proposed, keeping main's worker-alive text and the lane's text on investigations and kept messages, commit the merge, then do the review and the checks of your brief on the merged code. If a further command is denied, do not go around the denial; ask again.",
+  "closed_at": "2026-12-04T23:58:18.483898+09:00"
+}

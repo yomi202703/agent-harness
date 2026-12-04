@@ -41,7 +41,7 @@ INSTALL_ROOT = Path(__file__).resolve().parents[1]
 ARCHIVE = "docs/archive/TODO.v2.jsonl"
 FIELDS = {"id", "spec", "status", "depends_on", "reason"}
 OPTIONAL_FIELDS = {"runtime", "session", "hold", "summary", "summary_date", "owner_words", "owner_date",
-                   "next_step_of", "landed", "yolo", "merged_from", "failures"}
+                   "landed", "yolo", "merged_from", "failures"}
 # Fields of a state record that are not the row's: a reconciliation's note.
 RECORD_ONLY = {"note"}
 # `idea` is a row with no Spec yet: the session's summary of a topic and its
@@ -143,32 +143,33 @@ def file_text(root: Path, name: str) -> str:
     return read_utf8(path)
 
 
-def scan_spec_headings(text: str):
-    """Find level-two headings and track the open fence, stopping at opaque source."""
-    headers, fence, offset = [], None, 0
-    for raw in text.splitlines(keepends=True):
-        line = raw.rstrip("\r\n")
-        marker = re.match(r"^\s{0,3}(`{3,}|~{3,})", line)
+def unfenced_lines(text: str):
+    """Each line outside a code fence: its number, its offset and the line with its end."""
+    fence, offset = None, 0
+    for number, raw in enumerate(text.splitlines(keepends=True), 1):
+        marker = re.match(r"^\s{0,3}(`{3,}|~{3,})", raw)
         if marker:
             token = marker.group(1)
             if fence is None:
                 fence = token
             elif (token[0] == fence[0] and len(token) >= len(fence)
-                  and not line[marker.end():].strip(" \t")):
+                  and not raw[marker.end():].strip(" \t\r\n")):
                 fence = None
-        heading = re.fullmatch(r"## ([^\r\n]+)", line) if fence is None else None
-        if heading:
-            name = heading.group(1)
-            headers.append((name, offset, offset + len(raw)))
-            if name == "Source text":
-                break
+        elif fence is None:
+            yield number, offset, raw
         offset += len(raw)
-    return headers, fence
 
 
 def header_positions(text: str):
     """Exact level-two headings outside fences, stopping at opaque source."""
-    return scan_spec_headings(text)[0]
+    headers = []
+    for _, offset, raw in unfenced_lines(text):
+        heading = re.fullmatch(r"## ([^\r\n]+)", raw.rstrip("\r\n"))
+        if heading:
+            headers.append((heading.group(1), offset, offset + len(raw)))
+            if heading.group(1) == "Source text":
+                break
+    return headers
 
 
 def sections(text: str) -> dict[str, str]:
@@ -184,34 +185,72 @@ def sections(text: str) -> dict[str, str]:
     return found
 
 
-# The level-two headings an authored Spec may hold; execution_header names the
-# same ones, and `## Source text` is the opaque original it adds.
-AUTHORED_HEADINGS = ("Scope", "Preconditions", "Constraints", "Non-goals", "Follow-ups", "Next step of")
+# The headings of a Spec, in their order (docs/specs/spec-form.md item 1).
+SPEC_HEADINGS = ("Aim", "Scope", "Judged by the owner", "Preconditions", "Constraints",
+                 "Non-goals", "Follow-ups")
 
 
-def spec_form_breaks(text: str) -> list[str]:
-    """Each way `text`, a Spec as `render_spec` prepares it, breaks the form:
-    a heading outside AUTHORED_HEADINGS or repeated, a `## Follow-ups` that
-    gives no item to `follow_ups`, a missing or empty `## Scope`. Each names its
-    line in `text` where it has one; a repeated heading's first body is judged."""
-    breaks, bodies = [], {}
-    headers = header_positions(text)
-    for index, (name, start, body) in enumerate(headers):
-        if name == "Source text":
-            break
-        line = text.count("\n", 0, start) + 1
-        if name in bodies:
-            breaks.append(f"## {name} is repeated (line {line})")
+def heading_lines(text: str) -> list[tuple[int, str]]:
+    """The headings of `text` with their line numbers: each line outside a code
+    fence that begins with one to six `#` and a space."""
+    return [(number, raw.rstrip("\r\n")) for number, _, raw in unfenced_lines(text)
+            if re.match(r"#{1,6} ", raw)]
+
+
+def spec_form_breaks(text: str, name: str) -> list[str]:
+    """Each way `text`, the Spec of the file `name`.md, breaks the form: the line
+    `# NAME`, then SPEC_HEADINGS as level-two headings, each once and in order,
+    with no other heading and nothing before the first of them; `Scope` holds
+    text, and `Follow-ups` that holds text gives an item to `follow_ups`. Each
+    break names its line where it has one, and the headings in order."""
+    lines, breaks = text.splitlines(), []
+    headings = heading_lines(text)
+    title = f"# {name}"
+    titled = bool(lines) and lines[0] == title
+    if not titled:
+        breaks.append(f"the first line is not `{title}` (line 1)")
+        # A level-one heading in its place is the title written wrong, not one more heading.
+        titled = bool(headings) and headings[0][0] == 1 and headings[0][1].startswith("# ")
+    if titled:
+        headings = [item for item in headings if item[0] != 1]
+    known = {f"## {heading}": heading for heading in SPEC_HEADINGS}
+    found: dict[str, int] = {}
+    order = []
+    for number, line in headings:
+        heading = known.get(line)  # Exactly, as `header_positions` reads a section.
+        if heading is None:
+            breaks.append(f"`{line}` is not a heading a Spec holds (line {number})")
+        elif heading in found:
+            breaks.append(f"## {heading} is repeated (line {number})")
         else:
-            end = headers[index + 1][1] if index + 1 < len(headers) else len(text)
-            bodies[name] = (line, text[body:end])
-        if name not in AUTHORED_HEADINGS:
-            breaks.append(f"## {name} is not a heading a Spec holds (line {line})")
-    if not bodies.get("Scope", (0, ""))[1].strip():
-        breaks.append("## Scope is missing or empty")
-    if "Follow-ups" in bodies and not follow_ups("## Follow-ups\n" + bodies["Follow-ups"][1]):
-        breaks.append(f"## Follow-ups gives no item (line {bodies['Follow-ups'][0]})")
-    return breaks
+            found[heading] = number
+            order.append((heading, number))
+    latest = -1
+    for heading, number in order:
+        if SPEC_HEADINGS.index(heading) < latest:
+            breaks.append(f"## {heading} is out of order (line {number})")
+        latest = max(latest, SPEC_HEADINGS.index(heading))
+    breaks += [f"## {heading} is missing" for heading in SPEC_HEADINGS if heading not in found]
+    first = headings[0][0] if headings else len(lines) + 1
+    for number in range(2 if titled else 1, first):
+        if lines[number - 1].strip() and not (number == 1 and not titled):
+            breaks.append(f"text stands before the first heading (line {number})")
+            break
+
+    def body(heading):
+        end = next((n for n, line in headings if n > found[heading] and line.startswith("## ")),
+                   len(lines) + 1)
+        return "\n".join(lines[found[heading]:end - 1])
+
+    if "Scope" in found and not body("Scope").strip():
+        breaks.append(f"## Scope is empty (line {found['Scope']})")
+    if ("Follow-ups" in found and body("Follow-ups").strip()
+            and not follow_ups("## Follow-ups\n" + body("Follow-ups"))):
+        breaks.append(f"## Follow-ups gives no item (line {found['Follow-ups']})")
+    if not breaks:
+        return []
+    order_said = ", ".join(f"`## {heading}`" for heading in SPEC_HEADINGS)
+    return [f"{each}; after `{title}` the headings are, in order, {order_said}" for each in breaks]
 
 
 def farm_scope():
@@ -229,36 +268,6 @@ class Spec:
     command: list[str]
 
 
-def next_step_of(text: str) -> str | None:
-    body = sections(text).get("Next step of")
-    if body is None:
-        return None
-    if not re.fullmatch(r"`t-ah-\d{8}-\d{6}`", body):
-        raise V3Error("## Next step of needs exactly one row id in backticks")
-    return body[1:-1]
-
-
-def parent_of(row, specs) -> str | None:
-    """The row whose next step `row` is. A reconciliation that relinks a
-    next step records the new parent (or None) as the `next_step_of` field of
-    the row's state record, which wins over the Spec's `## Next step of`, so
-    a lane's record commit never edits another row's Spec (local-main-pr-only
-    item 4)."""
-    if "next_step_of" in row:
-        return row["next_step_of"]
-    return next_step_of(specs[row["spec"]].text)
-
-
-def check_next_step(parent, rows, identity=None):
-    if parent is None:
-        return
-    if not any(r["id"] == parent for r in rows):
-        raise V3Error(f"unknown next-step row {parent}; an earlier TODO not yet admitted "
-                      "takes the later work from the writer of its Spec")
-    if parent == identity:
-        raise V3Error(f"{identity}: a Spec cannot be its own next step")
-
-
 def read_spec(root: Path, path: str, texts: dict[str, str] | None = None) -> Spec:
     normal_path(path, spec=True)
     if not (root / path).resolve().is_relative_to(root.resolve()):
@@ -268,7 +277,6 @@ def read_spec(root: Path, path: str, texts: dict[str, str] | None = None) -> Spe
     except (OSError, UnicodeError) as error:
         raise V3Error(f"{path}: cannot read spec: {error}") from error
     parts = sections(text)
-    next_step_of(text)
     if not parts.get("Scope", "").strip():
         raise V3Error(f"{path}: missing or empty ## Scope")
     return Spec(path, text, shlex.split(check_command(root)))
@@ -368,10 +376,6 @@ def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
                 raise V3Error(f"{row['id']}: merged_from must be a nonempty list of existing row ids")
             if row["id"] in merged:
                 raise V3Error(f"{row['id']}: merged_from names the row itself")
-        if row["spec"] is not None:
-            if not isinstance(row.get("next_step_of", ""), (str, type(None))):
-                raise V3Error(f"{row['id']}: next_step_of must be a row id or null")
-            check_next_step(parent_of(row, specs), rows, row["id"])
     visiting, visited = set(), set()
 
     def visit(identity):
@@ -799,9 +803,6 @@ def active_contracts(root: Path) -> list[dict]:
             located = records.locate(checkout, path)
             text = read_utf8(located) if located.is_file() else file_text(root, path)
             data = tomllib.loads(text)
-            paths = carried_specs(data)
-            if not isinstance(paths, list) or not all(isinstance(p, str) for p in paths):
-                raise V3Error("invalid carried_specs")
         except (OSError, ValueError) as error:
             message = f"active lane {name}: cannot read its contract: {error}"
             issues.append(message)
@@ -841,7 +842,7 @@ def ready_rows(root: Path):
     rows, specs = load(root)
     by_id = {r["id"]: r for r in rows}
     lanes = active_contracts(root)
-    busy = held_rows(rows, specs, lanes) | readmitted_rows(root)
+    busy = held_rows(lanes) | readmitted_rows(root)
     # Only open rows are ready: an idea row has no Spec and never is.
     return [r for r in sorted(rows, key=lambda r: r["id"])
             if r["status"] == "open" and not r.get("hold") and r["id"] not in busy
@@ -856,22 +857,16 @@ def contract_for(root: Path, identity: str, lane: str, *, committed=True) -> str
     if row is None or row not in ready_rows(root):
         raise V3Error(f"{identity} is not executable (state, dependency or active lane)")
     spec = specs[row["spec"]]
-    carried = [specs[r["spec"]] for r in next_steps(rows, specs, identity)]
     if committed:
-        for item in [spec, *carried]:
-            result = git(root, "show", f"HEAD:{item.path}", check=False)
-            if result.returncode or result.stdout != item.text.encode():
-                raise V3Error(f"dispatch requires the committed Markdown spec: {item.path}")
-    # The Specs this lane implements: its own and the next steps it carries.
-    carried_specs = list(dict.fromkeys(item.path for item in [spec, *carried]))
+        result = git(root, "show", f"HEAD:{spec.path}", check=False)
+        if result.returncode or result.stdout != spec.text.encode():
+            raise V3Error(f"dispatch requires the committed Markdown spec: {spec.path}")
     forbidden = ["contracts/**"]
-    # registry.toml stays forbidden unless a carried Spec's Scope names it.
-    if not any(re.search(r"(?<![\w./-])registry\.toml\b", sections(item.text).get("Scope", ""))
-               for item in [spec, *carried]):
+    # registry.toml stays forbidden unless the Spec's Scope names it.
+    if not re.search(r"(?<![\w./-])registry\.toml\b", sections(spec.text).get("Scope", "")):
         forbidden.append("registry.toml")
     quote = lambda x: json.dumps(x, ensure_ascii=False)
     return (f"lane = {quote(lane)}\nrow_id = {quote(identity)}\nspec = {quote(spec.path)}\n"
-            f"carried_specs = {quote(carried_specs)}\n"
             f"forbidden_paths = {quote(forbidden)}\n"
             "on_deviation = \"stop_and_report\"\n\n[[acceptance]]\n"
             "name = \"spec-acceptance\"\n"
@@ -917,7 +912,7 @@ def record_filing_rule() -> str:
 def worker_brief(root: Path, identity: str) -> str:
     rows, specs = load(root)
     spec = specs[spec_of(row_named(rows, identity))]
-    brief = (f"Implement row {identity}. Its implementation instruction is {spec.path}, reproduced below.\n"
+    return (f"Implement row {identity}. Its implementation instruction is {spec.path}, reproduced below.\n"
             "Read relevant code, decide unspecified technical details, implement, and report "
             "results with concise Execution notes. Do not create Design, Phase, review-plan or questionnaire "
             "deliverables. " + FOLLOW_UPS_NOT_LANE_WORK
@@ -926,60 +921,11 @@ def worker_brief(root: Path, identity: str) -> str:
             "The controller writes TODO; record no decision of your own; acceptance success does not authorize "
             "landing.\n\n"
             + spec.text)
-    for child in next_steps(rows, specs, identity):
-        brief += (f"\n\nImplement next-step row {child['id']} in this same lane after its earlier row. "
-                  f"Its Spec is {child['spec']}, reproduced below.\n\n" + specs[child["spec"]].text)
-    return brief
 
 
-def direct_next_steps(rows, specs, identity):
-    # A held row, or one another session admitted, is not carried: it waits
-    # for its parent to finish and then starts on its own once nothing
-    # withholds it.
-    session = next((r.get("session") for r in rows if r["id"] == identity), None)
-    return sorted((r for r in rows if r["status"] == "open" and not r.get("hold")
-                   and r.get("session", session) == session
-                   and identity in r["depends_on"]
-                   and parent_of(r, specs) == identity), key=lambda r: r["id"])
-
-
-def next_steps(rows, specs, identity):
-    """Breadth first, with each parent's direct steps ordered by row id."""
-    result, pending, seen = [], [identity], {identity}
-    for parent in pending:
-        for row in direct_next_steps(rows, specs, parent):
-            if row["id"] not in seen:
-                seen.add(row["id"])
-                result.append(row)
-                pending.append(row["id"])
-    return result
-
-
-def carried_specs(contract: dict) -> list:
-    """The Spec paths a lane implements. A contract written before
-    `carried_specs` existed lists them among its `owned_paths`."""
-    return contract.get("carried_specs", contract.get("owned_paths", []))
-
-
-def carried_rows(rows, specs, identity, spec_paths):
-    return [r for r in next_steps(rows, specs, identity) if r["spec"] in spec_paths]
-
-
-def held_rows(rows, specs, lanes):
-    """Rows an open lane implements: its own row and the next steps it carries."""
-    held = {c["row_id"] for c in lanes if c["row_id"] is not None}
-    for lane in lanes:
-        held.update(r["id"] for r in carried_rows(rows, specs, lane["row_id"],
-                                                  carried_specs(lane.get("contract", {}))))
-    return held
-
-
-def holding_lanes(rows, specs, lanes, identity):
-    """The open lanes that hold a row, as held_rows counts them."""
-    return [lane for lane in lanes
-            if lane["row_id"] == identity
-            or identity in {r["id"] for r in carried_rows(
-                rows, specs, lane["row_id"], carried_specs(lane.get("contract", {})))}]
+def held_rows(lanes):
+    """The rows the open lanes implement."""
+    return {c["row_id"] for c in lanes if c["row_id"] is not None}
 
 
 def close_for_readmission(root: Path, lane: str, *, check: bool):
@@ -1001,33 +947,6 @@ def close_for_readmission(root: Path, lane: str, *, check: bool):
                          "the readmission is not written, and the lane's close may be "
                          "partly done (see close-lane above)") + f": {reason}")
     print(result.stdout, end="", file=sys.stderr)
-
-
-def lane_next_steps(root: Path, rows, specs, identity):
-    """The next steps the row's open lane carries, or the whole chain without one.
-
-    A late next step on main is not the running lane's work, so its
-    Acceptance is not that lane's either (section 3.8)."""
-    lane = next((c for c in active_contracts(root) if c["row_id"] == identity), None)
-    if lane is None:
-        return next_steps(rows, specs, identity)
-    return carried_rows(rows, specs, identity, carried_specs(lane["contract"]))
-
-
-def unfinished_dependencies(rows, chain):
-    by_id = {r["id"]: r for r in rows}
-    inside = {r["id"] for r in chain}
-    return [(r["id"], dep) for r in chain for dep in r["depends_on"]
-            if dep not in inside and by_id[dep]["status"] != "done"]
-
-
-def next_step_issues(root: Path, identity: str, spec_paths):
-    rows, specs = load(root)
-    chain = next_steps(rows, specs, identity)
-    blocked = {r for r, dep in unfinished_dependencies(rows, [
-        next(r for r in rows if r["id"] == identity), *chain])}
-    return [r for r in sorted(chain, key=lambda r: r["id"])
-            if r["spec"] not in spec_paths or r["id"] in blocked]
 
 
 def without_notes(text: str) -> str:
@@ -1061,9 +980,6 @@ def validate_lane(root: Path, lane: str, rows, specs):
     if row is None:
         raise V3Error(f"lane {lane} has no bound row and spec")
     spec = specs[row["spec"]]
-    carried = [specs[r["spec"]] for r in carried_rows(rows, specs, row["id"],
-                                                     carried_specs(current["contract"]))]
-    lane_specs = [spec, *carried]
     if any(c["lane"] != lane and c["row_id"] == row["id"] for c in active):
         raise V3Error(f"row {row['id']} has more than one active lane")
     base, head = entry.get("base_commit"), f"refs/heads/lane/{lane}"
@@ -1105,9 +1021,8 @@ def validate_lane(root: Path, lane: str, rows, specs):
     judged_at = amended[-1] if amended else admitted
     scope = farm_scope()
     for name in [p.decode() for p in paths.split(b"\0") if p and p.decode() not in own]:
-        if name in {item.path for item in lane_specs}:
-            old = git(root, "show", f"{judged_at if judged_at and name == spec.path else base}:{name}",
-                      check=False)
+        if name == spec.path:
+            old = git(root, "show", f"{judged_at or base}:{name}", check=False)
             new = git(root, "show", f"{head}:{name}", check=False)
             if not old.returncode and not new.returncode and without_notes(old.stdout.decode()) == without_notes(new.stdout.decode()):
                 continue
@@ -1229,21 +1144,13 @@ def run_in_group(command: str, *, cwd: Path):
 
 
 def run_acceptance(root: Path, row: dict):
-    rows, specs = load(root)
     # run_in_group owns the process group and child cleanup; acceptance has
     # no time limit (docs/specs/escalation.md item 9).
-    details, ran = [], set()
-    for item in [row, *lane_next_steps(root, rows, specs, row["id"])]:
-        if (command := acceptance_command(root, item)) in ran:
-            continue
-        ran.add(command)
-        completed = run_in_group(command, cwd=root)
-        detail = (completed.stdout + completed.stderr).strip()
-        if completed.returncode:
-            return completed.returncode, f"{item['id']}: acceptance failed\n{detail}"
-        if detail:
-            details.append(f"{item['id']}: {detail}")
-    return 0, "\n".join(details)
+    completed = run_in_group(acceptance_command(root, row), cwd=root)
+    detail = (completed.stdout + completed.stderr).strip()
+    if completed.returncode:
+        return completed.returncode, f"{row['id']}: acceptance failed\n{detail}"
+    return 0, f"{row['id']}: {detail}" if detail else ""
 
 
 def landed(root: Path, commit: str) -> str:
@@ -1259,6 +1166,12 @@ def landed(root: Path, commit: str) -> str:
     if git(root, "symbolic-ref", "-q", "HEAD", check=False).stdout.strip() or head != revision:
         raise V3Error("reconciliation runs in a checkout whose HEAD is the judged head it names")
     return revision
+
+
+def unmet_dependencies(rows, row) -> list[tuple[str, str]]:
+    """The rows `row` waits for that are not done."""
+    by_id = {r["id"]: r for r in rows}
+    return [(row["id"], dep) for dep in row["depends_on"] if by_id[dep]["status"] != "done"]
 
 
 def reconcile(root: Path, identity: str, outcome: str, commit: str, *, note: str,
@@ -1283,24 +1196,15 @@ def reconcile(root: Path, identity: str, outcome: str, commit: str, *, note: str
         if row["status"] in TERMINAL:
             raise V3Error(f"{identity} is terminal")
         spec_of(row)
-        chain = next_steps(rows, specs, identity)
         notes: dict[str, str] = {}
         if outcome == "DONE":
-            unmet = unfinished_dependencies(rows, [row, *chain])
+            unmet = unmet_dependencies(rows, row)
             if unmet:
                 raise V3Error(f"unfinished dependencies: {unmet}")
-            # Only rows whose Acceptance runs below become done (section 3.8).
-            carried = lane_next_steps(root, rows, specs, identity)
-            late = [r["id"] for r in chain if r not in carried]
-            if late:
-                raise V3Error(f"DONE cannot finish next steps {late} its lane does not carry; land CONTINUE")
             code, detail = run_acceptance(root, row)
             if code != 0:
                 raise V3Error(f"acceptance failed: {detail}")
             row.update(status="done", reason=f"{marker} {note}")
-            for child in chain:
-                child.update(status="done", reason=(f"Reconciliation {revision} {child['id']} DONE: "
-                             f"Next step of {identity}; {note}"))
         elif outcome == "CONTINUE":
             row.update(status="open", reason=f"{marker} {note}")
         # Notes are fields of the state records, not Spec edits (item 4).
@@ -1317,28 +1221,6 @@ def add_note(text: str, note: str) -> str:
             return text[:end].rstrip("\r\n") + "\n\n" + note + "\n\n" + text[end:]
     source = next((start for name, start, body in headers if name == "Source text"), len(text))
     return text[:source].rstrip("\r\n") + "\n\n## Execution notes\n\n" + note + "\n\n" + text[source:]
-
-
-def reply_scope(text: str) -> str:
-    """Demote a reply's headings so they cannot collide with execution headings."""
-    text = text.strip()
-    headers, fence = scan_spec_headings(text)
-    while headers:
-        for _, start, _ in reversed(headers):
-            text = text[:start] + "#" + text[start:]
-        # Demoting Source text exposes the headings that follow.
-        headers, fence = scan_spec_headings(text)
-    # The copy in Scope ends before the opaque original reply.
-    return text + "\n" + fence if fence else text
-
-
-def execution_header(text: str) -> str:
-    """Supply a Scope to a headerless reply while preserving the entire original reply."""
-    # Leave authored execution headings visible to review. Admission validates
-    # that these Specs have a nonempty Scope.
-    if any(name in AUTHORED_HEADINGS for name, _, _ in header_positions(text)):
-        return text
-    return "## Scope\n\n" + reply_scope(text) + "\n\n## Source text\n\n" + text
 
 
 # Another session's commit can hold index.lock for minutes (f-ah-20261024-193840).
@@ -1787,7 +1669,7 @@ def land_row(root: Path, tree: Path, kind: str = "idea") -> dict:
 
 def require_completed_review(root: Path, name: str | None, content: str):
     """Refuse a new Spec unless the last completed review of its investigation
-    read this text and found nothing (docs/specs/keep-investigate.md item 8)."""
+    read this text and found nothing (docs/specs/spec-form.md item 11)."""
     from investigate import adoption_refusal, run_path
     if not name:
         raise V3Error("a new Spec requires --investigation NAME")
@@ -1898,11 +1780,11 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
     original = file_text(root, path)
     # The default is prepared in memory; only the allocated id is published.
     if registered:
-        prepared = execution_header(original)
+        prepared = original
     else:
         from investigate import render_spec
         prepared = render_spec(original, root, path, older=started_in_a_worktree(root, investigation))
-        breaks = spec_form_breaks(prepared)
+        breaks = spec_form_breaks(prepared, Path(path).stem)
         if breaks:
             raise V3Error(f"{path} breaks the Spec form: " + "; ".join(breaks))
         require_completed_review(root, investigation, prepared)
@@ -1919,20 +1801,16 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
     spec = read_spec(root, path, {path: prepared})
     with locked_rows(root) as (rows, specs, before):
         existing = next((r for r in rows if r["spec"] == path), None)
-        parent = next_step_of(prepared)
-        check_next_step(parent, rows, existing["id"] if existing else None)
-        if parent and next(r for r in rows if r["id"] == parent)["status"] in TERMINAL:
-            raise V3Error(f"next-step row {parent} is done or dropped")
         if existing:
             # An open lane's Spec/contract pair is not extended (section 5.4).
             # A done or dropped row is terminal (section 3.7); its Spec stays.
-            if (parent or prepared != original or revised) and existing["status"] in TERMINAL:
+            if revised and existing["status"] in TERMINAL:
                 raise V3Error(f"{existing['id']} is terminal; returning work needs another spec")
             # The owner's readmission is the word for closing the lane that holds
             # the row: the readmission closes it, then a fresh lane opens from
             # main on the readmitted Spec. The lane is closed, not extended.
-            holding = holding_lanes(rows, specs, active_contracts(root), existing["id"])
-            closing = holding if parent or prepared != original or revised else []
+            closing = [lane for lane in active_contracts(root)
+                       if lane["row_id"] == existing["id"]] if revised else []
             for lane in closing:
                 close_for_readmission(root, lane["lane"], check=True)
             reopened = False
@@ -1940,26 +1818,13 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
                 existing.update(status="open", reason="")
                 existing.pop("hold", None)
                 reopened = True
-            committed = git(root, "show", f"HEAD:{path}", check=False)
-            previous_parent = (existing["next_step_of"] if "next_step_of" in existing
-                               else next_step_of(committed.stdout.decode())
-                               if not committed.returncode else None)
-            linking = parent is not None and (parent not in existing["depends_on"]
-                                              or parent != previous_parent)
             text = original
-            if prepared != original or revised or linking:
+            if revised:
                 # Section 2.6: the reason for the readmission is recorded.
-                note = (f"Linked as Next step of {parent} on readmission: " if linking
-                        else "Readmitted: ") + " ".join(why.split())
-                text = add_note(prepared, note)
+                text = add_note(original, "Readmitted: " + " ".join(why.split()))
             # Before any lane is closed or anything is written.
             scan_admission(root, text, why)
-            if prepared != original or revised or linking or reopened or closing:
-                if linking and parent not in existing["depends_on"]:
-                    existing["depends_on"].append(parent)
-                if linking:
-                    # The readmitted Spec names the parent again.
-                    existing.pop("next_step_of", None)
+            if revised:
                 validate_rows(root, rows, {path: text})
                 paths = [path]
                 closed = []
@@ -1970,7 +1835,7 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
                         close_for_readmission(root, lane["lane"], check=False)
                         closed.append(lane["lane"])
                     atomic_write(root / path, text)
-                    if linking or reopened:
+                    if reopened:
                         paths += publish(root, before, rows)
                     # Committed on the branch this checkout names: the
                     # session's own, never main (local-main-pr-only item 7).
@@ -2002,8 +1867,6 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
             idea = next((r for r in rows if r["id"] == idea_row), None)
             if idea is None or idea["status"] != IDEA:
                 raise V3Error(f"{idea_row} is not an idea row")
-        # The row waits for the row `## Next step of` names, and no other.
-        dependencies = [parent] if parent else []
         # Each follow-up row's text: its item behind the Spec it came from,
         # which says where to read what the text leans on.
         # An item that begins with the id of a row `investigate.py follow-up`
@@ -2017,16 +1880,13 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
         # below commit each Follow-ups item joined onto one line.
         scan_admission(root, prepared, why, basis, *later_texts)
         if idea is None:
-            # The dependency already exists in the validated graph, so it
-            # cannot reach this new row. Check before claiming an id or writing files.
             identity = allocate_id(rows, root=root)
             row = new_row(identity, path)
         else:
-            # The idea row itself becomes open; validate_rows below refuses a
-            # dependency that would now reach it.
+            # The idea row itself becomes open.
             identity = idea["id"]
             row = dict(idea, spec=path, status="open", reason="")
-        row["depends_on"] = dependencies
+        row["depends_on"] = []
         # The adopting session, as for a new row: the controller starts an
         # assigned row only in its own session (section 3.2).
         row.pop("session", None)
@@ -2126,12 +1986,7 @@ def main(argv=None):
     try:
         if args.mode == "validate":
             if args.spec:
-                spec = read_spec(root, args.spec)
-                parent = next_step_of(spec.text)
-                if parent:
-                    rows, _ = load(root)
-                    row = next((r for r in rows if r["spec"] == args.spec), None)
-                    check_next_step(parent, rows, row["id"] if row else None)
+                read_spec(root, args.spec)
                 print(f"SPEC-OK {args.spec}")
             else:
                 rows, specs = load(root)
@@ -2195,10 +2050,9 @@ def main(argv=None):
             rows, specs = load(root)
             row = row_named(rows, args.row)
             spec_of(row)
-            for item in [row, *lane_next_steps(root, rows, specs, row["id"])]:
-                issue = notes_only_issue(root, specs[item["spec"]])
-                if issue:
-                    raise V3Error(f"{item['id']}: {issue}")
+            issue = notes_only_issue(root, specs[row["spec"]])
+            if issue:
+                raise V3Error(f"{row['id']}: {issue}")
             code, detail = run_acceptance(root, row)
             if detail:
                 print(detail)

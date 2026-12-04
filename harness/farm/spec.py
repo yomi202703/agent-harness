@@ -58,8 +58,7 @@ def check_open(repo, contract, tree=None):
     if row not in V3.ready_rows(tree):
         raise ValueError("row is not executable (state, dependencies, active lane or ownership)")
     expected = tomllib.loads(V3.contract_for(tree, row["id"], contract.lane))
-    if (contract.carried_specs != expected["carried_specs"] or
-            contract.forbidden_paths != expected["forbidden_paths"] or
+    if (contract.forbidden_paths != expected["forbidden_paths"] or
             [(a.name, a.command) for a in contract.acceptance] !=
             [(a["name"], a["command"]) for a in expected["acceptance"]]):
         raise ValueError("dispatch must use the contract generated from the committed Spec")
@@ -92,9 +91,6 @@ def preflight(repo, contract, entry, head, args):
     if args.outcome == "DONE":
         tree = V3.row_tree(Path(repo), row["id"])
         # Known before the push, so refuse rather than publish an unrecordable DONE.
-        issues = V3.next_step_issues(tree, row["id"], contract.carried_specs)
-        if issues:
-            raise ValueError(f"DONE cannot finish next steps {[r['id'] for r in issues]}; land CONTINUE")
         rows, _ = V3.load(tree)
         unmet = [d for d in row["depends_on"] if next(r for r in rows if r["id"] == d)["status"] != "done"]
         if unmet:

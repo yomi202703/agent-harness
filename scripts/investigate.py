@@ -14,15 +14,16 @@ selected main or an open lane. `start` writes the draft Spec
 The agent, or a main session, sets one of four states with `state --name NAME
 STATE`: `escalation`, `checking`, `approved --words TEXT` or `stopped
 [--summary TEXT]`. `scripts/investigation_states.py` holds what each does
-(docs/specs/keep-investigate.md items 8 and 12): after `approved`, the review,
-the adoption and the opening of the lane follow without another command.
+(docs/specs/spec-form.md): `approved` is taken only when the last completed
+review read the Spec as it stands and found nothing, and the adoption and the
+opening of the lane then follow.
 `bare` runs one review of the current Spec in a fresh session, outside the
-checkout, with the checklist, the Spec writing rules and web access; it appends
-a completed review's findings to `bare-history.json`, records them as a message
-for the agent and publishes the report. The review text, answer form and runtime
-calls are in harness/barecheck/scripts/bare.py
-(docs/specs/bare-check-authority.md). `watch`, `opened` and `item`, which the
-Supervisor runs, send the agent its messages and follow its turns
+checkout, which reads the Spec, a copy of the selected main and the web, with
+the checklist and the Spec writing rules; it appends a completed review's
+findings, `checked` list and commit to `bare-history.json`, records the result
+as a message for the agent and publishes the report. The review text, answer
+form and runtime calls are in harness/barecheck/scripts/bare.py. `watch`,
+`opened` and `item`, which the Supervisor runs, send the agent its messages
 (docs/specs/notice-route.md).
 
 An adoption merges nothing here: the Supervisor makes branch `investigate/NAME`
@@ -69,25 +70,43 @@ import providers  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 HERDR_OPS = ROOT / "harness/workers/scripts"
 SPEC_TEMPLATE = Path(__file__).with_name("investigation-spec.md")
-PROHIBITIONS = """Write and refine the Spec only by editing the prepared file {spec}.
-Write no test case for the work in the Spec: no Acceptance section, and no test
-runner, test file or test name the work adds or is judged by. A test the work
-removes is named as a removal. A lane is judged by the repository's common check.
-The Spec names no decision unit or relation to be written and does not say which
-decision it changes."""
-# The rules for writing a Spec that no script enforces; `scripts/todo_v3.py`
-# enforces the Spec's level-two headings, the required `## Scope`, the items of
-# `## Follow-ups` and the form of `## Next step of`.
-SPEC_RULES = """Scope states the finished behaviour and names the relevant files, not
+# The rules on what a Spec holds; `scripts/todo_v3.py` enforces its headings,
+# a `## Scope` that holds text and the items of `## Follow-ups`.
+SPEC_RULES = """A Spec is the line `# NAME`, NAME being the name of its file without `.md`,
+followed by these headings, each once and in this order, with no other heading
+of any level and no text before `## Aim`: `## Aim`, `## Scope`,
+`## Judged by the owner`, `## Preconditions`, `## Constraints`,
+`## Non-goals`, `## Follow-ups`. `## Scope` holds text; each other section may
+be empty.
+`## Aim` says in a few sentences what the work is for and what will show, in
+use, that it got there.
+`## Scope` states the finished behaviour and names the relevant files, not
 steps; their order is the implementing agent's plan unless the order is itself
 a contract of the finished work.
-When the work must be done by an existing row's lane as its next step, the Spec
-has `## Next step of` naming that row.
+`## Judged by the owner` lists what only the owner's eye can judge, and only
+that: what a test can decide, what the work must not do included, is not in
+it. It names a reference by the path `_dev/explore/references/` followed by
+the file's name and says in words what of it is wanted. It is empty when
+nothing is judged by the owner's eye alone, and no lane then stops for the
+owner's look.
+`## Preconditions` identifies the completed outside work Scope relies on. It
+records completed human actions and other prerequisites outside the lane, such
+as a choice the owner has made, a permission or input already available, or
+another row's work that has already landed on main.
+`## Constraints` is the template's text, which the writer does not change.
+`## Non-goals` holds exclusions only: what the work does not do.
 `## Follow-ups` holds work the owner decides to do after this Spec lands and
 work that can only happen then, such as running the built thing on a real
 outside service. Use one top-level `- ` item per piece of work and state what
 it is asked to do in your own sentence.
-`## Non-goals` holds exclusions only: what the work does not do.
+A Spec says what the finished work is and does, and gives no reason, history
+or source for it: no quoted words of the owner, no measurement, no design that
+was not taken and no record named as the ground of a statement.
+A Spec holds no test case for the work: no test runner, test file or test name
+the work adds or is judged by. A test the work removes is named as a removal. A
+lane is judged by the repository's common check.
+The Spec names no decision unit or relation to be written and does not say which
+decision it changes.
 A Spec that replaces existing code, text or behaviour states in its Scope that
 the old version is removed, naming it, and names every `.md` file outside
 `docs/specs/` and `_dev/` that describes the old version, to be rewritten or
@@ -95,40 +114,28 @@ removed in the same work. A Spec under `docs/specs/` is never named for
 rewriting: admitted Specs stay as they were adopted.
 Scope respects Constraints and excludes outcomes assigned to Non-goals or
 Follow-ups.
-`## Preconditions` is optional and identifies the completed outside work
-Scope relies on. It records completed human actions and other prerequisites
-outside the lane, such as a choice the owner has made, a permission or input
-already available, or another row's work that has already landed on main.
 A Spec whose work keeps a state that a later step or another actor acts
 on (a life cycle, a lock, a queue, a retry, a record whose field moves
-through values) gives each state machine one Markdown table in Scope,
-under its own `###` heading, with the columns `row`, `current state`,
-`event`, `condition`, `next state` and `action`. Row ids are `T1`, `T2`
-and on, each used once in the Spec, and the first row's current state
-is the initial one. In every state, each event the table names, and any
-other event, is covered by a row of its own or by a row whose event is
-`*`, which stands for every event the state has no row of its own for.
-Of the rows of one state and event, the first whose condition holds
-applies, and the last one's condition is `otherwise`, or `—` when it is
-the only one.
-When something the owner wants can be judged only by the owner's eye,
-`## Scope` holds a list of those things, and only those, under the heading
-`### Judged by the owner`; what a test can decide, what the work must not do
-included, is not under it. The list names a reference by the path
-`_dev/explore/references/` followed by the file's name and says in words what
-of it is wanted. A Spec without the heading stops no lane for the owner's look.
-State each fact once, in the item, table row or measurement it belongs to.
-Elsewhere, refer to it by its item number, row id or measurement label
-instead of restating it."""
+through values) gives each state machine one Markdown table, standing in the
+item of Scope it belongs to without a heading of its own and referred to by
+its row ids, with the columns `row`, `current state`, `event`, `condition`,
+`next state` and `action`. Row ids are `T1`, `T2` and on, each used once in
+the Spec, and the first row's current state is the initial one. In every
+state, each event the table names, and any other event, is covered by a row of
+its own or by a row whose event is `*`, which stands for every event the state
+has no row of its own for. Of the rows of one state and event, the first whose
+condition holds applies, and the last one's condition is `otherwise`, or `—`
+when it is the only one.
+State each fact once, in the item or table row it belongs to. Elsewhere, refer
+to it by its item number or row id instead of restating it."""
 ROLE = """You are the investigate agent of investigation {name}. You talk with the
-owner, who talks to you in this tab, and write and keep refining {spec} in
-this conversation. The Spec states the finished behaviour and records in
-`## Follow-ups` the later work the owner decides to do after this work lands.
-Keep the conversation that led to it in this tab. Ask the owner every question
-only the owner can answer. Ask about material design premises only the owner
-can supply before writing the choices that depend on them as settled in the
-Spec. Do not write into the Spec, as settled, a choice you are asking the
-owner about until the owner has answered.
+owner, who talks to you in this tab, and write and keep refining the Spec in
+this conversation, only by editing the prepared file {spec}. Keep the
+conversation that led to it in this tab. Ask the owner every question only the
+owner can answer. Ask about material design premises only the owner can supply
+before writing the choices that depend on them as settled in the Spec. Do not
+write into the Spec, as settled, a choice you are asking the owner about until
+the owner has answered.
 
 Your tab stands in the repository's main checkout, so you read its current
 commit, its uncommitted changes and its gitignored files, the records of lanes'
@@ -163,10 +170,7 @@ your lane runs included:
 
 When the owner settles a question other than a review's finding by leaving the
 matter out of the work, record the exclusion in `## Non-goals` when the owner
-settles it. An exclusion the owner settles by answering a review's finding is
-recorded there too, with the other changes that review leads to. An answer that
-leaves a finding as it is without excluding any behaviour, such as one on a
-conflict between passages or a writing rule, is recorded nowhere.
+settles it.
 
 When the owner decides on later work, run `python3 {script} follow-up --name
 {name} --text TEXT` at once: it records an idea row and writes the item into
@@ -175,100 +179,46 @@ only through this command; `--remove ID` takes an item back.
 
 Sort what the owner wants into what a test can decide, what the work must not
 do included, and what only the owner's eye can decide. Show the owner the
-sorting, and after the owner agrees write the second kind, and only it, as a
-list under `### Judged by the owner` in `## Scope`. Save a reference the owner
-hands over to show what is wanted, or a picture of it when it is a web page, in
-`{directory}/references/`.
+sorting, and write the list of `## Judged by the owner` after the owner agrees.
+Save a reference the owner hands over to show what is wanted, or a picture of
+it when it is a web page, in `{directory}/references/`.
 
-Before the first `checking`, and once after the changes you make together for
-an answer of the owner, check the whole Spec against every question of the
+Before each `checking`, check the whole Spec against every question of the
 checklist, given below under `# The checklist`, and its statements of the tree
 against the tree, and settle what you find, asking the owner only what changes
 what the owner gets. What you change in that check calls for no further one.
 
 Set one of four states with `python3 {script} state --name {name} STATE`:
+- `checking` to have the Spec reviewed. Run it by yourself whenever the Spec
+  holds every change decided and no question to the owner is open, and do not
+  ask whether to, unless the last completed review read this text and either
+  found nothing or read the commit that is still the selected main. If it
+  prints `{"state": "form", ...}`, fix the breaks it names and run it again;
+  `unchanged` means that no review started, since what the last completed
+  review found in this text still holds, and `running` that it started no
+  second review. After it starts a review, set no state until that review's
+  `[review] ` message arrives, except `escalation` when you have a question for
+  the owner.
 - `escalation` when you wait for the owner: for an answer, or for the word to
-  go ahead.
-- `checking` to have the Spec reviewed before the owner has said to go ahead.
-  Run it by yourself for the investigation's first review, once the Spec holds
-  every change the owner has decided; for any other review, only when the owner
-  asks. If it prints `{"state": "form", ...}`, fix the breaks it names and run
-  it again; `unchanged` means the last completed review read this text, and
-  `running` that it started no second review. After it starts or reports a
-  review, set no state until that review's `[review] ` message arrives, except
-  `escalation` when you have a question for the owner.
-- `approved --words TEXT` when the owner has said to go ahead, at any time,
-  before the first review included. TEXT is the owner's words. Never set it on
-  your own judgment. The review, the adoption and the opening of the lane then
-  follow without a further command of yours or the owner's. Each message that
-  reaches you meanwhile says what to do next: settle each finding by changing
-  the Spec so that a fresh reader does not raise it again, ask the owner only
-  where the answer changes what the owner gets, put an exclusion the owner
-  decides into `## Non-goals`, and end your turn, which starts the next review.
-  To ask the owner, or when the owner says to wait, set `escalation`, which
-  ends the approval; when the owner has answered and not taken the go-ahead
-  back, set `approved` again with the same words. When a refusal's cause was
-  outside the Spec and is gone, set `approved` again without changing the Spec.
+  go ahead on a Spec as it stands in which a review has found nothing; and
+  where a message says to set it.
+- `approved --words TEXT` only after a review of the Spec as it stands has
+  found nothing, and only on the owner's word to go ahead; TEXT is the owner's
+  words. Never set it on your own judgment, and neither offer the go-ahead nor
+  ask for it before such a review. The adoption and the opening of the lane
+  then follow without a further command of yours or the owner's.
 - `stopped` when the owner has said to give the investigation up, with
   `--summary TEXT` holding what the owner wants kept of what it learned. Your
   tab closes and the draft goes; the idea row stays an idea.
 
-In a turn where you set a state, decide the state from what you tell the owner
-in that turn and set it at the end of the turn. A message that asks the owner
-anything, a request to confirm, an offer to change something if the owner wants
-it otherwise and a question whether to start a review included, is a question:
-set `escalation` for that turn.
+Set a state at the end of the turn, decided from what you tell the owner in it:
+a turn that asks the owner anything, a request to confirm or an offer to change
+something included, ends in `escalation`.
 
-Without the owner's approval, a message that begins with `[review] ` puts the
-investigation in `escalation`, whatever it says (findings, none, a failed
-review or a review of an earlier version). Change nothing until you have told
-the owner of every finding: measure and work out what each concerns, ask for a
-decision on each whose settlement changes what the owner gets, among them each
-that would have the lane build something wrong or leave it unable to finish,
-and say briefly of each other one whether it is right and what you will change
-for it. Then, once the owner has answered what you asked, or at once when you
-asked nothing, make the changes decided and those for the other findings that
-are right, rereading the whole Spec and changing every passage a finding
-touches and not only the one it quotes; tell the owner what you changed, and set
-`escalation`. Recommend another review when the changes add an item or redesign
-one.
+A message that begins with `[review] ` says what to do.
 
-A `[review] ` message that says the review failed arrives after the review's
-own attempts have all failed. Do not ask whether to run the review again:
-report the failure to the owner with each attempt's reason, tell the owner to
-say when the cause is dealt with and the review should run, and set
-`escalation`. Until the owner says so, set neither `checking` nor `approved`.
-
-When the lane opens, your tab stays until the lane closes, and you are the
-lane's kept agent. The owner can go on talking to you. In the lane's worktree
-change nothing but the Spec, through `amend`, and what running the work to show
-it writes there. The lane's items reach you as messages that begin with
-`[lane] `: the lane review, a worker's question, a stop for a correction of the
-Spec, and the requests for lane tests and for the owner's look. Each message
-says what to do and how to answer. Decide whether the owner's words and the
-Spec settle the matter, and otherwise ask the owner here before you answer;
-set `escalation` in every turn that ends with a question about an item open to
-the owner.
-- Lane tests are property-based and end-to-end tests of what the owner's words
-  and the Spec ask for, each resting on a quoted passage of them; what the Spec
-  leaves to the owner's eye is no ground. A test gives the same result each run
-  on one commit, leaves the worktree clean and does nothing that cannot be
-  undone; change tests only while the lane is stopped at an item. Keep them in
-  `{directory}/lane-tests/` with their list `tests.json`, run them with `python3 {script} lane-tests
-  --name {name}`, and sort each failure before you answer: correct or remove a
-  wrong test, keep one that shows a real bug, and ask the owner when the ground
-  does not settle which.
-- When the Spec proves wrong, put the change to the owner, and after the owner
-  agrees run `python3 {script} amend --name {name} --spec FILE --words TEXT`,
-  FILE being the whole changed Spec and TEXT the owner's words.
-- For a look, run the work from the lane's worktree, show it to the owner
-  beside the references, and end what you started before you answer. When the
-  owner accepts it, run `python3 {script} accept --name {name} --words TEXT`.
-  When the owner does not, work out what is to change and pass it on before you
-  answer: add the lane test that shows it where the Spec already asks for it and
-  a test can decide it, otherwise amend the Spec, adding in the owner's words
-  what the work still lacks; what a test can decide of an amendment also becomes
-  a lane test."""
+When the lane opens, your tab stays until the lane closes, and you are then the
+lane's kept agent. Messages that begin with `[lane] ` say what to do."""
 # The investigate agent's rules for the main checkout's gitignored paths
 # (d-ah-20261201-141153, partly superseded by d-ah-20261203-224947).
 LINK_RULES = """The main checkout's gitignored paths listed here are read-only inputs: do not
@@ -337,9 +287,10 @@ NEWER_CONSTRAINT = "- The Spec writes no illustrative example"
 
 
 def render_spec(text, root, path, older=False):
-    """Prepare the same Scope and fixed Constraints for review and admission;
-    `older` is for an investigation that has a worktree of its own."""
-    from todo_v3 import execution_header, header_positions, relativize_own_home
+    """Prepare the Spec as review and admission read it, with the template's
+    Constraints section in place of its own; `older` is for an investigation
+    that has a worktree of its own."""
+    from todo_v3 import header_positions, relativize_own_home
     from todo_v3 import git as git_bytes
 
     if "\r\n" in text:
@@ -349,10 +300,10 @@ def render_spec(text, root, path, older=False):
         text = git_bytes(root, "cat-file", "blob", blob).stdout.decode("utf-8")
 
     # Apply the commit gate's path rewrite before the bare check reads the Spec.
-    text = execution_header(relativize_own_home(text, root))
+    text = relativize_own_home(text, root)
     template = SPEC_TEMPLATE.read_text(encoding="utf-8")
-    # The fixed Constraints section ends the template.
-    constraints = template[template.index("## Constraints\n"):]
+    start = template.index("## Constraints\n")
+    constraints = template[start:template.index("\n## ", start)].rstrip("\n") + "\n"
     if older and NEWER_CONSTRAINT in constraints:
         constraints = constraints[:constraints.index(NEWER_CONSTRAINT)]
     headers = header_positions(text)
@@ -360,9 +311,7 @@ def render_spec(text, root, path, older=False):
         if name == "Constraints":
             end = headers[index + 1][1] if index + 1 < len(headers) else len(text)
             return text[:start] + constraints + ("\n" + text[end:] if end < len(text) else "")
-    # Insert before the first section so a trailing code fence cannot hide it.
-    start = headers[0][1]
-    return text[:start] + constraints + "\n" + text[start:]
+    return text
 
 
 def now():
@@ -414,7 +363,6 @@ def row_failures(root, row):
 
 
 def brief_text(name, spec, understanding, failures=(), linked=()):
-    prohibitions = PROHIBITIONS.replace("{spec}", spec)
     role = (ROLE.replace("{script}", str(Path(__file__).resolve()))
             .replace("{directory}", f"_dev/explore/{name}")
             .replace("{decisions}", str(Path(__file__).resolve().with_name("new_decision.py")))
@@ -425,8 +373,7 @@ def brief_text(name, spec, understanding, failures=(), linked=()):
     return ("# The main session's understanding\n\n" + understanding.rstrip("\n") + started
             + "\n\n# Your role\n\n" + role + "\n\n# Linked inputs\n\n" + LINK_RULES + "\n" + inputs
             + "\n\n# Writing the Spec\n\n" + SPEC_RULES
-            + "\n\n# The checklist\n\n" + barecheck.checklist()
-            + "\n\n# Fixed prohibitions\n\n" + prohibitions + "\n")
+            + "\n\n# The checklist\n\n" + barecheck.checklist() + "\n")
 
 
 def git(cwd, *args):
@@ -668,12 +615,13 @@ def start(args, root):
 @contextmanager
 def accepting_bare(directory):
     ending = directory / investigation_lock.ENDING
+    refusal = f"investigation {directory.name} is ending; a new one starts with the owner's /investigate"
     # Refuse starts while tab closure holds the directory lock.
     if ending.exists():
-        raise InvestigationEnding(f"investigation {directory.name} is ending")
+        raise InvestigationEnding(refusal)
     with investigation_lock.locked(directory):
         if ending.exists():
-            raise InvestigationEnding(f"investigation {directory.name} is ending")
+            raise InvestigationEnding(refusal)
         yield
 
 
@@ -697,7 +645,8 @@ def codex_review_directory(directory):
 
 def bare_check(directory, spec, content):
     """Review this Spec with the writing rules given to the investigate agent,
-    on the `bare` choice read when the check starts."""
+    beside a copy of the repository's selected main, on the `bare` choice read
+    when the check starts."""
     try:
         choice = providers.committed_choice("bare", ROOT)
         providers.require_offered("bare", choice)
@@ -713,9 +662,14 @@ def bare_check(directory, spec, content):
     for stale in ["bare-findings.json", *(f"bare-{n}.json" for n in range(1, BARE_ATTEMPTS + 1))]:
         (directory / stale).unlink(missing_ok=True)
     (directory / "bare-brief.md").write_text(prompt, encoding="utf-8")
+    # The investigation's directory is `_dev/explore/NAME` of the main checkout.
+    root = directory.parents[2]
+    commit = None
     failed = []
     for attempt in range(1, BARE_ATTEMPTS + 1):
         try:
+            # One commit for the review: the one an adoption would start from.
+            commit = commit or selected_main(root)
             # The review starts outside the checkout on both runtimes, so
             # repository skills and git status cannot enter its context.
             with codex_review_directory(directory) as temporary:
@@ -728,13 +682,13 @@ def bare_check(directory, spec, content):
                 if entry.keeps_project_dir:
                     with open(directory / BARE_CLONES, "a", encoding="utf-8") as clones:
                         clones.write(str(work.resolve()) + "\n")
-                findings = barecheck.check_investigation(work, prompt, BARE_TIMEOUT, choice=choice)
-                write_json(directory / f"bare-{attempt}.json", {"findings": findings})
-                if any(work.iterdir()):
-                    raise Refused("the bare check must modify no file")
+                barecheck.copy_repository(root, commit, work / "repository")
+                answer = barecheck.check_investigation(work, prompt, BARE_TIMEOUT, choice=choice)
+                findings = answer["findings"]
+                write_json(directory / f"bare-{attempt}.json", answer)
                 write_json(directory / "bare-findings.json", findings)
                 return {"state": "completed", "findings": len(findings), "attempts": attempt,
-                        "choice": choice}, findings
+                        "choice": choice, "commit": commit, "checked": answer["checked"]}, findings
         except InvestigationEnding:
             raise
         except Exception as exc:
@@ -744,7 +698,7 @@ def bare_check(directory, spec, content):
 
 def adoption_refusal(directory, status, name, content):
     """Why the investigation's reviews do not allow the adoption of this text,
-    or None: the condition of row T31 of docs/specs/keep-investigate.md."""
+    or None: a review runs, or the text is not clean."""
     import investigation_states as states
     if bare_running(status) and status.get("agent_state") != "adopting":
         return f"a review of investigation {name!r} is running; adopt after it ends"
@@ -794,8 +748,8 @@ def publish_report_for(directory, root, name, status, findings):
 
 
 def bare(args, root):
-    """The review of the current Spec, started by `state`; what follows its end
-    is rows T28 and T34 to T37 (scripts/investigation_states.py). It sends the
+    """One review of the current Spec, started by `state`; its end puts the
+    investigation in escalation (scripts/investigation_states.py). It sends the
     agent nothing: the Supervisor's watcher does."""
     import investigation_states as states
     directory = run_path(root, args.name)
@@ -815,31 +769,28 @@ def bare(args, root):
                 status.pop("bare_group", None)
             status.update(state="checking", bare_pid=pid)
             write_json(directory / "status.json", status)
-    while True:
-        content = states.review_text(root, args.name, status)
-        record, findings = bare_check(directory, status["spec"], content)
-        record["spec_sha256"] = hashlib.sha256(content).hexdigest()
-        if record["state"] == "completed":
-            # Keep an archive of delivered findings outside the review input; its
-            # entries are also what tells which text a completed review read.
-            history_path = directory / "bare-history.json"
-            history = read_json(history_path) if history_path.exists() else []
-            write_json(history_path, [*history, {"run": len(history) + 1, "findings": findings,
-                                                 "spec_sha256": record["spec_sha256"]}])
-        if "herdr" not in status:
-            with investigation_lock.locked(directory):
-                status = read_json(directory / "status.json")
-                status["bare"] = record
-                status["state"] = "completed" if record["state"] == "completed" else "idle"
-                write_json(directory / "status.json", status)
-            break
-        then, requests = states.after_review(root, directory, args.name, content, record, findings)
+    content = states.review_text(root, args.name, status)
+    record, findings = bare_check(directory, status["spec"], content)
+    record["spec_sha256"] = hashlib.sha256(content).hexdigest()
+    checked = record.pop("checked", [])
+    if record["state"] == "completed":
+        # Keep an archive of delivered findings outside the review input; its
+        # entries are also what tells which text a completed review read.
+        history_path = directory / "bare-history.json"
+        history = read_json(history_path) if history_path.exists() else []
+        write_json(history_path, [*history, {"run": len(history) + 1, "findings": findings, "checked": checked,
+                                             "spec_sha256": record["spec_sha256"],
+                                             "commit": record.get("commit")}])
+    if "herdr" in status:
+        states.after_review(root, directory, args.name, record, findings)
         status = read_json(directory / "status.json")
         publish_report_for(directory, root, args.name, status, findings)
-        for request in requests:
-            states.hand_over(request)
-        if then != "again":
-            break
+    else:
+        with investigation_lock.locked(directory):
+            status = read_json(directory / "status.json")
+            status["bare"] = record
+            status["state"] = "completed" if record["state"] == "completed" else "idle"
+            write_json(directory / "status.json", status)
     return {"bare": status["bare"], "findings": findings}
 
 

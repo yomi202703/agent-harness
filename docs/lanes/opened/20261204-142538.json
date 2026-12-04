@@ -1,0 +1,11 @@
+{
+  "lane": "202812-1",
+  "worktree": "~/harness/investigate-spec-form",
+  "contract": "contracts/202812-1.toml",
+  "contract_sha256": "036b75688004dc21cd3b0f7ba5271641ecf5992b3778b428fb72e22e82527ad2",
+  "base_commit": "fafaa6cc27562412b26ee99730be3aa265e01628",
+  "opened_at": "2026-12-04T05:25:38Z",
+  "row_id": "t-ah-20261203-202812",
+  "spec": "docs/specs/spec-form.md",
+  "admitted": "947150edd768737c9acae95cdd41a32a782f79e2"
+}

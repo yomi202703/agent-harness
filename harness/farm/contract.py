@@ -42,9 +42,6 @@ class Contract:
     test_paths: list[str] = field(default_factory=lambda: list(DEFAULT_TEST_PATHS))
     row_id: str = ""
     spec: str = ""
-    # The Spec paths the lane implements. A contract written before this
-    # field existed lists them among its owned_paths, which is read instead.
-    carried_specs: list[str] = field(default_factory=list)
 
 
 def _parse(path: Path) -> dict:
@@ -103,9 +100,6 @@ def load(path: Path) -> Contract:
                                      red_at_base=red_at_base, live=live))
     if not isinstance(data["forbidden_paths"], list):
         raise ContractError(f"{path}: forbidden_paths must be a list of globs")
-    carried = data.get("carried_specs", data.get("owned_paths", []))
-    if not isinstance(carried, list):
-        raise ContractError(f"{path}: carried_specs must be a list of Spec paths")
     return Contract(
         lane=str(data["lane"]),
         forbidden_paths=list(data["forbidden_paths"]),
@@ -114,5 +108,4 @@ def load(path: Path) -> Contract:
         test_paths=list(data.get("test_paths", DEFAULT_TEST_PATHS)),
         row_id=str(data.get("row_id", "")),
         spec=str(data.get("spec", "")),
-        carried_specs=list(carried),
     )

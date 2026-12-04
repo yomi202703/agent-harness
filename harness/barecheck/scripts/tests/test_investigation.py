@@ -16,6 +16,15 @@ from test_supervisor import S, session
 from test_supervisor import engine as engine  # pytest discovers the imported fixture by name.
 
 
+def commit_all(repo):
+    """Make REPO a repository whose HEAD holds its files."""
+    repo.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run(["git", "-C", str(repo), "add", "-A", "--", "."], check=True)
+    subprocess.run(["git", "-C", str(repo), "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                    "commit", "-qm", "Initial", "--allow-empty"], check=True)
+
+
 def test_row_cleanup_removes_interrupted_codex_review(tmp_path, monkeypatch):
     repo = tmp_path / "repo"
     investigation = repo / "_dev/explore/example"
@@ -24,6 +33,7 @@ def test_row_cleanup_removes_interrupted_codex_review(tmp_path, monkeypatch):
     scratch = tmp_path / "external"
     scratch.mkdir()
     observed = tmp_path / "review-paths.json"
+    commit_all(repo)
 
     subprocess.run(
         [
@@ -51,6 +61,7 @@ investigate.providers.committed_choice = lambda role, root=None: {
     "provider": "codex", "model": "gpt-5.6-sol", "effort": "high"}
 investigate.providers.require_offered = lambda *args, **kwargs: None
 investigation = Path(sys.argv[1])
+investigate.selected_main = lambda root: "HEAD"
 investigate.bare_check(investigation, "docs/specs/example.md", b"## Scope\\n")
 """,
             str(investigation),
@@ -65,7 +76,6 @@ investigate.bare_check(investigation, "docs/specs/example.md", b"## Scope\\n")
     assert work.is_dir()
     assert transcript.is_file()
 
-    subprocess.run(["git", "init", "-q", str(repo)], check=True)
     cleanup = row_material.Removal(repo, "test-row")
     monkeypatch.setattr(cleanup, "held", lambda path: None)
     cleanup.investigation_material(investigation)
@@ -83,7 +93,7 @@ def test_codex_review_omits_checkout_skills_with_project_tmpdir(tmp_path, monkey
     (skill / "SKILL.md").write_text(
         f"---\nname: test-skill\ndescription: {marker}\n---\nTest.\n"
     )
-    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    commit_all(repo)
     local_tmp = repo / "tmp"
     local_tmp.mkdir()
     monkeypatch.setattr(investigate.tempfile, "tempdir", str(local_tmp))
@@ -95,13 +105,14 @@ def test_codex_review_omits_checkout_skills_with_project_tmpdir(tmp_path, monkey
     (investigation / "status.json").write_text("{}")
 
     def review(argv, *, cwd, env, timeout, input):
+        assert (Path(cwd) / "repository/.agents/skills/test-skill/SKILL.md").is_file()
         prompt = subprocess.check_output(
             [argv[0], "-c", "project_doc_max_bytes=0", "--disable", "plugins",
              "--disable", "apps", "debug", "prompt-input", input.decode()],
             cwd=cwd, env=env, text=True, timeout=30,
         )
         assert marker not in prompt, "Codex added a checkout skill to the prompt"
-        Path(argv[argv.index("-o") + 1]).write_text('{"findings": []}')
+        Path(argv[argv.index("-o") + 1]).write_text('{"findings": [], "checked": []}')
         events = [{"type": "thread.started", "thread_id": "test-review"}, {"type": "turn.completed"}]
         return 0, "\n".join(map(json.dumps, events)), ""
 
@@ -109,6 +120,7 @@ def test_codex_review_omits_checkout_skills_with_project_tmpdir(tmp_path, monkey
     monkeypatch.setattr(investigate.providers, "committed_choice", lambda role, root=None: {
         "provider": "codex", "model": "gpt-5.6-sol", "effort": "high"})
     monkeypatch.setattr(investigate.providers, "require_offered", lambda *args, **kwargs: None)
+    monkeypatch.setattr(investigate, "selected_main", lambda root: "HEAD")
     record, _ = investigate.bare_check(investigation, "docs/specs/example.md", b"## Scope\n")
     assert record["state"] == "completed", record
 

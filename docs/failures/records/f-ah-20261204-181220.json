@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261204-181220",
+  "premise": "A review whose process is gone without a result has failed, and the watch step records that as its result and sends it to the agent.",
+  "source": "docs/specs/notice-route.md, Scope item 2 of \"Finished behaviour\"; docs/specs/spec-form.md, row T14",
+  "broke": "At 9640d7ce6, with `status.json` in `checking` and no review process alive, `investigate.py state escalation` run before the watcher looked wrote `escalation`, and `investigation_states.watch` then ended without recording or sending anything (harness/barecheck/scripts/tests/test_dead_review.py failed with \"the agent was not told that the review failed\").",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-04; actor=fixing reviewer 202812-1 round 4; model=claude-opus-5-5; kind=observation; observed=2026-12-04; git=9640d7ce6@investigate-spec-form; run=round 4 review of lane 202812-1"
+}

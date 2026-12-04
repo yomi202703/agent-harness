@@ -12,6 +12,7 @@ import investigate
 
 
 CHOICE = {"provider": "codex", "model": "gpt-5.6-sol", "effort": "xhigh"}
+ANSWER = {"findings": [], "checked": []}
 
 
 def test_codex_workflow_runs_the_choice_for_a_review_and_the_pane(tmp_path, monkeypatch):
@@ -23,7 +24,7 @@ def test_codex_workflow_runs_the_choice_for_a_review_and_the_pane(tmp_path, monk
 
     def run(argv, **kwargs):
         commands.append(argv)
-        Path(argv[argv.index("-o") + 1]).write_text('{"findings": []}')
+        Path(argv[argv.index("-o") + 1]).write_text('{"findings": [], "checked": []}')
         events = [{"type": "thread.started", "thread_id": "review-thread"},
                   {"type": "turn.completed"}]
         return 0, "\n".join(map(json.dumps, events)), ""
@@ -32,7 +33,7 @@ def test_codex_workflow_runs_the_choice_for_a_review_and_the_pane(tmp_path, monk
     monkeypatch.setattr(codex_client, "_subprocess_runner", run)
     work = tmp_path / "work"
     work.mkdir()
-    assert investigate.barecheck.check_investigation(work, "Review this Spec.", 30, choice=CHOICE) == []
+    assert investigate.barecheck.check_investigation(work, "Review this Spec.", 30, choice=CHOICE) == ANSWER
     assert len(commands) == 1
     for argv in [*commands, codex_client.tui_args(choice=CHOICE)]:
         assert argv[argv.index("-m") + 1] == CHOICE["model"]
@@ -77,7 +78,7 @@ def test_codex_investigation_review_hides_global_instructions(tmp_path, monkeypa
         assert (home / "auth.json").resolve() == owner / "auth.json"
         assert "resume" not in argv
         homes.append(home)
-        Path(argv[argv.index("-o") + 1]).write_text('{"findings": []}')
+        Path(argv[argv.index("-o") + 1]).write_text('{"findings": [], "checked": []}')
         events = [{"type": "thread.started", "thread_id": "bare-thread"}, {"type": "turn.completed"}]
         return 0, "\n".join(map(json.dumps, events)), ""
 
@@ -86,5 +87,5 @@ def test_codex_investigation_review_hides_global_instructions(tmp_path, monkeypa
     for number in (1, 2):
         work = tmp_path / f"work-{number}"
         work.mkdir()
-        assert investigate.barecheck.check_investigation(work, "Review this Spec.", 30, choice=CHOICE) == []
+        assert investigate.barecheck.check_investigation(work, "Review this Spec.", 30, choice=CHOICE) == ANSWER
     assert len(set(homes)) == 2

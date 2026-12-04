@@ -1,6 +1,6 @@
 """Judge an investigate agent, send it a message and see its turns end
 (docs/specs/notice-route.md items 2 and 3; docs/specs/keep-investigate.md, the
-state tables of an investigation and of an item for the kept agent). The agent is
+state table of an item for the kept agent). The agent is
 bound by its session, so one resumed in another pane, or after a reboot, is the
 same agent.
 
