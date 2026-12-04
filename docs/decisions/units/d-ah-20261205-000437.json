@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261205-000437",
+  "question": "Does the farm handle a lane whose common check fails because the main it stands on fails it too?",
+  "choice": "No. Nothing compares a lane's failing checks with main's, and no lane waits for main to become green. What made main fail is repaired as a fault of the harness.",
+  "rejected": [
+    "let the lane wait, tell the main session once and go on when main has moved - the owner holds that a red main is a fault on the harness's side and that no way around it is to be built"
+  ],
+  "unknown-then": "Whether main fails its common check again for a cause other than the citation check that relation-auto removed on 2026-12-04, after lane PRs are merged without the owner.",
+  "retrigger": "Lanes spend rounds on a failure that main has too.",
+  "confirmation": "UNKNOWN: the decision is that nothing is built, and no command tells the absence of every such mechanism",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05, shown that main failed its check on 2026-12-04 from 13:14 to 15:39 and offered the waiting: 「いや基本的にない、というかこちらのharness側の落ち度でそれを回避する方法を作るべきではない、ってのが正しいが」; kind=owner-choice"
+}
