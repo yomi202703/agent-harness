@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261203-193205",
+  "relation": true,
   "question": "Which implementation specification did the owner adopt?",
   "choice": "Adopt docs/specs/main-guard.md as the implementation authority; SHA-256 b8a8562df5b46418fa1d9775f1509ab6450d75749c6ff536b8a6e193342f508f.",
   "rejected": [

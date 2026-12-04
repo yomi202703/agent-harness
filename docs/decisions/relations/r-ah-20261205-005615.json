@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261205-005615",
+  "subject": "d-ah-20261205-005614",
+  "type": "supersedes",
+  "object": "d-ah-20261203-193205",
+  "description": "The tests no longer run with the git guard's mark removed, which docs/specs/main-guard.md item 4 had tests/conftest.py do for every test.",
+  "extent": "partial",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 in investigation real-env-tests: 「テストを実際の環境と全く同じではない環境でやるのはどうなんだって感じた」 and 「1a」, and failure f-ah-20261205-002644; kind=policy"
+}
