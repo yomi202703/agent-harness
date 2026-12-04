@@ -4,7 +4,6 @@ import { boolAttr } from '../../utils/attr.ts';
 import { readTransforms } from './readTransforms.ts';
 import { getFirstChild } from '../../utils/getFirstChild.ts';
 import { readShapeProperties } from './readShapeProperties.ts';
-// import { readShapeStyle } from './readShapeStyle.ts';
 import { readTextBody } from './readTextBody.ts';
 import type { ConversionContext } from '../../ConversionContext.ts';
 import { addProp } from '../../utils/addProp.ts';
@@ -93,7 +92,6 @@ export function readGraphicContent (parent: Element, context: ConversionContext)
       }
       addProp(out, 'shape', readShapeProperties(getFirstChild(d, 'spPr'), context));
       addProp(out, 'text', readTextBody(getFirstChild(d, 'txBody')));
-      // addProp(out, 'style', readShapeStyle(getFirstChild(d, 'style'), context));
       content.push(out);
     }
 
@@ -112,7 +110,6 @@ export function readGraphicContent (parent: Element, context: ConversionContext)
       }
       addProp(out, 'shape', readShapeProperties(getFirstChild(d, 'spPr'), context));
       addProp(out, 'text', readTextBody(getFirstChild(d, 'txBody')));
-      // addProp(out, 'style', readShapeStyle(getFirstChild(d, 'style'), context));
       content.push(out);
     }
 

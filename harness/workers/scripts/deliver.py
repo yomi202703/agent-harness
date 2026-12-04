@@ -5,7 +5,8 @@
 --writer requires an isolated assigned worktree; --reviewer adds the report
 format, with --fixing for a reviewer that fixes and commits within scope.
 For a Spec row the supplied Spec is the implementation instruction. A
-reviewer brief carries the deadcode candidates the branch adds over its base.
+reviewer brief carries the unused-code candidates the branch adds over its base
+and names the detectors that did not run.
 For parallel assignments wait_any.py handles batches, re-arm and acknowledgement.
 
 --resolve-key records the question revision, per-question sequence, stable
@@ -375,16 +376,17 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
                         "\n".join(f"- {path}" for path in args.prior_report) + "\n\n" + task)
             spec_task = bool(selected.get("cwd") and selected.get("task_id")
                              and _spec.row(selected["cwd"], selected["task_id"]))
-            candidates = ()
+            candidates, not_run = (), ()
             if args.reviewer:
                 try:
-                    candidates = C.branch_candidates(selected["cwd"], args.base, args.branch,
-                                                     os.path.dirname(args.report))
+                    candidates, not_run = C.branch_candidates(selected["cwd"], args.base, args.branch,
+                                                              os.path.dirname(args.report))
                 except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as exc:
-                    error("deadcode_scan_failed", f"cannot scan the branch for deadcode candidates: {exc}",
+                    error("deadcode_scan_failed", f"cannot scan the branch for unused-code candidates: {exc}",
                           exit_code=2)
             text = (C.compose_reviewer_brief(args.report, task, args.base, args.branch, args.attempt_id, prior_findings,
-                                             args.fixing, spec_task=spec_task, candidates=candidates)
+                                             args.fixing, spec_task=spec_task, candidates=candidates,
+                                             not_run=not_run)
                     if args.reviewer else C.compose_brief(args.report, task, args.writer, args.attempt_id,
                                                          spec_task=spec_task))
         directory = os.path.dirname(args.report)

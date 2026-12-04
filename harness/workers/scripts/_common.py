@@ -255,49 +255,49 @@ FIXING_REVIEWER = (
 )
 
 
-DEADCODE = Path(__file__).resolve().parents[3] / "skills/deadcode/scripts/deadcode.py"
+def branch_candidates(worktree: str, base: str, branch: str, scratch: str) -> tuple[list[dict], list[tuple]]:
+    """The unused-code candidates of `branch` that `base` has not, and what did not run.
 
-
-def branch_candidates(worktree: str, base: str, branch: str, scratch: str) -> list[dict]:
-    """The deadcode candidates a scan reports on `branch` and not on `base`.
-
-    Both commits are scanned in detached worktrees under `scratch`; a branch
-    candidate that deadcode.py's rescan_matches pairs with a base candidate
-    (same path, symbol and unit, the line allowed to shift) is left out.
+    Both commits are scanned in detached worktrees under `scratch`. The second
+    value holds (detector, "base" or "branch", reason) for each detector that
+    was not installed or failed there.
     """
-    import importlib.util
     import tempfile
-    spec = importlib.util.spec_from_file_location("herdr_deadcode", DEADCODE)
-    deadcode = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(deadcode)
-    found = {}
+    import unused_code
+    found, not_run = {}, []
     os.makedirs(scratch, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="deadcode-", dir=scratch) as directory:
+    with tempfile.TemporaryDirectory(prefix="unused-code-", dir=scratch) as directory:
         for name, revision in (("base", base), ("branch", branch)):
             tree = Path(directory) / name
             subprocess.run(["git", "-C", worktree, "worktree", "add", "--detach", "--quiet", str(tree), revision],
                            check=True, capture_output=True)
             try:
-                found[name] = deadcode.scan(tree.resolve())["findings"]
+                found[name], failed = unused_code.scan(tree.resolve())
+                not_run += [(detector, name, reason) for detector, reason in failed.items()]
             finally:
                 subprocess.run(["git", "-C", worktree, "worktree", "remove", "--force", str(tree)],
                                capture_output=True)
-    paired = set(deadcode.rescan_matches(found["base"], found["branch"]).values())
-    return [f for f in found["branch"] if f["id"] not in paired]
+    unread = {detector for detector, side, _ in not_run if side == "base"}
+    return unused_code.added(found["base"], found["branch"], unread), not_run
 
 
-def candidates_text(candidates) -> str:
+def candidates_text(candidates, not_run=()) -> str:
     lines = [f"- {f['path']}:{f['line'] or '-'} {f['symbol'] or '-'} ({f['unit']}; {','.join(f['detectors'])}; "
-             f"{f['confidence']['level']}): {f['evidence'].splitlines()[0] if f['evidence'] else ''}"
+             f"{f['level']}): {f['evidence'].splitlines()[0] if f['evidence'] else ''}"
              for f in candidates]
-    return ("Deadcode candidates the branch adds over its base (skills/deadcode/scripts/deadcode.py scan of "
+    text = ("Unused-code candidates the branch adds over its base (harness/workers/scripts/unused_code.py scan of "
             "both commits); judge whether each is real or a false positive:\n"
             + ("\n".join(lines) if lines else "none") + "\n")
+    if not_run:
+        text += "Detectors that did not run; the list above holds no candidate that rests on them alone:\n" + "".join(
+            f"- {detector} did not run on the {side}: {' '.join(reason.split())}\n"
+            for detector, side, reason in not_run)
+    return text
 
 
 def compose_reviewer_brief(report: str, task: str, base: str, branch: str, attempt_id: str,
                            prior_findings=None, fixing: bool = False, spec_task: bool = False,
-                           candidates=()) -> str:
+                           candidates=(), not_run=()) -> str:
     return f"Worker attempt: {attempt_id}.\n" + protocol(report) + "\n" + publication(report, attempt_id) + (SPEC_SCOPE_RULE if spec_task else SCOPE_RULE) + "\n\n" + (
         FIXING_REVIEWER.format(base=base, branch=branch) if fixing else
         "You are a reader: run in the writer's worktree; do not edit, commit, stage, "
@@ -327,7 +327,7 @@ def compose_reviewer_brief(report: str, task: str, base: str, branch: str, attem
         "where <path> starts with `_dev/explore/`; a returned lane test takes `wrong: <one-line reason>`. "
         "Closure lines are separate from findings and count toward the 1500-byte bound.\n"
         if fixing else ""
-    ) + candidates_text(candidates) + "\n" + task + ("\n\nEarlier findings (id and text):\n" +
+    ) + candidates_text(candidates, not_run) + "\n" + task + ("\n\nEarlier findings (id and text):\n" +
         json.dumps(list(prior_findings), ensure_ascii=False) + "\n"
         if prior_findings is not None else "")
 

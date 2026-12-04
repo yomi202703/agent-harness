@@ -1,0 +1,15 @@
+{
+  "id": "d-ah-20261204-130433",
+  "question": "Where is unused code looked for, and does the deadcode skill with its commands stay?",
+  "choice": "The deadcode skill and its scan, baseline, verify and report commands are retired. The lane review is the one place unused code is looked for: the fixing reviewer of each lane round reads the lane's whole change and fixes it before the lane's PR opens, and the scan, harness/workers/scripts/unused_code.py, hands that reviewer the candidates the branch adds over its base and names the detectors that did not run.",
+  "rejected": [
+    "a check in scripts/check.py that fails on unused code - outside skills/xlsx-router/ the candidates added between 2026-11-15 and 2026-12-04 were all in use (functions called by a built name, pytest fixtures, attributes a library reads, a module imported without its suffix), so it would need a list of exemptions",
+    "a periodic scan of the whole tree - someone would read nearly the same false candidates each time",
+    "no scan, the reviewer's own search alone - what a large removal leaves, as in 482c9dc33, is easier to miss",
+    "the scan kept as a command run by hand - the owner does not ask for one"
+  ],
+  "unknown-then": "Whether the candidates in the reviewer's brief lead the reviewer to unused code its own search would miss; of seven commits after 2026-11-15 that say they remove unused code, the scan named nothing removed in five.",
+  "retrigger": "Unused code reaches main through a lane, a change that reaches main without a lane leaves unused code that matters, or the owner asks for a scan to run by hand.",
+  "confirmation": "`test ! -e skills/deadcode && grep -q 'unused_code.scan' harness/workers/scripts/_common.py`",
+  "provenance": "date=2026-12-04; actor=owner; model=claude-sonnet-5-5; basis=docs/specs/unused-code.md, the owner's words of 2026-12-01 and 2026-12-04 (「skillではなく,agentharnessのデフォルト機能に」, 「1a 2a」); kind=policy"
+}

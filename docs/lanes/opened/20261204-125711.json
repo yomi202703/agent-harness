@@ -1,0 +1,11 @@
+{
+  "lane": "154619-1",
+  "worktree": "~/harness/investigate-unused-code",
+  "contract": "contracts/154619-1.toml",
+  "contract_sha256": "9854d8a95ce470a389790eaf6a5946fc9346dea3a748de94351d1c027ad65b59",
+  "base_commit": "1b9f83fd08323271ea80a2705d775a3cbc48ee85",
+  "opened_at": "2026-12-04T03:57:11Z",
+  "row_id": "t-ah-20261201-154619",
+  "spec": "docs/specs/unused-code.md",
+  "admitted": "3c090254f876ee581acca60dc6a54dc64d0cb2de"
+}

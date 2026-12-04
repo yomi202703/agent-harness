@@ -1,6 +1,5 @@
 // export * from './ChartEx.ts'
 // export * from './ChartSpaceEx.ts'
-// export * from './seriesEx/index.ts'
 // export * from './dataEx/index.ts'
 export * from './Chart.ts';
 export * from './ChartSpace.ts';
