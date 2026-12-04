@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261203-224937",
+  "relation": true,
   "question": "Can an idea be put back once it is taken up or dropped?",
   "choice": "Yes. The state stopped removes an investigation and keeps its idea row as an idea, and todo_v3.py reopen makes a dropped row that never held a Spec, and was not merged, an idea again.",
   "rejected": [

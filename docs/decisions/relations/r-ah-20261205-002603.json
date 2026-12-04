@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261205-002603",
+  "subject": "d-ah-20261205-002602",
+  "type": "supersedes",
+  "object": "d-ah-20261203-224937",
+  "description": "A row ended by a merge can be an idea again, by splitting the row it was merged into.",
+  "extent": "partial",
+  "provenance": "date=2026-12-04; actor=owner; model=claude-opus-5-5; basis=the owner's words of 2026-12-04 in investigation idea-flex 「3mergeを取り消す、というかsplitみたいなコマンドを作るべきだと思うよ。」, 「2はい」 to the return of a merged row to its old rows, and 「OK」 to the return of failures to their list; kind=owner-choice"
+}
