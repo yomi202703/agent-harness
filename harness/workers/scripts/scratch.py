@@ -112,9 +112,12 @@ def open_question(run_dir: Path, ledger: dict) -> str | None:
         worker = state["workers"].setdefault(aid, {})
         status_file = entry.get("status_file") or C.status_path(entry["report"])
         # Read beyond the saved cursor even for a terminal/cleaned worker:
-        # a report or a later activity line never answers a question.
+        # a report or a later activity line never answers a question. A
+        # round worker's `blocked:` line is none (docs/specs/worker-alive.md
+        # item 6).
+        asking = ("needs-decision",) if entry.get("role") in ("writer", "reviewer") else C.WAKE_KINDS
         for position, line in R.status_lines(status_file, worker):
-            if C.status_kind(line) in C.WAKE_KINDS:
+            if C.status_kind(line) in asking:
                 key = R.status_key(position, line)
                 state["open_questions"][f"{aid}:{key}"] = {"event_id": f"{aid}:status:{position}"}
     R.close_answered_questions(run_dir, state)

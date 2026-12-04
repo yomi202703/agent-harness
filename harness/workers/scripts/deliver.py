@@ -16,15 +16,20 @@ changing it. Receipts are evidence, not authority to reopen an answer. Recorded
 answers reach replacement briefs. An answer is the caller's nonempty text,
 recorded and delivered as written.
 The caller decides authority, never by approving permission with key presses.
-Codex delivery uses its thread; other agents receive agent prompt, never
-send-keys. Recovery reads sealed reports before replaying unfinished work.
+Codex delivery uses its thread; other agents receive agent prompt. A round's
+worker herdr shows blocked right before a text is sent to it is first sent the
+one key esc, which declines what its screen asks for, and the text once it is no
+longer blocked; one that stays blocked is not sent it. No other key is sent
+(docs/specs/worker-alive.md item 5). With --while-waited a text is sent only
+while the round still waits for the worker (error wait_ended).
+Recovery reads sealed reports before replaying unfinished work.
 
 An agent that was `done` has started when it is seen `working` or with a higher
 `state_change_seq`, or by fresh report files, within --timeout-ms; its own
 `done`, or that `done` become `idle` by a look, ends no wait. An error says
-`given`, that the text may have reached the agent, and when it did not, `held`:
-`dialog` or `herdr` when only a dialog or a herdr that does not answer held it
-back, else null.
+`given`, that the text may have reached the agent (`nothing_sent` is its
+opposite, for a round's texts), and when it did not, `held`: `dialog` or `herdr`
+when only a dialog or a herdr that does not answer held it back, else null.
 """
 from __future__ import annotations
 
@@ -48,6 +53,7 @@ import providers
 VERB = "deliver"
 DEFAULT_TIMEOUT_MS = 15000
 DEFAULT_PROMPT_TIMEOUT_MS = 30000
+ROUND_WORKERS = ("writer", "reviewer")
 # How often a `done` agent is read while it is given time to start.
 DONE_POLL_S = 0.1
 # Errors of a call that leave open whether the text was given to the agent: no
@@ -95,6 +101,34 @@ def send_prompt(target: str, text: str, timeout_ms: int, entry: dict | None = No
                 call["failure_event"] = event
         return call
     return C.run_herdr(["agent", "prompt", target, text], timeout_ms / 1000)
+
+
+def round_worker(entry: dict | None) -> bool:
+    """Whether the entry is a round's writer or reviewer, not an investigation's agent."""
+    return bool(entry) and entry.get("role") in ROUND_WORKERS
+
+
+def agent_status(call: dict) -> str | None:
+    return ((call["json"].get("result") or {}).get("agent") or {}).get("agent_status") if call["exit"] == 0 else None
+
+
+def unblock(observed: dict, target: str, delivery: "Delivery", timeout_ms: int) -> dict:
+    """The observation to send on: `observed`, or, for a blocked worker, the
+    first one after esc that no longer shows it blocked. Only herdr's status
+    decides; no screen is read and no other key is sent."""
+    if agent_status(observed) != "blocked":
+        return observed
+    C.run_herdr(["agent", "send-keys", target, "esc"], 30)
+    end = time.monotonic() + timeout_ms / 1000
+    while True:
+        observed = C.run_herdr(["agent", "get", target], 30)
+        if agent_status(observed) != "blocked":
+            return observed
+        if time.monotonic() >= end:
+            delivery.held = "dialog"
+            delivery.error("worker_blocked", "herdr still shows the worker blocked after esc; the text was not sent",
+                           event=F.WORKER_BLOCKED)
+        C.sleep(0.5)
 
 
 def record_start(created_file: str, attempt_id: str, **fields) -> None:
@@ -186,6 +220,7 @@ def _launch(args, selected: dict, text: str, delivery: "Delivery", measure: dict
             sent = time.monotonic()
             call = S.submit(pane, script)
             measure["prompt_s"] = round(time.monotonic() - sent, 3)
+        delivery.given = may_have_sent(call)
         if call["exit"] != 0:
             event = F.observation(call) or F.TRANSIENT_FAILURE
             record_start(args.created_file, args.attempt_id, launch_state="launch_unconfirmed")
@@ -209,6 +244,12 @@ def _launch(args, selected: dict, text: str, delivery: "Delivery", measure: dict
 
     with C.stage("launch_observe"):
         seen = S.observe(pane, kind, selected["name"], line, report_written)
+    if seen["state"] == "blocked" and not brief and round_worker(selected):
+        # A launched worker stopped at a question is sent this text as any other is.
+        delivery.still_waited()
+        unblock(seen["call"], pane, delivery, args.timeout_ms)
+        with C.stage("launch_observe"):
+            seen = S.observe(pane, kind, selected["name"], line, report_written)
     measure["launch_state"] = seen["state"]
     if "start_pid" in seen:
         measure["start_pid"] = seen["start_pid"]
@@ -256,14 +297,22 @@ class Delivery:
         # did not, the send can simply wait.
         self.given = False
         self.held = None
+        self.waited = None  # (run directory, attempt) of a text sent only while waited for
         self.resolution = {}
         self.receipt = None
 
     def error(self, code, message, *, event=F.TERMINAL_REFUSAL, exit_code=1, extra=None):
         C.emit_error(VERB, code, message, exit_code=exit_code,
                      extra={**(extra or {}), **self.resolution,
-                            "prompt_sent": self.sent, "given": self.given,
+                            "prompt_sent": self.sent, "given": self.given, "nothing_sent": not self.given,
                             "held": None if self.given else self.held, **F.fields(event)})
+
+    def still_waited(self):
+        """Refuse a text the round's wait for the worker no longer takes."""
+        if self.waited:
+            reason = R.wait_ended(*self.waited)
+            if reason:
+                self.error("wait_ended", f"{reason}; nothing sent")
 
     def check(self, call, context, *, bound=True, fallback="error", allow=(), extra=None):
         event = F.observation(call, bound=bound)
@@ -324,6 +373,7 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
     parser.add_argument("--created-file")
     parser.add_argument("--attempt-id")
     parser.add_argument("--resolve-key")
+    parser.add_argument("--while-waited", action="store_true")
     role = parser.add_mutually_exclusive_group()
     role.add_argument("--writer", action="store_true")
     role.add_argument("--reviewer", action="store_true")
@@ -342,6 +392,8 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
         parser.error("--prompt-timeout-ms must be positive")
     if (args.resolve_key or args.answer_id) and not args.created_file:
         parser.error("--resolve-key and --answer-id require --created-file")
+    if args.while_waited and not args.created_file:
+        parser.error("--while-waited requires --created-file")
     if args.resolve_key and args.answer_id:
         parser.error("--resolve-key and --answer-id are mutually exclusive")
     if args.resolve_key and args.task_file:
@@ -494,6 +546,11 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
                                  "worker_report" if P.complete(selected) else "published_report"})
 
     completed_replay()
+    if args.while_waited:
+        delivery.waited = (R.run_dir(args.created_file), args.attempt_id)
+        delivery.still_waited()
+        if P.complete(selected):
+            error("wait_ended", "the worker's report is final; nothing sent")
     if selected and P.complete(selected):
         C.emit_result(VERB, {"prompts": 0, "confirmed_by": "worker_report", **delivery.resolution})
     # A deferred entry is launched here; a submitted one was, by an earlier
@@ -526,6 +583,10 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
         selected.update(launch(args, selected, text, delivery, measure, delivered))
     prior = C.run_herdr(["agent", "get", args.target], 30)
     completed_replay()  # The worker may finish during a slow pane observation.
+    if round_worker(selected):
+        restored(prior)  # another agent in a restored pane is sent no key either
+        delivery.still_waited()
+        prior = unblock(prior, args.target, delivery, args.timeout_ms)
     prior_status = (((prior["json"].get("result") or {}).get("agent") or {}).get("agent_status"))
     delivery.check(prior, "cannot establish prior agent status; no prompt sent",
                    bound=selected is not None, fallback="delivery_unconfirmed")
@@ -568,6 +629,11 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
 
     for round_no in (1, 2):
         completed_replay(prompts)
+        if delivery.waited:
+            if not delivery.sent:
+                delivery.still_waited()
+            elif R.wait_ended(*delivery.waited):
+                delivered("wait_ended")  # sent once already; not sent again
         with C.stage("reprompt" if round_no > 1 else "prompt_send", round=round_no):
             sent = time.monotonic()
             given = delivery.given

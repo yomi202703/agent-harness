@@ -2,8 +2,9 @@
 and every command that hands a request over (docs/specs/farm-rebuild.md items 5
 and 6).
 
-The registry is one SQLite file in WAL mode with three tables: `registry`, the
-one JSON row `serve` rewrites, and `steps` and `requests`, each a key
+The registry is one SQLite file in WAL mode with four tables: `registry`, the
+one JSON row `serve` rewrites, and `steps`, `requests` and `workers` (the items
+and answers of live round workers, docs/specs/worker-alive.md), each a key
 (`INTEGER PRIMARY KEY AUTOINCREMENT`) and one JSON object, so a later change to
 what an entry or a request holds changes no table's columns. Every connection
 opens it with `synchronous=FULL` and `fullfsync=ON` and begins each write with
@@ -29,6 +30,7 @@ SCHEMA = (
     'CREATE TABLE IF NOT EXISTS registry (id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL)',
     'CREATE TABLE IF NOT EXISTS steps (key INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL)',
     'CREATE TABLE IF NOT EXISTS requests (key INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL)',
+    'CREATE TABLE IF NOT EXISTS workers (key INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL)',
 )
 # struct flock (sys/fcntl.h). A lock another process holds with `flock` can be
 # read with F_GETLK without taking it.
@@ -104,7 +106,7 @@ class Store:
         with self.transaction():
             self.db.execute('INSERT OR REPLACE INTO registry VALUES(1, ?)', (data,))
 
-    # `steps` and `requests`: a key and one JSON object each.
+    # `steps`, `requests` and `workers`: a key and one JSON object each.
 
     def add(self, table, value) -> int:
         with self.transaction():

@@ -8,6 +8,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 import copy
 import fcntl
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -335,6 +336,72 @@ def record_answer(directory, run_id, question, text):
              "recorded_at": C.now_iso()}
     atomic_json(Path(directory) / f"answer-{value['answer_id']}.json", value)
     return value
+
+
+def end_rest(worker):
+    """Forget a worker's rest and the time counted towards one: it returned, its
+    wait ended, or its answer was sent (docs/specs/worker-alive.md item 2)."""
+    for key in ("quiet_since", "quiet_wall", "rest"):
+        worker.pop(key, None)
+
+
+def restart_rest(directory, attempt_id):
+    """The time towards a rest starts again, after an answer was sent (row T9)."""
+    directory = Path(directory)
+    with lock(directory / "state.lock"):
+        state, _ = load(directory, read_json(directory / "ledger.json")["run_id"])
+        worker = state["workers"].get(attempt_id)
+        if worker is not None:
+            end_rest(worker)
+            commit(directory, state, [])
+
+
+def process_holds(path):
+    """Whether another process holds a lock on `path`, read without taking it,
+    which would refuse a round that is starting."""
+    source = Path(__file__).resolve().parents[2] / "supervisor/store.py"
+    spec = importlib.util.spec_from_file_location("supervisor_store", source)
+    store = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(store)
+    return store.locked(path)
+
+
+def latest_round(round_dir):
+    """The record of the newest round of a lane's round directory, or None."""
+    found = {}
+    for path in Path(round_dir).glob("round-*.json"):
+        number = re.fullmatch(r"round-(\d+)\.json", path.name)
+        if number:
+            found[int(number[1])] = path
+    return read_json(found[max(found)]) if found else None
+
+
+def wait_ended(directory, attempt_id):
+    """Why the round of run directory `directory` waits for this attempt no
+    longer, or None while it does (docs/specs/worker-alive.md, "ends"): its
+    process ended or was removed, the report accepted, the worker gone, or a
+    needs-decision question. Reads only; a status line wait_any has not read
+    yet counts."""
+    directory = Path(directory).resolve()
+    if not process_holds(directory.parent / "round.lock"):
+        return "the round's process has ended"
+    record = latest_round(directory.parent)
+    if (not record or Path(record["paths"]["directory"]).resolve() != directory or "exit_code" in record):
+        return "the round has ended"
+    ledger = read_json(directory / "ledger.json")
+    entry = next((e for e in (ledger or {}).get("created", []) if e.get("attempt_id") == attempt_id), None)
+    if entry is None or ledger.get("cleaned_at"):
+        return "the round holds this worker no longer"
+    state, _ = snapshot(directory, ledger["run_id"])
+    worker = state["workers"].get(attempt_id, {})
+    if worker.get("terminal"):
+        return ("the round has accepted the worker's report" if worker["terminal"] == "result"
+                else "the worker is gone")
+    unread = status_lines(entry.get("status_file") or C.status_path(entry["report"]), copy.deepcopy(worker))
+    if (any(q["attempt_id"] == attempt_id for q in state["open_questions"].values())
+            or any(C.status_kind(line) == "needs-decision" for _, line in unread)):
+        return "the worker has asked a needs-decision question"
+    return None
 
 
 def answer_prompt(value):

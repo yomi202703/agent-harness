@@ -60,25 +60,31 @@ the lane review reads the history (owner, 2026-11-10). The owner decides Spec ch
 landing.
 
 Exit codes: 0 done (no item open); 10 open items;
-12 needs_decision or blocked; 2 died,
+12 needs_decision; 2 died,
 infrastructure_hold or terminal, with code/message. Persisted
-stop_state controls what follows: only an answered needs_decision or an externally
-resolved blocked worker resumes, with --resume. A round has no retry: a stopped
+stop_state controls what follows: only an answered needs_decision resumes, with
+--resume. A round has no retry: a stopped
 round stays stopped, and the lane goes on only with its next round. After any
 other stop (died, infrastructure_hold, terminal, or exhausted in a record
 stored before docs/specs/escalation.md), a plain call closes the stopped
 round's tabs, keeping their screens, and starts the next round in the same
 directory; a last round without an outcome is first recorded died
 (controller_died). An unfinished last round that crossed a recorded reboot is
-first stopped infrastructure_hold with code reboot_recovery.
+first stopped infrastructure_hold with code reboot_recovery. A record stored
+with stop_state blocked, before docs/specs/worker-alive.md, is any other stopped
+round; --resume on it starts the next round too.
 Output is one JSON envelope capped at 1024 bytes, overflow at detail_path.
 Records are published atomically at allocation and every stage, including errors.
 Questions preserve tabs for the caller; only recorded answers are replayed.
 Use --resume after the caller records the question's answer with
---resolve-key, or for a blocked worker once its input or approval was given
-outside this script. A worker has no
-deadline: it ends by its report, or as died when it is gone or its turn
-ended without its report (d-ah-20261110-120551, docs/specs/escalation.md item 7).
+--resolve-key. A worker has no deadline: it ends by its report, or as died when
+its pane or process is gone (d-ah-20261110-120551, docs/specs/worker-alive.md).
+A live worker that rests, whatever herdr shows it doing, keeps the round waiting;
+the Supervisor tells the main session and sends its answer to that worker. A
+`blocked:` status line is a status line like any other. A deliver.py that fails
+on the brief after the launch was submitted, or on a recorded answer or an
+amendment told on resume, does not stop the round; the failed texts of one
+resume are recorded under the round's failed-texts/ for the Supervisor.
 Completed reviews clean up only that round's ledger tabs, never the worktree.
 Nothing lands a branch.
 
@@ -348,6 +354,24 @@ def task_text(args, previous, record):
     return text
 
 
+def tell(failed, text, *options):
+    """Send a launched worker a recorded answer or what was amended. A failure
+    ends no live worker: it is kept in `failed`, and the round goes on waiting
+    (docs/specs/worker-alive.md item 8)."""
+    try:
+        call("deliver.py", *options)
+    except Refusal as exc:
+        failed.append({"text": text, "reason": f"{exc.error.get('code')}: {exc.error.get('message')}",
+                       "nothing_sent": exc.error.get("nothing_sent") is True})
+
+
+def keep_failed(record, role, failed):
+    """The texts that failed at one resume, for the Supervisor's one ESCALATION."""
+    if failed:
+        R.atomic_json(Path(record["paths"]["directory"]) / "failed-texts" / f"{uuid.uuid4().hex}.json",
+                      {"attempt_id": record[role]["attempt_id"], "role": role, "texts": failed})
+
+
 def wait(entry, ledger, cutoff=0, checkpoint=lambda seq: None):
     while True:
         # A resumed caller may have already consumed result events, and answered
@@ -367,33 +391,23 @@ def wait(entry, ledger, cutoff=0, checkpoint=lambda seq: None):
         # Questions survive concurrent report publication and never get answered.
         questions = batch.get("open_questions", [])
         if questions:
-            question = next((q for q in questions if q["kind"] == "needs_decision"), questions[0])
-            # A worker's own `blocked:` status line keeps the died policy; only a
-            # herdr `blocked` agent stops as blocked for external input or approval.
+            question = questions[0]
             raise Refusal({"code": question["kind"], "message": question["line"],
-                           "questions": questions, "ledger": str(ledger)},
-                          F.NEEDS_DECISION if question["kind"] == "needs_decision" else F.TRANSIENT_FAILURE)
+                           "questions": questions, "ledger": str(ledger)}, F.NEEDS_DECISION)
         for event in batch.get("events", []):
             if event["attempt_id"] != entry["attempt_id"]:
                 continue
             kind = event["kind"]
-            # Closed status questions are historical evidence, not new questions.
-            if kind in ("needs_decision", "worker_blocked"):
-                continue
+            # Every other kind, a closed question's, a status line's or a rest's,
+            # ends no wait (docs/specs/worker-alive.md item 1).
             if kind == "infrastructure_hold":
                 if event["payload"].get("code") == "reboot_recovery":
                     raise Refusal({"code": "reboot_recovery", "message": "worker identity requires reboot recovery"}, F.INFRASTRUCTURE_HELD)
                 # The attempt stays live: wait_any rechecks its report and pane,
                 # and ends it as a held `died` only if it is still gone after recovery.
                 continue
-            if kind == "blocked":
-                raise Refusal({"code": "worker_blocked", "message": str(event["payload"]),
-                               "event": event, "ledger": str(ledger)},
-                              event["payload"].get("failure_event") or F.normalize(condition=kind))
-            if kind in ("died", "failed", "worker_error"):
-                # A worker ended under docs/specs/escalation.md item 7 names its saved screen.
-                screen = {"screen": event["payload"]["screen"]} if event["payload"].get("screen") else {}
-                raise Refusal({"code": kind, "message": str(event["payload"]), **screen},
+            if kind in ("died", "failed"):
+                raise Refusal({"code": kind, "message": str(event["payload"])},
                               event["payload"].get("failure_event") or F.normalize(condition=kind))
         if any(e["kind"] == "result" and e["attempt_id"] == entry["attempt_id"]
                for e in batch.get("events", [])):
@@ -573,6 +587,7 @@ def run(args, previous, record, save, resume=False):
                                               "--attempt-id", record["writer"]["attempt_id"])
             record["stage"] = "spawn_reviewer"
             save()
+        failed = []  # texts that did not reach the worker at this resume
         if not resume or role != first_role or record["stage"] in ("allocated", "spawn_" + role):
             record["stage"] = "spawn_" + role
             save()
@@ -601,17 +616,15 @@ def run(args, previous, record, save, resume=False):
                     state = worker_evidence(ledger, record[role])
                     if published_report(ledger, record[role]) or state["open_questions"]:
                         break
-                    call("deliver.py", "--target", record[role]["pane_id"], "--created-file", ledger,
+                    tell(failed, R.answer_prompt(answer), "--target", record[role]["pane_id"], "--created-file", ledger,
                          "--answer-id", answer["answer_id"])
         if (resume and role == first_role and record["stage"] == "wait_" + role
                 and lane_stage.amendment_count(args) > told and not published_report(ledger, record[role])):
             # A worker resumed after an amendment is told what was amended.
-            try:
-                call("deliver.py", "--target", record[role]["pane_id"], "--created-file", ledger,
-                     "--attempt-id", record[role]["attempt_id"], "--text", lane_stage.told(args))
-            except Refusal as exc:
-                if not exc.error.get("prompt_sent"):
-                    raise
+            amended = lane_stage.told(args)
+            tell(failed, amended, "--target", record[role]["pane_id"], "--created-file", ledger,
+                 "--attempt-id", record[role]["attempt_id"], "--text", amended)
+        keep_failed(record, role, failed)
         if record["stage"] == "deliver_" + role:
             # Delivery follows its spawn; an answered needs_decision always
             # resumes at the wait stage.
@@ -623,12 +636,12 @@ def run(args, previous, record, save, resume=False):
             try:
                 call("deliver.py", "--target", entry["pane_id"], "--created-file", ledger,
                      "--attempt-id", entry["attempt_id"], "--task-file", task, *options)
-            except Refusal as exc:
-                # Acceptance is independent of confirmation: a sent prompt
-                # leaves the attempt at its wait stage.
-                if exc.error.get("prompt_sent"):
-                    record["stage"] = "wait_" + role
-                raise
+            except Refusal:
+                # A brief that failed after the launch was submitted to the pane
+                # ends no worker: the round waits for it, and its report, its
+                # going or its rest tells what became of it (worker-alive item 8).
+                if (ledger_entry(ledger, entry) or {}).get("spawn_state") not in ("submitted", "running"):
+                    raise
         record["stage"] = "wait_" + role
         save()
         def checkpoint(seq):
@@ -1031,13 +1044,18 @@ def drive(args, directory):
         record = last if last and last["stage"] != "complete" and last.get("stop_state") != "terminal" else None
         if args.rejoin_main and (args.resume or record or not previous or last.get("exit_code") != 0):
             refuse("round_rejoin", "--rejoin-main requires the last round to have exited 0, without --resume")
-        if record and record.get("stop_state") not in (None, "needs_decision", "blocked"):
-            # died, infrastructure_hold, or exhausted in a record stored
-            # before docs/specs/escalation.md: the next round follows, and
-            # the stopped record is kept as it is.
+        if record and record.get("stop_state") not in (None, "needs_decision"):
+            # died, infrastructure_hold, or, in a record stored before
+            # docs/specs/escalation.md or worker-alive.md, exhausted or
+            # blocked: the next round follows, and the stopped record is kept
+            # as it is.
             if args.resume:
-                raise Refusal({"code": "round_resume", "message": "only an answered needs_decision or "
-                               "externally resolved blocked worker can resume"}, record["stop_state"], exit_code=2)
+                if record["stop_state"] != "blocked":
+                    raise Refusal({"code": "round_resume", "message": "only an answered needs_decision can resume"},
+                                  record["stop_state"], exit_code=2)
+                # A Supervisor with the old code resumes the answered stop of a
+                # blocked worker so: the next round follows too.
+                args.resume = False
             record = None
         if record:
             path = directory / f"round-{record['round']}.json"
@@ -1073,11 +1091,11 @@ def drive(args, directory):
                 raise
             state = record["stop_state"]
             if args.resume:
-                if state not in ("needs_decision", "blocked"):
-                    raise Refusal({"code": "round_resume", "message": "only an answered needs_decision or "
-                                   "externally resolved blocked worker can resume"}, state, exit_code=2)
+                if state != "needs_decision":
+                    raise Refusal({"code": "round_resume", "message": "only an answered needs_decision can resume"},
+                                  state, exit_code=2)
                 previous.pop()
-            elif state in ("needs_decision", "blocked"):
+            elif state == "needs_decision":
                 raise Refusal({"code": "round_incomplete", "message": "a prior round is unfinished"},
                               state, exit_code=2)
             else:
@@ -1123,16 +1141,8 @@ def drive(args, directory):
             # or not.
             for role in roles(record):
                 choice_of(record, role)
-            if args.resume:
-                if record.get("stop_state") == "needs_decision":
-                    resume_ready(record)
-                role = worker_role(record["stage"])
-                if record.get("stop_state") == "blocked" and record[role].get("attempt_id"):
-                    ledger = record["paths"]["ledger"]
-                    with R.lock(R.run_dir(ledger) / "state.lock"):
-                        state, _ = R.load(R.run_dir(ledger), C.load_ledger(ledger)["run_id"])
-                        state["workers"].setdefault(record[role]["attempt_id"], {}).pop("error", None)
-                        R.commit(R.run_dir(ledger), state, [])
+            if args.resume and record.get("stop_state") == "needs_decision":
+                resume_ready(record)
             save()
             run(args, previous, record, save, resume=args.resume)
         except Refusal as exc:

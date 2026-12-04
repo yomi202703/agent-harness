@@ -1394,12 +1394,27 @@ def resolve_input(root: Path, identity: str, answer: str):
             if item.get("answer") != answer:
                 raise V3Error("answered input is retained; a changed request is a new item")
             return item
+        if item.get("status") == "withdrawn":
+            raise V3Error(f"human input {identity} was withdrawn")
         write_input(root, records.INPUT_ANSWERS, dict(
             input=identity, answer=answer, closed_at=datetime.now().astimezone().isoformat()))
         item.update(status="answered", answer=answer)
         # Recording an answer is not a merge or permission to mark done. The
         # controller carries out the approved operation and reconciles it.
         return item
+
+
+def withdraw_input(root: Path, identity: str, reason: str) -> bool:
+    """Withdraw a pending item with a withdrawal file naming it; False for an
+    item that is not pending. Of an answer and a withdrawal only the one
+    recorded first stands: both are written under the queue lock."""
+    with queue_lock(root):
+        item = next((r for r in input_records(root) if r.get("id") == identity), None)
+        if item is None or item.get("status") != "pending":
+            return False
+        write_input(root, records.INPUT_WITHDRAWALS, dict(
+            input=identity, reason=reason, closed_at=datetime.now().astimezone().isoformat()))
+        return True
 
 
 def drop_command(main: Path, row: str) -> str:
