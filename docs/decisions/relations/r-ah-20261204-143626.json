@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261204-143626",
+  "subject": "d-ah-20261204-143621",
+  "type": "supersedes",
+  "object": "d-ah-20261117-163326",
+  "description": "It replaces item 7 of docs/specs/escalation.md as far as that item ends a live worker as died; what else the item sets, how a Claude Code worker is started among it, stands.",
+  "extent": "partial",
+  "provenance": "date=2026-12-04; actor=owner; model=claude-sonnet-5-5; kind=policy"
+}

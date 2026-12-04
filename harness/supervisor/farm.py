@@ -9,6 +9,12 @@ only the lanes it opened (the adoption request that opened a lane stays, unfinis
 until the lane is closed, its row dropped or its PR read closed), which step each
 is running or waits to run, and the requests handed over to it.
 
+While a lane's round runs, the farm reads the run state of its workers
+(docs/specs/worker-alive.md): it raises one ESCALATION for a worker that rests
+and for the texts that failed to reach one, withdraws it when the worker goes on
+or the round's wait for it ends, and sends an answer to that same worker as a
+`send-text` step. What it holds of these is the registry's `workers` table.
+
 For a lane with a kept agent (docs/specs/keep-investigate.md) it also runs the
 steps that carry an investigation and its items: `investigate-watch` (the
 messages of an investigation to its agent, docs/specs/notice-route.md, and the
@@ -53,6 +59,7 @@ sys.path.append(str(ROOT / 'harness/farm'))
 import kept  # noqa: E402
 import records  # noqa: E402
 import todo_v3 as V  # noqa: E402
+import _run_state as R  # noqa: E402
 
 TOOLS = ROOT
 RUNTIME = Path('_dev/farm/controller')
@@ -68,6 +75,10 @@ CARRIER_RESTART_SECONDS = 15
 # The steps whose answer, when one failed, starts a round of the lane.
 ROUND_STEPS = ('round', 'deliver', 'selected-main')
 LANE_STOPS = (kept.TESTS, kept.LOOK, kept.CORRECTION)
+# The items of a live worker: it rests, or texts for it failed (worker-alive).
+WORKER_REST, WORKER_TEXT = 'worker-rest', 'worker-text'
+WORKER_ITEMS = (WORKER_REST, WORKER_TEXT)
+WORKER_POLL_SECONDS = 2
 
 
 def kept_after_close(entry) -> bool:
@@ -164,6 +175,7 @@ class Farm:
             self.startup()
             while not self.stopping:
                 self.schedule()
+                self.piece('workers', self.watch_workers)
                 timeout = self.next_timeout()
                 for event in self.kq.control(None, 64, timeout):
                     if event.ident == self.stop_r.fileno():
@@ -203,9 +215,11 @@ class Farm:
 
     def next_timeout(self):
         dues = [e['due'] for _, e in self.store.all('steps') if e['status'] == 'waiting' and e.get('due')]
-        if not dues:
-            return None
-        return max(0.0, min(dues) - self.clock())
+        wait = max(0.0, min(dues) - self.clock()) if dues else None
+        if self.watched_rounds() or self.store.all('workers'):
+            # A worker's run state is written by its round, which tells nobody.
+            wait = WORKER_POLL_SECONDS if wait is None else min(wait, WORKER_POLL_SECONDS)
+        return wait
 
     # ---- start
 
@@ -243,6 +257,8 @@ class Farm:
                 # its event id keeping a message handled once (item 2).
                 self.submit_message(request['message'], key)
         self.read_requests()
+        for root in self.served.values():
+            self.piece(f'items of live workers of {root}', self.hold_worker_items, root)
         for key, entry in self.store.all('steps'):
             if entry['status'] == 'started':
                 self.piece(f'entry {key}', self.take_over, key, entry)
@@ -522,6 +538,10 @@ class Farm:
         if entry['status'] == 'escalated':
             return
         code = entry.get('exit')
+        if code is None and entry['name'] == 'send-text':
+            # A send that ended without an exit status has failed (worker-alive).
+            return self.piece(f'exit of entry {key}', self.on_send_text, key, entry, None,
+                              on_error=lambda text: self.entry_raised(key, text))
         if code is None:
             # At once the ESCALATION of an entry without an exit status; only its
             # answer reads a `step-launch: exit N` line (items 5 and 10).
@@ -900,11 +920,8 @@ class Farm:
                 and r.get('repository') == root and r.get('investigation') == name]
         entries = [(k, e) for k, e in self.store.all('steps') if e.get('request') in held]
         for _, entry in entries:
-            item = self.item(Path(root), entry.get('escalation')) if entry.get('escalation') else None
-            if item and item.get('status') == 'pending':
-                V.write_input(Path(root), records.INPUT_WITHDRAWALS, dict(
-                    input=item['id'], reason=f'investigation {name} was given up',
-                    closed_at=datetime.now().astimezone().isoformat()))
+            if entry.get('escalation'):
+                V.withdraw_input(Path(root), entry['escalation'], f'investigation {name} was given up')
         argv = [self.python, TOOLS / 'harness/farm/row_material.py', 'stop-investigation', '--repo', root,
                 '--name', name]
         if request.get('row'):
@@ -985,11 +1002,11 @@ class Farm:
             evidence['record'] = str(path)
         else:
             evidence['refusal'] = stdout
-        question = record.get('question', {}) if record else {}
-        if record and code == 12:
+        if record and record.get('stop_state') == 'needs_decision':
+            question = record.get('question', {})
             text = question.get('line', record.get('error', {}).get('message', 'needs_decision'))
             condition = ['question', question.get('question_key', ''), text]
-            resume = 'blocked' if record.get('stop_state') == 'blocked' else 12
+            resume = 12
         else:
             if record:
                 error = record.get('error') or {}
@@ -1001,9 +1018,6 @@ class Farm:
                     text = (f"Round {record['round']} of lane {lane} stopped at stage {record['stage']} as "
                             f"{record.get('stop_state')}: {error.get('code')}: {error.get('message')}")
                     condition = ['round-stop', record['round'], record.get('stop_state'), error.get('code')]
-                if error.get('screen'):
-                    evidence['screen'] = error['screen']
-                    text += f"\nThe worker's last screen is saved at {error['screen']}."
                 resume = 'terminal' if record.get('stop_state') == 'terminal' else 'stop'
             else:
                 refusal = stdout.get('error', stdout)
@@ -1231,6 +1245,201 @@ class Farm:
         record = failure.get('answer_record')
         return failure.get('code') == 'delivery_unconfirmed' and bool(record) and Path(record).expanduser().is_file()
 
+    # ---- live workers (docs/specs/worker-alive.md)
+
+    def watched_rounds(self):
+        """(repository, lane, row) of each lane whose round runs, or may: an
+        entry escalated without an exit status may still be running."""
+        return sorted({(e['repository'], e['lane'], e.get('row') or '') for _, e in self.store.all('steps')
+                       if e['name'] == 'round' and (e['status'] == 'started'
+                                                    or e['status'] == 'escalated' and e.get('exit') is None)})
+
+    def watch_workers(self):
+        """Withdraw what has ended, then raise what the running rounds hold. A
+        rest or text already over when it is read raises nothing."""
+        for key, held in self.store.all('workers'):
+            if held['kind'] != 'send':
+                self.piece(f"item {held['item']}", self.review_worker_item, key, held)
+        for root, lane, row in self.watched_rounds():
+            self.piece(f'workers of lane {lane}', self.read_workers, root, lane, row)
+        self.piece('texts to workers', self.start_sends)
+
+    def hold_worker_items(self, root):
+        """At start: an item an earlier Supervisor wrote and ended before it
+        held it is watched, and so withdrawn, like any other."""
+        for item in V.input_records(root):
+            if item.get('status') == 'pending' and self.items_evidence(item).get('kind') in WORKER_ITEMS:
+                self.hold_worker_item(root, item)
+
+    def hold_worker_item(self, root, item):
+        if any(held['item'] == item['id'] for _, held in self.store.all('workers')):
+            return
+        evidence = item['evidence']
+        self.store.add('workers', dict(kind='rest' if evidence['kind'] == WORKER_REST else 'text', repository=str(root),
+                                       run=os.path.expanduser(evidence['run']), attempt=evidence['attempt'],
+                                       episode=evidence.get('episode'), item=item['id']))
+
+    def review_worker_item(self, key, held):
+        """Withdraw the item of a worker that went on, or whose round waits for
+        it no longer; a failed text's item stays when the worker goes on."""
+        root = Path(held['repository'])
+        item = self.item(root, held['item'])
+        if item is None or item.get('status') != 'pending':
+            return self.store.delete('workers', key)
+        reason = R.wait_ended(held['run'], held['attempt'])
+        if reason is None and held['kind'] == 'rest':
+            state, _ = R.stored_state(Path(held['run']), R.read_json(Path(held['run']) / 'ledger.json')['run_id'])
+            rest = state['workers'].get(held['attempt'], {}).get('rest') or {}
+            if rest.get('episode') != held['episode']:
+                reason = 'the worker went on'
+        if reason:
+            V.withdraw_input(root, item['id'], reason)
+            self.store.delete('workers', key)
+
+    def read_workers(self, root, lane, row):
+        record = R.latest_round(self.round_dir(root, lane))
+        if not record or 'exit_code' in record:
+            return
+        run = Path(record['paths']['directory'])
+        ledger = R.read_json(run / 'ledger.json')
+        if not ledger:
+            return
+        state, _ = R.stored_state(run, ledger['run_id'])
+        workers = {e['attempt_id']: e for e in ledger['created'] if e.get('role') in ('writer', 'reviewer')}
+        for attempt, entry in workers.items():
+            rest = state['workers'].get(attempt, {}).get('rest')
+            if rest and not R.wait_ended(run, attempt):
+                worker = dict(repository=root, lane=lane, row=row, run=str(run), attempt=attempt,
+                              round=record['round'], role=entry['role'], pane=entry.get('pane_id'))
+                self.tell_rest(worker, rest)
+        for path in sorted((run / 'failed-texts').glob('*.json')):
+            failed = R.read_json(path)
+            attempt = failed['attempt_id']
+            if attempt in workers and not R.wait_ended(run, attempt):
+                worker = dict(repository=root, lane=lane, row=row, run=str(run), attempt=attempt,
+                              round=record['round'], role=failed['role'], pane=workers[attempt].get('pane_id'))
+                self.tell_texts(worker, path.stem, failed['texts'])
+            # Kept until a Supervisor has acted on it.
+            path.rename(path.with_suffix('.told'))
+
+    def tell_rest(self, worker, rest):
+        """The one item of a rest. None while an answer to this worker's rest is
+        being sent: the 10 s start again once that is over (row T9)."""
+        for _, held in self.store.all('workers'):
+            if (held['run'], held['attempt']) != (worker['run'], worker['attempt']):
+                continue
+            if (held['kind'] == 'rest' and held['episode'] == rest['episode']
+                    or held['kind'] == 'send' and held['source'] == 'rest'):
+                return
+        status = 'unreadable (herdr could not show it)' if rest['status'] == 'unreadable' else rest['status']
+        text = (f"The {worker['role']} of round {worker['round']} of lane {worker['lane']} rests: it has not been "
+                f"seen working for 10 s and the round has accepted no report of it. Pane {worker['pane']}, status "
+                f"{status}."
+                + (f"\nIts screen is saved at {rest['screen']}." if rest.get('screen')
+                   else '\nIts screen could not be read.')
+                + (f"\nIts last status line: {rest['line']}" if rest.get('line') else '')
+                + '\nThe round is still waiting for this worker. This item is withdrawn by itself when the worker '
+                'goes on; an answer is sent to this same worker.'
+                + ('\nBefore the answer is sent, what its screen asks for is declined.'
+                   if rest['status'] == 'blocked' else ''))
+        item = self.escalate(worker['repository'], worker['row'], worker['lane'],
+                             [WORKER_REST, worker['round'], worker['attempt'], rest['episode']], text,
+                             dict(self.worker_evidence(worker, WORKER_REST), episode=rest['episode'],
+                                  status=rest['status'], screen=rest.get('screen'), line=rest.get('line')))
+        self.hold_worker_item(worker['repository'], item)
+
+    def tell_texts(self, worker, source, texts):
+        """The one item of texts that did not reach the worker (item 8)."""
+        text = (f"Text for the {worker['role']} of round {worker['round']} of lane {worker['lane']}, pane "
+                f"{worker['pane']}, failed to be delivered; the round goes on waiting for this worker.")
+        for failed in texts:
+            arrived = 'Nothing was sent.' if failed['nothing_sent'] else 'It may have arrived.'
+            text += f"\n\nReason: {failed['reason']}\n{arrived}\nText:\n{failed['text']}"
+        text += ('\n\nAn answer to this item is sent to this same worker; none is needed when the text has arrived. '
+                 "This item stays, also when the worker goes on, until it is answered or the round's wait for this "
+                 'worker ends.')
+        item = self.escalate(worker['repository'], worker['row'], worker['lane'],
+                             [WORKER_TEXT, worker['round'], worker['attempt'], source], text,
+                             dict(self.worker_evidence(worker, WORKER_TEXT), texts=texts))
+        self.hold_worker_item(worker['repository'], item)
+
+    @staticmethod
+    def worker_evidence(worker, kind):
+        return dict(kind=kind, run=worker['run'], attempt=worker['attempt'], round=worker['round'],
+                    role=worker['role'], pane=worker['pane'])
+
+    def answer_worker(self, root, item, evidence, words):
+        """Queue the answer for the item's worker; answers of one worker are
+        sent one after the other, in the order recorded (item 5)."""
+        held = [(k, r) for k, r in self.store.all('workers') if r['item'] == item['id']]
+        if any(r['kind'] == 'send' for _, r in held):
+            return
+        send = dict(kind='send', repository=str(root), lane=item.get('lane'), row=(item.get('rows') or [None])[0],
+                    run=os.path.expanduser(evidence['run']), attempt=evidence['attempt'], round=evidence['round'],
+                    role=evidence['role'], pane=evidence['pane'], item=item['id'], words=words, step=None,
+                    source='rest' if evidence['kind'] == WORKER_REST else 'text')
+        with self.store.transaction():
+            for key, _ in held:
+                self.store.delete('workers', key)
+            self.store.add('workers', send)
+        self.start_sends()
+
+    def start_sends(self):
+        busy = set()
+        for key, send in self.store.all('workers'):
+            if send['kind'] != 'send':
+                continue
+            worker = (send['run'], send['attempt'])
+            if send['step'] is not None:
+                if self.store.get('steps', send['step']) is None:
+                    # A drop or a closed lane removed the step.
+                    self.tell_not_sent(send, "the lane's steps were stopped")
+                    self.store.delete('workers', key)
+                else:
+                    busy.add(worker)
+                continue
+            if worker in busy:
+                continue
+            busy.add(worker)
+            argv = [self.python, TOOLS / 'harness/workers/scripts/deliver.py', '--target', send['pane'],
+                    '--created-file', Path(send['run']) / 'ledger.json', '--attempt-id', send['attempt'],
+                    '--while-waited', f"--text={send['words']}"]
+            step = self.make('send-text', argv, send['repository'], lane=send['lane'], row=send['row'],
+                             ctx=dict(send=key))
+            with self.store.transaction():
+                added = self.apply(add=[step])[0]
+                self.store.update('workers', key, lambda r, s=added: r.update(step=s))
+
+    def tell_not_sent(self, send, why):
+        item = self.item(Path(send['repository']), send['item'])
+        origin = self.origin_of_item(item) if item else None
+        if origin:
+            self.notify(origin, send['repository'],
+                        f"The answer to item {send['item']} was not sent to the {send['role']}: {why}.")
+
+    def on_send_text(self, key, entry, code):
+        send = self.store.get('workers', entry['ctx']['send'])
+        if send is None:
+            return self.apply(remove=[key])
+        if code != 0:
+            error = self.round_stdout(key).get('error') if code is not None else None
+            error = error or dict(code='failed', message=(f'deliver.py exited {code}' if code is not None
+                                                          else 'deliver.py ended without an exit status'))
+            reason = f"{error.get('code')}: {error.get('message')}"
+            nothing = error.get('nothing_sent') is True
+            if error.get('code') == 'wait_ended' or R.wait_ended(send['run'], send['attempt']):
+                # No item for a wait that is over (rows T10 and T14); the session is told.
+                self.tell_not_sent(send, reason if nothing else f'{reason}; part of it may have arrived')
+            else:
+                self.tell_texts({k: send[k] for k in ('repository', 'lane', 'row', 'run', 'attempt', 'round',
+                                                      'role', 'pane')}, f"answer:{send['item']}",
+                                [dict(text=send['words'], reason=reason, nothing_sent=nothing)])
+        if send['source'] == 'rest' and Path(send['run'], 'ledger.json').exists():
+            R.restart_rest(send['run'], send['attempt'])
+        self.store.delete('workers', entry['ctx']['send'])
+        self.apply(remove=[key])
+        self.start_sends()
+
     # ---- the lane's end
 
     def lane_gone(self, entry):
@@ -1355,12 +1564,8 @@ class Farm:
             earlier = [k for k, r in self.store.all('requests') if k < key and r.get('kind') == 'answer'
                        and r.get('id') == request['id']]
             if item.get('status') != 'pending' or earlier:
-                origin = self.origin_of_item(item)
-                self.store.delete('requests', key)
-                if origin:
-                    self.notify(origin, str(root), f"The answer to item {request['id']} was refused: it is "
-                                f"{'answered' if item.get('status') != 'pending' else 'already being answered'}.")
-                return
+                why = {'pending': 'already being answered', 'withdrawn': 'withdrawn'}.get(item.get('status'), 'answered')
+                return self.refuse_answer(key, item, root, f'it is {why}')
             self.store.update('requests', key, lambda r: r.update(taken=True))
         if item.get('status') == 'pending':
             # Under the lock `amend` and `lane-tests` hold from their checks: one
@@ -1368,17 +1573,26 @@ class Farm:
             with V.queue_lock(root):
                 testing = kept.holds_answer(root, item)
             if testing:
-                origin = self.origin_of_item(item)
-                self.store.delete('requests', key)
-                if origin:
-                    self.notify(origin, str(root), f"The answer to item {item['id']} was refused: a run of the "
-                                'lane tests goes on; answer when the run has ended.')
-                return
-            self.record_answer(root, item, request['text'])
+                return self.refuse_answer(key, item, root,
+                                          'a run of the lane tests goes on; answer when the run has ended')
+            try:
+                self.record_answer(root, item, request['text'])
+            except V.V3Error:
+                if self.item(root, request['id']).get('status') != 'withdrawn':
+                    raise
             item = self.item(root, request['id'])
+        if item.get('status') == 'withdrawn':
+            # Of an answer and a withdrawal the one recorded first stands.
+            return self.refuse_answer(key, item, root, 'it is withdrawn')
         self.end_kept_item(root, item)
         self.resume(root, item)
         self.store.delete('requests', key)
+
+    def refuse_answer(self, key, item, root, why):
+        origin = self.origin_of_item(item)
+        self.store.delete('requests', key)
+        if origin:
+            self.notify(origin, str(root), f"The answer to item {item['id']} was refused: {why}.")
 
     def end_kept_item(self, root, item):
         """An answered item ends, whoever gave the answer (row T70)."""
@@ -1438,6 +1652,9 @@ class Farm:
         row = (item.get('rows') or [None])[0]
         words = self.words(root, item)
         kind, resume = evidence.get('kind'), evidence.get('resume')
+        if kind in WORKER_ITEMS:
+            # No round starts and no tab closes: the worker is sent the words.
+            return self.answer_worker(root, item, evidence, words)
         held = next(((k, r) for k, r in self.store.all('requests') if r.get('repository') == str(root)
                      and r.get('kind') == 'adopt' and r.get('lane') == lane and lane), None)
         if kind == REVIEW and lane:
@@ -1481,8 +1698,6 @@ class Farm:
                 flags = ['--resume']
             else:
                 return self.deliver(root, lane, row, hkey, item, record, words, old_key)
-        elif resume == 'blocked':
-            flags = ['--resume']
         elif kind != REVIEW:
             self.brief_answer(root, lane, item, item.get('decision', ''), words)
         nxt = self.round_entry(root, lane, row, hkey, flags)

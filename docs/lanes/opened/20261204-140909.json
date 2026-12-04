@@ -1,0 +1,11 @@
+{
+  "lane": "123518-1",
+  "worktree": "~/harness/investigate-worker-alive",
+  "contract": "contracts/123518-1.toml",
+  "contract_sha256": "e0aa14ccd179d5c30065d1b9a58a08ac64814220e0fa4792afe018790eb498f3",
+  "base_commit": "fafaa6cc27562412b26ee99730be3aa265e01628",
+  "opened_at": "2026-12-04T05:09:08Z",
+  "row_id": "t-ah-20261204-123518",
+  "spec": "docs/specs/worker-alive.md",
+  "admitted": "4cc8ad253b69a5373f09115a18209dd3c109920d"
+}

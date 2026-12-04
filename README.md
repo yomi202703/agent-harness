@@ -303,11 +303,28 @@ the lane closes. The lane review, a worker's `needs_decision`, a stop for a
 correction of the Spec and the requests for lane tests and for the owner's look
 are delivered into the agent's tab as `[lane] ` messages; one the agent does
 not answer reaches the session that started the investigation, which answers in
-its place. Every other item, such as a `blocked` worker, a round stopped by a
-usage limit, a tool error or a reboot, a refused round, a failed step and
-`LANDED`, goes to that session as before. Such a lane opens its PR only after
+its place. Every other item, such as a resting worker, a text that failed to
+reach a worker, a round stopped by a gone worker, a tool error or a reboot, a
+refused round, a failed step and `LANDED`, goes to that session as before. Such
+a lane opens its PR only after
 the agent's lane tests pass and, where the Spec lists something under
 `### Judged by the owner`, the owner has accepted the work.
+
+A round ends a writer or reviewer as `died` only when its pane or process is
+gone (docs/specs/worker-alive.md). A worker not seen `working` for 10 s of time
+the Mac was awake, with no accepted report and no open `needs-decision`
+question, rests: the round keeps waiting for it and the Supervisor raises one
+ESCALATION naming the saved screen, whatever herdr shows (`idle`, `done`,
+`blocked`, `unknown` or an unreadable pane) and without judging the cause. A
+`blocked:` status line is a status line like any other. The item is withdrawn
+when the worker goes on or the round's wait for it ends, and `status_view.py`
+lists the lane under Stopped while it is pending. `supervisor.py answer` on it
+sends the words into the same worker's session: no round starts and no tab
+closes. A worker herdr shows `blocked` is first sent the one key `esc`, which
+declines what its screen asks for; no permission is ever approved. A `deliver.py`
+that fails on a launched worker does not stop the round either: the Supervisor
+raises an ESCALATION holding the text, the reason and whether it may have
+arrived, which stays until it is answered or the wait ends.
 
 The Supervisor sends an investigation's messages to its agent. A review's result
 without the owner's approval, a review that failed under it and the open lane are

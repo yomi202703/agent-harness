@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261204-143627",
+  "subject": "d-ah-20261204-143621",
+  "type": "constrained-by",
+  "object": "d-ah-20261110-120551",
+  "description": "A worker has no deadline, so a resting worker is not ended after any time and watching it belongs to the Supervisor.",
+  "provenance": "date=2026-12-04; actor=owner; model=claude-sonnet-5-5; kind=policy"
+}

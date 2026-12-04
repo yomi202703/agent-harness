@@ -536,11 +536,13 @@ def run_herdr(argv: list[str], timeout_s: float) -> dict:
 
 
 def read_screen(pane_id: str, lines: int = 400) -> str | None:
+    """The pane's text, which `herdr pane read` prints as it is, not as JSON;
+    None when the pane could not be read."""
     try:
         call = run_herdr(["pane", "read", pane_id, "--source", "recent-unwrapped", "--lines", str(lines)], 15)
     except HerdrCallError:
         return None
-    return ((call["json"].get("result") or {}).get("read") or {}).get("text") if call["exit"] == 0 else None
+    return call["stdout"] if call["exit"] == 0 else None
 
 
 def save_screen(pane_id: str, path: str, lines: int = 400, text: str | None = None) -> str | None:
@@ -661,11 +663,13 @@ def register_worker(ledger_path: str, entry: dict) -> None:
 # ---------------------------------------------------------------- worker status file
 #
 # A worker appends one `<kind>: <text>` line per event to `<report>.status`,
-# beside the report. Two kinds are the delegating agent's turn and end a wait:
-# `needs-decision` (the worker asked and ended its turn) and `blocked` (it
-# cannot continue). The single-worker diagnostic counts lines. wait_any
-# instead persists byte cursors, keys and an open set and surfaces all new
-# status lines; a worker does not end its turn to wait (docs/specs/escalation.md item 7).
+# beside the report. Two kinds are the delegating agent's turn and end the
+# single-worker wait (wait_report.py): `needs-decision` (the worker asked and
+# ended its turn) and `blocked` (it cannot continue). wait_any, a round's wait,
+# instead persists byte cursors, keys and an open set, surfaces all new status
+# lines and opens a question for `needs-decision` alone
+# (docs/specs/worker-alive.md item 6); a worker does not end its turn to wait
+# (docs/specs/escalation.md item 7).
 
 WAKE_KINDS = ("needs-decision", "blocked")
 
@@ -675,7 +679,11 @@ def status_path(report: str) -> str:
 
 
 def read_status(report: str) -> list[str]:
-    path = status_path(report)
+    return read_lines(status_path(report))
+
+
+def read_lines(path: str) -> list[str]:
+    """The non-empty lines of a status file; none for a file not there."""
     if not os.path.isfile(path):
         return []
     with open(path, "r", encoding="utf-8", errors="replace") as fh:

@@ -1,0 +1,22 @@
+{
+  "id": "652eb53313c71c05d20f",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261204-123518"
+  ],
+  "lane": "123518-1",
+  "decision": "Lane 123518-1 stopped before its PR opens, at commit 82c556c68418: the round is ready; make the lane tests\nThe lane tests are in _dev/explore/worker-alive/lane-tests/ of the main checkout; run them with `python3 ~/harness/agent-harness/scripts/investigate.py lane-tests --name worker-alive` and sort each failure before you answer. A session that has this item in the agent's place asks the owner whether to make the tests there or to open the PR without them, and leaves a tests.json either way, an empty one with its reason.\nThe lane is stopped until this item is answered.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id 652eb53313c71c05d20f --text W`.",
+  "evidence": {
+    "kind": "lane-tests",
+    "resume": "lane",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/123518-1/round-4.json",
+    "commit": "82c556c68418d37c4465e8e03ed391abc96bd257",
+    "starts_round": true
+  },
+  "created_at": "2026-12-04T17:17:33.203327+09:00",
+  "origin_writer": true,
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude",
+  "kept": "worker-alive"
+}

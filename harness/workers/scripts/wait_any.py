@@ -3,6 +3,13 @@
 
 --after-seq excludes currently handled events from this presentation only.
 Fresh/recovery calls omit it. --ack-through records post-handling consumption.
+
+A worker ends here only with its published report accepted (`result`), a launch
+that never started (`failed`) or its pane or process gone (`died`). A live
+worker not seen `working` for the grace period of awake time rests: its wait
+state records the rest, which the Supervisor reads and tells the main session,
+and the wait goes on (docs/specs/worker-alive.md). A `needs-decision` status
+line opens a question; every other line is a status line like any other.
 """
 from __future__ import annotations
 
@@ -23,11 +30,12 @@ DEFAULT_GRACE_MS = 10000  # design defaults, not measured herdr latency
 DEFAULT_POLL_MS = 500
 START_DEADLINE_S = 600  # bounds a spawn killed mid-start, including retries
 GET_TIMEOUT_S = 10
+UNREADABLE = "unreadable"  # the status of a pane herdr did not show
 
 
-# A stop the caller is woken for keeps the worker's screen beside the run,
+# An event the caller is woken for keeps the worker's screen beside the run,
 # so its cause survives the tab (f-ah-20261021-194815, f-ah-20261021-201356).
-SCREEN_KINDS = ("blocked", "worker_blocked", "stalled_suspect")
+SCREEN_KINDS = ("resting", "stalled_suspect")
 
 
 def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=True, screens=None, ledger_path=None):
@@ -46,10 +54,15 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
         events.append(event)
         return event
 
+    # A `blocked:` line stored as a question before docs/specs/worker-alive.md
+    # item 6 is none: only `needs-decision` asks.
+    state["open_questions"] = {k: q for k, q in state["open_questions"].items() if q.get("kind") != "worker_blocked"}
+
     for entry in ledger.get("created", []):
         aid = R.attempt(entry)
         worker = state["workers"].setdefault(aid, {"episode": 0})
         if worker.get("terminal") or ledger.get("cleaned_at"):
+            R.end_rest(worker)
             continue
         report = entry["report"]
         status_file = entry.get("status_file") or C.status_path(report)
@@ -61,13 +74,14 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
                 # Status activity restarts an episode.
                 worker.update(settled_since=None, stall_sent=False)
                 payload = {"line": line, "status_file": status_file}
-                if kind in C.WAKE_KINDS:
+                asks = kind == "needs-decision"
+                if asks:
                     key = R.status_key(position, line)
                     qualified = f"{aid}:{key}"
                     payload.update(key=key, question_key=qualified)
-                event = add(entry, f"status:{position}",
-                            {"needs-decision": "needs_decision", "blocked": "worker_blocked"}.get(kind, "status"), payload)
-                if kind in C.WAKE_KINDS:
+                    R.end_rest(worker)
+                event = add(entry, f"status:{position}", "needs_decision" if asks else "status", payload)
+                if asks:
                     state["open_questions"][qualified] = {
                         **payload, "worker": entry["name"], "attempt_id": aid,
                         "event_id": event["event_id"], "seq": event["seq"], "kind": event["kind"]}
@@ -76,6 +90,7 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
             if P.complete(entry, observed):
                 add(entry, "result", "result", {"report": report, "bytes": os.path.getsize(report)})
                 worker["terminal"] = "result"
+                R.end_rest(worker)
                 ingest()  # report takes precedence, but never erases concurrent questions
                 return True
             return False
@@ -88,9 +103,36 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
                     "code": "reboot_recovery", "target": target, **F.fields(F.INFRASTRUCTURE_HELD)})
                 worker["reboot_held"] = True
 
+        def judge_rest(entry, worker, status, status_file):
+            """Resting (worker-alive item 2): not observed `working` for the grace
+            period of time the Mac was awake, which `time.monotonic` counts."""
+            if status == "working" or any(q["attempt_id"] == aid for q in state["open_questions"].values()):
+                R.end_rest(worker)
+                return
+            if worker.get("rest"):
+                return  # told once until it returns or its wait ends
+            now = time.monotonic()
+            since = worker.get("quiet_since")
+            if since is None or since > now:
+                worker.update(quiet_since=now, quiet_wall=time.time())
+                since = now
+            if (now - since) * 1000 < grace_ms:
+                return
+            if status == UNREADABLE and F.held(worker.get("quiet_wall", time.time()), time.time()):
+                worker.pop("quiet_since", None)
+                return
+            worker["rest_episode"] = worker.get("rest_episode", 0) + 1
+            said = C.read_lines(status_file)
+            payload = {"target": entry.get("pane_id") or entry["name"], "status": status,
+                       "episode": worker["rest_episode"], "line": said[-1] if said else None}
+            event = add(entry, f"rest:{worker['rest_episode']}", "resting", payload)
+            worker["rest"] = {"episode": worker["rest_episode"], "status": status, "line": payload["line"],
+                              "screen": event["payload"].get("screen")}
+
         if result_ready():
             continue
         if P.predates_reboot(entry):
+            R.end_rest(worker)
             reboot_hold("reboot", entry.get("pane_id"))
             ingest()  # the cursor has advanced; a held worker's questions stay durable
             continue
@@ -127,6 +169,7 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
             add(entry, "failed", "failed", {"target": entry.get("pane_id") or entry["name"],
                 **F.fields(F.normalize(condition="failed"))})
             worker["terminal"] = "failed"
+            R.end_rest(worker)
             ingest()
             continue
         if lines:
@@ -136,7 +179,11 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
             continue
         target = entry.get("pane_id") or entry["name"]
         since = worker.get("observed_at", time.time())
-        call = C.run_herdr(["agent", "get", target], get_timeout_s)
+        try:
+            call = C.run_herdr(["agent", "get", target], get_timeout_s)
+        except C.HerdrCallError as exc:
+            # A herdr that could not be started is a failed read like any other.
+            call = {"exit": None, "json": {"error": {"code": "oserror", "message": str(exc)}}}
         agent = (call.get("json", {}).get("result") or {}).get("agent")
         if ledger_path and call.get("exit") == 0:
             P.remember_session(ledger_path, entry, agent)
@@ -185,69 +232,54 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
                         worker["infra_held"] = True
                     worker.pop("failed_since", None)
                     worker.pop("failure_seen_at", None)
+                    # A failed read over a sleep or outage is no resting.
+                    worker.pop("quiet_since", None)
                     continue
                 worker.pop("failed_since", None)
                 worker.pop("failure_seen_at", None)
-            kind = F.waiter_kind(failure)
-            held = P.launch_held(entry) if kind == "died" else None
-            if kind == "died" and held is None and entry.get("launch_line") and entry.get("pane_id"):
+            held = P.launch_held(entry) if failure == F.WORKER_GONE else None
+            if failure == F.WORKER_GONE and held is None and entry.get("launch_line") and entry.get("pane_id"):
                 # process-info did not answer: whether its launched process still
-                # holds its line is unknown, so this scan gives no verdict.
-                continue
-            if kind == "died" and held:
+                # holds its line is unknown, so it is not gone but unreadable.
+                status = UNREADABLE
+            elif failure == F.WORKER_GONE and held:
                 # herdr has not registered it, but its launched process still runs.
-                # With its report published it has no prompt to read, so it is
-                # waited on as settled and a stall still wakes the caller.
+                # That is no resting. With its report published it has no prompt
+                # to read, so a stall still wakes the caller.
+                worker.pop("quiet_since", None)
                 if not P.prepared(entry):
                     continue
                 status = "launched"
-            elif kind == "died":
+            elif failure == F.WORKER_GONE:
                 # Still gone after a held failure: the death is the
                 # infrastructure's, so the round stops as infrastructure_hold.
-                add(entry, "died", kind, {"target": target, **F.fields(
+                add(entry, "died", "died", {"target": target, **F.fields(
                     F.INFRASTRUCTURE_HELD if worker.get("infra_held") else failure)})
-                worker["terminal"] = kind
+                worker["terminal"] = "died"
+                R.end_rest(worker)
                 continue
             else:
-                # An unheld error ends the held episode: a later death is judged on its own.
+                # No failed read and no status of a live agent ends a worker. An
+                # unheld one ends the held episode: a later death is judged on its own.
                 worker.pop("infra_held", None)
-                if worker.get("error") != failure:
-                    worker["error"] = failure
-                    worker["error_episode"] = worker.get("error_episode", 0) + 1
-                    add(entry, f"error:{worker['error_episode']}", kind,
-                        {"code": C.error_code(call), "target": target, **F.fields(failure)})
-                continue
-        worker.pop("error", None)
-        worker.pop("infra_held", None)
-        worker.pop("failed_since", None)
-        worker.pop("failure_seen_at", None)
-        if status is None:
-            status = ((call["json"].get("result") or {}).get("agent") or {}).get("agent_status")
-        if status == "working":
-            worker.update(settled_since=None, stall_sent=False)
-        elif status in ("idle", "done", "launched"):
+                status = "blocked" if failure == F.WORKER_BLOCKED else UNREADABLE
+        else:
+            worker.pop("infra_held", None)
+            worker.pop("failed_since", None)
+            worker.pop("failure_seen_at", None)
+            status = ((call["json"].get("result") or {}).get("agent") or {}).get("agent_status") or UNREADABLE
+        worker.pop("error", None)  # stored before a live worker's failed read was a status
+        if status == "launched":
             if worker.get("settled_since") is None:
                 worker["episode"] += 1
                 worker["settled_since"] = time.time()
             if not worker.get("stall_sent") and (time.time() - worker["settled_since"]) * 1000 >= grace_ms:
-                if status != "launched" and not P.prepared(entry):
-                    # A worker whose turn ended without its report has stopped,
-                    # whatever the cause; its screen keeps the cause for the
-                    # main session. No text on it is matched
-                    # (docs/specs/escalation.md item 7).
-                    payload = {"target": target, "status": status, "grace_ms": grace_ms,
-                               **F.fields(F.WORKER_GONE)}
-                    if screens and entry.get("pane_id"):
-                        payload["screen"] = C.save_screen(entry["pane_id"], os.path.join(
-                            screens, f"{state['last_seq'] + 1}-{aid}.txt"))
-                    add(entry, "died", "died", payload)
-                    worker["terminal"] = "died"
-                    continue
                 add(entry, f"stall:{worker['episode']}", "stalled_suspect",
                     {"target": target, "status": status, "grace_ms": grace_ms})
                 worker["stall_sent"] = True
-        elif status not in ("idle", "done", "launched"):
+        else:
             worker.update(settled_since=None, stall_sent=False)
+            judge_rest(entry, worker, status, status_file)
         worker["pane_status"] = status
     return state, events
 

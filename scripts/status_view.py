@@ -185,7 +185,10 @@ def escalation_reasons(item, rows, states, registry, rounds, reader):
     number = re.fullmatch(r'round-(\d+)\.json', asked.name) if asked else None
     if state is not None:
         later = number and any(n > int(number[1]) for n, _, _ in rounds.get(name, []))
-        if state.get('input') != item.get('id') or later:
+        # The items of a live worker hold no step of the lane; each is
+        # withdrawn when its round's wait ends.
+        live = isinstance(evidence, dict) and evidence.get('kind') in ('worker-rest', 'worker-text')
+        if not live and (state.get('input') != item.get('id') or later):
             reasons.append('lane-advanced')
     if (state and state.get('state') == 'closed') or any(
             entry.get('lane') == name and entry.get('closed_at') for entry in registry):
@@ -337,7 +340,10 @@ def lane_states(reader, root, lanes, inputs):
         if not name:
             continue
         state = dict(row=record.get('row_id'), round_dir=f'_dev/farm/rounds/{name}')
-        entry = next((e for e in entries if e['lane'] == name), None)
+        # A send of an answer to a live worker is no step of the lane.
+        entry = next((e for e in entries if e['lane'] == name and e.get('name') != 'send-text'), None)
+        resting = next((i for i in inputs if i.get('lane') == name and i.get('status') == 'pending'
+                        and isinstance(i.get('evidence'), dict) and i['evidence'].get('kind') == 'worker-rest'), None)
         if record.get('closed_at'):
             state['state'] = 'closed'
         elif entry and entry.get('status') == 'escalated':
@@ -345,6 +351,11 @@ def lane_states(reader, root, lanes, inputs):
             evidence = item.get('evidence') if isinstance(item.get('evidence'), dict) else {}
             state.update(state='waiting', input=entry.get('escalation'), resume_kind=evidence.get('resume'),
                          stopped_at=item.get('created_at'))
+        elif resting:
+            # The round goes on waiting for a worker that rests, and the lane
+            # is listed under Stopped while that item is pending.
+            state.update(state='waiting', input=resting.get('id'), resume_kind='resting',
+                         stopped_at=resting.get('created_at'))
         elif entry:
             state['state'] = 'landing' if entry.get('name') in LANDING_STEPS else 'running'
         else:
@@ -475,9 +486,10 @@ def collect(root, *, now=None):
         if state.get('state') == 'closed':
             continue  # a closed lane and its rounds are no longer stopped
         # A lane waiting on the ESCALATION of a stopped round (resume kind
-        # `stop` or `terminal`, docs/specs/escalation.md item 5) or on a
-        # blocked worker is stopped; a moving lane is not.
-        if status in ('blocked', 'stop', 'terminal'):
+        # `stop` or `terminal`, docs/specs/escalation.md item 5), on a round
+        # record stored `blocked`, or on a resting worker
+        # (docs/specs/worker-alive.md item 3) is stopped; a moving lane is not.
+        if status in ('blocked', 'stop', 'terminal', 'resting'):
             stopped('lane', status, state.get('stopped_at') or moved, lane=name, row=state.get('row'),
                 input=state.get('input'))
     blocked_times = commit_times(reader, {r['id'] for r in rows.values() if r.get('status') == 'blocked'},
@@ -593,9 +605,10 @@ def collect(root, *, now=None):
             if not ownership.get('session') and lane_state.get('session'):
                 ownership['session'] = lane_state['session']
             worker = saved.get('workers', {}).get(attempt_key(entry), {})
-            # pane_status is wait_any's last saved observation of the pane.
-            # wait_any keeps an unheld pane error (WORKER_BLOCKED, ...) in
-            # error and leaves pane_status at its last good observation.
+            # pane_status is wait_any's last saved observation of the pane. A
+            # state saved before docs/specs/worker-alive.md may hold a pane
+            # error (WORKER_BLOCKED, ...) in error, with pane_status left at
+            # its last good observation.
             error = worker.get('error')
             error = {'WORKER_BLOCKED': 'blocked', 'NEEDS_DECISION': 'needs-decision'}.get(
                 error, str(error).lower().replace('_', '-')) if error else None

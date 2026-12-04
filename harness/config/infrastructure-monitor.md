@@ -45,16 +45,24 @@ are not exclusions. `--kind local` returns zero. The reader never probes.
 `AGENT_HARNESS_INFRA_STATE_DIR` overrides the shared directory for the monitor and
 its consumers, including isolated checks.
 
-Writer/reviewer deadlines in `round.py` exclude those recorded seconds. Local commands and herdr calls keep their local
-timeouts. A failure overlapping a recorded interval is held as
-`infrastructure_hold`. Overlap does not establish a cause. The Supervisor, which runs the farm,
-does not re-run the round: it escalates the stop to the main session, and the
-answer starts the lane's next round in the same round directory, whose workers
-are told the stop and the answer (docs/specs/escalation.md item 5).
-A round that crossed a reboot is stopped as `infrastructure_hold` with code
-`reboot_recovery` and escalated the same way; no reboot is recovered in place.
-A herdr `blocked` worker returns exit 12 with stop state `blocked`; resolve input
-or approval externally and use `--resume`. No permission is approved automatically.
+A round's writer and reviewer have no deadline. A round stops `died` only when a
+worker's pane or process is gone, or when its launch never started a process. A
+failed read of a pane that overlaps a recorded interval is held as
+`infrastructure_hold` while the round goes on watching the worker; one still gone
+after recovery stops the round so. Overlap does not establish a cause. The
+Supervisor, which runs the farm, does not re-run a stopped round: it escalates
+the stop to the main session, and the answer starts the lane's next round in the
+same round directory, whose workers are told the stop and the answer
+(docs/specs/escalation.md item 5). A round that crossed a reboot is stopped as
+`infrastructure_hold` with code `reboot_recovery` and escalated the same way; no
+reboot is recovered in place.
+
+A live worker stops no round, whatever herdr shows it doing
+(docs/specs/worker-alive.md). One not seen `working` for 10 s of time the Mac was
+awake, `blocked` included, rests: the main session is escalated to while the
+round goes on waiting, and its answer is sent to that same worker, after `esc`
+when herdr shows it `blocked`. A failed read that overlaps a recorded interval is
+no rest. No permission is approved automatically.
 
 Clock semantics follow Apple's
 [Mach clock declarations](https://github.com/apple/darwin-xnu/blob/main/osfmk/mach/mach_time.h)

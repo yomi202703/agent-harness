@@ -3,7 +3,9 @@
 A ledger-bound worker disappearing is never a bad caller target. Normalized
 observations cross process boundaries in failure_event; only persist_stop
 turns them into a durable stop state. A round has no retry: a worker gone or
-a transient failure stops it died (docs/specs/escalation.md item 5).
+a transient failure stops it died (docs/specs/escalation.md item 5). A live
+worker herdr shows blocked, or cannot show, stops no round that waits for it
+(docs/specs/worker-alive.md).
 """
 from __future__ import annotations
 
@@ -85,7 +87,7 @@ GONE_CODES = {"agent_not_found", "agent_name_not_found", "agent_not_running", "p
 DEAD_STATUSES = {"dead", "died", "exited", "failed", "stopped", "terminated"}
 TRANSIENT_CODES = {"timeout", "socket_error", "server_down", "herdr_missing", "unparseable", "oserror",
                    "agent_not_ready", "agent_pane_busy", "agent_name_taken", "start_failed", "agent_start_failed", "launched_unregistered", "launch_unconfirmed", "delivery_unconfirmed", "agent_prompt_stalled",
-                   "env_unconfirmed", "occupied", "close_failed", "error", "worker_error", "failed",
+                   "env_unconfirmed", "occupied", "close_failed", "error", "failed",
                    "missing_result", "controller_died", "controller_failed", "deadline"}
 
 
@@ -160,23 +162,22 @@ def policy(event):
     event = normalize(condition=event)
     if event == NEEDS_DECISION:
         return "needs_decision"
-    if event == WORKER_BLOCKED:
-        return "blocked"
     if event == INFRASTRUCTURE_HELD:
         return "infrastructure_hold"
-    if event in (WORKER_GONE, TRANSIENT_FAILURE):
+    if event in (WORKER_GONE, TRANSIENT_FAILURE, WORKER_BLOCKED):
+        # A start that a blocked agent refused is a failure like any other.
         return "died"
     return "terminal"
 
 
-# `exhausted` is no longer given; a record stored with it before
-# docs/specs/escalation.md is read as today.
+# `exhausted` and `blocked` are no longer given; a record stored with one before
+# docs/specs/escalation.md or worker-alive.md is read as any other stopped round.
 STOP_STATES = ("blocked", "infrastructure_hold", "needs_decision", "died", "exhausted", "terminal")
 
 
 def exit_code(state):
-    """Input stops (an answer or an approval) exit 12; every other stop exits 2."""
-    return 12 if state in ("needs_decision", "blocked") else 2
+    """A stop for an answer to the worker's question exits 12; every other stop exits 2."""
+    return 12 if state == "needs_decision" else 2
 
 
 def persist_stop(record, error, event):
@@ -221,10 +222,6 @@ def delivery_code(call, event, fallback="error"):
 
 def starting_pending(call, lifecycle):
     return lifecycle == "starting" and (call["json"].get("error") or {}).get("code") in GONE_CODES
-
-
-def waiter_kind(event):
-    return {WORKER_GONE: "died", WORKER_BLOCKED: "blocked"}.get(event, "worker_error")
 
 
 def combine(events):

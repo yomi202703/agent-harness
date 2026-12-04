@@ -1,0 +1,15 @@
+{
+  "id": "d-ah-20261204-143621",
+  "question": "What does a farm round do with a writer or reviewer that stops working while its pane and process are still there?",
+  "choice": "It keeps the same worker. A worker the round waits for ends as died only when its pane or process is gone; no status herdr shows for a live agent, no time without a report and no failed read ends it. A worker not seen working for 10 s of time the Mac was awake, with no accepted report and no open needs-decision question, rests, whether idle, done, blocked, unknown or unreadable: the round goes on watching it and the Supervisor raises one ESCALATION to the main session with the saved screen, withdraws it when the worker goes on or the wait ends, and judges no cause. The main session's answer to it is sent into that same worker's session; no round starts and no tab closes; a worker herdr shows blocked is first sent the one key esc, and no other key is sent.",
+  "rejected": [
+    "keep the stop and only repair the saved screen - the main session would see the cause and the live worker would still be thrown away",
+    "tell a usage limit or an API error from the transcript and treat each cause in its own way - the owner chose one treatment for every cause",
+    "have the main session act in the worker's pane or close its tab - the owner wants the conversation to go on through the Supervisor",
+    "end a resting worker after a longer time - usage limits lasted hours, and a longer time only delays the notice to the main session"
+  ],
+  "unknown-then": "Whether an esc and an answer sent to a resting worker get it going again in every state herdr shows, and how long lanes then wait on workers that do not go on.",
+  "retrigger": "A live worker's round stops or its tab closes; a resting worker is told to nobody; or a lane waits on a worker that no answer gets going.",
+  "confirmation": "`python3 -m pytest -q -p no:cacheprovider harness/workers/scripts/tests -k never_ended`",
+  "provenance": "date=2026-12-04; actor=owner; model=claude-sonnet-5-5; basis=owner 2026-12-04 「1a」 and 「supervisor経由で会話が進むようにするべきだ」, docs/specs/worker-alive.md items 1, 2, 3 and 5; kind=policy"
+}

@@ -131,10 +131,8 @@ def export_environment(pane_id, environment):
             return False
         deadline = time.monotonic() + ENV_TIMEOUT_S
         while time.monotonic() < deadline:
-            call = C.run_herdr(["pane", "read", pane_id, "--source", "recent-unwrapped", "--lines", "200"], PROCESS_INFO_TIMEOUT_S)
-            F.require_call(call, context="worker environment acknowledgement failed", code="env_unconfirmed", details=False)
-            snapshot = (call["json"].get("result") or {}).get("read") or {}
-            if marker in [line.strip() for line in snapshot.get("text", "").splitlines()]:
+            text = C.read_screen(pane_id, 200)
+            if marker in [line.strip() for line in (text or "").splitlines()]:
                 return True
             C.sleep(BUSY_INTERVAL_S)
     except C.HerdrCallError:

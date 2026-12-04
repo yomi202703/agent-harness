@@ -416,3 +416,27 @@ def test_a_live_smoke_given_no_model_names_one_to_spawn(monkeypatch, tmp_path, k
     assert refused == ['error'], 'spawn.py went on to its first herdr call'
     pin = spawn.flags.codex_client
     assert asked == [ROLE_CHOICE if kind == 'claude' else dict(provider='codex', model=pin.MODEL, effort=pin.TUI_EFFORT)]
+
+
+def test_a_live_worker_that_stops_working_rests_and_is_never_ended(monkeypatch, tmp_path):
+    """docs/specs/worker-alive.md items 1, 2 and 7: eight rounds ended a live worker as died, with no saved screen."""
+    monkeypatch.setattr(F, 'infrastructure', lambda: None)
+    entry = worker(tmp_path, 'resting')
+    ledger = {'run_id': entry['run_id'], 'created': [entry]}
+    status = ['idle']
+
+    def herdr(argv, timeout):
+        if argv[:2] == ['pane', 'read']:
+            return {'exit': 0, 'json': {'error': {'code': 'unparseable'}}, 'stdout': 'the screen as printed\n'}
+        return agent(entry, status[0])
+
+    monkeypatch.setattr(C, 'run_herdr', herdr)
+    state, ended = R.initial_state(entry['run_id']), []
+    for status[0] in ('idle', 'done', 'blocked', 'unknown'):
+        for _ in range(2):
+            state, events = A.scan(ledger, state, 0, screens=str(tmp_path / 'screens'))
+            ended += [e['kind'] for e in events if e['kind'] != 'resting']
+    held = state['workers'][entry['attempt_id']]
+    assert ended == [] and not held.get('terminal') and not state['open_questions'], (ended, held)
+    assert Path(held['rest']['screen']).read_text() == 'the screen as printed\n'
+

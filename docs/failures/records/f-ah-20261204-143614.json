@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261204-143614",
+  "premise": "Nothing writes a withdrawal of a human-input item today.",
+  "source": "docs/specs/worker-alive.md, F9",
+  "broke": "`git grep -n INPUT_WITHDRAWALS 59b505c72 -- harness/supervisor/farm.py` shows a write; `Farm.serve_stop` of harness/supervisor/farm.py writes a withdrawal record for each escalated adoption step of an investigation that is given up.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-04; actor=writer of lane 123518-1; model=claude-sonnet-5-5; kind=spec-premise; observed=2026-12-04; git=59b505c72@investigate-worker-alive"
+}

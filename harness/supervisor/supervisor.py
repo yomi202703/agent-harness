@@ -2956,11 +2956,15 @@ def main_root(cwd):
 
 
 def answer(directory, identity, words):
-    """Hand the answer to an ESCALATION or LANDED item over; an id that names no pending one is told here."""
+    """Hand the answer to an ESCALATION or LANDED item over; an id that names no pending one is told here,
+    a withdrawn item as withdrawn (docs/specs/worker-alive.md item 4)."""
     sys.path.insert(0, str(ROOT / 'scripts'))
     import todo_v3 as V
     root = main_root(Path.cwd())
     item = next((i for i in V.input_records(root) if i.get('id') == identity), None)
+    if item and item.get('status') == 'withdrawn':
+        print(f'{identity}: refused, the item was withdrawn; nothing was sent.', file=sys.stderr)
+        return 1
     if not item or item.get('type') not in ('ESCALATION', 'LANDED') or item.get('status') != 'pending':
         print(f'{identity}: no pending ESCALATION or LANDED item of the repository {root}.', file=sys.stderr)
         return 1
