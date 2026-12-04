@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261105-190431",
+  "relation": true,
   "question": "Should a Spec that describes steps or state be checked by a formal model before it is adopted, given the 2026-11-05 blind experiment?",
   "choice": "Yes. When a Spec describes steps or state (a procedure, a lock, a queue, a lane life cycle), its author writes a TLA+ model of the Spec text and the properties the text states, and runs TLC on it. The properties always include progress: that the system does not stop where the Spec expects it to go on (deadlock and liveness), besides the safety properties the text states. The mechanism (who writes the model, where it lives, which gate runs it) is worked out in row t-ah-20261105-141932 (docs/specs/investigate-formal-spec.md).",
   "rejected": [

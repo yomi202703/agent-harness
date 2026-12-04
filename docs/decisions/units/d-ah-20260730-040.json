@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20260730-040",
+  "relation": true,
   "question": "The continuity layer designed in `_dev/plan/session-cut-design.md` was deferred until the compaction-threshold change had run for a week, and `d-ah-20260730-023` made its existence the condition for stepping the threshold back down. Should it be built now, and on what discriminator should a resuming session tell its own prior state from a sibling session's?",
   "choice": "Build it now, as the two hooks and four tasks in `_dev/plan/session-cut-impl.md`: `harness/hooks/cut_watch.py` deposits one marker per session on every `Stop`, `harness/hooks/cut_sense.py` reads the live ones back at `SessionStart`, both registered in `harness/config/hooks.toml` on the claude surface only with a 20s timeout, and no change to `harness/config/surfaces.toml`. The discriminator is the marker's recorded cwd, and among markers sharing this cwd only the newest is hoisted while the rest are announced by name ── the name-only announcement was extended to same-cwd siblings after the first real run showed the case the plan had not covered. Acceptance criteria 1 to 4 of the design doc are met and verified on the machine; criterion 5 was narrowed at implementation time so that expiry decays silently and only an unreadable schema is reported.",
   "rejected": [

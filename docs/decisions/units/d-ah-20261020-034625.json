@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261020-034625",
+  "relation": true,
   "question": "Which implementation specification did the owner adopt?",
   "choice": "Adopt docs/specs/infra-failure-phase2.md as the implementation authority; SHA-256 3a21b1ca96065073e8f1f2f7c72b2bcd5f652e91fdfe93b767a3fbe14130116b.",
   "rejected": [

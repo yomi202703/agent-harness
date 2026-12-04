@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261115-025440",
+  "relation": true,
   "question": "Answers to a worker's question reach the worker through `harness/farm/controller.py answer`. Is such an answer held to a verbatim quotation of a tracked file, or marked as the owner's own words, and for whom is a new human-input item written?",
   "choice": "An answer to a worker's question is the main session's text, delivered as written whether or not the main session asked the owner first: `controller.py answer --id ID --text W` answers every item, a replacement question included; W is checked against no tracked file, carries no `Owner's own words:` prefix and leaves no `.owner` marker, and `harness/workers/scripts/deliver.py` takes no `--owner-answer`. Every new item in `docs/human-input/` carries recipient `session`; the main session reads it and itself decides whether to ask the owner, and `answer --owner-question W` still holds a lane while it asks. Who decides landing, irreversible acts and recurrence is unchanged. `new_todo.py add`'s row quotation is unchanged.",
   "rejected": [

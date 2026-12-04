@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261029-131753",
+  "relation": true,
   "question": "Do a lane's Owned paths limit what it may change, or do only forbidden paths?",
   "choice": "Only forbidden paths refuse a lane's change. Owned paths stay in Specs and contracts but no longer limit edits at integration, in validate_lane, or in worker and reviewer briefs; lanes that touch the same file meet at the PR and landing. Owner 2026-10-29: 「本来触れるのを決めるのではなく触っていけないファイル/フォルダだけを指定されているべきだ」, 「衝突を受け入れるためにPRを作っているんだろ」, 「広げる道具なんて作らない。」, 「GO」.",
   "rejected": [

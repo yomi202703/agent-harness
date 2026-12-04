@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261108-061439",
+  "relation": true,
   "question": "After the Spec-derived tests went, should the remaining tests that never caught a bug in any lane round stay in the suites?",
   "choice": "No. Of the 155 tests left, 141 never failed in any lane round or herdr run on record (counted from `FAILED <test>` lines under _dev/farm/rounds/ and ~/.local/state/herdr-ops/runs/, once per round). 127 of them are deleted with their ledger lines; the 14 kept guard main-branch publication (tests/test_pr_landing.py, 9) and leak collection (skills/leak-check/scripts/tests/test_collect.py, 5), whose failures are rare and costly. Every deleted test, of this and the Spec-derived cut, is recorded in tests/DELETED.jsonl with the revision that held it, and `python3 scripts/deleted_tests.py run TEXT` runs it against current code, so a returning bug can be checked.",
   "rejected": [

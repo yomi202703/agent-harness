@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261129-145550",
+  "relation": true,
   "question": "Does the barecheck skill's description, which an investigate agent may see, follow the rename of the agent's message to review?",
   "choice": "No. skills/barecheck/SKILL.md keeps its description and text, \"bare check\" included; only the message the agent receives says review.",
   "rejected": [

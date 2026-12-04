@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261005-170844",
+  "relation": true,
   "question": "Above what size should agentlog-review treat a tool result as oversized?",
   "choice": "detection keeps the permissive 8000-byte floor and records every hit; the report ranks only results above 32768 bytes (REPORT_OUTPUT_BYTES, overridable) and lists media, PDF and text-or-other results separately",
   "rejected": [

@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261005-182254",
+  "relation": true,
   "question": "How should the agentlog-review report list repeat_call and retry_loop candidates so that one loop cannot fill a list?",
   "choice": "the report and the database view grouped_calls group them by category, context, tool and canonical input into one row with a count and first and last locators, ranked by count; every fleet top list takes at most REPORT_SESSION_CAP rows (three) from one session before the top N; per-occurrence findings stay in findings.jsonl and the findings table; the fleet offered-versus-used table is capped to the top N with the full view in the database",
   "rejected": [

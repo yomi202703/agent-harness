@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261016-122619",
+  "relation": true,
   "question": "Is the repository's test policy SPEC v1.0 \"Evidence-Driven Review\" (chatgpt-app conversation 6ad0a4c9) together with its application to this repository in conversation 6ad18afb-99cc-83ec-aab0-743da5de00f5 (Legacy Test Sunset: every legacy suite deleted, only guards tied to an approved guarantee or accepted real defect with RED/GREEN evidence survive), and how is it executed?",
   "choice": "Adopted as one spec, `_dev/plan/evidence-driven-review-spec.md`, the two source texts unchanged beneath a short execution header (Scope, Owned paths, Acceptance, Non-goals, Agent discretion); where they differ the 6ad18afb reply governs. It is executed as one TODO row and one lane through the herdr-ops round loop, without a design step or phase rows. The herdr-ops reset row t-ah-20261014-133417 is folded into it; chatgpt-app's completed reset stands.",
   "rejected": [

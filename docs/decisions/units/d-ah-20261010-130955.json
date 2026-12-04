@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261010-130955",
+  "relation": true,
   "question": "Which finding counts as a recurrence that goes to the owner under d-ah-20261006-150646 (\"findings that repeat a theme an earlier fix round addressed\"), given that grill-run's design defines a recurrence more narrowly (an earlier finding's defect still there after its fix, not a finding in the same area) and the session escalated lane grill-adapter-1's review-2 finding (a new SystemExit path introduced by fix 2) under the wider reading?",
   "choice": "The narrow definition, everywhere, decided by script. A recurrence is a finding whose defect is an earlier finding's defect still present after the fix round meant to close it (left behind). A defect the fix introduced, a defect it moved to another site, and any other finding in the same area or theme are not recurrences: the session decides and runs the next round. Each same_theme_as mark carries one label, left_behind, introduced or moved; review_summary.py refuses a mark without one, and round.py and grill-run's run.py stop for the owner only on left_behind. This replaces the wider \"repeat a theme\" reading of d-ah-20261006-150646; landing and irreversible acts stay the owner's.",
   "rejected": [

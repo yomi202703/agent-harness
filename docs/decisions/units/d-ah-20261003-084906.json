@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261003-084906",
+  "relation": true,
   "question": "A delegated writing worker finishes in its own worktree. Does its work reach main only after the owner approves the merge, as firstmate's captain does with \"alright merge it\", or without asking?",
   "choice": "Without asking. The delegating agent merges as soon as the worker's report is in, through whatever gate the repository already has; in this repository that is harness/farm/integrate.py, whose six checks are the approval. The owner is told what merged, not asked whether to.",
   "rejected": [

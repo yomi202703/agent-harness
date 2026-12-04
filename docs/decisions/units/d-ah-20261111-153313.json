@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261111-153313",
+  "relation": true,
   "question": "Who starts an investigation's bare check?",
   "choice": "Only the owner, by typing `/barecheck NAME` in the main session; the new skill `skills/barecheck` runs `scripts/investigate.py idle --name NAME`. The investigate agent's brief no longer tells it to run `idle` after answering the owner, and tells it that it never starts a check. `/adopt` still adopts only the Spec the latest bare check read.",
   "rejected": [

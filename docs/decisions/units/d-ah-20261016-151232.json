@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261016-151232",
+  "relation": true,
   "question": "Does exec-guard's farm-bare-merge rule keep refusing every command text containing a merge or rebase, on the owner's word 2026-10-16 「狭めるか.」?",
   "choice": "The rule is narrowed. It refuses a merge or rebase only when it runs as a command (start of the command or after a separator, outside quotes and heredoc bodies) and its target directory (the hook's cwd, a preceding cd, or git -C) is a main checkout on main or master; a directory that cannot be read is refused. Taking main into a lane branch in a linked worktree, and the phrase inside text handed to a worker, pass. The other n=6 concealed-execution rules are unchanged. On 2026-10-16 the old rule refused an answer text to n=2 waiting workers.",
   "rejected": [

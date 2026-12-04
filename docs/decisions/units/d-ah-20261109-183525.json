@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261109-183525",
+  "relation": true,
   "question": "Should the controller keep starting one failure-group worker per candidate group on every pass?",
   "choice": "No, paused. `harness/farm/controller.py` pass_once no longer calls failure_workers; workers already at work finish. There are 327 candidate groups (318 single records), at two at a time roughly 160 hours of lanes, each adding a test against one failure. About four in five of the 338 records are the harness's own guards, hooks or checks refusing or failing, so many may vanish when a mechanism is removed rather than guarded. The records are sorted first by whether removing a mechanism removes the failure; workers resume for what remains.",
   "rejected": [

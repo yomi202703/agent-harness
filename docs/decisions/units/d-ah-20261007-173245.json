@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261007-173245",
+  "relation": true,
   "question": "How should clients share skill identity, ownership history and lifecycle audit after repeated native-policy omissions?",
   "choice": "Build one SkillContext per operation from the current registry and previous managed ownership. Native clients enroll once in skill_policy.CLIENTS; projection and audit use the same adapter preparation and ownership lookup. Keep previous identities until post-write audit converges, then update the managed ledger. scripts/check_skill_policy.py rejects catalog omissions and known identity-boundary bypasses; the common adapter lifecycle matrix verifies behavior.",
   "rejected": [

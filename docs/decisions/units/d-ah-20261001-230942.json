@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261001-230942",
+  "relation": true,
   "question": "jevworker raised needs-login for arxiv.org, huggingface.co and www.bing.com, none of which puts its search behind a login. Fix the predicate now?",
   "choice": "No, and the reason is criterion (2). The refusal fires when the browser status is stuck and the page body matches log in, sign in or the Japanese equivalent, which is header chrome on all three hosts. Confirming which text matched would mean reading the exported page body under the material root, and check_two_main_unread fails the gate when the main-reads record names any path inside that root -- so the measurement that would ground a replacement predicate is the one main is forbidden to take. The refusal is fail-closed, so the cost is lost material and a misleading diagnosis, never a leak. Recorded for the final review with two routes out: let the worker judge the wall, since it is already inside the fence and already makes judgement calls, or have the refusal record which alternative matched, so a later run's visits log names it without main reading a body.",
   "rejected": [

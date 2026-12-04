@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261109-175951",
+  "relation": true,
   "question": "Should the bare Opus checks also look for over-building?",
   "choice": "Yes. The investigate bare check (`scripts/investigate.py` BARE_BRIEF) gains a fourth kind, `over-built`: exceptional cases, special handling or implementation detail the owner's words do not ask for, or splitting by case where one general rule would do. Its `design-gap` is narrowed to a case the ordinary path always reaches; a rare case left open is not a gap. The round outside check (`skills/herdr-ops/scripts/outside_check.py`) gains a fourth direction, code to generality, and is told not to report a missing handler for a rare case the Spec does not name.",
   "rejected": [

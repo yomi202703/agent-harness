@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261003-091100",
+  "relation": true,
   "question": "flags.py denies `Bash(git commit *)` and `Bash(git push *)` to every grok worker (recipes.md (b2)), a rule written when workers shared the main tree. A writing worker now has its own worktree on its own `deleg/*` branch, where a commit moves only that branch. May a writing worker commit, and who checks the result?",
   "choice": "A writing worker may commit in its worktree; for a grok worker spawned with `--write`, `Bash(git commit *)` is dropped from the argv and `Bash(git push *)` stays. A reader keeps both denies, because it runs in the delegating agent's tree. The delegating agent reads the branch's diff before it reports the work to the owner; that review is the final check before the owner merges.",
   "rejected": [

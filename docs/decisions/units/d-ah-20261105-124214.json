@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261105-124214",
+  "relation": true,
   "question": "Should /investigate be able to refine an existing Spec (a think-later or admitted one) under its own name?",
   "choice": "Yes. investigate.py accepts an existing Spec's name and refines that Spec instead of refusing it. Failures f-ah-20261104-200327 and f-ah-20261029-150830 motivated this.",
   "rejected": [

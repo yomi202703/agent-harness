@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261019-215321",
+  "relation": true,
   "question": "When the outside check's material, or the further material a checker asks for in a rally (d-ah-20261013-210432), would pass the conversation budget, does the check stop and the lane get split?",
   "choice": "No. The lane is never split for this. Material past the budget is sent as it is sent on main since 2026-10-18 (t-ah-20261018-050948): split into parts, each in its own conversation, nothing truncated. The rest of d-ah-20261013-210432 stands: the first message holds the row, the decision, the diff and changed hunks with context within 100 KB, the answer lists further material needed, and that material is sent in the same conversation until nothing more is asked; a repeated request for material already sent stops the check. This replaces only the clause \"a request that would pass the budget stops the check as too large for one check (the lane is split)\".",
   "rejected": [

@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261017-022706",
+  "relation": true,
   "question": "Text the orchestrator writes in its own words reaches workers in three places - the --approach-brief file round.py passes to the next reviewer, the answer deliver.py --resolve-key sends to a worker's question, and a TODO row's quotation. On 2026-10-16 an approach brief told the chatgpt-reply-1 reviewer to add a guard RED before its fix, against d-ah-20261016-122619, and two rows quoting only part of their decision's choice made two workers narrow or question their scope. How is that text bounded?",
   "choice": "Scripts hold it to the record. round.py accepts an approach brief only as structured entries, each a handed item id with one quotation that must appear verbatim in the row or its decision unit, and refuses free text. deliver.py --resolve-key sends only quotations that appear verbatim in the row or its decision unit; a question they do not answer goes to the owner, and the owner's own words are sent marked as the owner's. new_todo.py add refuses a row whose quotation is not the whole choice of its decision unit.",
   "rejected": [

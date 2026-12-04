@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20260730-023",
+  "relation": true,
   "question": "The compaction threshold was lowered to 30 per cent of the window earlier the same day on cost grounds. Nothing writes the four-role governance docs when compaction fires, and the capture layer that was supposed to receive the state was deferred. Should the threshold stay at 30 while the receiver does not exist?",
   "choice": "No. Raise it to 45 per cent (about 450K on the `opus[1m]` window, near the p25 of the owner's own manual cutting points at 451,805) until the continuity layer exists, then step it back down. This supersedes the 30 per cent value chosen in `d-ah-20260730-021`; the mechanism, the formula, and every measurement in that record stand. The continuity layer is the `Stop`-hook marker deposit already specified in `_dev/plan/session-cut-design.md`, which needs no change to the surface event allowlist.",
   "rejected": [

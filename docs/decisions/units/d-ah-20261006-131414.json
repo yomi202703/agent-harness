@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261006-131414",
+  "relation": true,
   "question": "How should agentlog-review detect sessions that wait on background work by sleeping, the pattern its v1.2 detectors left buried under generic repeat_call?",
   "choice": "A wait_poll category classifies every Bash call with the deployed hook's own function, find_violation() in harness/hooks/idle_wait_guard.py, loaded by path at analysis time and never copied, so audit and prevention cannot drift; the classifier path and sha256 are recorded in metrics. Any exception at import marks the detector unavailable and the run still succeeds; an exception on one command leaves it unclassified and is counted as classifier_errors. Hook-deniable calls in one transcript and context with at most two intervening tool calls, split at compaction, form one episode carrying cycles, foreground_idle_seconds (the ranking key), background_timer_seconds (shown, never ranked on) and the rule names. Literal sleep sums are not measured idle time. Measured on the frozen snapshot of 2026-10-05 (n=43682 Bash calls): 36 episodes covering exactly the 301 hook-deniable calls, 0 classifier errors; the top episode has 133 cycles, 23051 foreground seconds and 136762 background timer seconds.",
   "rejected": [

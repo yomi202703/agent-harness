@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261107-040043",
+  "relation": true,
   "question": "How is the main session kept from writing or editing docs/specs/*.md in the main checkout while the scripts that write Specs keep working?",
   "choice": "A Claude PreToolUse hook `spec-guard` (harness/hooks/spec_guard.py, registered in harness/config/hooks.toml on Bash|Write|Edit|MultiEdit) exits 2 when a Write, Edit or MultiEdit path, or a shell write (redirection, tee, sed -i, perl -i, cp, mv, install, ln, rsync, ditto, touch, truncate, dd of=), resolves to a .md file under docs/specs of the main worktree of the repository holding the hook. investigate.py and todo_v3.py admit write from inside Python, so their command lines match nothing; lane worktrees and investigation clones are other paths. It fails open on an unreadable payload or untokenizable shell and closed on an identified write. The registration lands with the owner's merge.",
   "rejected": [

@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20260730-053",
+  "relation": true,
   "question": "Under skill-shape's new byte marker, `skills/hallmark/SKILL.md` is 78.6 KB against ~30 KB. It is a vendored body kept on re-sync from `github.com/nutlope/hallmark`. Split it or record it?",
   "choice": "Record it, and shape only what is ours. The house additions were reshaped in place and the file went from 81901 to 78646 bytes and from 743 to 621 lines: hard wrapping removed, the three carry-forward markers taken out of the body, the provenance paragraph under the bind check cut, and the WHY openings on Step 7b and Direction owner reduced to the clause the executor acts on. All 34 rules in those sections survive. The upstream body is not split, because splitting forks the donor and the fork is paid at every re-sync while the size is paid at every fire, and nobody records either rate. The size is a standing cost re-opened at the next re-sync. The carry-forward list moved to `_dev/hallmark-house-additions.md`, which is more complete than the markers it replaces: three sections were marked and seven house edits were not, and an unmarked edit is what a wholesale re-sync erases silently.",
   "rejected": [

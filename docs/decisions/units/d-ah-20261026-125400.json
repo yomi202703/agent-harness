@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261026-125400",
+  "relation": true,
   "question": "What does the outside check use when no reviewer is named?",
   "choice": "Codex, given the tools the check needs, is the default outside-check reviewer on every loop round. The aim is a default, not a ChatGPT switch-off. Owner 2026-10-26: 「chatgptを使わない仕組み、というよりも既定でcodexを使う仕組み、ですね」",
   "rejected": [

@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261007-005052",
+  "relation": true,
   "question": "Every codex dispatch runs `gpt-6.1-sol` at effort `medium` (d-ah-20260930-041326), and no caller may change the pair per call (d-ah-20261003-101812). herdr-ops codex panes are the writers and cross-family reviewers of farm lanes. The owner asked for herdr-ops' codex to run at `high` instead of `medium` (「herdropsについて codexの規定をmediumではなくhighにしてほしい.」). At what effort does a herdr codex pane run, and where is that held?",
   "choice": "A herdr codex pane runs `gpt-6.1-sol` at effort `high`. The pair stays a pin in codex-ops' client, not a caller's argument: `client.py` gains `TUI_EFFORT = \"high\"`, `tui_args()` uses it in place of `EFFORT`, and herdr-ops' `flags.codex_args()` refuses any effort other than `TUI_EFFORT` as it refused anything other than `EFFORT`. `spawn.py` records `TUI_EFFORT` as the pane's effort. `remeasure.py` checks that `TUI_EFFORT` is a supported level of the pinned model, beside its check of `EFFORT`. Every `codex exec` caller (seats, exsource, grill) stays at `medium`.",
   "rejected": [

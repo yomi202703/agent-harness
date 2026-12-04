@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261011-124733",
+  "relation": true,
   "question": "Unfinished TODO rows rot: the 2026-10-11 stocktake judged 4 of 36 unfinished rows stale at 3 to 11 days old, and nothing in the queue forces anyone to look again. Should a row expire, and after how long?",
   "choice": "Every row that is not done expires 7 days after it was last checked, whatever its status (open, waiting_owner and blocked alike). A row's last check is its `checked` date (YYYY-MM-DD), and a row without one counts from the date in its id. Renewing a row sets `checked` to today and records in `kept` why it is still needed; a renewal without a reason is refused. scripts/check_todo.py reports every expired row and fails while any exists; it never deletes or rewrites a row, so an expired row is either renewed with a reason or closed through its ordinary path. One period applies to every row.",
   "rejected": [

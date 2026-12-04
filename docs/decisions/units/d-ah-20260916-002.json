@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20260916-002",
+  "relation": true,
   "question": "rika-chan ran on harness-architecture (ha-20260909a) and left a queue that was not work that repo could start: freeze rituals, other-session bans, done-elsewhere pointers, an \"owner ratifies\" wait. The owner said the defect is not that repo-shape failed to place a file, but that the pass does not flag weird TODO items. Where does that check live, and what does a silent 準拠 mean?",
   "choice": "The check lives in doc-sync conformance, not in repo-shape. Walk every Active and Deferred line every run. The test is the role in global CLAUDE.md: TODO is what is next that this repo can start. Surface membership smells (freeze ritual, other-repo work, done-elsewhere pointer, won't-do, Active that says do not start, Deferred whose trigger is ratifying a default). Do not auto-delete owner-authored lines. Name the count including zero: `TODO membership: N smells (M lines read)`. Authoring may self-skip; this walk may not. A 準拠 with no membership line is \"did not look\". The class list sits in `harness/global/reference/doc-governance-detail.md` (what is not TODO); the walk sits in `skills/rika-chan/reference/doc-sync.md`. This pass must not write those items onto a queue either.",
   "rejected": [

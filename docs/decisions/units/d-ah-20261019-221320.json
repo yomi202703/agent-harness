@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261019-221320",
+  "relation": true,
   "question": "Is agent-harness itself published to its GitHub remote (PR landing phase 0, the owner's fast-forward push of main), and which repositories does PR landing serve?",
   "choice": "agent-harness itself is not published. Phase 0 (row t-ah-20261014-163314, lane leak-163314-1) is dropped, and the two historical home-path blobs it found need no history rewrite. PR landing is wanted for the other repositories the owner works in, including business repositories hosted on Bitbucket, so that work there is not limited to the owner alone; its design is taken up again from those repositories, not from agent-harness's GitHub remote.",
   "rejected": [

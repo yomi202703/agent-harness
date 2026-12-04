@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20260930-170913",
+  "relation": true,
   "question": "How should newly authored or substantively rewritten governance rules choose between prose and an enforcing script?",
   "choice": "Ask whether one command decides the rule's truth, yielding only prose or script with its file name, without recording that the question was asked. Remove scripted rule content from both governance documents and retain one naming line per enforcer per document. Keep the non-observable reader and writer rules in prose. Enforce the consequence through scripts/check_doc_script_gate.py on the repository validation route and commit boundary.",
   "rejected": [

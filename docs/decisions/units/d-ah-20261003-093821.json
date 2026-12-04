@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261003-093821",
+  "relation": true,
   "question": "A claude writer started in a delegation worktree under ~/.local/state/herdr-ops/worktrees stopped at Claude Code's folder-trust dialog every time, because each worktree is a new git root; trusting that base directory once did not help. Where do delegation worktrees live so a claude writer starts without the dialog, and without the delegating agent answering a security prompt for the owner?",
   "choice": "Inside the main tree at `<repo>/.claude/worktrees/<name>-<stamp>`, where Claude Code keeps its own worktrees. Measured 2026-10-03 on Claude Code 2.1.288 against TDF, a trusted repository: a claude writer started there reached idle with no dialog and no trust entry written for the worktree, so the repository's trust carried over. When nothing in the repository ignores `.claude/worktrees/`, spawn.py appends `**/.claude/worktrees/` to the repository's own `info/exclude` (local, never committed) so the main tree's status stays clean. `HERDR_OPS_WORKTREE_ROOT` still overrides the location, for tests.",
   "rejected": [

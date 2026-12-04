@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261111-124815",
+  "relation": true,
   "question": "Which PRs into main may land without the owner's merge, given that the owner decides landing on main (d-ah-20261108-070047) and every idea row and admission was waiting on an owner merge before the next step could read it?",
   "choice": "Two kinds land without the owner's merge. (1) A yolo row's lane PR: the row carries `\"yolo\": true`, set only when the owner's typed adopt command is `/adopt NAME yolo`; once the farm has published the PR at its judged head, `harness/farm/integrate.py` `finish_merged` merges it at that head. (2) A session branch whose diff against GitHub's main touches only `docs/rows/`, `docs/decisions/` and `docs/specs/`: `scripts/land_records.py` pushes it, opens its PR, merges it and fast-forwards local main; `todo_v3.py idea` and `investigate.py adopt` run it after committing, because an idea row holds the owner's own words and an admission follows the owner's own `/adopt`. Every other PR still waits for the owner's merge.",
   "rejected": [

@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261009-120443",
+  "relation": true,
   "question": "How does herdr-ops hand a prompt to a codex worker, and how does the codex admission suite judge the plugin and MCP surface, now that codex 0.162.0 ignores a typed Enter in its TUI and lists generic MCP-resource tools whatever the configuration?",
   "choice": "A codex worker is started with a short bootstrap prompt on its command line carrying the attempt id; spawn finds the thread whose rollout carries that id and records the thread id in the ledger; every later prompt to that worker goes through `codex queue --thread <id> --message <text>`, not through typed keys. Other kinds keep `herdr agent prompt`. The admission suite's plugin and MCP check passes when the model lists no plugin tool and `codex mcp list --json` under the worker's arguments shows no enabled server; the generic list/read MCP-resource tools reach nothing then and no longer fail it.",
   "rejected": [

@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20260825-002",
+  "relation": true,
   "question": "After a survey of public grilling/interview skills, which mechanism should the in-place grill rewrite actually import: interview-me's stop-and-GUESS, Pocock's frontier rounds, sear-and-build's decide-and-implement, or Ouroboros's question-author split as a new surface?",
   "choice": "Import interview-me's stop test (predict the next three reactions, then restate and wait for an explicit yes; hollow yes is not yes) and attach the talker's one proposal as GUESS under the worker-written Q. Keep the existing question-author split in `question.py`. Isolate that worker with a temp HOME that symlinks only `~/.grok` so `~/.agents/skills/grill` does not load. Reject newlines in brief strings and duplicate `readings.what`. Do not import frontier rounds. Do not import sear-and-build's implement-while-review.",
   "rejected": [

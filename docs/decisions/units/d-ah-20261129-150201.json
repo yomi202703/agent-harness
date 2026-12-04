@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261129-150201",
+  "relation": true,
   "question": "When does the investigate agent learn that its Spec breaks the form the script checks: after a review completes, or before one starts?",
   "choice": "Before. investigate.py idle checks the rendered Spec before it starts a review; when it breaks the form, idle starts no review and returns the state form with each break and its line. notify's message after a review names no break, and admit keeps refusing a Spec that breaks the form. The barecheck skill's When to use row names the new state.",
   "rejected": [

@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261003-091530",
+  "relation": true,
   "question": "A writing worker's worktree has none of the main tree's gitignored dependencies (`.venv`, `node_modules`). Are they linked from the main tree, installed per worktree by a declared setup command, or kept warm in a treehouse-style pool?",
   "choice": "Linked, in the same way as the data directory and `.env`: for each of `data`, `.env`, `.venv`, `node_modules` that exists in the main tree and is ignored there, a file is symlinked and a directory becomes a real directory whose children are symlinks. An install a worker runs lands in the main tree's environment; that is the accepted cost until it bites.",
   "rejected": [

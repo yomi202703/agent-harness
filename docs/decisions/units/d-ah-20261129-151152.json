@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261129-151152",
+  "relation": true,
   "question": "Do yolo investigations (/investigate NAME yolo) and the owner's /barecheck NAME remain once the agent sets its own state?",
   "choice": "No. start no longer reads yolo, requires no ## Goal and records no yolo; YOLO_CHECKS, goal and the yolo message go. skills/barecheck/SKILL.md, its registry.toml entry, its SPEC_SKILLS entry and its script_ownership.json are removed; skills/barecheck/scripts and reference stay for investigate.py and the outside check. The yolo row /adopt NAME yolo makes stays.",
   "rejected": [

@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261006-140930",
+  "relation": true,
   "question": "How does a farm lane whose close_lane record commit failed (a refusing hook, or every compare-and-swap attempt lost) get its closed row and contract committed, given that re-running close_lane refuses the lane as already closed?",
   "choice": "close_lane.py <lane> --commit-only --repo <repo> [--registry <r>] commits the record of a lane already closed in the work-tree registry through the unchanged commit_close path (private index, compare-and-swap, hooks, shared-index sync) and touches no worktree, branch or registry file; it refuses a lane that is not closed. The commit-failure error prints that exact command with the lane next to the cause. The already-closed refusal names it only when HEAD lacks this lane's closed row with the same closed_at; when HEAD holds it the old refusal stands.",
   "rejected": [

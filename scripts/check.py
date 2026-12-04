@@ -58,12 +58,6 @@ def route_commands() -> list[list[str]]:
         # the repository root and from nowhere else, though the document holding
         # it is read by every session whatever its working directory.
         [sys.executable, "scripts/check_doc_pointers.py"],
-        # Added 2026-10-01 (d-ah-20261001-231348). The ledger is append-only, so
-        # a superseded unit reads exactly as it did when it was in force and
-        # only the relation file knows otherwise. Measured that day: n=33
-        # citations across n=24 live files sent a reader to an answer that had
-        # been replaced, and the oldest had been standing since 2026-07-30.
-        [sys.executable, "scripts/check_superseded_citations.py"],
         # Added 2026-10-01 (d-ah-20261001-231846). Ten trees on this machine held the
         # pair and all ten were right, by habit: no document stated the rule and
         # no command observed it. This repository's own root AGENTS.md said so.

@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261119-175814",
+  "relation": true,
   "question": "Which model should the shared Codex client pin after the owner named GPT-6.2 Sol during the Codex-only workflow work?",
   "choice": "Pin gpt-6.2-sol in skills/codex-ops/scripts/client.py for Codex exec and herdr workers. Exec uses medium effort. Herdr workers use high effort.",
   "rejected": "UNKNOWN",

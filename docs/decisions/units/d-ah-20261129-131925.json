@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261129-131925",
+  "relation": true,
   "question": "Once the investigate agent's brief no longer says a review starts only on the owner's /barecheck NAME, is the agent stopped from starting a review on its own?",
   "choice": "No. skills/barecheck/SKILL.md is left as it is, with no disable-model-invocation, so the agent can load the skill and start a review itself.",
   "rejected": [

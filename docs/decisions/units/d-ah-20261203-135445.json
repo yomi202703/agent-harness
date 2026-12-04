@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261203-135445",
+  "relation": true,
   "question": "Does any agent other than a lane round's writer and fixing reviewer read the lane's work, and what does a round need to be done?",
   "choice": "None does. The round has no outside check: after the fixing reviewer's report is read and its tab closed, the common check runs on the reviewer's last commit, and the round is done when on that commit the reviewer's verdict is ok, the common check passed, the worktree is clean and no item is open. harness/workers/scripts/outside_check.py is removed, implementation verification is removed from harness/barecheck/scripts/bare.py so that only the investigation review remains, and the outside role is removed so that models.toml holds investigate, bare, writer and reviewer. The lane review stays, stopping a lane each third round that ended with open items. The owner, 2026-11-24, choosing among options for the lane round: 「1a」. 2026-12-01: 「いやこれbareなしpassを例外的に採用した方が良い費用対効果に見合ってない」 and 「refactorに関しても, bareを回さない方針でやりたい」. 2026-12-02: 「てかlaneからbare agentをなくす。」. 2026-12-03, told every lane outside check still ran on Opus: 「あーまずいなぁ。これ消すideaどうなった？」, and on how this divides with the formal-spec investigation: 「formalspecを正として認識してOK」.",
   "rejected": [

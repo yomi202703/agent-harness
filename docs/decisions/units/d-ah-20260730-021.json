@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20260730-021",
+  "relation": true,
   "question": "How should the main loop's context cost be brought down, given that main-loop turns carry 74 to 77 per cent of input-side cost and 46 per cent of them run above 200,000 tokens of context?",
   "choice": "Set `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=30` in the `env` block of `~/.claude/settings.json`, so auto-compaction fires at roughly 300K on the `opus[1m]` window instead of the default `window - 13000` (about 987K), and drop the hook-based two-tier threshold design that had been built to do the same job through the model. The threshold formula was read out of the 2.1.220 binary: `threshold = window - 13000`, overridden to `min(floor(window * pct/100), window - 13000)` when the variable is set. The continuity half of the hook design survives and is deferred until this change has run for a week; the design doc is `_dev/plan/session-cut-design.md`, and the pre-change baseline is frozen at `~/research/token-audit/baseline-threshold.txt`.",
   "rejected": [

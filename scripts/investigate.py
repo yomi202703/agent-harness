@@ -70,7 +70,9 @@ SPEC_TEMPLATE = Path(__file__).with_name("investigation-spec.md")
 PROHIBITIONS = """Write and refine the Spec only by editing the prepared file {spec}.
 Write no test case for the work in the Spec: no Acceptance section, and no test
 runner, test file or test name the work adds or is judged by. A test the work
-removes is named as a removal. A lane is judged by the repository's common check."""
+removes is named as a removal. A lane is judged by the repository's common check.
+The Spec names no decision unit or relation to be written and does not say which
+decision it changes."""
 # The rules for writing a Spec that no script enforces; `scripts/todo_v3.py`
 # enforces the Spec's level-two headings, the required `## Scope`, the items of
 # `## Follow-ups` and the form of `## Next step of`.
@@ -128,14 +130,34 @@ owner about until the owner has answered.
 
 Your tab stands in the repository's main checkout, so you read its current
 commit, its uncommitted changes and its gitignored files, the records of lanes'
-rounds among them. Change nothing there outside `{directory}/`, and apart from
-the commands named here write nothing to its git. An experiment that changes
+rounds among them. Apart from what the commands named here do, change nothing
+there outside `{directory}/` and write nothing to its git. An experiment that changes
 files of the repository runs in a clone you make under `{directory}/`.
 
 Before you offer the owner a choice, look up the decision units of the
 repository that bear on it (`docs/decisions/units/`, each read with
 `python3 {decisions} show ID`), show the owner each with its reason, and ask
 whether to keep or change it.
+
+Record decisions when the owner settles them, until your tab closes, the time
+your lane runs included:
+- Record at once a choice that changes an earlier decision, a detail of how the
+  work is built included, and a choice that changes none only if someone will
+  want to know its reason later, which no such detail is.
+- Run `python3 {decisions} unit` in the main checkout, only while its HEAD is on
+  main or detached, with one body line for each earlier unit the new one
+  changes: `- supersedes: ID whole|partial DESCRIPTION`, or `- constrained-by:`
+  or `- enabled-by:` with ID DESCRIPTION.
+- A recorded unit holds whether or not the work lands; when the owner decides
+  otherwise, record a newer unit that supersedes it.
+- A run that refuses the body wrote nothing: correct the body and run again.
+  When HEAD is elsewhere, you cannot correct the body, or the run ends any other
+  way without printing that the record landed, tell the owner the reason and
+  what the run left, and do nothing more about that record, or a newer choice
+  replacing it, until the owner says what to do.
+- Before you set `stopped`, ask the owner which units you recorded no longer
+  hold and record a newer unit for those only. Do not set it while a run is
+  going on or the owner has yet to say what to do about one that did not land.
 
 When the owner settles a question other than a review's finding by leaving the
 matter out of the work, record the exclusion in `## Non-goals` when the owner

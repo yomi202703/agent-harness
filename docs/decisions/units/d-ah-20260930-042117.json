@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20260930-042117",
+  "relation": true,
   "question": "The house rule is depth 0: a delegated worker does not delegate again. grok enforces it with `--disallowed-tools Agent`; every codex site assumed codex had no subagent primitive. On codex-cli 0.159.0 that is false. Is depth 0 enforced on codex dispatches, and how?",
   "choice": "Enforced, through the model catalogue. Every codex dispatch built by codex-ops' client passes `-c model_catalog_json=<file>`, where the file is a copy of `~/.codex/models_cache.json` made at dispatch time with `multi_agent_version` and `multi_agent_reasoning_effort` removed from every model, plus `--disable multi_agent`. The client's tests fail when the live cache no longer carries `multi_agent_version`, so a catalogue format change is caught rather than silently ending enforcement. Docs state that depth 0 is enforced on codex by this route and name it as unsupported by the vendor.",
   "rejected": [

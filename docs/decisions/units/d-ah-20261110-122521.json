@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261110-122521",
+  "relation": true,
   "question": "How does a session make a small agent-harness fix that needs no Spec or lane, in a way every session repeats the same way?",
   "choice": "The fix-pr skill and its script skills/fix-pr/scripts/fix_pr.py. `start NAME` cuts fix/NAME from GitHub's main in a sibling worktree, the session commits the fix there, and `publish` runs scripts/check.py and pushes and opens the PR only when it passes. The owner merges, then runs `clean NAME` to remove the worktree and branches. This replaces the direct-fix row, which would have built the same path into the lane machinery.",
   "rejected": [

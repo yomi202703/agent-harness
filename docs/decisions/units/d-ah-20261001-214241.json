@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261001-214241",
+  "relation": true,
   "question": "The governance layer was one always-loaded document plus one reference document holding every other rule. Where should each rule live, and which of them does a command decide rather than a reader?",
   "choice": "Four conditional-read role documents under `harness/global/reference/` — the decision record (keeping the file name `doc-governance-detail.md`), the TODO queue, the always-loaded layer, and a FAQ for what is needed once — each reached from the always-loaded document by exactly one `- Read` pointer written from the home directory. The always-loaded document keeps only what cannot live in a role file: the repository shape, the language policy, and the three-role table with a real reading condition on each row. Three rules moved into enforcers: `date=` and `actor=` inside `provenance`, and the nested-bullet shape of `rejected`, both in `scripts/check_decision_records.py` and both dated 2026-10-02; and `scripts/check_doc_pointers.py`, which is new and checks that every role document is reached by exactly one pointer that resolves and states its condition. One list, `scripts/governance_docs.py`, now says which documents are in scope, where three checkers each hard-coded the same pair.",
   "rejected": [

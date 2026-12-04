@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261020-133142",
+  "relation": true,
   "question": "Under d-ah-20261020-130139, how is \"an investigation before every Spec\" held, and how does the tool know that the words it quotes as the owner's are the owner's, given ChatGPT's review of 2026-10-20 (conversation 6ad6ea28) that nothing stopped the main session from writing a Spec without an investigation or from writing any text as owner words?",
   "choice": "Investigations are a skill the owner starts by typing it with their words as its arguments; the session never starts one on its own judgement. The tool accepts as owner words only text found as that skill's command arguments in the session transcript. The skill's steps fix the order investigate, report, write the Spec; `todo_v3.py admit` refuses a new Spec unless it names a completed investigation, so skipping the order is refused by code, not left to the skill text.",
   "rejected": [

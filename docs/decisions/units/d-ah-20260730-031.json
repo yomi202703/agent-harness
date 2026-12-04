@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20260730-031",
+  "relation": true,
   "question": "The repo carries its own design intake (grill), plan writer (grill-plan) and two execution modes (orchestrate, yolo) beside the superpowers plugin, which covers the same four jobs. Keep the pair, or retire one side?",
   "choice": "Retire all four and use superpowers as it ships. Nothing is grafted onto it: not grill-plan's per-phase alternative-and-condition rule, not grill's stop-or-shrink gate, not the ascii question-set discipline. Skills that named `/grill` now name the superpowers skill instead rather than inlining a replacement procedure, so no second copy of the procedure exists anywhere. Design and plan docs keep living in `_dev/plan/` as the settled `<topic>-design.md` / `<topic>-impl.md` pair, because that convention predates both lines and is referenced from global CLAUDE.md. Of the four typed agents only `researcher` survives, since rika-chan's blind-sweep dispatches it by name; implementer, reviewer and fixer had orchestrate as their only dispatcher. The Codex surface loses design intake entirely and that is accepted: superpowers is a Claude Code plugin, and design work is now a Claude-session activity.",
   "rejected": [

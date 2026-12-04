@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261105-124215",
+  "relation": true,
   "question": "Should exec-guard let a merge or rebase run inside a throwaway clone under /tmp or the session scratchpad, which it now refuses as a main checkout on main or master?",
   "choice": "Allow it. A merge or rebase whose target directory is a throwaway clone under /tmp or the session scratchpad passes; a main checkout elsewhere stays refused as d-ah-20261016-151232 narrowed it. Failures f-ah-20261026-021552 and f-ah-20261025-173445 motivated this.",
   "rejected": [

@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20260730-001",
+  "relation": true,
   "question": "How should rika-chan's doc-sync pass know which decisions form is in force in the repo it is maintaining?",
   "choice": "Read the form off the repo rather than assume one. A freeze pointer beside the ledger means the per-unit form; its absence means the prose ledger. State that branch in `skills/rika-chan/reference/doc-sync.md`, the doc the pass actually loads, covering the prohibition on appending to frozen prose, one unit file per judgment, relations as independent records, and an honest UNKNOWN over a guess in `unknown-then` and `retrigger`. Route the field list, id shape and relation types to `harness/global/reference/doc-governance-detail.md` instead of restating them.",
   "rejected": [

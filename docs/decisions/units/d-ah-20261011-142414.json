@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261011-142414",
+  "relation": true,
   "question": "The queue has no terminal status other than done, and done requires reviewer ok and a passing acceptance. A row decided as won't-do, such as t-ah-20260930-135336 (d-ah-20261008-000911: its views are frozen, so its acceptance cannot pass), stays `blocked` forever and, under the 7-day expiry of d-ah-20261011-124733, must be renewed every week for nothing. How should a won't-do row end?",
   "choice": "Add a terminal status `dropped`. A row moves to `dropped` only through scripts/new_todo.py with a non-empty `reason` that names the decision unit (d-...) under which it will not be done; the unit must exist. A dropped row needs no acceptance or reviewer ok, is exempt from expiry like done, and is never reopened; work that comes back is a new row with `origin` naming it. A row that is not done and lists a dropped row in `depends_on` fails the check, because its wait can no longer be met. The staged guard accepts the move to `dropped` only with a script receipt.",
   "rejected": [

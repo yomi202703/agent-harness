@@ -39,7 +39,8 @@ limited as the paragraph on refusals below says:
 
 This is the one command that writes, reads and checks decisions
 (docs/specs/decisions-json.md item 7). A unit or relation is one JSON file,
-`units/<id>.json` or `relations/<id>.json`, created once and never rewritten.
+`units/<id>.json` or `relations/<id>.json`, created once. The one change made
+to a record afterwards is the mark of a replaced unit (below).
 
 The body on stdin is the field list without the title line and without the
 `id` field; the id is written from the allocated one. `unit` and `relation`
@@ -48,6 +49,29 @@ string, and a `rejected` written as nested bullets an array with one string
 per bullet. A new relation carries `- description: <how the subject relates
 to the object>`, and a new `supersedes` relation `- extent: whole` or
 `- extent: partial`.
+
+The body `unit` reads may also hold, besides the fields of the unit, one line,
+not indented, for each relation from the new unit to an existing one
+(docs/specs/relation-auto.md item 1):
+
+    - supersedes: ID EXTENT DESCRIPTION
+    - constrained-by: ID DESCRIPTION
+    - enabled-by: ID DESCRIPTION
+
+ID is the existing unit, EXTENT is `whole` or `partial`, and DESCRIPTION is
+the rest of the line. Each line becomes a relation record of its own, with the
+new unit as its subject and the unit's provenance as its provenance; the unit
+record holds none of them. The run refuses, before it takes an id or writes a
+file, an ID naming no unit in the tree it writes into, a missing EXTENT or
+DESCRIPTION, two lines of the same type and ID, an indented line between such a
+line and the next unindented one, and a unit or relation that breaks a rule of
+check_decision_records.py for new records.
+
+A unit that a `supersedes` relation written by `unit` or `relation` has as its
+object, when it is a `.json` file, gets the mark `"relation": true` directly
+after its `id`, unless it already has it. It names no newer unit; `show` does.
+A run whose writing fails part way removes the files it wrote and takes back
+the marks it wrote.
 
 `show <id>` prints the current answer to the unit's question: it follows the
 `supersedes` relations from object to subject until units no relation
@@ -62,7 +86,8 @@ the filer never looks them up: `observed=` defaults to the filing date and
 `git=` is the HEAD revision plus the worktree when there is one. The record is validated
 before any file is created, so a defective body costs no id and leaves
 nothing behind. The path of the new record is printed on stdout; for a
-failure it is followed by ` id <record id>`.
+failure it is followed by ` id <record id>`, and for a unit with relation
+lines each relation's path follows the unit's, one on a line.
 
 Failure filing writes one form in every repository, whatever else
 `failures/` holds (docs/specs/new-repo-shape.md item 4): it creates
@@ -73,11 +98,11 @@ it is absent.
 In a repository configured by `.agent-harness.json`, `unit`, `relation` and
 `failure` run where the refusals below do not apply (in its main checkout,
 among others) in a checkout whose HEAD is main or detached commit and land
-the record they write, as `todo_v3.py idea` does an idea row
-(docs/specs/hands-off.md item 5): the record is written in a worktree of its
-own at that HEAD (`record_checkout` of `scripts/todo_v3.py`), committed on a
-new branch of its own there and landed with `scripts/land_records.py`, one PR
-per record, while the checkout's HEAD stays where it was. The landing
+the records they write, as `todo_v3.py idea` does an idea row
+(docs/specs/hands-off.md item 5): they are written in a worktree of its
+own at that HEAD (`record_checkout` of `scripts/todo_v3.py`), committed
+together with the units marked on a new branch of its own there and landed
+with `scripts/land_records.py`, one PR per run, while the checkout's HEAD stays where it was. The landing
 fast-forwards the main checkout, so the path printed is the record's path in
 the main checkout; the landing result follows on stderr as `todo_v3.py idea`
 prints it. Run in a lane's worktree (a linked worktree whose HEAD is a branch
@@ -365,8 +390,12 @@ def allocate(directory: Path, prefix: str, body: str, kind: str, now: datetime) 
                 raise
             last_error = [f"{path} already exists"]
             continue
-        with os.fdopen(handle, "w", encoding="utf-8") as stream:
-            stream.write(text)
+        try:
+            with os.fdopen(handle, "w", encoding="utf-8") as stream:
+                stream.write(text)
+        except BaseException:
+            path.unlink(missing_ok=True)
+            raise
         return path
     raise SystemExit(
         f"no free id within {MAX_STEPS}s of {now:%Y-%m-%d %H:%M:%S}: "
@@ -406,6 +435,136 @@ def allocate_store(directory: Path, prefix: str, body: str, now: datetime) -> tu
             continue
         return path, record_id
     raise SystemExit(f"no free id within {MAX_STEPS}s")
+
+
+# A line of a unit's body that asks for a relation from the new unit
+# (docs/specs/relation-auto.md item 1).
+RelationLine = collections.namedtuple("RelationLine", "number type object extent description")
+
+
+def split_relation_lines(body: str) -> tuple[str, list[RelationLine], list[str]]:
+    """The body without its relation lines, those lines, and what is wrong with
+    their form."""
+    lines = body.splitlines()
+    kept: list[str] = []
+    found: list[RelationLine] = []
+    problems: list[str] = []
+    seen: set[tuple[str, str]] = set()
+    after: int | None = None  # the relation line no unindented line has followed yet
+    for number, line in enumerate(lines, start=1):
+        match = checker.FIELD_LINE_RE.match(line)
+        kind = match.group(1).strip() if match else None
+        if line.strip() and not line[:1].isspace():
+            after = number if kind in checker.RELATION_TYPES else None
+        elif line.strip() and after is not None:
+            problems.append(f"line {number}: an indented line follows the relation on line {after}; "
+                            "a relation is one line, not indented")
+        if kind not in checker.RELATION_TYPES:
+            kept.append(line)
+            continue
+        names = ["ID", "EXTENT", "DESCRIPTION"] if kind == "supersedes" else ["ID", "DESCRIPTION"]
+        values = match.group(2).strip().split(None, len(names) - 1)
+        if len(values) < len(names):
+            problems.append(f"line {number}: {kind} is missing {' and '.join(names[len(values):])}; "
+                            f"write `- {kind}: {' '.join(names)}`")
+            continue
+        target, extent_word = values[0], values[1] if kind == "supersedes" else None
+        if extent_word is not None and extent_word not in checker.EXTENTS:
+            problems.append(f"line {number}: EXTENT is '{extent_word}'; it is one of: "
+                            f"{', '.join(checker.EXTENTS)}")
+        if (kind, target) in seen:
+            problems.append(f"line {number}: a second {kind} line names {target}")
+        seen.add((kind, target))
+        found.append(RelationLine(number, kind, target, extent_word, values[-1]))
+    return "\n".join(kept) + "\n", found, problems
+
+
+def relation_body(subject: str, line: RelationLine, provenance: str) -> str:
+    """The field list of the relation one line of a unit's body asks for."""
+    first, *rest = provenance.split("\n")
+    fields = [f"- subject: {subject}", f"- type: {line.type}", f"- object: {line.object}",
+              f"- description: {line.description}",
+              *([f"- extent: {line.extent}"] if line.extent else []),
+              f"- provenance: {first}", *(f"  {more}" for more in rest)]
+    return "\n".join(fields) + "\n"
+
+
+def allocate_unit(directory: Path, prefix: str, body: str, now: datetime, created: list[Path]) -> None:
+    """Write the unit of `body` and a relation for each of its relation lines,
+    adding each file to `created`. Everything is judged before an id is taken."""
+    unit_body, lines, problems = split_relation_lines(body)
+    if not lines and not problems:
+        created.append(allocate(directory, prefix, body, "unit", now))
+        return
+    units = checker.resolvable_unit_ids(checker.load_unit_records(directory))
+    problems += [f"line {line.number}: {line.type} names no unit under {directory}: {line.object}"
+                 for line in lines if line.object not in units]
+    relation_prefix = "r" + prefix[1:]
+    if not problems:
+        # The id the unit would take now stands for the one it will take.
+        unit_id = f"{prefix}{now:%Y%m%d-%H%M%S}"
+        text = compose(unit_id, unit_body)
+        problems = validate("unit", unit_id, text)
+    if not problems:
+        provenance = to_json(unit_id, text)["provenance"]
+        relation_id = f"{relation_prefix}{now:%Y%m%d-%H%M%S}"
+        for line in lines:
+            composed = compose(relation_id, relation_body(unit_id, line, provenance))
+            problems += [f"line {line.number}: {problem}"
+                         for problem in validate("relation", relation_id, composed)]
+    if problems:
+        raise SystemExit("record is not valid; no id was taken and nothing was written:\n"
+                         + "\n".join(f"  {problem}" for problem in problems))
+    unit = allocate(directory, prefix, unit_body, "unit", now)
+    created.append(unit)
+    relations = directory.parent / KINDS["relation"][0]
+    relations.mkdir(exist_ok=True)
+    for line in lines:
+        created.append(allocate(relations, relation_prefix, relation_body(unit.stem, line, provenance),
+                                "relation", datetime.now()))
+
+
+def mark_replaced(relation: Path, marked: dict[Path, bytes]) -> None:
+    """Mark the unit the relation in `relation` supersedes, keeping in `marked`
+    what its file held. A record that supersedes nothing, a unit that is no
+    `.json` file and a unit already marked are left as they are."""
+    record = json.loads(relation.read_text(encoding="utf-8"))
+    if record.get("type") != "supersedes":
+        return
+    unit = relation.parent.parent / KINDS["unit"][0] / f"{record['object']}.json"
+    if not unit.is_file():
+        return
+    original = unit.read_bytes()
+    if checker.MARK_FIELD in json.loads(original):
+        return
+    text = checker.marked_text(original.decode("utf-8"))
+    if text is None:
+        raise SystemExit(f"cannot mark {unit}: its id is not on a line of its own to put the mark after")
+    marked[unit] = original
+    unit.write_bytes(text.encode("utf-8"))
+
+
+def write_records(kind: str, directory: Path, prefix: str, body: str) -> tuple[list[Path], list[Path]]:
+    """Write a `unit` with its relations, or a `relation`, into `directory` and
+    mark the units they replace; return the records written, in the order
+    printed, and the units marked. A failure part way takes all of it back."""
+    created: list[Path] = []
+    marked: dict[Path, bytes] = {}
+    try:
+        if kind == "unit":
+            allocate_unit(directory, prefix, body, datetime.now(), created)
+        else:
+            created.append(allocate(directory, prefix, body, kind, datetime.now()))
+        for path in created:
+            mark_replaced(path, marked)
+    except BaseException:
+        # The files first: a unit that could not be written may refuse again.
+        for path in created:
+            path.unlink(missing_ok=True)
+        for unit, original in marked.items():
+            unit.write_bytes(original)
+        raise
+    return created, list(marked)
 
 
 def git_locator(start: Path) -> str:
@@ -684,26 +843,27 @@ def main(argv: list[str] | None = None) -> int:
 
     checkout = toplevel(root)
     if checkout is None:
-        print(write_record(args.kind, directory, prefix, body)[0])
+        print("\n".join(write_record(args.kind, directory, prefix, body)[0]))
         return 0
     import records
     import todo_v3
     with todo_v3.record_checkout(checkout) as tree:
         if tree == checkout:
-            print(write_record(args.kind, directory, prefix, body)[0])
+            print("\n".join(write_record(args.kind, directory, prefix, body)[0]))
             return 0
-        # A worktree of its own at the checkout's HEAD: the record is written,
+        # A worktree of its own at the checkout's HEAD: the records are written,
         # committed and landed there (docs/specs/hands-off.md item 5).
         target = tree / directory.resolve().relative_to(checkout)
         # A worktree made from a main that never held a file there has no
         # directory for the first unit or relation (docs/specs/setup.md item 6).
         target.mkdir(parents=True, exist_ok=True)
-        line, path, record_id = write_record(args.kind, target, prefix, body)
-        written = path.relative_to(tree).as_posix()
-        todo_v3.commit_paths(tree, [written], f"Record {args.kind} {record_id}")
+        lines, changed, record_id = write_record(args.kind, target, prefix, body)
+        todo_v3.commit_paths(tree, [path.relative_to(tree).as_posix() for path in changed],
+                             f"Record {args.kind} {record_id}")
         landing = todo_v3.land_row(checkout, tree, args.kind)
-    # The landing fast-forwards the main checkout, where the record then is.
-    print(line.replace(str(path), str(records.main_checkout(checkout) / written), 1), flush=True)
+    # The landing fast-forwards the main checkout, where the records then are.
+    main_tree = str(records.main_checkout(checkout))
+    print("\n".join(line.replace(str(tree), main_tree, 1) for line in lines), flush=True)
     print(json.dumps(landing, ensure_ascii=False), file=sys.stderr)
     return 0
 
@@ -820,14 +980,14 @@ def toplevel(root: Path) -> Path | None:
     return Path(done.stdout.strip()).resolve() if done.returncode == 0 and done.stdout.strip() else None
 
 
-def write_record(kind: str, directory: Path, prefix: str, body: str) -> tuple[str, Path, str]:
-    """Write the record into `directory`; return the line to print, the file
-    written and the record id."""
+def write_record(kind: str, directory: Path, prefix: str, body: str) -> tuple[list[str], list[Path], str]:
+    """Write what the run asks for into `directory`; return the lines to print,
+    the files written or marked, and the id of the first record."""
     if kind == "failure":
         path, record_id = allocate_store(directory, prefix, body, datetime.now())
-        return f"{path} id {record_id}", path, record_id
-    path = allocate(directory, prefix, body, kind, datetime.now())
-    return str(path), path, path.stem
+        return [f"{path} id {record_id}"], [path], record_id
+    created, marked = write_records(kind, directory, prefix, body)
+    return [str(path) for path in created], [*created, *marked], created[0].stem
 
 
 if __name__ == "__main__":

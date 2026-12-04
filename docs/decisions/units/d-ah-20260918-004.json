@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20260918-004",
+  "relation": true,
   "question": "d-ah-20260916-002 placed the TODO membership walk in doc-sync conformance (\"The check lives in doc-sync conformance, not in repo-shape.\"). The owner now says reposhape's six roles are the detecting side, rika-chan only calls and hands off, and the remaining five roles need the same three detection kinds. Where does the walk live, and what happens on unadopted knowledge/rulings or on detection failure?",
   "choice": "The walk lives in repo-shape six-role detection (`check_six_roles.py`); the rule table is `skills/rika-chan/reference/repo-shape.md` (Six-role detection). This unit supersedes d-ah-20260916-002's placement of that walk. Surface findings; do not auto-delete owner-authored lines. Unadopted knowledge or rulings is success (`unadopted`), not inability. Detection failure fails the rika-chan run (BLOCKED), not UNKNOWN. JSON `kind` is Japanese (規則違反 / 陳腐化 / 不要); the checker does not copy English heading suffixes into JSON. The class list for TODO rule-break stays in `harness/global/reference/doc-governance-detail.md` (what is not TODO); the walk pointer there now names repo-shape.md and check_six_roles.py.",
   "rejected": [

@@ -225,3 +225,19 @@ def test_migrate_keeps_a_field_line_that_starts_with_a_relation_name(repo):
     assert done.returncode == 0, done.stderr
     git(repo, "add", "-A")
     assert tool(repo, "check").returncode == 0
+
+
+def test_a_run_that_cannot_write_the_mark_leaves_nothing(repo):
+    git(repo, "switch", "-qc", "session")
+    old = "d-ah-20261101-000001"
+    put(repo, "units", unit(old))
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "base")
+    (repo / f"docs/decisions/units/{old}.json").chmod(0o444)
+    body = ("- question: Q?\n- choice: C\n- rejected:\n  - R - why\n"
+            "- unknown-then: UNKNOWN: nothing was unknown.\n- retrigger: T\n"
+            "- confirmation: `python3 -c 1`\n"
+            "- provenance: date=2026-11-01; actor=test; model=test; kind=test\n"
+            f"- supersedes: {old} whole it replaces it\n")
+    assert tool(repo, "unit", input=body).returncode != 0
+    assert git(repo, "status", "--porcelain") == ""

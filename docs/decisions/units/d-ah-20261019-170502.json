@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261019-170502",
+  "relation": true,
   "question": "What byte target splits a ChatGPT outside-check prompt into separate conversations?",
   "choice": "450,000 bytes, counting the review instructions (`CHATGPT_PROMPT_TARGET_BYTES` in skills/herdr-ops/scripts/outside_check.py).",
   "rejected": [
