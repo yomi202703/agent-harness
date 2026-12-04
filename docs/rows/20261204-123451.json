@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261204-123449",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "A round ends a worker as died or blocked while the worker is alive and later goes on to commit or publish its report. Owner, 2026-12-04: 「failureから見ていくか」, then, shown the six failures gathered here as the first group, typed /investigate worker-alive. Seen from 2026-11-13 to 2026-12-03. docs/specs/escalation.md item 7 (owner, 2026-11-16: 「OK」) settled that a worker whose herdr status is idle or done for the grace period with no published report ends as died whatever the cause.",
+  "summary_date": "2026-12-04"
+}
