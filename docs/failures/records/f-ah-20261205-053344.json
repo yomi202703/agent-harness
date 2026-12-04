@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261205-053344",
+  "premise": "A kept agent that twice ends its turn with its item unanswered, with no run of investigate.py lane-tests going on, no usage limit and no question to the owner, has stopped working on the item.",
+  "source": "docs/specs/keep-investigate.md, state table rows T61 and T67",
+  "broke": "On 2026-12-05 at about 05:32 the Supervisor passed item ec35472789f32150aa13 of lane 233948-1 to the main session, saying that the agent had ended its turns without answering it. The agent's tab showed that it had written four lane test files and tests.json, had two mutation checks of them running as background commands, and had ended its turn to wait for them before its run of the lane tests.",
+  "decision": "d-ah-20261203-224908",
+  "provenance": "date=2026-12-05; actor=main session; model=claude-opus-5-5; kind=operation; observed=2026-12-05; git=be1c69bff; run=item ec35472789f32150aa13"
+}
