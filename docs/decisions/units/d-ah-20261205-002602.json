@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261205-002602",
+  "question": "Can an idea row be divided, and can a merge be undone?",
+  "choice": "Yes, by todo_v3.py split. It ends a row and makes new rows of its parts, or puts a merged row back to the rows it came from under their old ids. Text added since the merge becomes a row of its own. Failures added since the merge without any text go back to the list of todo_v3.py failures.",
+  "rejected": [
+    "undoing a merge by new rows with the old texts - the old ids, which Specs and records name, would stay ended",
+    "taking a part out of a row that lives on without it - its text would be another than before",
+    "an idea row made of failures alone - an idea row needs a text, and 70 of the 151 merges until then had added only failures"
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was stated with the choice.",
+  "retrigger": "A merge or split has to be undone and the command refuses it.",
+  "confirmation": "`grep -n \"def split\" scripts/todo_v3.py`",
+  "provenance": "date=2026-12-04; actor=owner; model=claude-opus-5-5; basis=the owner's words of 2026-12-04 in investigation idea-flex 「3mergeを取り消す、というかsplitみたいなコマンドを作るべきだと思うよ。」, 「2はい」 to the return of a merged row to its old rows, and 「OK」 to the return of failures to their list; kind=owner-choice"
+}
