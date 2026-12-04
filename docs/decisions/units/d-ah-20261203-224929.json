@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261203-224929",
+  "relation": true,
   "question": "Is any hosted lane PR merged without the owner's merge?",
   "choice": "No. yolo is removed: no row is made yolo, the owner merges every hosted lane PR, and the farm still merges every ready local one. A record that already holds yolo is read and the field has no effect.",
   "rejected": [

@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261109-140655",
+  "relation": true,
   "question": "Should agent-harness keep protecting local main against merges that did not pass integrate.sh, and keep integrate.py's scripted PR merge with its verification journal, when the owner merges every PR on GitHub?",
   "choice": "No. GitHub's main is where landing happens: the owner merges the lane's PR on GitHub. Removed are the landing attestation (`harness/farm/attest.py`), the reference-transaction integration check (`harness/farm/hookcheck.py`) and its integration records, the pre-push refusal of an \"unauthenticated local merge\", the scripted PR merge (`pr_land` with its answer publication, candidate, merge request and merge verification), the answered-LANDING requirement and approval words in `harness/farm/spec.py`, the two-command landing hint, and the unused simulation `harness/farm/sim/`. `integrate.sh LANE` without `--check-only` now finishes a lane whose PR is merged: it brings local main to GitHub's main (fast-forward, or a merge when local main holds records GitHub lacks), reconciles the row and closes the lane; the controller runs it for each landing lane. The local landing route `land()` stays for repositories with no configured GitHub main, which have no PR to merge.",
   "rejected": [
