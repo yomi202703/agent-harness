@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261205-000139",
+  "subject": "d-ah-20261205-000138",
+  "type": "enabled-by",
+  "object": "d-ah-20261204-235358",
+  "description": "The farm merges lane PRs without the owner, so the owner no longer sees each merge happen.",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-04, passed on by the agent of the investigation automerge, 「mainはもちろんだが、他のinvestigateにも届く方が良い気がするんだよね。特にrelationされているspecの奴ら.relationされていない奴らはちょっと微妙かもしれないが」, and 「はい」 in the investigation spec-link on 2026-12-05 to the proposal with these details; kind=owner-choice"
+}

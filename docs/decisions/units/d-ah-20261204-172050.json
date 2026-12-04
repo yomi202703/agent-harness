@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261204-172050",
+  "relation": true,
   "question": "How are Specs that are worked in parallel linked, and what does a link do?",
   "choice": "Two investigations of one repository are linked in the middle of one of them, by its agent on the owner's word. Before its first review each agent looks once at the other running Specs, tells the owner of one that touches or contradicts its own and asks whether to link them. The link can include a Spec whose lane is open. The other agent is told once, when the link is made or its order changes, and not when a linked Spec changes. Each agent and each worker of a lane can find where the linked Specs stand. The review of an investigation still reads only its own Spec. Lanes run in parallel without waiting. Where the owner says which lands first, the agent of the later one does not offer or ask for the go-ahead until the first has landed, and no script waits or starts anything.",
   "rejected": [
