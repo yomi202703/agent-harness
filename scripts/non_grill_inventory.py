@@ -32,7 +32,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # explainer was added by docs/specs/explainer-skill.md, claude-ops by docs/specs/ops-clients.md.
 # herdr-ops and leak-check became harness parts on 2026-11-12 (docs/specs/skill-to-harness.md).
 SPEC_SKILLS = (
-    "chatgpt-app", "claude-ops", "codex-ops", "deadcode", "explainer",
+    "chatgpt-app", "claude-ops", "codex-ops", "explainer",
     "investigate", "opencode-ops", "xlsx-router",
 )
 EXCLUDED = {"grill", "grill-run"}

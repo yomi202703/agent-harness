@@ -33,10 +33,6 @@ enabled = true
 source = "skills/claude-ops"
 enabled = true
 
-[skills.deadcode]
-source = "skills/deadcode"
-enabled = true
-
 [skills.explainer]
 source = "skills/explainer"
 enabled = true

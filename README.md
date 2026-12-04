@@ -105,8 +105,8 @@ python3 scripts/skillctl.py validate --all
 python3 scripts/harnessctl.py --machine mac-main install --replace --retire-legacy --dry-run
 python3 scripts/harnessctl.py --machine mac-main install --replace --retire-legacy
 python3 scripts/harnessctl.py --machine mac-main audit
-python3 scripts/harnessctl.py --machine mac-main skill deadcode off
-python3 scripts/harnessctl.py --machine mac-main skill deadcode on
+python3 scripts/harnessctl.py --machine mac-main skill xlsx-router off
+python3 scripts/harnessctl.py --machine mac-main skill xlsx-router on
 python3 scripts/check_skill_lifecycle.py --live
 python3 scripts/harnessctl.py --machine mac-main probe --check-binaries
 python3 scripts/harnessctl.py --machine mac-main sync pull

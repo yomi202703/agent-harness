@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261204-130432",
+  "premise": "A detector of the lane review's unused-code scan that is not installed or fails adds no candidates and stops nothing.",
+  "source": "docs/specs/unused-code.md, What is there today, M6",
+  "broke": "On 2026-12-04, with branch_candidates and the scan as they were at 2b3c696bd and Ruff made to exit 2 on the base only, in a two-commit repository whose branch adds an unused `import sys` to one file, the candidates held Ruff's finding for an unused `import os` that the file already had in the base, as one the branch adds.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-04; actor=lane-writer; model=claude-sonnet-5-5; kind=observation; observed=2026-12-04; git=2b3c696bd@investigate-unused-code; run=t-ah-20261201-154619 lane 154619-1"
+}

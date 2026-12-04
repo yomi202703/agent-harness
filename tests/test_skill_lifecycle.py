@@ -1,13 +1,10 @@
 """Exercise shared switches and reject incomplete publication on real files."""
 
 import importlib.util
-import json
 import os
-import shlex
 import shutil
 import subprocess
 import sys
-import tomllib
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -23,8 +20,7 @@ sys.modules[fixture_spec.name] = fixtures
 fixture_spec.loader.exec_module(fixtures)
 
 import check_skill_lifecycle as lifecycle
-import skill_policy
-from skillctl import Manager, SkillError
+from skillctl import SkillError
 
 
 class SkillLifecycleTests(unittest.TestCase):
