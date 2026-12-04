@@ -12,18 +12,23 @@ import re
 import select
 import shutil
 import signal
+import sqlite3
+import stat
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 import tomllib
+from urllib.parse import quote
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cdp  # noqa: E402
 from cdp import (CDPError, CONVERSATION_URL, MAIN_URL, PORT, WS,  # noqa: E402
                  activate_target, chat_targets, close_target, main_target,
                  port_alive)
+import conversation_files  # noqa: E402
+import prompt_form  # noqa: E402
 import render_check  # noqa: E402
 from outcomes import EXIT_MEANING, format_outcome, help_text
 
@@ -63,6 +68,10 @@ HOMES_DIR = os.path.expanduser("~/.local/state/chatgpt-app/homes")
 # but ACCOUNT_ATOMS); its
 # temporary copies are written as `.<name>.tmp-*` and `.<name>.bak.tmp-*`.
 DRAFT_STATE = ".codex-global-state.json"
+# Where build 26.1123.101703 keeps unsent text, so it returns after a restart
+# (measured 2026-12-04): one row of this database in the home.
+DRAFT_DB = ".codex-global-state.sqlite"
+DRAFT_ROW = ("atom", "chatgpt-conversation-prompt-drafts-v2")
 # The persisted atoms in DRAFT_STATE that carry the home's selected ChatGPT
 # account, kept across the wipe. Without them build 26.1021.31345 starts with
 # its account access denied ("missing-account"): no Chat mode, only ChatGPT
@@ -112,7 +121,8 @@ EFFORT_ATTR = "data-selected-reasoning-effort"
 # the menu carries a 10月14日 retirement notice under the model list).
 EFFORT_SLIDER = '[role="menu"] [role="slider"]'
 EFFORT_STEPS = ("none", "medium", "high", "max")
-DEFAULT_EFFORT = "max"
+# Whatever the plan offers: a level its slider has no stop for sends nothing.
+DEFAULT_EFFORT = "high"
 LOGIN_TEXT = r"^(log ?in|sign ?up|ログイン|登録)$"
 # A workspace account re-acknowledges its policy when a window boots. When that
 # call fails the window shows this modal over an empty page and nothing can be
@@ -327,6 +337,8 @@ class SendClock:
         self.reply = False           # a reply: its id was issued before
         self.attested = False        # the reply was the attestation page
         self.reported_timeout = False
+        self.files = []              # --file's paths, in the order given
+        self.moved = 0               # of them, moved toward the composer
 
     def enter(self, stage):
         if self.stage == stage:
@@ -1345,7 +1357,8 @@ def prepare_home(port):
 
     Called under the allocation lock with the port down and no process on
     its profile, so nothing is running on the home. Only the draft state is
-    removed (DRAFT_STATE, its .bak and its temporary copies), so the instance
+    removed (DRAFT_ROW of DRAFT_DB; DRAFT_STATE, its .bak and its temporary
+    copies), so the instance
     starts with an empty new chat whatever an earlier one left there; the
     sign-in and everything else in the home are kept, and DRAFT_STATE is
     written back holding only its ACCOUNT_ATOMS (keep_account). The homes and their
@@ -1360,6 +1373,10 @@ def prepare_home(port):
         if os.path.islink(path) or not os.path.isdir(path):
             raise OSError(f"{path} is not a directory of this script's own")
         os.chmod(path, 0o700)
+    why = delete_draft_row(home)
+    if why:
+        # Not fatal: a send replaces whatever text the composer then holds.
+        print(f"chatgpt-app: {why}", file=sys.stderr)
     account = keep_account(os.path.join(home, DRAFT_STATE))
     for name in os.listdir(home):
         path = os.path.join(home, name)
@@ -1381,6 +1398,30 @@ def prepare_home(port):
         # or refuses it by name (switch_to_chatgpt).
         print(f"chatgpt-app: {why}", file=sys.stderr)
     return home
+
+
+def delete_draft_row(home):
+    """Delete the app's unsent text from `home`'s database, and nothing else
+    of it; None, or why it could not be done. A missing database, table or
+    row is left as it is."""
+    path = os.path.join(home, DRAFT_DB)
+    if not os.path.exists(path):
+        return None
+    try:
+        # mode=rw: a database that is gone by now is not created.
+        database = sqlite3.connect(f"file:{quote(path)}?mode=rw", uri=True,
+                                   timeout=5)
+        try:
+            with database:
+                if database.execute("SELECT 1 FROM sqlite_master WHERE type = "
+                                    "'table' AND name = 'settings'").fetchone():
+                    database.execute("DELETE FROM settings WHERE scope = ? "
+                                     "AND key = ?", DRAFT_ROW)
+        finally:
+            database.close()
+    except sqlite3.Error as exc:
+        return f"could not delete the app's draft from {path}: {exc}"
+    return None
 
 
 def keep_account(path):
@@ -2929,6 +2970,12 @@ GRAPH_ROUTE = "/conversation/{conversation_id}"
 STREAM_ROUTE = "/conversation/{conversation_id}/stream_status"
 STREAM_COMPLETE = "COMPLETE"
 FINISHED = "finished_successfully"
+# The statuses a visible final message counts with: the app stored a partial
+# one before it handed the rest to an agent (measured 2026-12-04).
+ANSWERED = (FINISHED, "finished_partial_completion")
+HANDOFF = "local.handoff"
+# The contents a prompt is stored as: images make it multimodal.
+PROMPT_CONTENTS = ("text", "multimodal_text")
 # The app's own read-retry policy (26.1007.30912, Bq/jjn): request timeout,
 # Too Early, rate limiting and server errors. Permanent 4xx are not retried.
 READ_RETRY_STATUSES = {408, 425, 429} | set(range(500, 600)) | {"network"}
@@ -3238,6 +3285,18 @@ def _text(msg):
     return "".join(parts)
 
 
+def _prompt_text(msg):
+    """A prompt's text, its string parts joined, whatever files stand among
+    them; None when it holds no such parts."""
+    content = msg["content"]
+    parts = content.get("parts")
+    if content.get("content_type") not in PROMPT_CONTENTS \
+            or not isinstance(parts, list) \
+            or not all(isinstance(p, (str, dict)) for p in parts):
+        return None
+    return "".join(p for p in parts if isinstance(p, str))
+
+
 def _exchange(msg):
     """A message's metadata.turn_exchange_id, or None when it has none.
 
@@ -3268,12 +3327,10 @@ def _final_answer(msg):
 def selected_turns(graph):
     """The selected branch as turns. (turns, error).
 
-    A turn is a user message with its final assistant answer. Every message
-    on the branch must be finished_successfully, every turn must have
-    exactly one final answer, its prompt and answer must carry one
-    turn_exchange_id that no other turn carries, and nothing but a system
-    message may come before the first prompt; anything else is an error,
-    never a part.
+    A turn is a user message and what follows it up to the next one. Nothing
+    but a system message may come before the first prompt, every prompt has a
+    turn_exchange_id, no such id occurs in two turns, and the last turn is
+    settled (_turn); anything else is an error, never a part.
     """
     path, err = conversation_path(graph, leaf=True)
     if err:
@@ -3281,9 +3338,13 @@ def selected_turns(graph):
     return _path_turns(path)
 
 
-def _path_turns(path):
-    """selected_turns() of a branch already read: root first. (turns, error)."""
-    turns = []
+def _path_turns(path, followed=False):
+    """selected_turns() of a branch already read: root first. (turns, error).
+
+    `followed` says a later prompt follows the branch's last turn, which is
+    then over like every earlier one.
+    """
+    turns, exchanges = [], {}
     for n, node in enumerate(path):
         if node["message"] is None:
             if n == 0 and node["parent"] is None:
@@ -3292,64 +3353,82 @@ def _path_turns(path):
         msg = _message(node)
         if msg is None:
             return None, f"message {node['id']} on the selected path is missing a field or reshaped"
-        if msg["status"] != FINISHED and not _open_tool_call(path, n, msg):
-            return None, (f"message {msg['id']} on the selected path is "
-                          f"{msg['status']}, not {FINISHED}")
         role = msg["author"]["role"]
         if role == "system" and not turns:
             continue
+        exchange = _exchange(msg)
         if role == "user":
-            text = _text(msg)
-            if text is None:
-                return None, f"prompt {msg['id']} is not plain text"
-            exchange = _exchange(msg)
+            if _prompt_text(msg) is None:
+                return None, f"prompt {msg['id']} has no readable parts"
             if exchange is None:
                 return None, f"prompt {msg['id']} has no turn_exchange_id"
-            if any(t["turn_exchange_id"] == exchange for t in turns):
-                return None, (f"prompt {msg['id']} repeats an earlier turn's "
-                              f"turn_exchange_id")
-            turns.append({"user": text, "assistant": None,
-                          "user_id": msg["id"], "assistant_id": None,
-                          "turn_exchange_id": exchange, "update_time": None})
-            continue
-        if role not in ("assistant", "tool"):
+            turns.append([msg])
+        elif role not in ("assistant", "tool"):
             return None, (f"message {msg['id']} on the selected path has "
                           f"role {role!r} where a prompt's answer belongs")
-        if not turns:
+        elif not turns:
             return None, f"message {msg['id']} ({role}) has no prompt before it"
-        if not _final_answer(msg):
-            continue
-        if turns[-1]["assistant"] is not None:
-            return None, f"turn {len(turns)} has two final answers"
-        text = _text(msg)
-        if text is None:
-            return None, f"answer {msg['id']} is not plain text"
-        if _exchange(msg) != turns[-1]["turn_exchange_id"]:
-            return None, (f"answer {msg['id']} does not carry its prompt's "
+        else:
+            turns[-1].append(msg)
+        if exchange is not None \
+                and exchanges.setdefault(exchange, len(turns)) != len(turns):
+            return None, (f"message {msg['id']} repeats an earlier turn's "
                           f"turn_exchange_id")
-        turns[-1].update(assistant=text, assistant_id=msg["id"],
-                         update_time=msg["update_time"])
-    for n, turn in enumerate(turns, 1):
-        if turn["assistant"] is None:
-            return None, f"turn {n} has no final answer"
-    return turns, None
+    out = []
+    for n, messages in enumerate(turns, 1):
+        turn, err = _turn(n, messages, followed or n < len(turns))
+        if err:
+            return None, err
+        out.append(turn)
+    return out, None
 
 
-def _open_tool_call(path, n, msg):
-    # Measured 2026-10-29 (f-ah-20261029-191323): a reply that ended in a
-    # finished final answer kept an earlier tool call, addressed to a tool
-    # and not to all, in_progress on the selected branch for good. Such a
-    # call is no turn's text; it is accepted only when a finished final
-    # answer follows it before the next prompt.
-    if msg["author"]["role"] != "assistant" or msg["recipient"] == "all":
-        return False
-    for node in path[n + 1:]:
-        later = _message(node) if node["message"] is not None else None
-        if later is None or later["author"]["role"] == "user":
-            return False
-        if _final_answer(later) and later["status"] == FINISHED:
-            return True
-    return False
+def _turn(number, messages, over):
+    """One turn from its messages, the prompt first. (turn, error).
+
+    Its answer is the texts of its visible final messages, joined. A turn a
+    later prompt follows is `over`. Otherwise it is settled when its last
+    visible final message is finished_successfully with no local.handoff call
+    after it, or, with no visible final message, when it holds a generated
+    image with no such call after it; no other message's status matters.
+    """
+    prompt = messages[0]
+    answers, finals, images, handoff, files = [], [], [], -1, []
+    last_final = last_image = -1
+    for n, msg in enumerate(messages[1:], 1):
+        if msg["author"]["role"] == "assistant" and msg["recipient"] == HANDOFF:
+            handoff = n
+        made = conversation_files.generated_images(msg)
+        if made:
+            images.append(msg)
+            last_image = n
+        files += made + conversation_files.python_files(msg)
+        if _final_answer(msg) and msg["status"] in ANSWERED:
+            text = _text(msg)
+            if text is None:
+                return None, f"answer {msg['id']} is not plain text"
+            finals.append(msg)
+            last_final = n
+            answers.append(text)
+            files += conversation_files.answer_files(msg, text)
+    if not over:
+        if finals:
+            settled = finals[-1]["status"] == FINISHED and handoff < last_final
+        else:
+            settled = bool(images) and handoff < last_image
+        if not settled:
+            return None, f"turn {number} is {UNSETTLED}"
+    last = finals[-1] if finals else images[-1] if images else None
+    return {"user": _prompt_text(prompt), "assistant": "\n\n".join(answers),
+            "user_id": prompt["id"],
+            "assistant_id": last["id"] if last else None,
+            "turn_exchange_id": _exchange(prompt),
+            "update_time": last["update_time"] if last else None,
+            "user_files": conversation_files.prompt_files(prompt),
+            "assistant_files": conversation_files.merge(files)}, None
+
+
+UNSETTLED = "not settled: its answer is not proven finished"
 
 
 def _role(node):
@@ -3386,14 +3465,19 @@ def send_turn(graph):
     if err:
         return None, 0, err
     users = [n for n, node in enumerate(path) if _role(node) == "user"]
-    turns, err = _path_turns(path_through_prompt(path, 0))
+    own_path = path_through_prompt(path, 0)
+    turns, err = _path_turns(own_path, followed=len(users) > 1)
     if err:
         return None, len(users), err
     if not turns:
         return None, 0, "the selected branch holds no prompt"
-    own = turns[0]["turn_exchange_id"]
+    # _path_turns found every message of the turn shaped.
+    own = {_exchange(node["message"]) for node in own_path
+           if node["message"] is not None
+           and _role(node) not in ("system",)} - {None}
     for n in users[1:]:
-        if _exchange(path[n]["message"]) == own:
+        message = path[n]["message"]
+        if _exchange(message) in own:
             return None, len(users), (
                 f"a later prompt {path[n]['id']} carries the send's own "
                 f"turn_exchange_id")
@@ -3514,14 +3598,39 @@ def attempts():
     return rows
 
 
+def file_refusal(path):
+    """Why --file `path` cannot be sent, or None. No type is refused."""
+    try:
+        if not stat.S_ISREG(os.stat(path).st_mode):
+            return f"--file {path}: not a regular file"
+        with open(path, "rb") as handle:
+            if not handle.read(1):
+                return f"--file {path}: empty"
+    except OSError as exc:
+        return f"--file {path}: {exc.strerror or exc}"
+    return None
+
+
+def file_record(path):
+    """What an attempt records of a file it sends."""
+    digest, size = hashlib.sha256(), 0
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+            size += len(block)
+    return {"name": os.path.basename(path), "size": size,
+            "sha256": digest.hexdigest()}
+
+
 def begin_attempt(clock, prompt, conv=None):
     """Record this operation before allocation, independently of older attempts."""
     digest, length = prompt_digest(prompt), len(prompt)
+    files = [file_record(path) for path in clock.files]
     with issued_lock():
         identity = os.urandom(16).hex()
         row = {"attempt_id": identity, "operation": "reply" if conv else "send",
                "prompt_sha256": digest, "prompt_length": length,
-               "target_conversation_id": conv,
+               "target_conversation_id": conv, "files": files,
                "port": None, "target_id": None, "click": "no",
                "issued_id": conv, "outcome": "reserved",
                "composer": "clean", "pid": os.getpid(),
@@ -3657,12 +3766,10 @@ def click_once(ws, token, prompt, clock, refusals=None):
         _clear_click(clock, False)
         raise
     refusals = refusals or SEND_STEP_REFUSALS
-    clicked, refusal = click_send(ws, token, prompt, refusals=refusals)
+    clicked, refusal = click_send(ws, token, prompt, refusals=refusals,
+                                  files=len(clock.files))
     if clicked is False:
         clock.click = "no"
-        # Only the last try's 'no button' answer read the composer empty.
-        if refusal == refusals["no button"] + " before the prompt was sent":
-            clock.composer = "clean"
         _clear_click(clock, clicked)
         update_attempt(clock, click="no", outcome="reserved",
                        composer=getattr(clock, "composer", "uncertain"))
@@ -3836,7 +3943,9 @@ def remember_history(conv, graph, own_turn=False):
     path, err = history_path(graph)
     if err:
         return err
+    followed = False
     if own_turn:
+        followed = sum(_role(node) == "user" for node in path) > 1
         path = path_through_prompt(path, 0)
     with issued_lock():
         try:
@@ -3855,12 +3964,13 @@ def remember_history(conv, graph, own_turn=False):
                     return "earlier turns changed from the saved conversation"
         elif record.get("prompt_sha256"):
             users = [n for n in path if _role(n) == "user"]
-            text = _text(users[0]["message"]) if users else None
+            text = _prompt_text(users[0]["message"]) if users else None
             if not exact_prompt(text, digest=record["prompt_sha256"]):
                 return "the issued first prompt changed"
         elif record.get("conversation_id") != conv:
             return "this conversation was not issued by this script"
-        _turns, err = _path_turns(path) if own_turn else selected_turns(graph)
+        _turns, err = (_path_turns(path, followed) if own_turn
+                       else selected_turns(graph))
         if err:
             return err
         try:
@@ -3967,6 +4077,24 @@ def _js_arm_guard(token):
                _js_guard_record("empty", "armed"))
 
 
+# The composer lists each attached file at once with one remove button under
+# [data-composer-attachments], and shows a progressbar there while it uploads
+# (measured 2026-12-04; "<name> を削除" on a document, "<name> を削除する" on an
+# image).
+ATTACHMENTS = "[data-composer-attachments]"
+REMOVE_LABEL = r"/を削除(する)?$|^Remove\b/i"
+# Where the app shows why it refused a file (measured 2026-12-04, an empty
+# one: 「ファイルは空です」).
+APP_ALERTS = '.alert-root, [role="alert"]'
+# Functions expressions over composer `e`: its remove buttons, and whether
+# an upload is in progress.
+LISTED_JS = """(e => [...(e?.closest('form')?.querySelector('%s')
+  ?.querySelectorAll('button') || [])].filter(b =>
+  %s.test(b.getAttribute('aria-label') || '')))""" % (ATTACHMENTS, REMOVE_LABEL)
+UPLOADING_JS = """(e => !!e?.closest('form')
+  ?.querySelector('%s [role="progressbar"]'))""" % ATTACHMENTS
+
+
 def _js_send_step(token, marker, prompt, body):
     """One step of a send, checked and done in one evaluation.
 
@@ -3987,7 +4115,8 @@ def _js_send_step(token, marker, prompt, body):
     with text, inside the empty paragraph of an empty composer
     (ui-contract.md). A node view, a mention chip among them, is document
     and is read; `drop()` to remove
-    the record; `PROMPT`, this send's prompt; `select()` to select the
+    the record; `listed()`, the composer's remove buttons, one per attached
+    file, and `uploading()`; `PROMPT`, this send's prompt; `select()` to select the
     composer's contents; `held(whole)` to read the live selection; `clear()`
     to delete the composer's contents; and returns through `out()`.
 
@@ -4009,8 +4138,9 @@ def _js_send_step(token, marker, prompt, body):
     execCommand), after every action that runs handlers and in the same
     evaluation, `held()` reads the live Selection:
     exactly one range, its anchor and its focus both inside the proven
-    composer `e`, and for a deletion (`held(true)`) the range exactly the
-    composer's contents, from (e, 0) to (e, its child count). Otherwise the
+    composer `e`, and for a deletion or a replacement of held text
+    (`held(true)`) nothing of the composer but the editor's filler outside
+    either end of the range. Otherwise the
     step writes and deletes nothing and refuses ('not selected'). After the
     command the step reads the composer again and reports whether it holds
     what it should: the prompt after an insertion, nothing after a deletion
@@ -4046,6 +4176,8 @@ def _js_send_step(token, marker, prompt, body):
         : n.nodeName === 'BR' ? (later(n) ? '\n' : '')
         : [...n.childNodes].map(inline).join('');
       const text = () => [...e.childNodes].map(inline).join('\n');
+      const listed = () => %s(e);
+      const uploading = () => %s(e);
       const PROMPT = %s;
       const select = () => {
         const s = window.getSelection(), r = document.createRange();
@@ -4058,9 +4190,25 @@ def _js_send_step(token, marker, prompt, body):
             || !e.contains(s.focusNode)) return 'not selected';
         if (!whole) return null;
         const r = s.getRangeAt(0);
-        return r.startContainer === e && r.startOffset === 0
-          && r.endContainer === e && r.endOffset === e.childNodes.length
-          ? null : 'not selected';
+        return edge(r.startContainer, r.startOffset, false)
+          && edge(r.endContainer, r.endOffset, true) ? null : 'not selected';
+      };
+      // Whether nothing of the composer lies before (or after) this end of a
+      // range. A task after select(), the editor states the same selection
+      // inside its paragraphs, not on the composer (measured 2026-12-04),
+      // past the filler it keeps in an empty one.
+      const filler = n => n.nodeName === 'BR'
+        ? n.classList.contains('ProseMirror-trailingBreak')
+        : !!n.classList?.contains('ProseMirror-widget');
+      const edge = (n, o, end) => {
+        for (;;) {
+          if (n.nodeType === 3 ? o !== (end ? n.length : 0)
+              : ![...n.childNodes].slice(end ? o : 0, end ? undefined : o)
+                .every(filler)) return false;
+          if (n === e) return true;
+          o = [...n.parentNode.childNodes].indexOf(n) + (end ? 1 : 0);
+          n = n.parentNode;
+        }
       };
       const clear = () => {
         const late = select() || (text() === PROMPT ? null : 'not the prompt')
@@ -4071,8 +4219,8 @@ def _js_send_step(token, marker, prompt, body):
       };
       %s
     })()""" % (GUARD, marker, json.dumps(token), GUARD, GUARD,
-               _js_snapshot(), COMPOSER, GUARD, COMPOSER, json.dumps(prompt),
-               body)
+               _js_snapshot(), COMPOSER, GUARD, COMPOSER, LISTED_JS,
+               UPLOADING_JS, json.dumps(prompt), body)
 
 
 def disarm_guard(ws, token):
@@ -4102,8 +4250,10 @@ SEND_STEP_REFUSALS = {
                        "is left as it is"),
     "not selected": ("the page's selection is not on the composer the send "
                      "checked, so nothing was written or deleted"),
-    "not cleared": ("the composer did not come out empty, and what it holds "
-                    "is left as it is"),
+    "files": "the composer does not list as many files as were given",
+    "uploading": "a file in the composer is still uploading",
+    "files gone": "the page lost the files before they reached the composer",
+    "no file input": "the composer's form has no file input for every type",
 }
 # A reply's step proves an issued conversation, not an empty new chat, so
 # its refusals name that conversation (finding 28:5).
@@ -4115,16 +4265,21 @@ REPLY_STEP_REFUSALS = dict(
 LOST = "the page's answer to the send step was lost"
 
 
-def _js_abandon(token, prompt):
-    """The step after a step whose answer was lost: if the page is still the
-    one armed and the composer holds exactly `prompt`, empty it; remove the
-    record either way. Anything else in the composer is left as it is, and
-    so is the prompt when the proof or the selection after the selection
-    fails (clear()). It answers `cleared`, and `why` when it did not."""
+def _js_abandon(token, prompt, files=False):
+    """The step after a step whose answer was lost, or that refused: if the
+    page is still the one armed and the composer holds exactly `prompt`,
+    empty it; remove the record either way. Anything else in the composer is
+    left as it is, and so is the prompt when the proof or the selection after
+    the selection fails (clear()). It answers `cleared`, and `why` when it
+    did not. With `files`, a composer proven to hold the prompt or nothing
+    has its listed files removed too."""
     return _js_send_step(token, "send_guard_abandon", prompt, r"""
       const kept = text() === PROMPT ? clear()
         : text() ? 'not the prompt' : 'empty';
-      drop(); return out({ok: true, cleared: !kept, why: kept});""")
+      if (%s && (!kept || kept === 'empty') && !proof())
+        listed().forEach(b => b.click());
+      drop(); return out({ok: true, cleared: !kept, why: kept});"""
+                         % json.dumps(files))
 
 
 def _abandon(ws, token, prompt):
@@ -4175,6 +4330,176 @@ def _send_step(ws, token, prompt, marker, body, refusals=SEND_STEP_REFUSALS,
         return got, refusals.get(
             got.get("why"), "the page refused the send step"), False
     return got, None, False
+
+
+def composer_look(ws, moved=""):
+    """What the composer lists, read without writing; None when unreadable.
+
+    `same` says this document is still the one files were moved into under
+    `moved`; `alerts` the app's alerts shown since that move."""
+    try:
+        raw = ws.evaluate(r"""(() => {
+          const e = document.querySelector(%s);
+          return JSON.stringify({composer_look: true, composer: !!e,
+            listed: %s(e).length, uploading: %s(e),
+            same: window.__chatgptAppFilesMoved === %s,
+            alerts: [...document.querySelectorAll(%s)]
+              .filter(a => !a.__chatgptAppSeen)
+              .map(a => (a.innerText || '').trim().slice(0, 200)).filter(Boolean)});
+        })()""" % (json.dumps(COMPOSER), LISTED_JS, UPLOADING_JS,
+                   json.dumps(moved), json.dumps(APP_ALERTS)))
+        got = json.loads(raw) if isinstance(raw, str) else None
+    except (OSError, ValueError):
+        return None
+    if not isinstance(got, dict) or got.get("composer_look") is not True \
+            or type(got.get("listed")) is not int \
+            or not isinstance(got.get("alerts"), list):
+        return None
+    return got
+
+
+def _move_files(ws, token, prompt, paths, key, refusals):
+    """Put `paths` on an input element that is in no document (DevTools
+    DOM.setFileInputFiles), then move them to the composer form's file input
+    that takes every type, in one proven step. None, or why not."""
+    source = ws.cmd("Runtime.evaluate", {"returnByValue": False, "expression":
+        "(window.__chatgptAppFileSource = {key: %s, input: Object.assign("
+        "document.createElement('input'), {type: 'file', multiple: true})}).input"
+        % json.dumps(key)})
+    object_id = source.get("result", {}).get("result", {}).get("objectId")
+    if not object_id:
+        return "the page made no element to hold the files"
+    placed = ws.cmd("DOM.setFileInputFiles",
+                    {"files": paths, "objectId": object_id})
+    if "error" in placed:
+        return "DevTools did not take the files"
+    _got, why, _lost = _send_step(ws, token, prompt, "send_guard_files", r"""
+      const source = window.__chatgptAppFileSource;
+      delete window.__chatgptAppFileSource;
+      const stop = why => { drop(); return out({ok: false, why}); };
+      if (text() !== PROMPT) return stop('not the prompt');
+      if (!source || source.key !== %s || source.input.files.length !== %d)
+        return stop('files gone');
+      const target = [...(e.closest('form')?.querySelectorAll('input[type="file"]') || [])]
+        .find(i => !i.hasAttribute('accept'));
+      if (!target) return stop('no file input');
+      for (const a of document.querySelectorAll(%s)) a.__chatgptAppSeen = true;
+      window.__chatgptAppFilesMoved = source.key;
+      const data = new DataTransfer();
+      for (const file of source.input.files) data.items.add(file);
+      target.files = data.files;
+      target.dispatchEvent(new Event('change', {bubbles: true}));
+      return out({ok: true});""" % (json.dumps(key), len(paths),
+                                    json.dumps(APP_ALERTS)),
+        refusals, abandon=False)
+    return why
+
+
+# Between looks at the composer while files upload; how long the composer may
+# list fewer files than given before the app has refused one (an upload took
+# 2 to 3 s, over 60 s under the request limit; measured 2026-12-04).
+ATTACH_EVERY_S = 0.5
+ATTACH_SHORT_S = 10
+# Seconds of a send's deadline kept to take a refused attach back.
+ATTACH_RESERVE_S = 10
+
+
+def attach_files(ws, token, prompt, clock, arm, refusals=SEND_STEP_REFUSALS):
+    """The composer's files, once the prompt's text is in it: remove what an
+    earlier send left, move this send's files there and wait until they are
+    listed and uploaded (rows T1 to T9 of the Spec's table).
+
+    (token, None) when the send is ready to click, the token armed anew by
+    `arm` after files; (token, why) when it is refused. `clock.moved` is how
+    many files the composer may hold because of this send.
+    """
+    end = clock.deadline - min(ATTACH_RESERVE_S, remaining(clock.deadline) / 4)
+    seen = composer_look(ws)
+    if seen is None:
+        return token, "the composer's files could not be read"
+    if seen["listed"]:
+        _got, why, _lost = _send_step(ws, token, prompt, "send_guard_remove", r"""
+          listed().forEach(b => b.click());
+          return out({ok: true});""", refusals, abandon=False)
+        if why:
+            return token, f"{why} while removing the files an earlier send left"
+        print(f"chatgpt-app: removing the files an earlier send left in the "
+              f"composer ({seen['listed']})", file=sys.stderr)
+        pause(ATTACH_EVERY_S)
+        seen = composer_look(ws)
+        if seen is None or seen["listed"]:
+            return token, "the composer still lists a file an earlier send left"
+    if not clock.files:
+        return token, None
+    if time.monotonic() >= end:
+        return token, "the send's deadline passed before the files were attached"
+    key = os.urandom(8).hex()
+    count = len(clock.files)
+    clock.moved = count
+    try:
+        why = _move_files(ws, token, prompt, clock.files, key, refusals)
+    except (OSError, ValueError):
+        why = "the page stopped answering while the files were moved"
+    if why:
+        return token, f"the files were not attached: {why}"
+    moved_at, shown = time.monotonic(), []
+    while True:
+        seen = composer_look(ws, key)
+        if seen is None or not seen["composer"] or seen.get("same") is not True:
+            why = "the page was lost or unreadable while the files uploaded"
+            break
+        shown += [alert for alert in seen["alerts"] if alert not in shown]
+        if seen["listed"] == count and not seen["uploading"]:
+            fresh, why = arm()
+            if why:
+                break
+            return fresh, None
+        if seen["listed"] > count or (seen["listed"] < count and
+                                      time.monotonic() - moved_at >= ATTACH_SHORT_S):
+            why = (f"the composer's file count is {seen['listed']}, not the "
+                   f"{count} given")
+            break
+        if time.monotonic() >= end:
+            why = "the send's deadline passed while the files uploaded"
+            break
+        pause(ATTACH_EVERY_S)
+    if shown:
+        why += f"; the app showed: {' / '.join(shown)}"
+    return token, why
+
+
+def retract(ws, token, prompt, clock, arm):
+    """After a refusal before the click: take the prompt, and the files this
+    send put in, out of the composer. True only when the composer is then
+    proven to hold neither the prompt nor any file. `arm` arms anew: `token`
+    may have expired."""
+    disarm_guard(ws, token)
+    if late() or getattr(ws, "timed_out", False):
+        return False
+    token, refusal = arm()
+    if refusal:
+        return False
+    seen = composer_look(ws)
+    # More files than the send moved there are not all the send's.
+    ours = bool(seen) and 0 < seen["listed"] <= clock.moved
+    try:
+        raw = ws.evaluate(_js_abandon(token, prompt, files=ours))
+        got = json.loads(raw) if isinstance(raw, str) else None
+    except (OSError, ValueError):
+        got = None
+    disarm_guard(ws, token)
+    if not (isinstance(got, dict) and got.get("send_guard_abandon") is True
+            and got.get("ok") is True
+            and (got.get("cleared") is True or got.get("why") == "empty")):
+        return False
+    for _ in range(4):
+        seen = composer_look(ws)
+        if seen is not None and not seen["listed"]:
+            return True
+        if late():
+            break
+        pause(ATTACH_EVERY_S)
+    return False
 
 
 def new_chat_refusal(seen):
@@ -4365,6 +4690,15 @@ def arm_reply_guard(ws, conv, last_user_id, anywhere=False):
 # open, at SNAPSHOT_EVERY_S apart: about 15 minutes.
 OWNER_TURN_TRIES = 450
 SNAPSHOT_EVERY_S = 2
+# While the reply is still being written (an answer after local.handoff, an
+# image being made), the gap between checks doubles up to this: the app
+# limits how often an account may read a conversation (HTTP 429).
+SNAPSHOT_MAX_S = 30
+
+
+def still_writing(why, err):
+    """Whether a snapshot failed only because the reply is not over yet."""
+    return bool(err) and (pending_turn(err) or (why or "").startswith("stream "))
 
 
 # A send's settled snapshot whose proof could not be written is unsettled
@@ -4407,6 +4741,10 @@ def settled_snapshot(ws, conv, tries=30, every_s=SNAPSHOT_EVERY_S,
     `owner_tries` rather than `tries`, so an owner's turn still being
     written delays the check without refusing it, and is still bounded.
 
+    A try that finds the reply still being written (still_writing) counts
+    against neither: it is waited for until the send's deadline, at a gap
+    that doubles up to SNAPSHOT_MAX_S.
+
     Measured 2026-10-13: a snapshot did not pass for about 37 s after the
     send's reply had settled, and why was not recorded. Each try's kind of
     failure (_snapshot's `why`, or the send's turn failing its check) is now
@@ -4416,9 +4754,10 @@ def settled_snapshot(ws, conv, tries=30, every_s=SNAPSHOT_EVERY_S,
     whys = {}
     started = time.monotonic()
     budget, owner_budget, attempt, err = tries, owner_tries, 0, None
+    wait = every_s
     while budget > 0 and owner_budget > 0 and not late():
         if attempt:
-            pause(every_s)
+            pause(wait)
         attempt += 1
         turn, prompts, err, why, proof_failed = checked_snapshot(
             ws, conv, send_turn, own_turn=True)
@@ -4431,8 +4770,12 @@ def settled_snapshot(ws, conv, tries=30, every_s=SNAPSHOT_EVERY_S,
         whys[why] = whys.get(why, 0) + 1
         if turn is not None and prompts > 1:
             owner_budget -= 1
+            wait = every_s
+        elif still_writing(why, err):
+            wait = min(max(wait, 1) * 2, SNAPSHOT_MAX_S)
         else:
             budget -= 1
+            wait = every_s
     if not attempt:
         err = "the send's deadline passed before the snapshot was read"
     _snapshot_note(attempt, started, whys, False)
@@ -4451,7 +4794,8 @@ def _snapshot_note(attempt, started, whys, passed):
 
 
 def stored_prompt(ws, conv, message_id=None):
-    """The first prompt stored on `conv`'s selected branch. (text, error).
+    """The first prompt stored on `conv`'s selected branch.
+    (text, number of files, error).
 
     One read of the full graph, with no brackets: a reply may still be
     written, so the stream status and the answer are not asked for. The
@@ -4460,42 +4804,42 @@ def stored_prompt(ws, conv, message_id=None):
     conversation_path() reads it but without requiring current_node to be a
     leaf, which a reply still being written is not measured to keep. The
     first user message on that branch, past the root and system messages,
-    must be shaped as measured (_message), finished_successfully and plain
-    text; it is the send's own prompt, since turns after it are the
+    must be shaped as measured (_message), finished_successfully and hold
+    text parts; it is the send's own prompt, since turns after it are the
     owner's (send_turn).
     """
     graph, err = app_get(ws, GRAPH_ROUTE, conv)
     if err:
-        return None, err
+        return None, 0, err
     head = _head(graph, conv)
     if isinstance(head, str):
-        return None, head
+        return None, 0, head
     path, err = conversation_path(graph)
     if err:
-        return None, err
+        return None, 0, err
     for node in path:
         if node["message"] is None:
             continue
         msg = _message(node)
         if msg is None:
-            return None, (f"message {node['id']} on the selected path is "
-                          f"missing a field or reshaped")
+            return None, 0, (f"message {node['id']} on the selected path is "
+                             f"missing a field or reshaped")
         role = msg["author"]["role"]
         if role == "system":
             continue
         if role != "user":
-            return None, (f"message {msg['id']} ({role}) comes before the "
-                          f"first prompt")
+            return None, 0, (f"message {msg['id']} ({role}) comes before the "
+                             f"first prompt")
         if message_id is not None and msg["id"] != message_id:
-            return None, "the first user message is not this click's outgoing message"
+            return None, 0, "the first user message is not this click's outgoing message"
         if msg["status"] != FINISHED:
-            return None, (f"prompt {msg['id']} is {msg['status']}, not "
-                          f"{FINISHED}")
-        text = _text(msg)
+            return None, 0, (f"prompt {msg['id']} is {msg['status']}, not "
+                             f"{FINISHED}")
+        text = _prompt_text(msg)
         if text is None:
-            return None, f"prompt {msg['id']} is not plain text"
-        return text, None
-    return None, "the selected branch holds no prompt yet"
+            return None, 0, f"prompt {msg['id']} has no readable parts"
+        return text, len(conversation_files.prompt_files(msg)), None
+    return None, 0, "the selected branch holds no prompt yet"
 
 
 def issue(ws, conv, prompt, port, target_id, clock=None, message_id=None):
@@ -4528,7 +4872,7 @@ def issue(ws, conv, prompt, port, target_id, clock=None, message_id=None):
                    "could not be read")
     if conv.startswith(LOCAL_PREFIX):
         return 5, "a local conversation id cannot be issued"
-    text, err = stored_prompt(ws, conv, message_id=message_id)
+    text, held, err = stored_prompt(ws, conv, message_id=message_id)
     if err:
         return 5, (f"the first prompt of conversation {conv} could not be "
                    f"read ({err})")
@@ -4536,6 +4880,10 @@ def issue(ws, conv, prompt, port, target_id, clock=None, message_id=None):
         return 9, (f"of the prompts conversation {conv} stores on its "
                    f"selected branch, its first is not the prompt this send "
                    f"typed")
+    given = len(getattr(clock, "files", ()))
+    if held != given:
+        return 9, (f"the first prompt conversation {conv} stores holds {held} "
+                   f"files where this send was given {given}")
     with issued_lock():
         if conv in issued_ids():
             return 9, (f"conversation {conv} was issued before, so this send "
@@ -4608,8 +4956,12 @@ ISSUE_OBSERVER_JS = r"""(async () => {
       const own = state?.clicked && route === '/f/conversation'
         && body?.action === 'next' && body.conversation_id == null
         && message?.author?.role === 'user' && typeof message.id === 'string'
-        && message.content?.content_type === 'text' && Array.isArray(parts)
-        && parts.every(p => typeof p === 'string');
+        && Array.isArray(parts)
+        && (message.content?.content_type === 'text'
+            ? parts.every(p => typeof p === 'string')
+            : message.content?.content_type === 'multimodal_text'
+              && parts.every(p => typeof p === 'string'
+                || p?.content_type === 'image_asset_pointer'));
       if (!own) return original.call(this, route, options, ...rest);
       // Bind only the first matching dispatch after the guarded click.
       // App retries of that message can still supply its missing id.
@@ -4729,10 +5081,29 @@ def fetch_history_turns(graph):
     return turns, None, err
 
 
+# Seconds of a read's time kept for printing it: files are saved until then.
+PRINT_RESERVE_S = 10
+
+
+def save_files(ws, conv, turns):
+    """conversation_files.deliver() for a fetch's turns, in what is left of
+    the read's time."""
+    end = cdp._bound
+    end -= min(PRINT_RESERVE_S, remaining(end) / 10)
+
+    def urls():
+        found = getattr(ws, "_app_chunk_urls", None) or _app_chunks(ws)
+        ws._app_chunk_urls = found
+        return found
+
+    conversation_files.deliver(ws, conv, turns, ISSUED_PATH + ".files", end,
+                               urls, APP_EXPORTS_JS)
+
+
 @fetch_read_retries()
 def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
                        max_instances=DEFAULT_MAX_INSTANCES,
-                       timeout=DEFAULT_TIMEOUT):
+                       timeout=DEFAULT_TIMEOUT, files=False):
     """An issued conversation as one finished snapshot.
     (result, error, port, target_id, unsettled).
 
@@ -4760,6 +5131,9 @@ def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
     or reply mark that cannot be read ends it too, with
     `fetch_conversation.unread` set: nothing is contradicted, so it is not a
     refusal (findings 34:2, 38:3).
+
+    With `files`, the files of a snapshot that is returned are saved and each
+    turn's user_files and assistant_files hold their entries (save_files).
     """
     fetch_conversation.refused = False
     fetch_conversation.unread = False
@@ -4808,6 +5182,8 @@ def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
                             print(f"chatgpt-app: {err}", file=sys.stderr)
                         # A conversation never replied to returns as it
                         # stands, the owner's own edits included.
+                        if files:
+                            save_files(ws, conv, turns)
                         return {"conversation_id": conv, "turns": turns,
                                 "settled": True}, None, scan, \
                             target.get("id"), False
@@ -4832,9 +5208,9 @@ def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
 
 
 def pending_turn(err):
-    """True when selected_turns() refused a branch whose reply is still
-    being written: a message not finished, or a prompt with no answer yet."""
-    return f"not {FINISHED}" in err or err.endswith("has no final answer")
+    """True when selected_turns() refused a branch whose last reply is still
+    being written."""
+    return err.endswith(UNSETTLED)
 
 
 def read_conversation(conv, reader=None):
@@ -4971,11 +5347,19 @@ def check_rendering(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
 
 
 def transcript(turns):
-    """`read --all`'s text: every turn under headings a reply cannot fake."""
+    """`read --all`'s text: every turn under headings a reply cannot fake,
+    each side's files under its text."""
     parts = []
     for n, turn in enumerate(turns, 1):
-        parts.append(f"===== turn {n}: user =====\n" + turn["user"])
-        parts.append(f"===== turn {n}: assistant =====\n" + turn["assistant"])
+        for side in ("user", "assistant"):
+            part = f"===== turn {n}: {side} =====\n" + turn[side]
+            listed = [f"{entry['name'] or '(no name)'}: "
+                      + (entry["path"] if "path" in entry
+                         else f"not saved: {entry['error']}")
+                      for entry in turn[f"{side}_files"]]
+            if listed:
+                part += f"\n----- turn {n}: {side} files -----\n" + "\n".join(listed)
+            parts.append(part)
     return "\n\n".join(parts)
 
 
@@ -5108,6 +5492,11 @@ def insert_prompt(ws, prompt, token, refusals=SEND_STEP_REFUSALS, clock=None):
     saved text and full-content range in the same evaluation as the paste.
     A changed draft refuses rather than replacing text that was not saved.
 
+    The selection and the paste are one evaluation with a wait between them,
+    since the app appends a paste made in the task that selected; after the
+    wait the document, the held text and the selection are proven again
+    immediately before the paste.
+
     Pasting uses PASTE_CHUNK UTF-16 units without splitting surrogate pairs,
     so the app's plain-text paste handler does not create an attachment.
     Between pieces the document and live selection are checked again. Exact
@@ -5142,6 +5531,12 @@ def insert_prompt(ws, prompt, token, refusals=SEND_STEP_REFUSALS, clock=None):
       const placed = select() || (text() === EARLIER ? null : 'not empty')
         || held(EARLIER !== '');
       if (placed) return keep(placed);
+      // A paste in the task that selected is appended to the held text
+      // (measured 2026-12-04): wait, then prove everything again.
+      return new Promise(resolve => setTimeout(resolve, 0)).then(() => {
+      const still = proof() || (text() === EARLIER ? null : 'not empty')
+        || held(EARLIER !== '');
+      if (still) return keep(still);
       for (let at = 0; at < PROMPT.length;) {
         let end = Math.min(at + %d, PROMPT.length);
         const unit = PROMPT.charCodeAt(end - 1);
@@ -5156,7 +5551,8 @@ def insert_prompt(ws, prompt, token, refusals=SEND_STEP_REFUSALS, clock=None):
       }
       const now = proof() || (text() === PROMPT ? null : 'not taken');
       if (now) { drop(); return out({ok: false, why: now}); }
-      return out({ok: true});""" % (json.dumps(earlier), PASTE_CHUNK)
+      return out({ok: true});
+      });""" % (json.dumps(earlier), PASTE_CHUNK)
     if clock is not None:
         if earlier:
             # The saved draft travels in the insert step's message too.
@@ -5200,23 +5596,20 @@ def insert_prompt(ws, prompt, token, refusals=SEND_STEP_REFUSALS, clock=None):
     return True, None
 
 
-def click_send(ws, token, prompt, refusals=SEND_STEP_REFUSALS):
+def click_send(ws, token, prompt, refusals=SEND_STEP_REFUSALS, files=0):
     """Click the send button, in one checked step. (sent, why).
 
     `sent` is True, False when nothing was sent, or None when a step's
     answer was lost and its click may have happened (finding 7:4). Each try
     proves the document, the empty new chat and the composer again in the
     same evaluation that clicks, and clicks only if the composer's text is
-    exactly the prompt (d-ah-20261011-121027); the click removes the record
-    in that evaluation too. The button appears only once the app has read
-    the composer's text, a task or more after the insertion, so this looks a
-    few times; there is no Enter fallback, since a key could only be pressed
-    after a check in another round trip. Without an enabled button by the
-    last try, the step selects the composer's contents and, proving the
-    record, the snapshot, the composer and its text exactly the prompt again
-    after that selection (finding 8:1), and the live selection exactly the
-    composer's contents (finding 9:2), empties it and reads it empty again;
-    it removes the record either way, and nothing was sent.
+    exactly the prompt (d-ah-20261011-121027), it lists `files` files and no
+    upload is in progress; the click removes the record in that evaluation
+    too. The button appears only once the app has read the composer's text, a
+    task or more after the insertion, so this looks a few times; there is no
+    Enter fallback, since a key could only be pressed after a check in
+    another round trip. A refusal sends nothing and leaves the composer for
+    the caller to take back (retract).
     """
     for attempt in range(SEND_TRIES):
         if attempt:
@@ -5227,21 +5620,21 @@ def click_send(ws, token, prompt, refusals=SEND_STEP_REFUSALS):
         last = "true" if attempt == SEND_TRIES - 1 else "false"
         got, why, lost = _send_step(ws, token, prompt, "send_guard_send", r"""
           const t = text();
-          if (t !== PROMPT) {
-            drop(); return out({ok: false, why: t ? 'not the prompt' : 'empty'});
-          }
+          const stop = why => { drop(); return out({ok: false, why}); };
+          if (t !== PROMPT) return stop(t ? 'not the prompt' : 'empty');
+          if (listed().length !== %d) return stop('files');
+          if (uploading()) return stop('uploading');
           const form = e.closest('form') || document;
           const b = [...form.querySelectorAll('button')]
             .find(b => /%s/.test(b.getAttribute('aria-label') || ''));
           if (!b || b.disabled) {
             if (!%s) return out({ok: true, sent: false});
-            const kept = clear(); drop();
-            return out({ok: false, why: kept || 'no button'});
+            return stop('no button');
           }
           const observer = globalThis.__chatgptIssueObserver?.active;
           if (observer?.token === g.token) observer.clicked = true;
           b.click(); drop(); return out({ok: true, sent: true});"""
-            % (SEND_LABEL, last), refusals)
+            % (files, SEND_LABEL, last), refusals)
         if lost:
             return None, f"{why} at the send"
         if why:
@@ -5280,25 +5673,58 @@ def _open_picker(ws):
       b.click(); return true; })()""" % json.dumps(MODEL_BUTTON_LABEL))
 
 
+# Seconds of a send's deadline kept, past the wait for the picker, to report
+# that the effort cannot be set.
+PICKER_RESERVE_S = 10
+
+
+def wait_for_picker(ws):
+    """While the app loads, the model picker's button is disabled (7.1 s in
+    one run, 2026-12-04): wait for it, until the send's deadline."""
+    while not late():
+        disabled = ws.evaluate(r"""(() => {
+          const b = [...document.querySelectorAll('button')]
+            .find(b => new RegExp(%s).test(b.getAttribute('aria-label') || ''));
+          return !!b && (b.disabled || b.getAttribute('aria-disabled') === 'true');
+        })()""" % json.dumps(MODEL_BUTTON_LABEL))
+        if disabled is not True:
+            return
+        if cdp._bound is not None \
+                and time.monotonic() >= cdp._bound - PICKER_RESERVE_S:
+            return
+        pause(0.5)
+
+
 def ensure_effort(ws, level=DEFAULT_EFFORT):
     """Move the effort slider to `level`. True once the composer reports it.
 
     DOM only, like the rest: the picker opens in the claimed window, the
-    slider takes arrow keys, and the menu closes again. Never past 極高.
+    slider takes arrow keys, and the menu closes again. Never past 極高. A
+    level the slider has no stop for is not stepped toward;
+    `ensure_effort.offered` lists the levels it has stops for, None when it
+    could not be read.
     """
+    ensure_effort.offered = None
     if read_state(ws).get("effort") == level:
         return True
     if level not in EFFORT_STEPS or not _open_picker(ws):
         return False
     done = False
+    want = EFFORT_STEPS.index(level)
     for _ in range(8):
         pause(0.4)
-        now = ws.evaluate(r"""(() => {
+        seen = ws.evaluate(r"""(() => {
           const s = document.querySelector('%s'); if (!s) return null;
-          s.focus(); return +s.getAttribute('aria-valuenow'); })()""" % EFFORT_SLIDER)
-        if not isinstance(now, int):
+          s.focus();
+          return [+s.getAttribute('aria-valuenow'), +s.getAttribute('aria-valuemax')];
+        })()""" % EFFORT_SLIDER)
+        if not (isinstance(seen, list) and len(seen) == 2
+                and all(type(v) is int for v in seen)):
             continue
-        want = EFFORT_STEPS.index(level)
+        now, top = seen
+        ensure_effort.offered = EFFORT_STEPS[:top + 1]
+        if want > top:
+            break
         if now == want and read_state(ws).get("effort") == level:
             done = True
             break
@@ -5312,7 +5738,21 @@ def ensure_effort(ws, level=DEFAULT_EFFORT):
 
 
 def establish_effort(ws, level):
-    return level == "keep" or ensure_effort(ws, level) or ensure_effort(ws, level)
+    if level == "keep":
+        return True
+    wait_for_picker(ws)
+    return ensure_effort(ws, level) or ensure_effort(ws, level)
+
+
+def effort_refusal(ws, level):
+    """Why a send could not set `level`, naming the levels the slider offers."""
+    offered = getattr(ensure_effort, "offered", None)
+    why = ("the effort slider could not be read" if offered is None
+           else f"the slider offers {', '.join(offered)}")
+    return (f"could not set effort to {level} (the window is at "
+            f"{read_state(ws).get('effort')}; {why}); nothing was sent. "
+            f"--effort takes a level the slider offers, and keep runs at "
+            f"whatever the picker holds.")
 
 
 def verify_effort(ws, level, clock):
@@ -5375,18 +5815,26 @@ def new_reply(st, base_assistant, base_turn=None):
                 and st.get("last_turn") != base_turn and st.get("last_answered"))
 
 
+# Reads, two seconds apart, of an idle page without answer text.
+QUIET_READS = 8
+
+
 def poll_reply(ws, base_assistant, timeout, base_turn=None, deadline=None):
     """Wait for the reply after `base_assistant` turns, settle when finished.
 
     Settled means: a new assistant turn exists, nothing is generating (no stop
     button), nothing is animated, and the text has been identical on three
     consecutive reads. A reasoning model can sit for minutes with the stop
-    button visible and no text; that is patience, not a stall.
+    button visible and no text; that is patience, not a stall. A turn may
+    hold no answer text at all, as one that only makes an image (measured
+    2026-12-04), so a page that generates nothing and shows no text for
+    QUIET_READS reads in a row is settled too, with "". Whether the reply
+    is over is then the conversation's snapshot's to say.
 
     `deadline` (monotonic), when given, ends the wait in place of `timeout`.
     """
     last = ""
-    stable = 0
+    stable = quiet = 0
     if deadline is None:
         deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -5395,6 +5843,9 @@ def poll_reply(ws, base_assistant, timeout, base_turn=None, deadline=None):
         if new_reply(st, base_assistant, base_turn):
             text = last_assistant_text(ws)
         finished = not st.get("generating") and not st.get("streaming")
+        quiet = quiet + 1 if finished and not text else 0
+        if quiet >= QUIET_READS:
+            return "", True
         if text and text == last:
             stable += 1
             if finished and stable >= 3:
@@ -5464,10 +5915,16 @@ def inspection_failure(conv, error, phase):
     return code
 
 
+# The words that are subcommands taking no file ('reply' takes them).
+SUBCOMMANDS = ("reap", "fetch", "read", "show", "render-check", "signin", "up",
+               "status", "windows", "instances", "down", "new-window",
+               "close-window")
+
+
 def cli_help_text():
     return f"""Direct CLI (agents: agent.py --help)
-  ask.py --prompt-file PATH|- | PROMPT
-  ask.py reply ID --prompt-file PATH|- | reply ID PROMPT
+  ask.py [--file PATH]... --prompt-file PATH|- | PROMPT
+  ask.py reply ID [--file PATH]... --prompt-file PATH|- | reply ID PROMPT
   ask.py fetch ID | read [--all] ID | show ID | render-check ID
   ask.py attempt ATTEMPT_ID
   ask.py up | signin --port N | status | windows | instances
@@ -5477,6 +5934,12 @@ One UTF-8 prompt source; '-' reads stdin. The word 'reply' is a reserved
 subcommand: send that literal prompt by file. Only JavaScript trim edge
 characters are removed (counts on stderr); empty/oversized prompts are refused
 before allocation. Internal whitespace, Markdown, links and code stay exact.
+Every prompt has exactly these level-two headings, each once, in this order,
+`## Request` first and each with text under it, and no other top-level
+Markdown heading: {', '.join(prompt_form.HEADINGS)}.
+Another form exits 2.
+--file PATH attaches a file, once per file in the order given; any type the
+app accepts; a missing, non-regular, unreadable or empty one exits 2.
 Options: --timeout SECONDS (default {DEFAULT_TIMEOUT}, whole operation),
 --effort none|medium|high|max|keep (default {DEFAULT_EFFORT}), --meta PATH,
 --wait SECONDS (default {DEFAULT_WAIT}), --max-instances N (default
@@ -5489,8 +5952,10 @@ send/reply print the issued id once exact stored prompt proof is durable,
 before settlement; --meta writes metadata. Every failure ends with NEXT.
 fetch/read/show/reply require an issued id. fetch returns settled JSON with
 conversation_id and turns (user, assistant Markdown source, user_id,
-assistant_id, turn_exchange_id, update_time); no partial snapshot is printed.
-read --all prints that snapshot as a transcript. plain read and render-check
+assistant_id, turn_exchange_id, update_time, user_files, assistant_files);
+no partial snapshot is printed. fetch and read --all save every file under
+{ISSUED_PATH}.files/; each entry has name, mime_type, size and
+path or error. read --all prints that snapshot as a transcript. plain read and render-check
 use the viewer; render-check compares the last answer's source and rendering.
 signin/show deliberately raise a window. down/close-window are deliberate
 maintenance. reap is internal idle shutdown, including pending uncertain-click
@@ -5529,6 +5994,7 @@ def main(argv=None):
     port = PORT
     pinned = False
     prompt_file = None
+    files = []
     # Flags are read wherever they appear, so `up --port 9335` and
     # `--port 9335 up` mean the same thing; what is left is the subcommand or
     # the prompt.
@@ -5569,6 +6035,12 @@ def main(argv=None):
                 set_outcome(reason="prompt_source")
                 return 2
             prompt_file = args.pop(0)
+        elif flag == "--file":
+            if not args:
+                print("--file takes PATH", file=sys.stderr)
+                set_outcome(reason="file")
+                return 2
+            files.append(args.pop(0))
         elif flag == "--window":
             window = args.pop(0)
         elif flag == "--port":
@@ -5611,6 +6083,11 @@ def main(argv=None):
             report_error(f"{refusal}", file=sys.stderr)
             set_outcome(reason="reply_word")
             return 10
+    if files and args and args[0] in SUBCOMMANDS:
+        print(f"--file belongs to a send or reply, not to {args[0]}",
+              file=sys.stderr)
+        set_outcome(reason="file")
+        return 2
     if prompt_file is not None and args and not (replying and len(args) == 2):
         # Exactly one source: the file is the prompt, so anything left is a
         # second prompt or a subcommand that takes none.
@@ -5649,7 +6126,8 @@ def main(argv=None):
         # (d-ah-20261010-212954,
         # d-ah-20261016-114849).
         out, err, done_port, target_id, unsettled = fetch_conversation(
-            args[1], port, pinned, wait, max_instances, timeout=timeout)
+            args[1], port, pinned, wait, max_instances, timeout=timeout,
+            files=True)
         if err and fetch_timeout_code() == 12:
             print(f"chatgpt-app: rate limited: {err}", file=sys.stderr)
             set_outcome(reason="rate_limited")
@@ -5857,7 +6335,8 @@ def main(argv=None):
               '[--window ID] [--port N] [--timeout N] [--wait N] '
               '[--effort none|medium|high|max|keep] '
               '[--max-instances N] [--no-grow] [--meta PATH] '
-              '"prompt" | --prompt-file PATH', file=sys.stderr)
+              '[--file PATH]... "prompt" | --prompt-file PATH',
+              file=sys.stderr)
         return 2
     # Count from main's entry, including prompt loading and window discovery.
     clock = SendClock(timeout, started)
@@ -5869,6 +6348,7 @@ def main(argv=None):
         # Interpreter startup is charged too; this input can only shorten a run.
         clock.deadline = min(clock.deadline, inherited)
     main.clock = clock
+    clock.files = [os.path.abspath(path) for path in files]
     clock.stage = "input" if prompt_file is not None else "claim"
     # The attempt record's final write takes the end of the original
     # deadline, after the send's own alarm is off: inside it, every lock
@@ -5944,10 +6424,20 @@ def _send_input(clock, args, prompt_file, port, window, pinned, show_after,
               file=sys.stderr)
         set_outcome(reason="prompt_source")
         return 2
+    refusal = prompt_form.form_refusal(prompt)
+    if refusal:
+        report_error(f"{refusal}; nothing was sent", file=sys.stderr)
+        set_outcome(reason="prompt_form")
+        return 2
     refusal = prompt_refusal(prompt)
     if refusal:
         report_error(f"{refusal}", file=sys.stderr)
         set_outcome(reason="prompt_size")
+        return 2
+    refusal = next(filter(None, map(file_refusal, clock.files)), None)
+    if refusal:
+        report_error(f"{refusal}; nothing was sent", file=sys.stderr)
+        set_outcome(reason="file")
         return 2
     clock.enter("claim")
     if window and not pinned:
@@ -6139,8 +6629,13 @@ def await_reply_issue(ws, conv, prompt, previous_id, clock):
         if not err and node and node["id"] != previous_id:
             msg = _message(node)
             if msg is not None and msg["status"] == FINISHED:
-                if not exact_prompt(_text(msg), prompt=prompt):
+                if not exact_prompt(_prompt_text(msg), prompt=prompt):
                     return 9, "the last stored user message is not the reply typed"
+                held = len(conversation_files.prompt_files(msg))
+                given = len(getattr(clock, "files", ()))
+                if held != given:
+                    return 9, (f"the stored reply holds {held} files where it "
+                               f"was given {given}")
                 if _exchange(msg) is not None:
                     clock.left = _run_prompt.left = "stored"
                     clock.composer = "clean"
@@ -6155,34 +6650,10 @@ def await_reply_issue(ws, conv, prompt, previous_id, clock):
     return 5, "the new last user message could not be proven before the deadline"
 
 
-def _take_back_reply(ws, conv, token, prompt, last_user_id):
-    """After a refusal between insertion and click: arm again on `conv` and
-    empty the composer only if it holds exactly `prompt` (_js_abandon). The
-    token armed before the refusal can have expired during the recheck, so
-    it is never relied on. True only when the composer is proven not to
-    hold the reply; False when the page did not prove `conv` ready, or the
-    answer did not prove it emptied."""
-    disarm_guard(ws, token)
-    if late() or getattr(ws, "timed_out", False):
-        return False
-    token, refusal = arm_reply_guard(ws, conv, last_user_id, anywhere=True)
-    if refusal:
-        return False
-    try:
-        raw = ws.evaluate(_js_abandon(token, prompt))
-        got = json.loads(raw) if isinstance(raw, str) else None
-    except (OSError, ValueError):
-        got = None
-    disarm_guard(ws, token)
-    return (isinstance(got, dict) and got.get("send_guard_abandon") is True
-            and got.get("ok") is True
-            and (got.get("cleared") is True or got.get("why") == "empty"))
-
-
 # Said after a refusal between insertion and click whose take-back was not
 # proven: the composer may still hold the reply; later operations save it first.
-REPLY_LEFT = ("nothing sent, and the typed reply may be left in that "
-              "conversation's composer")
+REPLY_LEFT = ("nothing sent, and the typed reply or its files may be left in "
+              "that conversation's composer")
 
 def cleanup_reply(ws, conv, token, prompt, last_user_id, clock):
     if getattr(clock, "click", "no") != "no":
@@ -6190,7 +6661,9 @@ def cleanup_reply(ws, conv, token, prompt, last_user_id, clock):
     if getattr(clock, "preserve_composer", False):
         disarm_guard(ws, token)
         return False
-    taken = _take_back_reply(ws, conv, token, prompt, last_user_id)
+    taken = retract(ws, token, prompt, clock,
+                    lambda: arm_reply_guard(ws, conv, last_user_id,
+                                            anywhere=True))
     clock.composer = "clean" if taken else "uncertain"
     update_attempt(clock, composer=clock.composer)
     return taken
@@ -6231,7 +6704,7 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
     if not establish_effort(ws, effort):
         if ui_late(ws):
             return timed_out(clock, "nothing", where)
-        report_error("could not set effort; nothing sent", file=sys.stderr)
+        report_error(effort_refusal(ws, effort), file=sys.stderr)
         return 7
     model = read_model(ws) if meta_path else None
     state = read_state(ws)
@@ -6256,6 +6729,18 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
     if refusal:
         # A refused insertion can leave part of the text in this existing
         # conversation's composer. Keep the existing guarded take-back.
+        taken = cleanup_reply(ws, conv, token, prompt, last_user_id, clock)
+        report_error(f"{refusal}; {'nothing sent' if taken else REPLY_LEFT}",
+              file=sys.stderr)
+        if not taken:
+            set_outcome(reason="composer", composer="uncertain")
+        return 8
+    clock.enter("attach")
+    token, refusal = attach_files(
+        ws, token, prompt, clock,
+        lambda: arm_reply_guard(ws, conv, last_user_id),
+        refusals=REPLY_STEP_REFUSALS)
+    if refusal:
         taken = cleanup_reply(ws, conv, token, prompt, last_user_id, clock)
         report_error(f"{refusal}; {'nothing sent' if taken else REPLY_LEFT}",
               file=sys.stderr)
@@ -6288,7 +6773,7 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
         # A step refused before its click ('changed', 'gone', 'no composer',
         # 'not the prompt') leaves the typed reply in this existing
         # conversation's composer: take it back as after any refusal past the
-        # insertion (finding 29:2). The emptied 'no button' case reads empty.
+        # insertion (finding 29:2).
         taken = cleanup_reply(ws, conv, token, prompt, last_user_id, clock)
         report_error(f"{refusal}; {'nothing sent' if taken else REPLY_LEFT}",
               file=sys.stderr)
@@ -6331,6 +6816,7 @@ def settled_reply_snapshot(ws, conv, user_id, tries=30,
     It may determine the wait budget, but only a finished snapshot is saved.
     """
     err = "the reply did not settle"
+    wait = SNAPSHOT_EVERY_S
     while not late():
         graph, err, why = _snapshot(ws, conv)
         owner_turn = False
@@ -6346,7 +6832,8 @@ def settled_reply_snapshot(ws, conv, user_id, tries=30,
                         return None, "the sent user message is no longer selected", True
                 else:
                     end = next((i for i in users if i > start), len(path))
-                    turns, turn_error = _path_turns(path[start:end])
+                    turns, turn_error = _path_turns(path[start:end],
+                                                    followed=end < len(path))
                     owner_turn = turn_error is None and bool(turns) and end < len(path)
                     if err is None:
                         err = turn_error
@@ -6359,11 +6846,15 @@ def settled_reply_snapshot(ws, conv, user_id, tries=30,
             owner_tries -= 1
             if owner_tries <= 0:
                 return None, err, False
-        elif not err or not pending_turn(err):
+            wait = SNAPSHOT_EVERY_S
+        elif still_writing(why, err):
+            wait = min(wait * 2, SNAPSHOT_MAX_S)
+        else:
             tries -= 1
             if tries <= 0:
                 return None, err, False
-        pause(SNAPSHOT_EVERY_S)
+            wait = SNAPSHOT_EVERY_S
+        pause(wait)
     return None, err, False
 
 
@@ -6407,10 +6898,7 @@ def _run_prompt(ws, target, prompt, port, timeout, meta_path, effort, clock):
     if not establish_effort(ws, effort):
         if ui_late(ws):
             return timed_out(clock, "nothing", where)
-        report_error(f"could not set effort to {effort} (the window is at "
-              f"{read_state(ws).get('effort')}); nothing was sent. "
-              f"--effort keep runs at whatever the picker holds.",
-              file=sys.stderr)
+        report_error(effort_refusal(ws, effort), file=sys.stderr)
         return 7
     model = read_model(ws) if meta_path else None
     before = read_state(ws)
@@ -6429,17 +6917,30 @@ def _run_prompt(ws, target, prompt, port, timeout, meta_path, effort, clock):
     if refusal:
         report_error(f"{refusal}; nothing was sent; composer may hold text", file=sys.stderr)
         return 8
-    if not verify_effort(ws, effort, clock):
-        taken = _abandon(ws, token, prompt)
+    def take_back():
+        taken = retract(ws, token, prompt, clock,
+                        lambda: arm_new_chat_guard(ws))
         clock.composer = "clean" if taken else "uncertain"
         update_attempt(clock, composer=clock.composer)
+        return taken
+
+    clock.enter("attach")
+    token, refusal = attach_files(ws, token, prompt, clock,
+                                  lambda: arm_new_chat_guard(ws))
+    if refusal:
+        left = "" if take_back() else "; composer may hold text or files"
+        report_error(f"{refusal}; nothing was sent{left}", file=sys.stderr)
+        return 8
+    if not verify_effort(ws, effort, clock):
+        take_back()
         return 7
     clock.enter("click")
     clock.left = _run_prompt.left = "maybe"
     clicked, refusal = click_once(ws, token, prompt, clock)
     if clicked is False:
         clock.left = _run_prompt.left = "typed"
-        report_error(f"{refusal}; nothing was sent", file=sys.stderr)
+        left = "" if take_back() else "; composer may hold text or files"
+        report_error(f"{refusal}; nothing was sent{left}", file=sys.stderr)
         return _refused_click(clock)
     if ui_late(ws):
         return timed_out(clock, "maybe", where)

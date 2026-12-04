@@ -1,0 +1,11 @@
+{
+  "lane": "022042-1",
+  "worktree": "~/harness/investigate-chatgpt-images",
+  "contract": "contracts/022042-1.toml",
+  "contract_sha256": "56d951221c4cf74244bca6c0afd7a1f129cd93f4396e0d631db475aee2265ae1",
+  "base_commit": "94312e039238908a21bd3581cdb63932973eece1",
+  "opened_at": "2026-12-04T08:35:25Z",
+  "row_id": "t-ah-20261129-022042",
+  "spec": "docs/specs/chatgpt-images.md",
+  "admitted": "15ffa2e73e7cabb935641caf64a332c6e786f679"
+}

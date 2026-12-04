@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261204-180405",
+  "premise": "After the wait between selecting the composer's held text and pasting, the live selection still has the composer element's own boundaries, so the full-content proof used for deletion also proves it.",
+  "source": "skills/chatgpt-app/scripts/ask.py insert_prompt, held(), as first written for docs/specs/chatgpt-images.md item 14",
+  "broke": "A real send into a composer holding 38 characters ended exit 8, 'the page's selection is not on the composer', before pasting. A probe on app 26.1123.101703 showed the range as composer 0 to 1 right after selecting and as the paragraph's text node 0 to 38 after setTimeout 0.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-04; actor=session; model=claude-sonnet-5-5; kind=observation; observed=2026-12-04; git=7bed1a87b@investigate-chatgpt-images; run=t-ah-20261129-022042 real send into held text"
+}

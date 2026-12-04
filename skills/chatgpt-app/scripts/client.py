@@ -29,11 +29,13 @@ def prompt_path_for(meta_path):
 
 
 def send_command(prompt, meta_path, timeout, effort=None, ask=None,
-                 python=None):
+                 python=None, files=()):
     """argv for one send: a new conversation, its id on stdout, --meta.
 
-    `effort` None leaves ask.py's default, which is 極高 (`max`). There is no
-    way to name a window or conversation here: send_command opens a new one.
+    `effort` None leaves ask.py's default, `high`. `files` are paths ask.py
+    attaches in the order given (--file); they are read when the argv runs.
+    The prompt must have ask.py's seven headings (ask.py --help), or the
+    send exits 2. There is no way to name a window or conversation here: send_command opens a new one.
     reply_command continues an issued id with the same prompt-file route.
 
     The prompt is written to `prompt_path_for(meta_path)`, readable by its
@@ -62,6 +64,8 @@ def send_command(prompt, meta_path, timeout, effort=None, ask=None,
     cmd += ["--timeout", str(int(timeout)), "--meta", str(meta_path)]
     if effort:
         cmd += ["--effort", effort]
+    for attached in files:
+        cmd += ["--file", str(attached)]
     cmd += ["--prompt-file", path]
     return cmd
 
@@ -70,8 +74,10 @@ def fetch_command(conversation_id, ask=None, python=None):
     """argv for fetching an issued conversation by its id alone.
 
     Success prints a settled JSON snapshot: conversation_id, turns, settled.
-    Each turn has user, assistant (Markdown source), user_id, assistant_id,
-    turn_exchange_id and update_time. No partial snapshot is returned.
+    Each turn has user, assistant (Markdown source, "" when it has none),
+    user_id, assistant_id, turn_exchange_id, update_time, user_files and
+    assistant_files; each file entry has name, mime_type, size and the saved
+    file's path, or error. No partial snapshot is returned.
     Nonzero exits carry ERROR/NEXT on stderr; inspect issued ids after failure
     rather than treating a failed fetch as permission to submit again.
     """
@@ -80,13 +86,14 @@ def fetch_command(conversation_id, ask=None, python=None):
 
 
 def reply_command(conversation_id, prompt, meta_path, timeout, effort=None,
-                  ask=None, python=None):
-    """Continue an issued conversation; identical file, deadline and outputs.
+                  ask=None, python=None, files=()):
+    """Continue an issued conversation; identical prompt file, `files`,
+    deadline and outputs.
 
     The id is the only selector. ask.py proves the new last stored user
     message exactly, then waits for the reply.
     """
-    cmd = send_command(prompt, meta_path, timeout, effort, ask, python)
+    cmd = send_command(prompt, meta_path, timeout, effort, ask, python, files)
     cmd[2:2] = ["reply", str(conversation_id)]
     return cmd
 
@@ -111,11 +118,12 @@ def read_fetch(stdout):
 
 
 def latest_reply(conversation):
-    """The conversation's latest assistant text, whoever asked for it."""
-    for turn in reversed((conversation or {}).get("turns") or []):
-        if isinstance(turn, dict) and (turn.get("assistant") or "").strip():
-            return turn["assistant"]
-    return ""
+    """The last turn's answer, whoever asked for it; "" when that turn has
+    no answer text."""
+    turns = (conversation or {}).get("turns") or []
+    last = turns[-1] if turns else None
+    text = last.get("assistant") if isinstance(last, dict) else None
+    return text if text and text.strip() else ""
 
 
 def read_meta(path):

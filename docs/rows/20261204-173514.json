@@ -1,0 +1,11 @@
+{
+  "id": "t-ah-20261129-022042",
+  "spec": "docs/specs/chatgpt-images.md",
+  "status": "open",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Let the chatgpt-app skill read conversations whose prompts carry attachments, and send and receive images. Owner, 2026-11-29, seeing a SONYLIFE session's `agent.py fetch` and `read --all` stop on `conversation ... was not returned: prompt ... is not plain text`: 「あら？chatgpt appにバグある？」, then 「ideaかな。あと画像も送受信できるようにしたいね.」 Facts: skills/chatgpt-app/scripts/ask.py `_text` (line 3232) returns None unless a message's content_type is \"text\" with string parts, and `_path_turns` (line 3304) then refuses the whole conversation, so one prompt sent with an image or file (content_type other than \"text\", likely \"multimodal_text\"; not confirmed on that conversation) makes every turn, the newest answer included, unreadable by `fetch` and `read --all`; an answer that is not plain text is refused the same way (line 3326). `agent.py send` and `reply` take only a text prompt (argument or --prompt-file); ask.py and agent.py have no image, attachment or upload option.",
+  "summary_date": "2026-11-29",
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude"
+}

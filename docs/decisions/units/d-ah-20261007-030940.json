@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261007-030940",
+  "relation": true,
   "question": "Before a unit is admitted, the owner-visible chatgpt-app review of its spec runs (_dev/plan/grill-run-v2-design.md section 3). What does that review ask, and what is ChatGPT given, so that a statement an LLM chose on its own, the session's or ChatGPT's, cannot pass as the owner's?",
   "choice": "The review asks two questions in one conversation. First, each statement of the spec is classed as one of three: in the owner's words (the quote given), following necessarily from the owner's words (which quote, and why it follows), or with no basis in them (chosen by an LLM). Second, whether the design is sound. ChatGPT is given the spec and the owner's words verbatim, extracted by a script from the session transcripts and the chatgpt-app conversations the spec cites, never a summary written by the session. Every statement classed as having no basis is listed to the owner, including one the session was entitled to decide under d-ah-20261006-150646, and the list is checked against the unit's provenance split between owner-settled and the session's.",
   "rejected": [

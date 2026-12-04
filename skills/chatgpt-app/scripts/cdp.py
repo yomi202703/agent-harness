@@ -535,7 +535,7 @@ class WS:
         def rd(n):
             while len(self._buf) < n:
                 self._arm()
-                chunk = self.sock.recv(4096)
+                chunk = self.sock.recv(65536)
                 if not chunk:
                     raise ConnectionError("CDP socket closed")
                 self._buf += chunk

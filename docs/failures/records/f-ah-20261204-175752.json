@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261204-175752",
+  "premise": "No .md file outside docs/specs/ and _dev/ other than skills/chatgpt-app/SKILL.md and reference/ui-contract.md describes the chatgpt-app skill's completion rule or draft storage.",
+  "source": "docs/specs/chatgpt-images.md item 15",
+  "broke": "Read of skills/chatgpt-app/reference/faq.md at the lane base: one answer says a fetch needs finished messages, another says the app restores one new-chat draft per CODEX_HOME.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-04; actor=session; model=claude-sonnet-5-5; kind=observation; observed=2026-12-04; git=05a601dea@investigate-chatgpt-images; run=t-ah-20261129-022042 implementation"
+}

@@ -1,0 +1,21 @@
+{
+  "id": "1d841fae8bcf15aefc5c",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261129-022042"
+  ],
+  "lane": "022042-1",
+  "decision": "Round 3 of lane 022042-1 stopped at stage spawn_reviewer as terminal: supervisor_unanswered: the Supervisor did not answer the request for what the providers offer: [Errno 61] Connection refused\nThe lane is stopped until this item is answered; the answer starts its next round in the same round directory, and that round's workers are told this stop and the answer.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id 1d841fae8bcf15aefc5c --text W`.",
+  "evidence": {
+    "exit_code": 2,
+    "stop_state": "terminal",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/022042-1/round-3.json",
+    "resume": "terminal",
+    "starts_round": true
+  },
+  "created_at": "2026-12-05T00:23:44.592896+09:00",
+  "origin_writer": true,
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude"
+}

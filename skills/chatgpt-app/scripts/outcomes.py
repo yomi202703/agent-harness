@@ -27,6 +27,8 @@ REASONS = {
     "reply_selector": "drop --port, --window and --all; the issued id alone selects a reply",
     "reply_word": "use reply ID --prompt-file PATH|-; a new prompt equal to 'reply' goes by file",
     "prompt_size": "send less material in one prompt; no instance was touched",
+    "prompt_form": "give the prompt the headings --help lists, in order, each with text; no instance was touched",
+    "file": "give --file a readable, non-empty regular file; no instance was touched",
     "proof_unread": "report the unreadable proof file to the owner; fetch only after it is repaired",
     "mode": "report the managed instance's mode failure for repair",
     "render": "inspect the reported rendering differences against reference/ui-contract.md",

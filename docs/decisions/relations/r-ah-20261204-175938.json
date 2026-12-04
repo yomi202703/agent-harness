@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261204-175938",
+  "subject": "d-ah-20261204-175938",
+  "type": "supersedes",
+  "object": "d-ah-20261016-114850",
+  "description": "The rules that the prompt is self-contained, in the caller's own words and kept as a file are taken over, self-containment for a new conversation only; verbatim quoting of the owner is dropped, the form is fixed and material is attached as files.",
+  "extent": "whole",
+  "provenance": "date=2026-12-04; actor=owner; model=claude-sonnet-5-5; basis=owner 2026-12-04 「正直ownerwordsを送る必要はない気がする変にプロンプトを長くする原因になってしまう。」 and 「OK.見出しはこの7このみで、追加も削除もスクリプトで禁止してください。」, docs/specs/chatgpt-images.md items 10 and 15; kind=owner-rule"
+}
