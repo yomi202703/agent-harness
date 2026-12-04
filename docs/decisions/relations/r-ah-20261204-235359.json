@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261204-235359",
+  "subject": "d-ah-20261204-235358",
+  "type": "supersedes",
+  "object": "d-ah-20261203-224929",
+  "description": "The farm merges hosted lane PRs, which the owner merged; the removal of yolo stands.",
+  "extent": "partial",
+  "provenance": "date=2026-12-04; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-04 「PRが開いたら、investigateのagentが自分のタブでmergeをお願いする?　ってよりも完全automergeを採用したいんだよな。」 and the answers 「1a全部.」, 「2a」, 「3今とおなじでいい」 with 「investigateがデバッグまでやっているんだよね」, and 「4a」; kind=owner-choice"
+}

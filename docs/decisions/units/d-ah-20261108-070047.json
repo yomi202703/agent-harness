@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261108-070047",
+  "relation": true,
   "question": "What does the global Authority section say, and which of the separately recorded owner-only rules does it keep?",
   "choice": "One sentence. The owner decides landing on main (merge, farm integrate, fast-forward, pushing main) and irreversible acts: deleting data, branches or refs, force-pushing, killing processes, abandoning a lane with `close_lane --abandon`, and non-refundable spending. The session decides and reports everything else. The separately recorded owner-only rules are folded in: those that are irreversible are named in that sentence, and the rest (settings, env and hook edits, starting or stopping the controller, `--no-verify`, the Codex folder-trust prompt, plan changes) are the session's to decide and report. The left_behind sentence and the reviewer-label sentence go, because `round.py` and `review_summary.py` hold left_behind, and a Spec bounds a lane's scope. Publishing outside this machine is no longer named: work branches are the session's (d-ah-20261107-221630) and pushing main is landing. Spec changes stay the owner's through `/investigate`, held by `spec_guard.py`.",
   "rejected": [

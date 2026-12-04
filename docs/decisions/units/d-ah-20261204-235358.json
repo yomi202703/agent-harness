@@ -1,0 +1,15 @@
+{
+  "id": "d-ah-20261204-235358",
+  "question": "Which pull requests of a hosted repository does the farm merge without the owner's merge, and what must hold before it does?",
+  "choice": "Every lane PR, in every repository whose `.agent-harness.json` names a hosting service (GitHub or Bitbucket). The farm merges it once the lane is ready as it is today (the reviewer's verdict, the common check on the judged commit, the kept agent's lane tests and the owner's look where the lane has them) and the PR merges with the current main without a conflict. Nothing marks a single row or lane as exempt, and yolo does not come back. A PR a session opens outside a lane still waits for the owner's merge.",
+  "rejected": [
+    "only the repositories the owner works in alone - the owner chose all of them",
+    "PRs a session opens outside a lane too - the owner chose lane PRs only, and no lane review has read such a PR",
+    "run the common check again on the result of merging with the current main, as the local route does - the owner chose today's conditions, since the kept investigate agent already debugs the work before its PR opens",
+    "a way to hold back a single lane - the owner chose none, and what only the owner can judge already stops the lane before its PR opens"
+  ],
+  "unknown-then": "How often two lanes that merge without a conflict leave main failing its common check, now that no person stands between them.",
+  "retrigger": "Main fails its common check after a lane PR was merged by the farm, or the owner wants to stop a lane PR that the farm has merged.",
+  "confirmation": "`grep -c \"the owner merges it on\" harness/farm/integrate.py` prints 0 once the work of investigation automerge has landed",
+  "provenance": "date=2026-12-04; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-04 「PRが開いたら、investigateのagentが自分のタブでmergeをお願いする?　ってよりも完全automergeを採用したいんだよな。」 and the answers 「1a全部.」, 「2a」, 「3今とおなじでいい」 with 「investigateがデバッグまでやっているんだよね」, and 「4a」; kind=owner-choice"
+}
