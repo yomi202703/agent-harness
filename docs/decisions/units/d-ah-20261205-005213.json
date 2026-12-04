@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261205-005213",
+  "question": "Which implementation specification did the owner adopt?",
+  "choice": "Adopt docs/specs/spec-link.md as the implementation authority; SHA-256 7aa5b93f3f8e59e55b7cba635d1b3a5d46926777c58cd2be672650a82b142317.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-12-05; actor=owner; model=UNKNOWN; basis=進めて; note=spec-link; kind=spec"
+}

@@ -1024,6 +1024,9 @@ def follow_remote(repo, config, also=()):
     # The main session learns of each merged lane before its material goes
     # (docs/specs/escalation.md item 8).
     write_landed(repo, old, main, lanes)
+    # Where the LANDED item is written, the agents of the linked investigations
+    # learn of the landed Spec (docs/specs/spec-link.md item 8).
+    unlinked = tell_linked(repo, old, main, lanes)
     closing = list(dict.fromkeys([*lanes, *also]))
     # Every row whose ending state record this fast-forward brought in leaves
     # with its material (docs/specs/work-placement.md item 3). A row whose
@@ -1038,8 +1041,39 @@ def follow_remote(repo, config, also=()):
     for row in unremoved:
         print(f"row-material: {row}: not removed", flush=True)
     problems = [*problems, *[f"{row}: its material was not removed" for row in unremoved],
-                *install_harness(repo, old)]
+                *unlinked, *install_harness(repo, old)]
     record_followed(repo, main)
+    return problems
+
+
+def merge_of(repo, lane, old, new):
+    """The first-parent commit of old..new that added the lane's close record."""
+    merge = git(repo, "log", "--first-parent", "--diff-filter=A", "--format=%H", f"{old}..{new}",
+                "--", f"{_records().LANES_CLOSED}/").split()
+    return next((commit for commit in reversed(merge)
+                 if lane in closed_by(repo, f"{commit}^", commit)), new)
+
+
+def tell_linked(repo, old, new, lanes):
+    """For each lane whose close came with old..new and whose investigation's
+    Spec `new` holds, tell the agents of the linked investigations; returns the
+    problems. A lane that closed without its Spec landing, as of a dropped row,
+    is told to none."""
+    problems = []
+    for lane in lanes:
+        spec = None
+        try:
+            registry = _load("registry")
+            home = _records().main_checkout(Path(repo)).resolve()
+            row = registry.find(registry.registry_path(repo), lane).row_id
+            spec = next((each.get("spec") for each in _todo_v3().record_rows(repo) if each["id"] == row), None)
+            if not spec or subprocess.run(("git", "-C", str(repo), "cat-file", "-e", f"{new}:{spec}"),
+                                          capture_output=True).returncode:
+                continue
+            import investigation_links
+            problems += investigation_links.tell_landed(home, Path(spec).stem, lane, merge_of(repo, lane, old, new))
+        except Exception as exc:  # The rest of the follow goes on whatever this meets.
+            problems.append(f"{spec or f'lane {lane}'}: the linked investigations were not told of its landing: {exc}")
     return problems
 
 
@@ -1064,11 +1098,7 @@ def write_landed(repo, old, new, lanes):
                 row = registry.find(tree, lane).row_id
             except registry.RegistryError:
                 row = ""
-            # The merge is the first-parent commit of old..new that added the close record.
-            merge = git(repo, "log", "--first-parent", "--diff-filter=A", "--format=%H", f"{old}..{new}",
-                        "--", f"{_records().LANES_CLOSED}/").split()
-            merge = next((commit for commit in reversed(merge)
-                          if lane in closed_by(repo, f"{commit}^", commit)), new)
+            merge = merge_of(repo, lane, old, new)
             identity = hashlib.sha256(json.dumps(["LANDED", lane, merge]).encode()).hexdigest()[:20]
             if identity in known:
                 continue

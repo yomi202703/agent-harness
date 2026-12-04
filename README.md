@@ -327,9 +327,14 @@ raises an ESCALATION holding the text, the reason and whether it may have
 arrived, which stays until it is answered or the wait ends.
 
 The Supervisor sends an investigation's messages to its agent. A review's
-result, a refused adoption and the open lane are each kept in a file of the
-investigation's directory until the agent is free (`idle` or `done`); an agent
+result, a refused adoption, the open lane, a link with another investigation
+(`investigate.py link`) and the landing of a linked investigation's Spec are each
+kept in a file of the investigation's directory until the agent is free (`idle` or `done`); an agent
 that works, waits at a dialog or cannot be read is waited for without a limit.
+For an investigation started with `investigate.py spin-off`, split off from
+another on the owner's word in that one's tab, the session that started it is the
+main session of the investigation it came from, there and wherever this file
+speaks of that session.
 The session that started the investigation is told
 only of a message that did not arrive (the agent is gone, was not seen to start
 on it, or could not be sent), with the file's path and not its text. It is not

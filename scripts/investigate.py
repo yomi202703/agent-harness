@@ -2,6 +2,12 @@
 """Start one live investigate agent in its own herdr tab, carry its
 investigation to a lane, and serve the agent while the lane runs.
 
+An investigation is started by `start`, after the owner's `/investigate NAME` in
+a main session, or by `spin-off`, on the owner's word in the tab of another
+investigation's agent. Its main session is the one that is told of it: the
+session that ran `start`, and for a split-off one the main session of the
+investigation it came from.
+
 `start` runs after the owner's `/investigate NAME` in a repository prepared
 with `scripts/setup_repo.py`. The session passes the typed arguments with
 `--args`. NAME is new: it is refused when `docs/specs/NAME.md` is held by the
@@ -10,6 +16,14 @@ selected main or an open lane. `start` writes the draft Spec
 `brief.md` beside it, and starts the investigate agent the harness/workers way
 (`spawn.py` with the main checkout as its working directory, then the first
 `deliver.py`). The owner then talks to that agent in its tab.
+
+`spin-off --name NAME --new NEW --understanding FILE --words TEXT` with
+`--idea-row ID` or `--summary TEXT` starts investigation NEW as `start` does,
+with NAME's agent's FILE as its understanding, NAME's main session as its own and
+a link with NAME. `link --name NAME --with OTHER [--first WHO]` links two
+investigations of one repository, and `links --name NAME` prints the linked ones
+with where each Spec stands (scripts/investigation_links.py,
+docs/specs/spec-link.md).
 
 The agent, or a main session, sets one of four states with `state --name NAME
 STATE`: `escalation`, `checking`, `approved --words TEXT` or `stopped
@@ -126,6 +140,10 @@ its own or by a row whose event is `*`, which stands for every event the state
 has no row of its own for. Of the rows of one state and event, the first whose
 condition holds applies, and the last one's condition is `otherwise`, or `—`
 when it is the only one.
+A Spec worked in parallel with others describes its own part only. What several
+parts share is defined in the Spec whose work provides it. Another Spec that
+relies on it states only what its own work needs of it, so that it can be built
+and reviewed without the other Spec.
 State each fact once, in the item or table row it belongs to. Elsewhere, refer
 to it by its item number or row id instead of restating it."""
 ROLE = """You are the investigate agent of investigation {name}. You talk with the
@@ -177,6 +195,46 @@ When the owner decides on later work, run `python3 {script} follow-up --name
 `## Follow-ups`. TEXT can be understood without the Spec. Write `## Follow-ups`
 only through this command; `--remove ID` takes an item back.
 
+Another investigation of the repository may be linked with yours: their Specs
+belong together. `python3 {script} links --name {name}` prints the linked ones,
+which of two lands first when that is settled and where each Spec stands now,
+and after them the other investigations, as not linked.
+- When the owner says that your Spec belongs together with another
+  investigation's, link the two: `python3 {script} link --name {name} --with
+  OTHER`, with `--first` and the name of the one of the two that lands first when
+  the owner says which, or `--first none` when the owner takes the order back.
+- When the owner says to make a part in an investigation of its own, split it
+  off: write to a file in `{directory}/` the owner's words on the part and the
+  facts they lean on, out of the conversation in your tab, naming no other row or
+  topic; run `python3 {script} spin-off --name {name} --new NEW --understanding
+  FILE --words TEXT --summary SUMMARY`, TEXT being the owner's words and SUMMARY
+  your summary of the part; and take the part out of your own Spec. A part that
+  has an item in `## Follow-ups` is started from the idea row the item names,
+  with `--idea-row ID` in place of `--summary`; remove that item with `follow-up
+  --remove ID` only after the `spin-off` has started it.
+- From the start of your Spec's adoption on, take nothing out of the Spec for
+  this, an item in `## Follow-ups` included. Split off only what the Spec's
+  `## Scope` does not hold, and tell the owner so when the owner names a part
+  that the Scope holds.
+- Once, before you first run `checking`, read the Specs that `links` prints as
+  not linked. Where one changes what your own Spec changes or relies on, or
+  contradicts it, tell the owner what you found and ask whether to link the two.
+  Link none without the owner's word.
+- Read the linked Specs before you settle something they share with yours, and
+  tell the owner where they contradict it. Change only your own Spec; what is to
+  change in a linked one the owner takes to that one's tab.
+- While a linked Spec that lands first is neither landed nor given up, neither
+  offer the go-ahead nor ask for it. When the owner goes ahead all the same, say
+  that the other has not landed and set `approved` once the owner confirms.
+- A linked Spec is no longer waited for once the owner says that it has been
+  given up, or once the order is taken back or turned round, which the message of
+  the link shows through `links`. When you wait for no other, and the last
+  completed review found nothing in your Spec as it stands, ask for the
+  go-ahead.
+- Before you set `stopped`, name to the owner each linked investigation that has
+  not ended and for which your Spec lands first, and say that the owner has to
+  say in that one's tab that your Spec is given up.
+
 Sort what the owner wants into what a test can decide, what the work must not
 do included, and what only the owner's eye can decide. Show the owner the
 sorting, and write the list of `## Judged by the owner` after the owner agrees.
@@ -215,7 +273,7 @@ Set a state at the end of the turn, decided from what you tell the owner in it:
 a turn that asks the owner anything, a request to confirm or an offer to change
 something included, ends in `escalation`.
 
-A message that begins with `[review] ` says what to do.
+A message that begins with `[review] ` or `[link] ` says what to do.
 
 When the lane opens, your tab stays until the lane closes, and you are then the
 lane's kept agent. Messages that begin with `[lane] ` say what to do."""
@@ -362,7 +420,9 @@ def row_failures(root, row):
     return [{k: on_main[f][k] for k in ("id", "premise", "broke")} for f in named]
 
 
-def brief_text(name, spec, understanding, failures=(), linked=()):
+def brief_text(name, spec, understanding, failures=(), linked=(), parent=None):
+    """The start brief. `parent` names the investigation this one was split off
+    from, whose agent wrote the understanding."""
     role = (ROLE.replace("{script}", str(Path(__file__).resolve()))
             .replace("{directory}", f"_dev/explore/{name}")
             .replace("{decisions}", str(Path(__file__).resolve().with_name("new_decision.py")))
@@ -370,7 +430,17 @@ def brief_text(name, spec, understanding, failures=(), linked=()):
     started = ("\n\n# The failure records this work started from\n" + failures_text(failures).rstrip("\n")
                if failures else "")
     inputs = "".join(f"\n- {path}" for path in linked) or "\n- (nothing was linked)"
-    return ("# The main session's understanding\n\n" + understanding.rstrip("\n") + started
+    if parent is None:
+        opening = "# The main session's understanding\n\n" + understanding.rstrip("\n")
+    else:
+        import investigation_links
+        opening = (f"# The understanding from the agent of investigation {parent}\n\n"
+                   f"This investigation was split off from investigation {parent} on the owner's word in that "
+                   "agent's tab. What follows comes from that agent, not from the main session: the owner's words "
+                   "on this part and the facts they lean on.\n\n" + understanding.rstrip("\n")
+                   + f"\n\n# The link with investigation {parent}\n\n"
+                   + investigation_links.link_message(name, parent))
+    return (opening + started
             + "\n\n# Your role\n\n" + role + "\n\n# Linked inputs\n\n" + LINK_RULES + "\n" + inputs
             + "\n\n# Writing the Spec\n\n" + SPEC_RULES
             + "\n\n# The checklist\n\n" + barecheck.checklist() + "\n")
@@ -530,7 +600,9 @@ def stopping_rows(root):
     return found
 
 
-def start(args, root):
+def starting_checks(root):
+    """The refusals of a start that concern the repository and the session;
+    returns the investigate agent's choice."""
     import repo_policy
     config = root / repo_policy.CONFIG
     if not config.exists() and not config.is_symlink():
@@ -539,7 +611,6 @@ def start(args, root):
     if os.environ.get("HERDR_ENV") != "1":
         raise Refused("start must run inside a herdr pane (HERDR_ENV=1), as the harness/workers scripts do")
     herdr_modules()
-    from _worktree import WorktreeError, declared_links
     # The investigate choice, as committed on the local main of this checkout.
     # Refused here, before anything is made, when it is not offered.
     try:
@@ -547,24 +618,32 @@ def start(args, root):
         providers.require_offered("investigate", choice)
     except providers.ChoiceRefused as exc:
         raise Refused(str(exc))
-    launch = agent_launch(choice)
-    # NAME is the first word of the owner's /investigate arguments as the
-    # session passes them (docs/specs/discard-words.md item 4).
-    words = args.args.split()
-    name = herdr_name(component(words[0] if words else ""))
+    return choice
+
+
+def new_name(root, word):
+    """NAME of a new investigation, which has no directory yet."""
+    name = herdr_name(component(word))
     directory = run_path(root, name)
     if directory.exists() or directory.is_symlink():
         raise Refused("investigation NAME already exists")
-    # FILE is outside _dev/explore/NAME/, which does not exist yet.
-    understanding = args.understanding.read_text(encoding="utf-8")
+    return name
+
+
+def idea_of(root, identity):
+    """The idea row an investigation starts from."""
     rows = records.current_rows(root)
-    idea = next((row for row in rows if row.get("id") == args.idea_row and row.get("status") == "idea"), None)
+    idea = next((row for row in rows if row.get("id") == identity and row.get("status") == "idea"), None)
     if idea is None:
-        raise Refused(f"{args.idea_row} is not an idea row")
-    if args.idea_row in (leaving := stopping_rows(root)):
-        raise Refused(f"the material of investigation {leaving[args.idea_row]} of {args.idea_row} is still "
+        raise Refused(f"{identity} is not an idea row")
+    if identity in (leaving := stopping_rows(root)):
+        raise Refused(f"the material of investigation {leaving[identity]} of {identity} is still "
                       "being removed")
-    failures = row_failures(root, idea)
+    return idea
+
+
+def free_name(root, name):
+    """Refuse a name whose Spec, branch or worktree already exists."""
     main = selected_main(root)
     if refusal := held_name(root, name, main):
         raise Refused(refusal)
@@ -574,11 +653,36 @@ def start(args, root):
         raise Refused(f"branch {branch} already exists")
     if worktree.exists() or worktree.is_symlink():
         raise Refused(f"{worktree} already exists")
+
+
+def start(args, root):
+    import investigation_links
+    choice = starting_checks(root)
+    # NAME is the first word of the owner's /investigate arguments as the
+    # session passes them (docs/specs/discard-words.md item 4).
+    words = args.args.split()
+    name = new_name(root, words[0] if words else "")
+    # FILE is outside _dev/explore/NAME/, which does not exist yet.
+    understanding = args.understanding.read_text(encoding="utf-8")
+    failures = row_failures(root, idea_of(root, args.idea_row))
+    investigation_links.read(root)
+    free_name(root, name)
+    return launch(root, name, args.idea_row, understanding, failures, choice, starting_session())
+
+
+def launch(root, name, idea_row, understanding, failures, choice, session, parent=None, words=None):
+    """Make the investigation's directory and start its agent. `parent` names
+    the investigation it is split off from, `words` the owner's words then, and
+    `session` is its main session."""
+    import investigation_links
+    from _worktree import WorktreeError, declared_links
     try:
         linked = [p.rstrip("/") for p in declared_links(root) if (root / p.rstrip("/")).exists()]
     except (WorktreeError, OSError):
         linked = []
-    session = starting_session()
+    # A link left by an ended investigation of this name goes first (T7).
+    investigation_links.drop_name(root, name)
+    directory = run_path(root, name)
     # deliver.py writes the start brief beside the report, in a private directory.
     directory.mkdir(parents=True, mode=0o700)
     (directory / "herdr").mkdir(mode=0o700)
@@ -587,29 +691,110 @@ def start(args, root):
     ledger, report = directory / "herdr/ledger.json", directory / "report.md"
     relative = draft.relative_to(root).as_posix()
     status = {"state": "running", "spec": f"docs/specs/{name}.md", "draft": relative, "started_at": now(),
-              "idea_row": args.idea_row, **choice, **session, "agent_state": "escalation"}
+              "idea_row": idea_row, **choice, **session, "agent_state": "escalation"}
+    if parent is not None:
+        status["spin_off"] = {"from": parent, "words": words}
     write_json(directory / "status.json", status)
+
+    def record(**changes):
+        # A link or a landing may have kept a message since the file was made.
+        with investigation_lock.locked(directory):
+            write_json(directory / "status.json", {**read_json(directory / "status.json"), **changes})
+
     herdr = {"ledger": str(ledger), "report": str(report)}
     try:
+        origin = []
+        if parent is not None:
+            # Before the agent gets its start brief (T3). The tab's ledger entry
+            # names the main session, not the agent that runs this.
+            investigation_links.add(root, parent, name)
+            origin = ["--origin", f"{session['runtime']}:{session['session']}"]
         spawned = herdr_call("spawn.py", [
             "--name", name, "--created-file", str(ledger), "--report", str(report),
-            "--cwd", str(root), *launch], root)
+            "--cwd", str(root), *origin, *agent_launch(choice)], root)
         herdr.update(tab_id=spawned.get("tab_id"), pane_id=spawned.get("pane_id"),
                      attempt_id=spawned["attempt_id"])
         # spec_guard knows the agent's session from the ledger this names, so
         # record it before the launch.
-        status["herdr"] = herdr
-        write_json(directory / "status.json", status)
+        record(herdr=herdr)
         brief = directory / "brief.md"
-        brief.write_text(brief_text(name, relative, understanding, failures, linked), encoding="utf-8")
+        brief.write_text(brief_text(name, relative, understanding, failures, linked, parent), encoding="utf-8")
         herdr_call("deliver.py", ["--target", name, "--created-file", str(ledger),
                                   "--text-file", str(brief)], root)
         bind_session(str(ledger), herdr["attempt_id"], rebind=False)
-    except Refused as exc:
-        write_json(directory / "status.json", {**status, "state": "failed", "failed": str(exc),
-                                               "herdr": herdr})
+    except (ValueError, OSError) as exc:
+        record(state="failed", failed=str(exc), herdr=herdr)
         raise
     return {"directory": str(directory), "name": name, "spec": str(draft), **herdr, "linked": linked}
+
+
+def spin_off(args, root):
+    """Split a part off investigation `--name` into investigation `--new`, on the
+    owner's word in that agent's tab (docs/specs/spec-link.md items 3 and 4).
+    What is refused is refused before a row is recorded."""
+    import investigation_links
+    import investigation_states
+    import todo_v3
+    parent = component(args.name)
+    words = args.words.strip()
+    if not words:
+        raise Refused("spin-off needs --words TEXT, the owner's words")
+    choice = starting_checks(root)
+    name = new_name(root, args.new)
+    understanding = args.understanding.read_text(encoding="utf-8")
+    investigation_links.read(root)
+    status = investigation_links.live(root, parent)
+    if status is None:
+        raise Refused(f"investigation {parent!r} does not exist or has ended")
+    who = investigation_states.origin(root, status)
+    if not who.get("session") or who.get("runtime") not in ("claude", "codex"):
+        raise Refused(f"investigation {parent!r} has no main session")
+
+    def untaken(identity):
+        for other in investigation_links.names(root):
+            held = investigation_links.live(root, other)
+            if held is not None and held.get("idea_row") == identity:
+                raise Refused(f"{identity} is the idea row of investigation {other}, which has not ended; a part of "
+                              "such a row is given with --summary, in words of its own")
+
+    summary, failures = None, []
+    if args.idea_row is not None:
+        failures = row_failures(root, idea_of(root, args.idea_row))
+        untaken(args.idea_row)
+    else:
+        summary = args.summary
+        if not summary.strip():
+            raise Refused("--summary needs a text")
+        # `idea` records no second row of one text: it gives the one there is.
+        for row in records.current_rows(root):
+            if row.get("status") == "idea" and todo_v3.idea_text(row)[1] == summary:
+                failures = row_failures(root, idea_of(root, row["id"]))
+                untaken(row["id"])
+    free_name(root, name)
+
+    identity = args.idea_row
+    try:
+        if summary is not None:
+            with todo_v3.record_checkout(root) as tree:
+                known = {row["id"] for row in records.current_rows(tree)}
+                identity = todo_v3.idea(tree, summary)["id"]
+                landing = todo_v3.land_row(root, tree)
+            print(json.dumps(landing, ensure_ascii=False), file=sys.stderr)
+            if not landing.get("landed") and identity not in known:
+                raise Refused(f"the row did not land: {landing.get('reason')}")
+            if not any(row.get("id") == identity and row.get("status") == "idea"
+                       for row in records.current_rows(root)):
+                raise Refused(f"the main checkout does not hold the row: {landing.get('main_not_followed')}")
+        result = launch(root, name, identity, understanding, failures, choice, who, parent, words)
+    except Exception as exc:  # A recorded row is named whatever failed after it.
+        if summary is None or identity is None:
+            raise
+        if run_path(root, name).is_dir():
+            raise Refused(f"idea row {identity} was recorded; {name} failed to start: {exc}") from exc
+        raise Refused(f"idea row {identity} was recorded and {name} was not started: {exc}. Once the main checkout "
+                      f"holds the row, give the same command with `--idea-row {identity}` in place of "
+                      "`--summary`") from exc
+    return {**result, "idea_row": identity, "message": investigation_links.link_message(parent, name)}
 
 
 @contextmanager
@@ -847,6 +1032,17 @@ def main(argv=None):
         added.add_argument("--name", required=True)
         return added
 
+    p = command("spin-off")
+    p.add_argument("--new", metavar="NEW", required=True)
+    p.add_argument("--understanding", type=Path, required=True)
+    p.add_argument("--words", metavar="TEXT", required=True)
+    group = p.add_mutually_exclusive_group(required=True)
+    group.add_argument("--idea-row", metavar="ID")
+    group.add_argument("--summary", metavar="TEXT")
+    p = command("link")
+    p.add_argument("--with", dest="other", metavar="OTHER", required=True)
+    p.add_argument("--first", metavar="NAME")
+    command("links")
     command("tell").add_argument("--text", required=True)
     command("report")
     p = command("state")
@@ -878,6 +1074,11 @@ def main(argv=None):
         failed = False
         if args.mode == "start":
             result = start(args, root)
+        elif args.mode == "spin-off":
+            result = spin_off(args, root)
+        elif args.mode in ("link", "links"):
+            import investigation_links
+            result = getattr(investigation_links, args.mode)(args, root)
         elif args.mode == "state":
             result = state(args, root)
         elif args.mode == "tell":

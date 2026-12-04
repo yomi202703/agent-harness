@@ -301,8 +301,20 @@ def handed_items(previous, record):
     return [row for row in rows if row["id"].startswith(prefix)]
 
 
+def linked_specs(args):
+    """The Specs linked with the lane's investigation, for the task of its writer
+    and reviewer (docs/specs/spec-link.md item 5); "" when there is none. The
+    investigation has the name of the row's Spec."""
+    spec = next((row.get("spec") for row in queue_rows(args.worktree) if row.get("id") == args.row), None)
+    if not spec:
+        return ""
+    import investigation_links
+    home = S.V3.records.main_checkout(Path(args.worktree)).resolve()
+    return investigation_links.worker_text(home, Path(spec).stem)
+
+
 def task_text(args, previous, record):
-    text = assignment(args) + QUOTATION
+    text = assignment(args) + QUOTATION + linked_specs(args)
     rejoin = latest_rejoin(previous, record)
     if rejoin and not joined_main(args.worktree, rejoin["main"], head_of(args.worktree)):
         text += ("\nRejoin main in this lane worktree: merge commit " + rejoin["main"]

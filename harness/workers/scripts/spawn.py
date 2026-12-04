@@ -10,6 +10,9 @@ A run spawned into a farm lane (`--worktree`, or a `--cwd` inside one)
 records the lane on its entry, and scratch.py removes its scratch when the
 lane closes.
 
+`--origin RUNTIME:SESSION` names the entry's origin, for a run started on behalf
+of a session other than the caller (`investigate.py spin-off`).
+
 `--write` makes the worker a writer: it runs in a worktree of its own
 (`_worktree.py`), passed in with `--worktree` (a farm lane, which this script
 never cuts), or cut here from HEAD on a `deleg/*` branch. The worktree
@@ -179,6 +182,7 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
     parser.add_argument("--report", default=None)
     parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS)
     parser.add_argument("--start-now", action="store_true")
+    parser.add_argument("--origin", default=None, metavar="RUNTIME:SESSION")
     args = parser.parse_args(own)
     C.set_trace_path(args.created_file)
     C.begin()
@@ -348,6 +352,8 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
         # row's origin is the row's own, and a legacy row without one has none
         # (an unknown origin is never guessed, item 12).
         origin = row_origin(row) if row is not None else started_by
+        if args.origin is not None:
+            origin = args.origin
         entry = {
             "provider": args.kind,
             "tab_id": tab_id,
