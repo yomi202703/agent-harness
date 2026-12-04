@@ -308,6 +308,31 @@ def limit_reset(read):
     return max(resets) if resets else None
 
 
+# Why a kept agent's item is the main session's, by the case its record holds
+# (docs/specs/notice-route.md item 6).
+AGENT_CASES = {
+    'gone': '{what} did not arrive: the agent is gone.',
+    'unsent': '{what} did not arrive: it could not be sent.',
+    'unstarted': '{what} was sent, and the agent was not seen to start on it; its tab shows whether it arrived.',
+    'silent': 'The agent ended its turns without answering it.',
+    'step': 'The step carrying it to the agent failed.',
+}
+
+
+def agent_case(notice):
+    record = notice['record']
+    try:
+        sys.path.append(str(ROOT / 'scripts'))
+        import records
+        home = records.main_checkout(Path(notice['repository']))
+        item = kept_agent.load(home, record['lane'])['items'][record['id']]
+    except Exception:
+        item = {}
+    what = 'A result of its lane tests' if item.get('undelivered_result') else 'It'
+    case = AGENT_CASES.get(item.get('case'), '')
+    return f' It was for the investigate agent of {record["kept"]} first. {case.format(what=what)}'.rstrip()
+
+
 def handoff(notice, destination):
     record = notice['record']
     # Only a recorded origin naming this destination is an admission (item 11).
@@ -316,8 +341,7 @@ def handoff(notice, destination):
     # Quoted, so a path or id with shell words stays one argument (item 14).
     command = shlex.join(['python3', f'{ROOT}/harness/supervisor/supervisor.py', 'show', notice['key']])
     if record.get('kept'):
-        ownership += (f' It went to the investigate agent of {record["kept"]} first, which did not answer it: '
-                      'this session answers it in that agent\'s place.')
+        ownership += f'{agent_case(notice)} This session answers it in that agent\'s place.'
     return (f'The agent-harness Supervisor sends this request to this session.{ownership}\n'
             f'Notice key: {notice["key"]}; type: {record.get("type")}; recipient: {record.get("recipient", "owner")}.\n'
             f'In this turn, run `{command}` to read the request. Then, if the recipient is the owner, '

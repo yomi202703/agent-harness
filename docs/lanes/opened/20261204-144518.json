@@ -1,0 +1,11 @@
+{
+  "lane": "131525-1",
+  "worktree": "~/harness/investigate-notice-route",
+  "contract": "contracts/131525-1.toml",
+  "contract_sha256": "7fa19fc89ef52de84ea01d2e794ce121ab70270be31761ad27caef312cceb32f",
+  "base_commit": "8770234b207fbbe85f8b3956cd7f695d7352d553",
+  "opened_at": "2026-12-04T05:45:18Z",
+  "row_id": "t-ah-20261204-131525",
+  "spec": "docs/specs/notice-route.md",
+  "admitted": "9b3f1d7a3a8e1a3ead88abdb3e805c3665a1536e"
+}

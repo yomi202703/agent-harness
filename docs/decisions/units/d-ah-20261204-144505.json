@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261204-144505",
+  "question": "Which implementation specification did the owner adopt?",
+  "choice": "Adopt docs/specs/notice-route.md as the implementation authority; SHA-256 34e8f6cd37a4a86487eec9f835aadb10d0e5bbe5ee05e0f9f974adbf48847ce5.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-12-04; actor=owner; model=UNKNOWN; basis=進めて; note=notice-route; kind=spec"
+}

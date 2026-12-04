@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261204-150452",
+  "premise": "Putting a fake herdr first on PATH makes the harness/workers scripts call it instead of the real herdr.",
+  "source": "UNKNOWN",
+  "broke": "An exploration script with a fake herdr on PATH, run inside a herdr pane that sets HERDR_BIN_PATH, left the fake's call log empty; `_common.HERDR_BIN` is `os.environ.get(\"HERDR_BIN_PATH\") or \"herdr\"`, so its agent get and agent list reads went to the real herdr.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-04; actor=claude-sonnet-5-5; model=claude-sonnet-5-5; kind=testing; observed=2026-12-04; git=90ccda997@investigate-notice-route; run=notice-route lane 131525-1 exploration"
+}

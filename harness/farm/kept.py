@@ -251,6 +251,21 @@ def close_tab(main: Path, name: str) -> str | None:
     return None
 
 
+def end_investigation(main: Path, name: str, **changes) -> None:
+    """Change the investigation's status under its lock, ending its kept
+    messages: nobody is told of what was not sent (docs/specs/notice-route.md,
+    row T6)."""
+    sys.path.append(str(ROOT / "scripts"))
+    import investigation_states as states
+    directory = investigation(main, name)
+    with states.I.investigation_lock.locked(directory, missing_ok=True) as held:
+        status = status_of(main, name) if held is not None else {}
+        if status:
+            states.end_messages(status)
+            status.update(changes)
+            states.I.write_json(directory / "status.json", status)
+
+
 def end(main: Path, lane: str) -> str | None:
     """The lane closes (rows T15, T23, T55, T71): end a test run, close the
     agent's tab and end the states. Returns why the tab was left open."""
@@ -259,15 +274,11 @@ def end(main: Path, lane: str) -> str | None:
         return None
     stop_test_run(main, lane)
     name = data["investigation"]
+    # Before the tab closes, so no watcher takes the agent for gone.
+    end_investigation(main, name)
     problem = close_tab(main, name)
     shutil.rmtree(investigation(main, name) / "lane-tests", ignore_errors=True)
-    status_file = investigation(main, name) / "status.json"
-    status = status_of(main, name)
-    if status:
-        status["agent_state"] = "ended"
-        temporary = status_file.with_suffix(".json.tmp")
-        temporary.write_text(json.dumps(status, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        temporary.replace(status_file)
+    end_investigation(main, name, agent_state="ended")
     with locked(main, lane) as current:
         if current:
             current.update(tests="ended", stop="ended", hold=None)

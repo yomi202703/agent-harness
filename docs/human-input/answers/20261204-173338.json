@@ -1,0 +1,5 @@
+{
+  "input": "7599376773d1dc03d6dc",
+  "answer": "The lane tests are made and pass: 4 of 4 entries (42 tests) on 3ec543dc4, in _dev/explore/notice-route/lane-tests/ with their list tests.json. No failure is left to sort, and the Spec is unchanged. They run the lane's real deliver.py, investigate.py (watch, state, tell, opened, item) and supervisor.py serve against a fake herdr and a temporary repository, registry and home. They cover items 1 to 6 and the state table. Ten deliberate defects put into clones of the lane were each caught. Not covered: a real Claude Code agent in a real herdr tab receiving a message from a resident Supervisor with this code. Go on and open the PR.",
+  "closed_at": "2026-12-04T17:33:37.995438+09:00"
+}

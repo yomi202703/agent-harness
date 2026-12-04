@@ -1,0 +1,17 @@
+{
+  "id": "t-ah-20261204-131525",
+  "spec": "docs/specs/notice-route.md",
+  "status": "open",
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-12-04: Separate what reaches the main session from what reaches an investigation's agent, and stop false notices. Owner, 2026-12-04, after review results of investigations reached the main session as \"did not get this message\" although each agent had them: 「よくないな。色々変な誤報が来るのは。あなたに来るべきものとinvestigateに来るべきものってのを切り分けきれていない。」 (It is not good that odd false notices come. What should reach you and what should reach the investigation is not fully separated.)\n\nFacts of 2026-12-04:\n- A review's result is for the investigation's agent. `notify` in scripts/investigate.py sends the whole result to the main session whenever deliver.py exits non-zero.\n- harness/workers/scripts/deliver.py exits with `delivery_unconfirmed` (\"agent remains done from its prior turn; no re-prompt sent\") when the prompt was sent (`prompt_sent` true) to an agent that was `done` and no change of state was seen in the wait. That is \"not confirmed\", and the notice words it as \"did not get this message\".\n- Seen four times that day, for investigations unused-code (twice), relation-auto and worker-alive. Each time the agent's pane showed the message as its prompt and the agent working on it or done with it. Why the change of state was not seen in time is not known.\n- Other notices to the main session that carry or concern an agent's message: harness/farm/lane_agent.py (the lane's opening), scripts/investigation_states.py (an agent that stopped under the owner's approval, a review whose process is gone). docs/specs/keep-investigate.md sends a lane's items to the kept agent first and to the main session when the agent does not answer.",
+  "summary_date": "2026-12-04",
+  "merged_from": [
+    "t-ah-20261204-131449"
+  ],
+  "failures": [
+    "f-ah-20261204-124051"
+  ],
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude"
+}
