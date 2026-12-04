@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261204-170043",
+  "question": "When a decision changes an earlier one, who links the two, and how does a reader of the earlier decision learn that a newer one exists?",
+  "choice": "The agent that records the new decision links it to the earlier one in the same `new_decision.py unit` run. That run marks the replaced unit with `\"relation\": true`, the one change made to a record once written, and `show` names the newer one. A Spec does not say which decisions it changes, and no live file has to name the newer decision beside a citation of the older one, so scripts/check_superseded_citations.py is gone. The start brief of the investigate agent again tells it, in short, to record decisions when the owner makes them, and to tell the owner and wait when a record does not land.",
+  "rejected": [
+    "a section of the Spec that says which decisions it replaces - the owner holds that a Spec says nothing of changes to decisions, which are made during the investigation",
+    "the newer decision's id written beside each citation of the older one, held by a check - the owner holds that the relation is what answers for an older decision, and does not accept replacing the citation"
+  ],
+  "unknown-then": "Whether agents write the relation each time a decision changes an earlier one; a missing one fails no check and shows only when two unlinked units answer one question differently.",
+  "retrigger": "Two units with no relation between them are found to answer one question differently, or a lane stops over a relation or over a citation of an earlier decision.",
+  "confirmation": "`test ! -e scripts/check_superseded_citations.py`",
+  "provenance": "date=2026-12-04; actor=owner; model=claude-opus-5-5; basis=docs/specs/relation-auto.md and the owner's words there of 2026-12-03 and 2026-12-04, and 「2OK」 to recording this right after the landing (row t-ah-20261204-142631); kind=owner-choice"
+}

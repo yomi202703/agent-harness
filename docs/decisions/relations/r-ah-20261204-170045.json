@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261204-170045",
+  "subject": "d-ah-20261204-170043",
+  "type": "supersedes",
+  "object": "d-ah-20260920-123138",
+  "description": "Its refusal of every change to an existing record now passes one: the mark `\"relation\": true` that new_decision.py adds to a replaced unit. Its allocation of ids stands.",
+  "extent": "partial",
+  "provenance": "date=2026-12-04; actor=owner; model=claude-opus-5-5; basis=docs/specs/relation-auto.md and the owner's words there of 2026-12-03 and 2026-12-04, and 「2OK」 to recording this right after the landing (row t-ah-20261204-142631); kind=owner-choice"
+}
