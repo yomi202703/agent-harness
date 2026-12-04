@@ -1,0 +1,11 @@
+{
+  "id": "t-ah-20261204-121208",
+  "spec": "docs/specs/relation-auto.md",
+  "status": "open",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Have decision relations, and the way a reader gets from a replaced decision to its successor, produced mechanically instead of written by hand. Split from t-ah-20261203-142147, which keeps its other subjects (refusing a rewrite or deletion of a committed record, and whether contracts/ should exist). Owner, 2026-12-03, after lane 104611-1 asked to add its new decision's id to a comment: 「いや、古いやつはrelationで対応するもので、置き換えるという機能はあんまり納得できない。」, 「書く、というのがよくないな。本来機械的に書かれるはずなのに」; 2026-12-04, choosing to run several ideas at once: 「まあたくさん並列でやるか」. Facts (2026-12-04): relations are written one by one through scripts/new_decision.py; scripts/check_superseded_citations.py fails the common check on a live file citing a superseded decision without its successor, and the successor's id is then added by hand. On 2026-12-03 lanes 104611-1 and 225709-1 failed the common check this way (f-ah-20261203-135732, f-ah-20261203-141949, f-ah-20261203-190354). By id, December holds 34 units and 61 relations, so the 2026-12-02 count of relations being rarely written no longer describes the ledger.",
+  "summary_date": "2026-12-04",
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude"
+}

@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261115-025441",
+  "relation": true,
   "question": "How do the arguments of the owner's `/investigate NAME`, `/adopt NAME` and `/barecheck NAME` reach the tools, now that no tool reads a Claude Code session transcript to establish that a text came from the owner?",
   "choice": "The session passes them as typed: `scripts/investigate.py start --args TEXT` and `adopt --args TEXT` take the owner's `/investigate` and `/adopt` arguments, NAME being TEXT's first word and `yolo` after it making the investigation or the row yolo; `todo_v3.py admit --investigation NAME --adopt-args TEXT` records `/adopt TEXT` as the admission's basis; `investigate.py idle --name NAME` takes no transcript. Nothing in `scripts/todo_v3.py` or `scripts/investigate.py` reads a transcript. That only the owner starts an investigation, an adoption or a bare check is stated by the skills, not checked by code; that `admit` refuses a new Spec without a completed investigation still stands.",
   "rejected": [

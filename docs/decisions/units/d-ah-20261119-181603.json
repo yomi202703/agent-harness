@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261119-181603",
+  "relation": true,
   "question": "What reasoning effort should Codex use for every stage of the investigation and lane workflow?",
   "choice": "Use high effort for the investigation agent, its bare checks, lane writers and reviewers, and lane outside reviews. Codex-ops selects high for the two read-only review entry points and for herdr workers. Other Codex exec dispatches use medium.",
   "rejected": "UNKNOWN",

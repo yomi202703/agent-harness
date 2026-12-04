@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261129-130335",
+  "relation": true,
   "question": "Does the investigate agent's start brief explain the bare check, how to handle its messages, how to record decisions, and how to find the Markdown files of replaced behaviour?",
   "choice": "No. scripts/investigate.py drops OWNER_CHECKS (both its sentences), the paragraph on handling a message that begins with the bare check's prefix, the paragraph on recording decision units, relations and failures with new_decision.py and land_records.py, and the sentence on inspecting the repository for Markdown files of replaced behaviour. Nothing replaces them, and the brief does not say what a review message is.",
   "rejected": [

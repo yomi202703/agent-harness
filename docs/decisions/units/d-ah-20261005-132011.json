@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261005-132011",
+  "relation": true,
   "question": "(narrows d-ah-20261005-104528, whose ports were to be filled \"by LLM functions in later phases\") Should the rika-chan ports be replaced by headless LLM functions (Phase C of the script design), with Phase D measuring their disagreement before auto-apply?",
   "choice": "No. Phase C and Phase D are removed from `_dev/plan/rika-chan-script-design.md`. Every port stays filled by the in-session agent, and rika.py no longer describes a later LLM filler. The effort goes to candidate precision instead (the generators decide what the port is asked to read).",
   "rejected": [

@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261018-042133",
+  "relation": true,
   "question": "In the herdr-ops round loop, what do the fixing reviewer and the outside check (bare Opus and ChatGPT) each look for?",
   "choice": "The fixing reviewer stays as it is: it searches the changed sites and the paths they reach thoroughly (grep), fixes what it finds, and looks elsewhere only if it chooses. The outside check, bare Opus and ChatGPT alike, is given both jobs, spec verification and bug finding, because it reads the whole material. It checks three directions: spec to code (the required behaviour is there), code to spec (no behaviour was added that the spec does not lead to), and code to existing behaviour (nothing working was broken). It cites the spec and the code for each finding, and does not reject internal code only because the spec does not name it.",
   "rejected": [

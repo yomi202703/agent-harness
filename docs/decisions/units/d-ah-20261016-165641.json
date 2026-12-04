@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261016-165641",
+  "relation": true,
   "question": "The ChatGPT outside check has not completed once on 2026-10-16 (n=6 failures: a send record that expires before a long insertion ends, and the drafts it strands), and a round moved to a new directory to reach an odd, bare-Opus loop round loses the previous round's open items. How do rounds keep their open items while ChatGPT is broken?",
   "choice": "`HERDR_OPS_OUTSIDE=opus` in the round's environment holds every loop round's outside check on bare Opus; unset keeps the odd/even order of d-ah-20261010-161500 R2, and any other value stops the check. It is set only until the chatgpt-app send is fixed.",
   "rejected": [

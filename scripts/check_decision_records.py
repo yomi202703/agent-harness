@@ -1,6 +1,13 @@
 #!/usr/bin/env python3
 """Validate per-unit decision records and independent relation records.
 
+A record is written once. The one change made to a record afterwards is the
+mark of a replaced unit, `"relation": true` on a line of its own after the
+unit's `id`, which new_decision.py writes (docs/specs/relation-auto.md
+item 2). A unit may hold `relation` only as that JSON value and only when a
+`supersedes` relation has it as its object; a replaced unit without the mark
+is not reported.
+
 Scope is only docs/decisions/units/ and docs/decisions/relations/. Frozen prose
 ADRs under docs/decisions/ are out of scope by captain decision.
 
@@ -205,6 +212,42 @@ def place_message(kind: str, place: str) -> str:
             "path is in the code that makes or removes it)")
 
 
+# The mark of a replaced unit (docs/specs/relation-auto.md item 2).
+MARK_FIELD = "relation"
+_ID_LINE_RE = re.compile(r'^([ \t]*)"id"[ \t]*:[ \t]*"[^"\\\n]*"[ \t]*,[ \t]*(\r?\n)', re.M)
+
+
+def marked_text(text: str) -> str | None:
+    """`text`, a unit's `.json` file, with the mark on a line of its own after
+    the line of its `id` and no other line changed; None when the unit already
+    holds the field or the text has no such line to put it after."""
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return None
+    found = _ID_LINE_RE.search(text)
+    if not isinstance(data, dict) or MARK_FIELD in data or found is None:
+        return None
+    indent, newline = found.groups()
+    marked = f'{text[:found.end()]}{indent}"{MARK_FIELD}": true,{newline}{text[found.end():]}'
+    keys = list(json.loads(marked))
+    return marked if keys.index(MARK_FIELD) == keys.index("id") + 1 else None
+
+
+def _adds_only_the_mark(root: Path, rel: str) -> bool:
+    """Whether what is staged for `rel` is its text at HEAD with the mark added
+    and its file mode unchanged."""
+    if _git_out(root, "diff", "--cached", "--summary", "--", rel) != "":
+        return False  # a mode change, or a file HEAD does not hold
+    texts = []
+    for revision in (f"HEAD:{rel}", f":{rel}"):
+        done = subprocess.run(("git", "-C", str(root), "show", revision), capture_output=True, check=False)
+        if done.returncode != 0:
+            return False
+        texts.append(done.stdout.decode("utf-8", errors="replace"))
+    return marked_text(texts[0]) == texts[1]
+
+
 def _git_out(cwd: Path, *args: str) -> str | None:
     try:
         done = subprocess.run(("git", "-C", str(cwd), *args),
@@ -360,7 +403,8 @@ def _staged_unit_names() -> set[str]:
     """Basenames of decision unit files currently staged in git.
 
     Empty when not in a git tree or when the index has no unit paths. The
-    numeric gate is forward-only: it never sweeps the whole existing tree.
+    numeric gate is forward-only: it never sweeps the whole existing tree, and
+    a unit whose staged change only adds the mark is an existing one.
     """
     try:
         proc = subprocess.run(
@@ -373,13 +417,14 @@ def _staged_unit_names() -> set[str]:
         return set()
     if proc.returncode != 0:
         return set()
+    root = _repo_root()
     names: set[str] = set()
     for line in proc.stdout.splitlines():
         rel = line.strip().replace("\\", "/")
         if not rel.endswith((".md", ".json")):
             continue
         parts = rel.split("/")
-        if len(parts) >= 2 and parts[-2] == "units":
+        if len(parts) >= 2 and parts[-2] == "units" and not (root and _adds_only_the_mark(root, rel)):
             names.add(parts[-1])
     return names
 
@@ -401,7 +446,8 @@ def _repo_root() -> Path | None:
 
 
 def _staged_rewrites(units_dir: Path, relations_dir: Path) -> list[Issue]:
-    """Staged modifications and deletions of records that already exist.
+    """Staged modifications and deletions of records that already exist, other
+    than a change that adds the mark to a unit and changes nothing else.
 
     The ledger is append-only, so a record is written once and never edited:
     a change to an existing file is either a rewrite of settled history or the
@@ -445,6 +491,8 @@ def _staged_rewrites(units_dir: Path, relations_dir: Path) -> list[Issue]:
         # `migrate` removes a markdown record once its `.json` file holds it
         # (docs/specs/decisions-json.md item 2); that removal is no rewrite.
         if status.startswith("D") and path.suffix == ".md" and path.with_suffix(".json").is_file():
+            continue
+        if status == "M" and label == "unit" and path.suffix == ".json" and _adds_only_the_mark(root, rel):
             continue
         issues.append(
             Issue(
@@ -615,6 +663,10 @@ def load_json_record(path: Path) -> tuple[ParsedRecord | None, list[Issue]]:
     fields: dict[str, str] = {}
     body_lines: list[tuple[int | None, str]] = []
     for name, value in data.items():
+        # The mark; validate_tree judges where it may stand.
+        if name == MARK_FIELD and value is True:
+            fields[name] = "true"
+            continue
         if name == "rejected" and isinstance(value, list):
             if not all(isinstance(item, str) for item in value):
                 issues.append(Issue(path, "field 'rejected' must be a string or an array of strings"))
@@ -1079,6 +1131,8 @@ def validate_tree(
                                 f"one of: {', '.join(EXTENTS)}",
                                 line=record.field_lines.get("extent")))
         issues.extend(_check_id_shape(record, RELATION_ID_RE, "r-<namespace>-"))
+        if record.raw is not None and record.raw.get(MARK_FIELD) is True:
+            issues.append(Issue(record.path, f"field '{MARK_FIELD}' must be a string"))
         rel_type = record.fields.get("type")
         if rel_type is not None and rel_type != "":
             if rel_type == UNKNOWN:
@@ -1144,6 +1198,18 @@ def validate_tree(
             )
         else:
             seen[record_id] = record.path
+
+    replaced = {r.fields.get("object") for r in relations if r.fields.get("type") == "supersedes"}
+    for record in units:
+        if MARK_FIELD not in record.fields:
+            continue
+        if record.raw is None or record.raw[MARK_FIELD] is not True:
+            issues.append(Issue(record.path, f"field '{MARK_FIELD}' is only the JSON value true, the "
+                                "mark new_decision.py writes into a replaced unit; a body holds no "
+                                "such field", line=record.field_lines.get(MARK_FIELD)))
+        elif record.fields.get("id") not in replaced:
+            issues.append(Issue(record.path, f"marked '\"{MARK_FIELD}\": true' but no 'supersedes' "
+                                "relation has this unit as its object"))
 
     unit_ids = resolvable_unit_ids(units)
 

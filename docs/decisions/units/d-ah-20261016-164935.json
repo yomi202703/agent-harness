@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261016-164935",
+  "relation": true,
   "question": "The outside check's material included every deleted file in full, twice (the diff's preimage and a DELETED FILE section), and seeded related files from deleted files. Lane test-sunset-2 deletes 136 files, and its material reached 6,780,322 bytes; bare Opus answered \"Prompt is too long\" in 2.2 s with 0 input tokens, so the check could never complete. What does the material show for a deletion? (n=1 lane, freeze 2026-10-16)",
   "choice": "Only the state after the change. The diff runs with --irreversible-delete, deleted files are listed by name only, and a deleted file seeds only the files that still call it (what it called is not followed); the callers stay because a deletion can break them (09470f32). Measured on lane test-sunset-2 at 4cf51ba2 (material 6,780,322 to 2,065,946 bytes): diff 2,270,205 to 277,036 bytes, deleted full text 1,945,034 to 0, related files 210 to 123. (n=1 lane, freeze 2026-10-16)",
   "rejected": [

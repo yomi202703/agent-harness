@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261026-125053",
+  "relation": true,
   "question": "Which reviewer runs the herdr-ops outside check, and how is the failing Acceptance of t-ah-20261020-160327 handled?",
   "choice": "Outside checks never go to ChatGPT, on any loop round. Every outside check runs on bare Opus or on Codex, each given the tools the check needs. The Acceptance command of docs/specs/farm-session-rows.md, which admits a new Spec without --investigation and so fails at its first step, is corrected on lane 160327-2. Owner 2026-10-26: 「あ、点検だがchatgptに送るのは辞めたい。全て opus,codexの必要なツールを持ったやつに限定したい. 1直す.」",
   "rejected": [

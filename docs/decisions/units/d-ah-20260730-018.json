@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20260730-018",
+  "relation": true,
   "question": "Two Deferred TODO items carried the trigger \"[the cmux trial concludes]\": scope the tabby-claude-status hook to Tabby machines or drop it, and upstream the tabby-scroll-fix local patch or accept the gap. The trial concluded on 2026-07-30 in a way neither branch anticipated ── cmux retired AND firstmate rejected, terminal now WezTerm plus herdr (d-ah-20260730-008). What happens to the two items?",
   "choice": "Both close. The hook registration is dropped from `harness/config/hooks.toml` rather than scoped, because scoping to Tabby machines would scope it to none: Tabby is absent from `/Applications` and from PATH, and herdr already carries semantic per-agent state, which is what the indicator existed to approximate. The tabby-scroll-fix upstreaming is a won't-do, recorded here and removed from TODO with no work: the fix patches Tabby, and Tabby is not in use. `packages/tabby-claude-status/` and both project clones stay on disk; retiring them is a separate question nobody has asked. The installed symlink `~/.local/bin/tabby-claude-hook` also stays, for the mechanical reason in unknown-then.",
   "rejected": [

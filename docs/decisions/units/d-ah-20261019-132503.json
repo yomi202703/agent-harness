@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261019-132503",
+  "relation": true,
   "question": "Which implementation specification did the owner adopt?",
   "choice": "Adopt docs/specs/outside-check-split-threshold.md as the implementation authority; SHA-256 746dc408bd83ce39d31f099b0cef7612b8a9b9adcb3d7767f960a2e72808bbe3.",
   "rejected": [

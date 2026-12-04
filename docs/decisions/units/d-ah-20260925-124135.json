@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20260925-124135",
+  "relation": true,
   "question": "The owner asked to bring herdr-ops in line with the latest herdr, then asked why the first pass had edited nothing. Stable 0.9.1 is published; the running client and server are still 0.9.0 / protocol 22 / endpoint generation 1. What is edited now, and what stays pinned?",
   "choice": "Two rules join HOUSE_DENIES, so a grok worker launches with 21 `--deny` rules. `Bash(herdr --machine*)` covers the global prefix published in tag v0.9.1, which the existing `herdr machine …` rules do not match. `Bash(herdr pane split*)` covers the same tag's vendor card, which says an omitted split target is the calling pane when HERDR_PANE_ID is set. MEASURED_DENIES stays the argv the 0.9.0 measurement ran. pin_check.py stays 0.9.0 / 22 / generation 1. The installed `herdr --skill` hash still matches the 0.9.0 pin. The tagged v0.9.1 card hash is recorded in contract-0.9.0.md and was not taken from this binary. SKILL.md, recipes.md briefs, and one paragraph of herdr-manual.md name the two commands and say the pin waits on recipes (c). Contract §11 now says the 1.0.24 `--no-subagents` row is that probe, and that grok-ops read CLI 1.0.41 as documenting the flag as disabling spawn, without a new run. The argv still passes `--disallowed-tools Agent`.",
   "rejected": [

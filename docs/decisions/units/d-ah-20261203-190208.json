@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261203-190208",
+  "relation": true,
   "question": "How many reviews does an investigation need before its Spec is adopted, who starts a further one, and what decides which findings hold up adoption?",
   "choice": "One completed review and none running are enough for `settled`, `/adopt` and the admission of a new Spec. The Spec may be edited after the review and adopted without another, and may be adopted after a later review failed. The investigate agent starts only the first review by itself, or one `settled` names, and any other only on the owner's word. No script, mark or record decides which findings hold up adoption.",
   "rejected": [

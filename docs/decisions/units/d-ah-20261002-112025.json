@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261002-112025",
+  "relation": true,
   "question": "`parse_reply` repaired raw control characters inside a JSON string but not a bare `\"`, so a chat reply that quotes a source inline yielded no object on either the seats or the exsource route and the round landed as a hole (measured 2026-09-30 on the doc-roles-3 `outside` re-run: n=3 findings recorded as `missing required keys: findings`). How is an unescaped quote repaired, when which quote is structural cannot be read off the character alone?",
   "choice": "By lookahead, which decides it without guessing. In valid JSON the next non-whitespace character after a closing quote is one of `:,}]`, or the text ends; a `\"` followed by anything else cannot be closing anything, so it is content and is escaped. `escape_inner_quotes` in `skills/chatgpt-app/scripts/client.py` applies that rule, and `parse_reply` gains it as a third candidate -- the reply as printed, the control repair, then the control repair over the quote repair -- because a bare quote breaks the in-string tracking both existing repairs depend on, so the quote repair has to run first or neither works. Order of candidates is unchanged for a reply that was already parseable, and both call sites get it through the n=2 `chatgpt_client.py` symlinks into this one file.",
   "rejected": [

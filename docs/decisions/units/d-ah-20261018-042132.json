@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261018-042132",
+  "relation": true,
   "question": "What does a spec under docs/specs/ contain, and what rule holds for behaviour a spec does not state?",
   "choice": "A spec states the behaviour the finished work must have, not the steps to get there. Its headings are Scope, Owned paths, Acceptance and, only when needed, Non-goals. Agent discretion is dropped, and no Forbidden changes, Verification, Authority or Phase section is added; steps and order are the agent's plan, unless an order is itself a contract. Scope names the behaviour to add, change or remove concretely enough to be checked. One harness-wide rule replaces per-spec lists: an agent adds no behaviour that the spec or an existing contract does not lead to, including unrequested exception handling, retries, fallbacks, automatic recovery and input limits, and a failure is not hidden. scripts/todo_v3.py validate stops requiring Agent discretion and Non-goals; specs already written with them stay valid. When an owner decision changes, the current spec is updated so agents do not reconcile old and new decisions. This supersedes the heading list in docs/specs/todo-v3.md and row t-ah-20261018-020732's non-goal of no validator change.",
   "rejected": [

@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261113-171916",
+  "relation": true,
   "question": "Which implementation specification did the owner adopt?",
   "choice": "Adopt docs/specs/yolomode.md as the implementation authority; SHA-256 05eba9b3b7f706069c64f7e37092696f6ecfdd51d3270c65e9400ad0f42f20ab.",
   "rejected": [

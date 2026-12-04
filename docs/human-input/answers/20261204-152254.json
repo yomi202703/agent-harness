@@ -1,0 +1,5 @@
+{
+  "input": "71dd9d9ace3f6fcaecb7",
+  "answer": "The lane tests are made: 7 tests in _dev/explore/relation-auto/lane-tests/, all 7 pass on 369aa8c1bc35. The first run failed 2, both miswritten tests and no bug of the lane: one took the word relation in the worktree's own path for text of the briefs, and one expected a landing from a detached HEAD in a repository of the service local, which did not land before the lane either and which the Spec does not ask for. Both are corrected. Go on and open the PR.",
+  "closed_at": "2026-12-04T15:22:53.980822+09:00"
+}

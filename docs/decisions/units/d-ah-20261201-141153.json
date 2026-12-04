@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261201-141153",
+  "relation": true,
   "question": "How may an investigation's agent use the inputs and credentials linked into its worktree?",
   "choice": "As a lane's agents may: the linked names are read-only inputs, never written through, and the linked credentials may reach outside services as far as the investigation's experiments need, such as calling an LLM API or writing to a test database, never a deploy, a change to a production system, or another act that cannot be undone. The investigation's start brief says so.",
   "rejected": [

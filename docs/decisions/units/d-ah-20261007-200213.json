@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261007-200213",
+  "relation": true,
   "question": "How does the common harness group restore a global core.hooksPath value that its installation writes?",
   "choice": "Journal only the key's before and intended after values, the original Git global configuration selectors, and the working directory in the prepared common group before writing the key. Preflight the key and both child transactions before restoring any action. Restore the key and installed children within the same failure-recovery boundary. Foreign hook settings and unrelated Git keys remain outside this action.",
   "rejected": [

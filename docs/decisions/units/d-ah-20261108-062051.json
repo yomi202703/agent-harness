@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261108-062051",
+  "relation": true,
   "question": "Should a test that has caught no bug for a while be deleted without anyone choosing it?",
   "choice": "Yes. `python3 scripts/prune_tests.py prune` deletes every test in a suite scripts/check.py runs that no recorded lane round or herdr run shows failing and whose `def` entered history at least 14 days ago, unless tests/KEEP.jsonl names it; each deletion is recorded in tests/DELETED.jsonl so scripts/deleted_tests.py can still run it. tests/KEEP.jsonl starts with the 14 tests kept on 2026-11-08 (main publication and leak collection guards).",
   "rejected": [

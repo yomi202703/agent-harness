@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261109-030817",
+  "relation": true,
   "question": "Should Specs, tools and checks in agent-harness be designed for exceptional cases?",
   "choice": "No. The first principle is not to design for exceptional cases: a Spec, a tool or a check handles the normal path only, and an unusual combination is left undecided and unhandled, not refused. It is written at the top of `AGENTS.md`, which every session, worker and investigator in this tree loads, and the file's scope line now names it beside the machine facts.",
   "rejected": [

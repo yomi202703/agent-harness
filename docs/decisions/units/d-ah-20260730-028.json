@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20260730-028",
+  "relation": true,
   "question": "A thirteen-seat debate left one thing unsettled for want of evidence: should hallmark's Step 7b carry a third independent detector beside the mechanical gates and the perceptual pass? Two candidates were named, `ravidsrk/slop-detect` and a fingerprint built on the owner's own `design/` scripts, with the condition that nothing be wired before false-Clean, false-Dirty and structural-miss were measured.",
   "choice": "No third leg is wired. The mechanical level already discriminates and is already the Step 7b floor: zero flags on four owner-reviewed views, three of four on blind-authored landing pages. The perceptual level stays what it is, a finding generator against a declared intent, which is how Step 7b already uses it. `ravidsrk/slop-detect` was not measured at all, because running it means executing code that entered this fleet as a gh-seek candidate, and that crosses a standing line inside a measurement run rather than as its own decision; it goes back to the owner as a TODO item.",
   "rejected": [

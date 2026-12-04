@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261002-001017",
+  "relation": true,
   "question": "`data/ required; gitignored` was left unscripted on 2026-10-01 because measurement contradicted both halves across nine trees (d-ah-20261001-234831), and the finding was put to the owner. They ruled the same day: 顧客案件のみに限定するべきかもね. TDF, MS, labakatasukiの3つはないといけないや / gitignoredは前者でMSが間違っている. What is the rule, and what does it find?",
   "choice": "The rule binds client engagements only and is applied with `--client`, because nothing inside a tree says which kind it is. A client engagement holds one data directory, git takes nothing from it, and at most one file may be tracked under it -- `README.md` at its top -- as the marker that lets an ignored directory survive a clone. The directory is `_data/` first: that is the name the owner ruled on 2026-07-10, recorded in lab_akatsuki_pipeline's AGENTS.md as 全体 gitignored and followed by TDF; `data/` is accepted because MSprimary uses it and the drawn shape names it. Measured 2026-10-01 across the three: TDF holds `_data/` ignored through a blanket `/*` with nothing tracked, and passes. lab_akatsuki_pipeline holds `_data/` ignored at .gitignore:5 with exactly one tracked `_data/README.md`, and passes. MSprimary fails both halves -- `!/data/` un-ignores the directory and 16 files are tracked beneath it.",
   "rejected": [

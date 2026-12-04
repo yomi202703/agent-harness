@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20260810-008",
+  "relation": true,
   "question": "d-ah-20260810-005 established that no verdict carries the operator's absolute layout, and enforced it on the hits path by making `_rel_path` return `None` for anything that does not resolve under the verification root. The same rule has a second path: `unverifiable:search_error` puts ripgrep's stderr into `detail[\"error\"]`, and rg names the file it failed on with an absolute path. The scrub that removes the root was a boundary-free `str.replace`, which also mangled any sibling path the root is a string prefix of (`/tmp/foo` turning `rg: /tmp/foo2/x: err` into `rg: 2/x: err`). Tightening it to a path boundary of separator-or-end-of-string then leaked the root back whenever the failing path was the root itself, because rg writes `rg: <path>: <message>` and the prefix is followed by `:`. What counts as a path boundary in a message this function did not produce?",
   "choice": "Separator, end of string, or ripgrep's own field separator `:`. The function is only ever handed rg's stderr, so `:` after the prefix means the path component ended and the message began; the prefix is dropped and the `:` left, so `rg: <root>: Permission denied` becomes `rg: : Permission denied`. A prefix followed by anything else is a longer path that merely starts with the root and is left intact.",
   "rejected": [

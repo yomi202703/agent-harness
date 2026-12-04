@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261129-130438",
+  "relation": true,
   "question": "Are a Spec's forbidden sections, its missing title line and an empty Follow-ups heading prevented by a Spec writing rule the agent and the review read, or by a script?",
   "choice": "By a script. SPEC_RULES drops \"The Spec has no Phase, Forbidden changes, Verification, Authority or ownership section.\", \"Give a new draft a descriptive H1 title for ordinary adoption.\" and \"Omit the heading when there is no such work.\" A Spec breaks the form when it has a ## heading named Phase, Forbidden changes, Verification, Authority, Ownership or Owned paths, a ## Follow-ups heading with no top-level item, or no # title line. The message after a review names each break, and todo_v3.py admit refuses such a Spec, naming each break. The check runs on admission only, so Specs already admitted are not judged.",
   "rejected": [

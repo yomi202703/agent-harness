@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261007-150225",
+  "relation": true,
   "question": "The TODO queue usually holds several items at once. How far may grill-run work them in parallel, and when is that built? The v2 design (_dev/plan/grill-run-v2-design.md section 10 item 3) says only \"Rows in parallel: not in v2\", with no rule for after it.",
   "choice": "Parallelism comes after v2 lands, as its own step. v2 stays one run at a time. The next step allows runs in parallel only across units, never across rows of one unit, because one unit's rows share one branch and are committed on it in turn (design section 4). Two runs may go at once only when the union of each unit's rows' owned_paths does not overlap the other's and no row of one waits on a row of the other (depends_on). At most 2 runs at once. Everything that goes to the owner (landing, a same-theme recurrence, a worker's needs_decision) is put to the owner one item at a time, in queue order, never in parallel. A parallel chatgpt-app run needs no change for this: runs already take separate windows or instances; only the shared viewer is single (d-ah-20261007-145453).",
   "rejected": [

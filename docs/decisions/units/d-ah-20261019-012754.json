@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261019-012754",
+  "relation": true,
   "question": "When a worker's needs_decision (exit 12) asks to touch a file outside Owned paths (kind A) or asks for temporary writes or more time (kind C), who answers it, and is any role needed besides the controller script and the main session?",
   "choice": "The controller script stops and escalates on both. Kind A is a mistake that should not occur once Owned paths are produced mechanically (d-ah-20261019-012614); its stop is kept as a mechanism for now and is answered by escalation. Kind C goes to the owner. No separate orchestrating role exists: the controller is the script, and whoever handles its escalations is the main session.",
   "rejected": [

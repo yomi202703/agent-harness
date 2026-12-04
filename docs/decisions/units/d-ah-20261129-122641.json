@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261129-122641",
+  "relation": true,
   "question": "Does the investigation bare check keep reporting missing premises behind a choice the Spec already states?",
   "choice": "Yes. The \"Investigation review\" part of `skills/barecheck/reference/check.md` keeps \"Report material choices the Spec leaves open, including missing premises behind a choice it already states.\" and its web search for how comparable work is designed.",
   "rejected": [

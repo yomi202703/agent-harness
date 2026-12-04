@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261005-185633",
+  "relation": true,
   "question": "With rika's steps now scripts (N1 deletion, N2 rewrites) and no model in the loop, where does what is left of rika-chan live, and what happens to the blind-sweep tools nothing calls any more?",
   "choice": "The skill is retired. rika.py, candidates.py and rewrite.py live in `scripts/rika/` with their tests in `tests/test_rika*.py`; the skill-shape gate (shape_gate.py, detector_rules.py, detectors.md, detect.sh) lives in `scripts/skill_shape/`, and shape_guard.py, hooks.toml and the leak-check hooks point there. SKILL.md, the per-pass reference docs, drift_scan.sh, deadcode-setup.sh and the registry entry are deleted, and so are blind_sweep.py, lane_prompt.py, class_closure.py, observation_dag.py, their tests and the researcher agent (owner 「a」). The runtime links for the skill and the researcher agent are removed. The skill's untracked `_dev/` stays where it is, ignored, for the owner to keep or drop.",
   "rejected": [

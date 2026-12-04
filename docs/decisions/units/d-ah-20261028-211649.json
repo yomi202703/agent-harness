@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261028-211649",
+  "relation": true,
   "question": "When may a fixing-reviewer round be judged done with respect to the outside check?",
   "choice": "Only when both outside-check families found nothing on the same judged commit. A check with no findings is repeated on that commit by the other family (the client of the next loop round) without a new reviewer; findings from either check become the round's open items. skills/herdr-ops/scripts/round.py outside_check() implements it and keeps each check in record[\"outside_checks\"] so --retry resumes at the missing one.",
   "rejected": [

@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261026-033829",
+  "relation": true,
   "question": "Under d-ah-20261021-161654 (an investigation worker writes the Spec), what may that worker be handed and what may it do?",
   "choice": "A tool, not the main session, starts the Spec writer after an investigation has completed. Its brief is composed by that tool from a fixed template and carries only the owner's words and the completed report (both investigators' answers); the main session writes no part of it. The writer may read files (Read, Glob) so that it can check which investigator is right where they disagree, and may write only the one Spec file; it has no shell and no edit tool. Whether a content search tool (Grep) is also allowed is not settled.",
   "rejected": [

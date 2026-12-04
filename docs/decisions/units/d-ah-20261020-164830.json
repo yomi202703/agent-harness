@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261020-164830",
+  "relation": true,
   "question": "Are the session transcripts that the resumable Opus outside check (row t-ah-20261013-210908, skills/herdr-ops/scripts/outside_check.py) leaves under ~/.claude/projects deleted after each check?",
   "choice": "They are kept. Outside finding 13:1 of lane 210908-1 (round 4 of 210908-1-c2) is not fixed; the check keeps session persistence so later turns can resume.",
   "rejected": [

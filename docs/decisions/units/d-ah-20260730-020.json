@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20260730-020",
+  "relation": true,
   "question": "Where should the two-stage sealed debate machine built and run on 2026-07-30 live, and should the design it produced be forked from an existing repository or built?",
   "choice": "Ship it as an installed skill `skills/arena` in this repo (registry targets claude and codex), carrying its own `scripts/arena.py` with a generalised seat model (a seat is `{id, context}` and may be a paper, a repo tree or a plan), and build rather than fork: borrow named mechanisms from the surveyed repositories by reading and reimplementing them, with `reference/protocol.md` naming the source of every rule and `reference/findings.md` carrying what the first run actually measured. The grok launcher is imported from `skills/search-methods/scripts/worker.py` rather than copied, via a shim that fails loudly when it is absent.",
   "rejected": [

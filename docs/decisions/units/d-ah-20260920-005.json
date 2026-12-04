@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20260920-005",
+  "relation": true,
   "question": "The owner ruled 「trawl関連の記述も完全除去でええな。pdftomdも」. Both are long-quiet repositories in the same fleet and the instruction treats them as one case. Are they one case?",
   "choice": "No, and only `pdftomd` was removed. `pdftomd` is empty by design and its consumer is already gone, so it went to the Trash and its one live mention was cleared. `trawl` is working code with a live call site inside the `exsource` skill, so the fact was put in front of the owner instead of the repository being deleted on the strength of an instruction that grouped it with an empty one. As of this unit `trawl` is still in place, awaiting that call. The stale-example defect the `pdftomd` removal exposed in `repo-shape.md` is fixed here, because it is the same edit.",
   "rejected": [

@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261129-163427",
+  "relation": true,
   "question": "Which implementation specification did the owner adopt?",
   "choice": "Adopt docs/specs/bare-redundancy.md as the implementation authority; SHA-256 abc8338bac0a48544e747dc45e74fcda82a8cd3b7556d3dc2ded8f0e085a5b99.",
   "rejected": [

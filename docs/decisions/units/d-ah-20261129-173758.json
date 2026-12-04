@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261129-173758",
+  "relation": true,
   "question": "Which implementation specification did the owner adopt?",
   "choice": "Adopt docs/specs/farm-rebuild.md as the implementation authority; SHA-256 33669de9215a178ec5b27327da6b7ffc088e8991df4e0ecad652b148caae4ea4.",
   "rejected": [

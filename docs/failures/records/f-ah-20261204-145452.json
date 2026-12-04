@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261204-145452",
+  "premise": "The format of a relation record is in `harness/global/reference/governance-decisions.md`, section \"Relation record file\".",
+  "source": "docs/decisions/relations/README.md, its Format line",
+  "broke": "`grep -n \"Relation record file\\|^##\" harness/global/reference/governance-decisions.md` printed headings only, none of them \"Relation record file\"; the relation form is under \"Writing a relation\".",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-04; actor=lane writer 121208-1; model=claude-sonnet-5-5; kind=doc-pointer; observed=2026-12-04; git=f8cf455aa@investigate-relation-auto"
+}

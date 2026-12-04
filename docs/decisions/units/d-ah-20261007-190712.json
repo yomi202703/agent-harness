@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261007-190712",
+  "relation": true,
   "question": "How should shared skill state cover Claude projects not previously visited by the harness?",
   "choice": "Enroll projects through scripts/claude_skill_guard.py at SessionStart, retain ownership history after retirement, and include enrolled projects in later install/audit. Reject drift at prompt, direct skill expansion, Skill tool and ConfigChange boundaries. Startup repair blocks the cached session until restart; normal hook-enabled local Claude sessions are the supported integration.",
   "rejected": [

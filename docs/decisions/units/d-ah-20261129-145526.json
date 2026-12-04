@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261129-145526",
+  "relation": true,
   "question": "Once the investigate agent's brief no longer says the owner decides when the investigation ends, is an agent of an investigation that is not yolo stopped from admitting its own Spec?",
   "choice": "No. Nothing is added: skills/adopt/SKILL.md, whose description says it runs only when the owner types /adopt NAME, and todo_v3.py admit, which records the admitting session but refuses no agent, are left as they are.",
   "rejected": [

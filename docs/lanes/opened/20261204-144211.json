@@ -1,0 +1,11 @@
+{
+  "lane": "121208-1",
+  "worktree": "~/harness/investigate-relation-auto",
+  "contract": "contracts/121208-1.toml",
+  "contract_sha256": "196069baa0c367252187087cc1a87d334b31aea0ba47b594cc2afb0784d336ad",
+  "base_commit": "8770234b207fbbe85f8b3956cd7f695d7352d553",
+  "opened_at": "2026-12-04T05:42:11Z",
+  "row_id": "t-ah-20261204-121208",
+  "spec": "docs/specs/relation-auto.md",
+  "admitted": "5ec52cbc9674f0660c584e1063d48782fa89fabd"
+}

@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261201-140445",
+  "relation": true,
   "question": "Which of the main checkout's gitignored names does a worktree an agent works in get linked from the main checkout, which worktrees get them, and who decides the list?",
   "choice": "Each repository may declare, in a committed file at its root, the gitignored names its worktrees get linked; a repository without the declaration gets a default list: `data`, `.env`, every gitignored `.env.*`, `.secrets`, `.venv` and `node_modules`. Names are inputs people place and agents only read; what a run writes (outputs, builds, caches, tool state) is not listed. An investigation's worktree is linked when the investigation starts, as a lane's writer and reviewer worktree already is at each spawn, so work in either can read data/ and run with the main checkout's environment and credentials. Running an investigation without a worktree is left to a separate idea.",
   "rejected": [

@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261019-030409",
+  "relation": true,
   "question": "When a worker needs a file outside its lane's Owned paths, are paths added to the open lane, or is the hand-off fixed before the lane opens?",
   "choice": "Owned paths are given in full when the lane opens; no path is added to an open lane. A lane that still needs an outside file stops and escalates (d-ah-20261019-012754), and the hand-off is corrected before a new lane opens. The adding of paths to an open lane in docs/specs/todo-v3.md section 5.4 is not built.",
   "rejected": [

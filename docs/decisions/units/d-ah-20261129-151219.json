@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261129-151219",
+  "relation": true,
   "question": "Does the investigation review's answer carry sources for each finding?",
   "choice": "No. Each finding holds finding and passage only; INVESTIGATION_SCHEMA drops sources and the Investigation review part of check.md drops the sentences asking for sources. The review keeps its web search. Implementation verification keeps sources.",
   "rejected": [

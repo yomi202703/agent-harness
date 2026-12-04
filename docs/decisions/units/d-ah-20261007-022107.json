@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261007-022107",
+  "relation": true,
   "question": "d-ah-20261007-021526 says `run.py` works the TODO rows whose `decision` names a unit and that rows found mid-run are added, but not how many rows a unit carries when it is admitted. The session read it as one row per design phase and proposed four rows for grill-run v2's own Phases 1 to 4; the owner had meant one (「私はunit1つにphase1~4を書いてtodoは1つにする,だと思ってたわ.」). How many rows does a unit start with?",
   "choice": "A unit is admitted with exactly one TODO row naming it, the row that says to build what the unit and its design state. Phases, steps and their order stay in the unit and its design, where the worker reads them; they are not copied into rows. Every further row of that unit is added only by the run: a prerequisite as a new row with `depends_on`, a seat finding through the derivability verdict, an owner's question as a `waiting_owner` row. A unit admitted with more than one row is refused. This narrows d-ah-20261007-021526 and changes nothing else in it; the round cap of three applies to that one row as to any other, so a unit too large for three rounds reaches `waiting_owner` and the owner sees it.",
   "rejected": [

@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261006-150646",
+  "relation": true,
   "question": "During delegated work (herdr workers, seats, farm lanes, review rounds), which choices does the session settle on its own and which go to the owner? Until now every narrower rule named the owner (merging, starting a seats run, answering a worker's needs_decision), nothing named what the session may decide, and the owner counted the decisions coming back as too many.",
   "choice": "Three tiers, written as prose in the always-loaded global layer under \"Authority\". Owner settles (1) landing work on main and (2) acts the repository cannot undo. One finding-shaped case also goes to the owner: a finding that repeats a theme an earlier fix round already addressed, taken from kunchenguid/firstmate's ask-user-authority skill, because another round then preserves a questionable abstraction instead of closing an independent defect. Everything else the session decides and reports: the next step, which fix, another round or not, whether a reviewer label widens the task (it does not). A narrower owner-only rule keeps standing until a unit supersedes it; d-ah-20261005-190321 (only the owner starts a seats run) stands.",
   "rejected": [
