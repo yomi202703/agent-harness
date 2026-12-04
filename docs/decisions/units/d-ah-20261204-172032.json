@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261204-172032",
+  "question": "Who starts an investigation, from where, and which session is told of one that is started from another investigation's tab?",
+  "choice": "The owner starts it, in one of two ways: by typing `/investigate NAME` in a main session, or by saying in an investigate agent's tab that a part is to be made in an investigation of its own, which that agent then starts with `investigate.py spin-off`. The agent passes on what its conversation holds on the part. The new investigation keeps the main session of the one it came from as the session that started it, so the landing of its lane and every other notice for that session reaches the main session and not the agent's tab. Once a Spec's adoption has begun, only work its Scope does not hold is split off.",
+  "rejected": [
+    "start every investigation from the main session - it does not hold the conversation the part comes from, so the owner would explain it again",
+    "record the agent that runs the start as the session to tell, as `start` does with its caller - that agent's tab closes with its own lane, and the owner expects landings in the main session",
+    "split a part out of an adopted Spec by amending it first - the lane would have to stop, and what it has built of the part could be lost"
+  ],
+  "unknown-then": "Whether the notices of a spun-off investigation reach the main session in use. It was judged from the code and from two adopted rows that name the main session, and no investigation had been started from a tab yet.",
+  "retrigger": "An agent starts an investigation without the owner's word, or a landing is reported to an agent's tab or to nobody.",
+  "confirmation": "`grep -n \"spin-off\" scripts/investigate.py` finds the command once the lane of docs/specs/spec-link.md has landed, and nothing before that.",
+  "provenance": "date=2026-12-04; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-04 in the investigation spec-link 「landingした時ってmainに報告されずそっちに行きそうなんだよな。」, then 「1はい」 to starting from the tab with the main session kept, and 「a」 to splitting off only new work after the adoption; kind=owner-choice"
+}
