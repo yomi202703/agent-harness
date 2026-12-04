@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261204-170043",
+  "relation": true,
   "question": "When a decision changes an earlier one, who links the two, and how does a reader of the earlier decision learn that a newer one exists?",
   "choice": "The agent that records the new decision links it to the earlier one in the same `new_decision.py unit` run. That run marks the replaced unit with `\"relation\": true`, the one change made to a record once written, and `show` names the newer one. A Spec does not say which decisions it changes, and no live file has to name the newer decision beside a citation of the older one, so scripts/check_superseded_citations.py is gone. The start brief of the investigate agent again tells it, in short, to record decisions when the owner makes them, and to tell the owner and wait when a record does not land.",
   "rejected": [

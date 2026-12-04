@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261205-004822",
+  "subject": "d-ah-20261205-004818",
+  "type": "constrained-by",
+  "object": "d-ah-20261203-190207",
+  "description": "No script checks the transition tables, so the rule for them stays a writing rule.",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 in /investigate stay-in-main: 「あのなぁ。claudeに依存が強すぎるんだわ.じゃあcodex動かないでしょ？」, 「そもそもだな.指示書に色々書くべきではないんだよな。色々書いているが、ほぼ全て機械的に制御されておくべきものなんだ.」, 「2ここでやる」 and 「1OK」 to the sorting of the brief's rules; kind=policy"
+}
