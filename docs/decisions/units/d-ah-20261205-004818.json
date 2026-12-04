@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261205-004818",
+  "question": "What does the start brief of the investigate agent hold, and what keeps the rules it no longer holds?",
+  "choice": "Only what no script can decide: what to ask the owner, not writing an open choice as settled, showing the earlier decisions before a choice and recording the new ones, the limit on credentials, what each section of a Spec holds, and the names of the commands. A rule that a command, a guard, a launch setting or a message already keeps goes out of the brief, and one that can be kept that way is kept that way first and then goes out. What to do after a refusal or a failure is said by the refusal. Each mechanism works whether Claude or Codex runs the agent.",
+  "rejected": [
+    "add a sentence to the brief that tells the agent to stay in the main checkout, and the repository's path to each command it names - offered by the model; the owner holds that almost all of what the brief says is to be controlled by mechanism",
+    "handle the brief in an investigation of its own after the agent's place is fixed - offered by the model; the owner chose to do it in this one",
+    "rest the fix on a Claude Code setting alone, without looking at Codex - offered by the model; the owner refused the dependence on Claude"
+  ],
+  "unknown-then": "Whether an agent with the shorter brief runs into refusals so often that it costs more than the text did.",
+  "retrigger": "An investigate agent breaks a rule that went out of the brief and no mechanism stops it, or the brief grows again by a rule a script could keep.",
+  "confirmation": "UNKNOWN until the work of investigation stay-in-main lands; then `brief_text` in scripts/investigate.py shows what the brief holds",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 in /investigate stay-in-main: 「あのなぁ。claudeに依存が強すぎるんだわ.じゃあcodex動かないでしょ？」, 「そもそもだな.指示書に色々書くべきではないんだよな。色々書いているが、ほぼ全て機械的に制御されておくべきものなんだ.」, 「2ここでやる」 and 「1OK」 to the sorting of the brief's rules; kind=policy"
+}

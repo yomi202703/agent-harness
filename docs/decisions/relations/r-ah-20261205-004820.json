@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261205-004820",
+  "subject": "d-ah-20261205-004818",
+  "type": "supersedes",
+  "object": "d-ah-20261204-170043",
+  "description": "What to do when a record does not land is printed by new_decision.py and no longer stands in the brief; that the agent records decisions with their relations stands, and so does the brief's short word on it.",
+  "extent": "partial",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 in /investigate stay-in-main: 「あのなぁ。claudeに依存が強すぎるんだわ.じゃあcodex動かないでしょ？」, 「そもそもだな.指示書に色々書くべきではないんだよな。色々書いているが、ほぼ全て機械的に制御されておくべきものなんだ.」, 「2ここでやる」 and 「1OK」 to the sorting of the brief's rules; kind=policy"
+}

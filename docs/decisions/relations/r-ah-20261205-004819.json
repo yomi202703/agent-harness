@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261205-004819",
+  "subject": "d-ah-20261205-004818",
+  "type": "supersedes",
+  "object": "d-ah-20261129-151125",
+  "description": "The brief no longer tells the agent to set escalation when it has a question: before a lane opens an investigation with no review running already waits for the owner. The states and the commands that set them stand.",
+  "extent": "partial",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 in /investigate stay-in-main: 「あのなぁ。claudeに依存が強すぎるんだわ.じゃあcodex動かないでしょ？」, 「そもそもだな.指示書に色々書くべきではないんだよな。色々書いているが、ほぼ全て機械的に制御されておくべきものなんだ.」, 「2ここでやる」 and 「1OK」 to the sorting of the brief's rules; kind=policy"
+}

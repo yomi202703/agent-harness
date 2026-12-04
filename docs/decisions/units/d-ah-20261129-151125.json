@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261129-151125",
+  "relation": true,
   "question": "What does the investigate agent do to have its Spec reviewed, and what keeps a review from running while it has a question for the owner?",
   "choice": "The agent sets one of two states with scripts/investigate.py state --name NAME escalation|checking, recorded in status.json as agent_state; start records escalation. checking does what idle did (form check, unchanged, running, else starts a review); escalation records the state and starts nothing. The brief's only instruction on this is to set escalation when it has a question for the owner and checking when it has none. The idle command is removed. How a question reaches the owner is not specified, and adoption stays the owner's /adopt.",
   "rejected": [
