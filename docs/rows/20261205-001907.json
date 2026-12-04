@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261205-001905",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "An investigate agent always runs its commands from the main checkout it was started in. The owner, 2026-12-05: 「正直なところ、agentharnessのmainと同じ場所にいてそこを起点にコマンド操作する方が良いよな」. What happened: the agent of investigation automerge ran cd into a throwaway git worktree under _dev/explore/automerge/exp/ for an experiment and its shell stayed there; by its own account Claude Code then told it not to cd back to the original repository root, and because investigate.py state finds the repository from the current folder, it asked the owner to paste the command that starts its review. Facts: the agent is started in the main checkout; its start brief says where experiments run and nothing about the current folder; Claude Code 's program contains the environment variable CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR, which is meant to return the shell to the start folder after each command and is set nowhere in this repository (not tried yet); harness/workers/scripts/flags.py holds the environment settings passed to started Claude agents.",
+  "summary_date": "2026-12-05"
+}
