@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261204-172032",
+  "subject": "d-ah-20261204-172032",
+  "type": "supersedes",
+  "object": "d-ah-20261115-025441",
+  "description": "An investigation is no longer started only by the owner's typed `/investigate NAME`; the owner's word in an investigate agent's tab starts one too. That no code checks that the words are the owner's stays.",
+  "extent": "partial",
+  "provenance": "date=2026-12-04; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-04 in the investigation spec-link 「landingした時ってmainに報告されずそっちに行きそうなんだよな。」, then 「1はい」 to starting from the tab with the main session kept, and 「a」 to splitting off only new work after the adoption; kind=owner-choice"
+}
