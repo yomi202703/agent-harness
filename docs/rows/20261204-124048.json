@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261204-124046",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/relation-auto.md: Once the lane of docs/specs/relation-auto.md has landed on main, record the decision of that investigation with its relations: an agent that records a decision changing an earlier one links the two with a relation, and no live file has to name the newer decision beside a citation of the older one. The new unit supersedes d-ah-20261001-231348 (the check that required the newer id in the citing file) and d-ah-20261026-020535 (what that check leaves out). It waits for the landing because the check, scripts/check_superseded_citations.py, fails on main as soon as either is superseded while the check still exists. Owner, 2026-12-04, asked whether to record it right after the lane lands: 「2OK」.",
+  "summary_date": "2026-12-04"
+}
