@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261203-190206",
+  "relation": true,
   "question": "By what does an investigation's review judge a Spec, and does it search for how comparable work is designed?",
   "choice": "By one fixed checklist, harness/barecheck/reference/checklist.md, which the investigate agent is given too: it reports only what the checklist's opening paragraph counts as a finding. It no longer searches the web for comparable designs or asks for every material choice the Spec leaves open. The web is used to check the Spec's statements of outside tools and services against their current official documentation.",
   "rejected": [

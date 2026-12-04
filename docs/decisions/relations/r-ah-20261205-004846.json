@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261205-004846",
+  "subject": "d-ah-20261205-004845",
+  "type": "supersedes",
+  "object": "d-ah-20261203-190206",
+  "description": "The investigate agent is no longer given the checklist; that the review judges by it, and what counts as a finding, stand.",
+  "extent": "partial",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 in /investigate stay-in-main: 「2はい.」 to taking the checklist out of the brief, told that reviews may become more; kind=policy"
+}
