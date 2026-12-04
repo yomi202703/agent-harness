@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261204-140439",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/worker-alive.md: As soon as the work that keeps a farm round waiting for a live worker and raises an ESCALATION for a resting one has landed and the local main of agent-harness holds it, the main session starts the Supervisor again with `supervisor.py stop` and then `supervisor.py start`: until then the running Supervisor keeps its old code, cannot raise that ESCALATION, and a round whose worker rests can wait with nobody told.",
+  "summary_date": "2026-12-04"
+}
