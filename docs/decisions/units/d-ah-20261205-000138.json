@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261205-000138",
+  "question": "Who besides the main session is told when the lane of a linked Spec has been merged to main, and what does the one told do?",
+  "choice": "The agent of every investigation that is linked with the merged one and has not ended is told once for that landing, one whose lane is open included. It checks whether its own Spec still agrees with the main of that moment and tells the owner the result briefly. While its Spec is still being written it corrects the Spec and has it reviewed again, asking first only where the answer changes what the owner gets; when it agrees and only this landing was waited for, it asks for the go-ahead. With its lane open it tells the owner what does not agree and what it would change, and amends only on the owner's words. No lane is stopped by the notice. An investigation that is not linked is not told, and a change of a linked Spec is still told to nobody.",
+  "rejected": [
+    "tell every running investigation of the repository - the owner doubted the use for those that are not linked",
+    "tell nobody but the main session, as today - the farm merges lane PRs without the owner, who then no longer sees each merge and cannot point it out",
+    "make the notice in the investigation automerge - the record of which investigations are linked is the work of spec-link"
+  ],
+  "unknown-then": "How often the check after a landing finds something, and how often it finds it only once the told lane has its PR open, when its Spec can no longer be amended.",
+  "retrigger": "Linked agents are told of landings that never bear on their Specs so often that it becomes a burden, or a lane lands with a Spec that a linked landing had made wrong.",
+  "confirmation": "`grep -n \"links.json\" scripts/investigate.py` finds the record the notice is sent by once the lane of docs/specs/spec-link.md has landed, and nothing before that.",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-04, passed on by the agent of the investigation automerge, 「mainはもちろんだが、他のinvestigateにも届く方が良い気がするんだよね。特にrelationされているspecの奴ら.relationされていない奴らはちょっと微妙かもしれないが」, and 「はい」 in the investigation spec-link on 2026-12-05 to the proposal with these details; kind=owner-choice"
+}
