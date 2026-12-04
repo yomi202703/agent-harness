@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261203-134833",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-20261204-140823",
+  "summary": "From docs/specs/bare-scope.md: Let an investigation's review also read the Specs of the other investigations running at the same time, so that contradictions and gaps between Specs worked in parallel are found while each investigation keeps its one Spec and its own tab. It is done on the review as `docs/specs/formal-spec.md` leaves it, and settles which tab gets a finding about two Specs and whether a Spec already in a lane counts as running.",
+  "summary_date": "2026-12-03"
+}
