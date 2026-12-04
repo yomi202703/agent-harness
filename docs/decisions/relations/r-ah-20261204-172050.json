@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261204-172050",
+  "subject": "d-ah-20261204-172050",
+  "type": "constrained-by",
+  "object": "d-ah-20261129-122617",
+  "description": "The review keeps reading only the Spec it was started for, so a contradiction between linked Specs is found by the agents and the owner.",
+  "provenance": "date=2026-12-04; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-04 in the investigation spec-link 「むしろ、1specのinvestigateの途中で気づくみたいなことが多いんだよな。」, 「だから知らせは不要だね。」, 「bareは必ずbareをかけたspecしか見ない設計である。」, 「いや探していいか」, 「3a」 to telling the other agent once and 「6a」 to lanes that do not wait; note=on that day the draft of idea-flex built on two states of an investigation that the Spec of spec-form removes, and neither named the other; kind=owner-choice"
+}
