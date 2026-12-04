@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261204-172105",
+  "question": "What does a Spec say of the other parts of a system that are worked in parallel in Specs of their own?",
+  "choice": "A Spec describes its own part only. What several parts share, such as an interface, is defined in the Spec whose work provides it. Another Spec that relies on it states only what its own work needs of it, so that it can be built and reviewed without the other Spec.",
+  "rejected": [
+    "a Spec only points to the item of the Spec that defines the shared matter - its review reads no other Spec, and the pointer leads nowhere once the other is given up",
+    "a file of its own for what the parts share, which every linked agent may change - no Spec's lane answers for it",
+    "the shared matter in full in each Spec - the copies drift apart"
+  ],
+  "unknown-then": "How often the little a Spec states of another part drifts from the Spec that defines it.",
+  "retrigger": "A lane is built on a statement of another part that the Spec defining it no longer holds.",
+  "confirmation": "`grep -n \"own part\" scripts/investigate.py` finds the Spec writing rule once the lane of docs/specs/spec-link.md has landed, and nothing before that.",
+  "provenance": "date=2026-12-04; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-04 in the investigation spec-link 「2aですね」 to defining a shared interface in the Spec that provides it, and 「いやフロントをやっている時にそれ以外の部分について言及する必要性ってあるのか？もし言及するとしても最小限にspecに書けば良くない？」; kind=owner-choice"
+}
