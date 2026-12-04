@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261204-124559",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/relation-auto.md: Link Specs that are worked in parallel, so that their agents know of each other from the start. It can be investigated now and does not wait for relation-auto to land. Owner, 2026-12-04: 「あと、多分今後は並列でspecを書くというのが盛んになってくると思う。なのでspec自体も先にrelationで繋いだりするのも標準にするべきだと思うんだ.」, and 「これに関してだが、多分1システムのフロント、バック、UI、一部ロジック、などを並列で作るみたいなケースが頻発すると思う.そういう時に紐付けられていると、agentが迷わない。」 What was put to the owner before the second message: the link is kept with the TODO rows and not in the Spec's text, is made when the investigations start or later, has the linked investigations' agents and reviews read each other's Specs, and makes a lane wait for another to land only where the link says which comes first. Open: where what the parts share, such as the interface between front and back, is settled and who changes it; what a linked agent is told when another's Spec changes; whether a Spec already in a lane counts; which tab gets a finding about two Specs. Facts: rows have depends_on, which adoption fills only from a Spec's '## Next step of'; idea row t-ah-20261203-134833 (an investigation's review also reads the Specs of the other running investigations) covers part of this and can be merged with it. Earlier: the owner dropped several Specs in one investigation (t-ah-20261127-012131) because all findings came to one tab.",
+  "summary_date": "2026-12-04"
+}
