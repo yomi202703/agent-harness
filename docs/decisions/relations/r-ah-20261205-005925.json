@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261205-005925",
+  "subject": "d-ah-20261205-005924",
+  "type": "supersedes",
+  "object": "d-ah-20261108-054540",
+  "description": "A Spec now says what is checked and where; that tests grounded on a Spec are not kept on main stands.",
+  "extent": "partial",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 in investigation real-env-tests: 「本物を使うかどうかとかって書くべきではないんだよなぁ。てかあれかぁ。specに、採用するtestみたいな##見出しを必須かするべきなのかもなぁ.」, then 「1a」, 「テストとはいうが、ここに人間がチェックするみたいな許容をするべきだ。」, 「何かを埋めるのが必須にしたいので、testという表現は正しくない可能性もある.」 and 「3変えてOK.」; kind=policy"
+}

@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261108-054540",
+  "relation": true,
   "question": "Should the kept tests whose evidence ground is a contract (a Spec, decision unit or other written contract, rather than an observed failure) stay in the suites?",
   "choice": "No. Every test whose EVIDENCE.jsonl line has ground=contract is deleted with its line, 167 tests across tests/ and the skill suites; files left with no test are removed. The two chatgpt-app real-app checks (test_e2e_two_cases.py, test_e2e_reply.py) stay for now because `agent.py verify --live` runs them; their deletion waits for the owner. Tests grounded on an observed failure (ground=finding) and grandfathered tests stay.",
   "rejected": [
