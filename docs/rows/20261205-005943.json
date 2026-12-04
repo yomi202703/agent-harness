@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261205-005940",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Let the review of an investigation (the bare check) read the Specs under docs/specs/. The owner, 2026-12-05: 「やっぱbareはspecは見れるようにした方が良いかもしれないわ。ここから拾えること結構あるとおもた。なんあらソースコードをみるよりも。　ミスの大半は防げると思うんだよね。どう思う?正本なんだよ」. Facts: docs/specs/spec-form.md item 7 gives the review a copy of the tracked files without docs/, _dev/ and the root's AGENTS.md and CLAUDE.md. docs/specs/ holds 198 Specs, about 3.1 MB; an earlier Spec is not rewritten when a later one changes what it says, and 82 of them name controller.py, which no longer exists. Whether reading the Specs changes what a review finds has not been measured.",
+  "summary_date": "2026-12-05"
+}
