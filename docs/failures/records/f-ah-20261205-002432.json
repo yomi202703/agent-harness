@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261205-002432",
+  "premise": "Stopping and starting the Supervisor while a lane round is starting does not stop that round.",
+  "source": "UNKNOWN",
+  "broke": "On 2026-12-05 at about 00:23 the main session ran supervisor.py stop and start while round 3 of lane 022042-1 was starting. The round stopped at stage spawn_reviewer as terminal with \"supervisor_unanswered: the Supervisor did not answer the request for what the providers offer: [Errno 61] Connection refused\", and the lane waited for an answer.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-05; actor=main session; model=claude-opus-5-5; kind=operation; observed=2026-12-05; git=b03f2f9c3; run=supervisor.py stop and supervisor.py start"
+}
