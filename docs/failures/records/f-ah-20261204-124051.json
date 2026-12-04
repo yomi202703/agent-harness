@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261204-124051",
+  "premise": "When the main session is told that an investigation's agent did not get a message because deliver.py exited 1 with delivery_unconfirmed, the agent has not received that message.",
+  "source": "the notice \"The agent of investigation unused-code did not get this message (deliver.py exited 1 ...)\" shown to the main session",
+  "broke": "On 2026-12-04 the notice carried the three review findings of investigation unused-code with code delivery_unconfirmed, \"agent remains done from its prior turn; no re-prompt sent\", prompt_sent true. Reading pane w24:p4 afterwards showed the whole \"[review] 3 findings\" message entered as the agent's prompt and the agent working on it, herdr agent_status working.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-04; actor=main-session; model=claude-opus-5-5; kind=observation; observed=2026-12-04; git=14ff2a8b3; run=investigation unused-code review delivery"
+}
