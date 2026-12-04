@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261026-043212",
+  "relation": true,
   "question": "What material may the harness send to ChatGPT?",
   "choice": "Only Spec text is sent to ChatGPT; long material (diffs, changed files in full, calling and called files) is no longer sent. Owner 2026-10-26: 「再開する. 実測もする. ただ、chatgptに送るのはspecのみにする.なので,長い文章はもう送らないようにしたい.」",
   "rejected": [

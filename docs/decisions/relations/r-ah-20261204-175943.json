@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261204-175943",
+  "subject": "d-ah-20261204-175942",
+  "type": "supersedes",
+  "object": "d-ah-20261011-022923",
+  "description": "The condition that every message on the selected path is finished_successfully and the definition of a turn's answer change; the graph source, the stream-status brackets and failing closed stay.",
+  "extent": "partial",
+  "provenance": "date=2026-12-04; actor=session; model=claude-sonnet-5-5; basis=docs/specs/chatgpt-images.md item 2 and measurements M4 and M5; kind=interface"
+}

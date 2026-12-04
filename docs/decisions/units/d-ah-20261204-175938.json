@@ -1,0 +1,15 @@
+{
+  "id": "d-ah-20261204-175938",
+  "question": "What does a prompt to ChatGPT through chatgpt-app hold, in what form, and how does material reach ChatGPT with it?",
+  "choice": "Every prompt, of a new conversation and of a reply, with files or without, has exactly these seven level-two headings, each once, in this order, each with text under it: Request, Background, Current state, Constraints, Options, Unknowns, Questions. The scripts refuse any other form and no option turns the check off. Under them go what is to be decided with the kind of answer and its language, the facts needed for the answer, the method, events and results so far, what cannot change with the owner's decisions among it in the caller's own words, the options and their weak points, what is not known, and numbered questions. A part with nothing to say holds None. A new conversation's prompt is self-contained, a reply tells only what is new, prompts are in English and in the caller's own words, the owner's words are quoted only when the wording itself is what is asked about, and nothing the model does not need goes in. The prompt is kept as a file. Material goes with --file, in any type the app accepts, and is not pasted into the prompt.",
+  "rejected": [
+    "quoting the owner's words verbatim in each prompt - the owner judged it unnecessary and a cause of long prompts",
+    "separate forms for replies and reviews - the owner fixed the one set of seven headings",
+    "leaving out headings with nothing under them - the owner forbade adding or removing a heading by script",
+    "sending only Spec text - material of any type now goes as attached files"
+  ],
+  "unknown-then": "Whether ChatGPT's answers are better under this form than under the free prompts sent before. Whether callers fill the headings with meaning rather than None. No comparative run was made.",
+  "retrigger": "A caller needs a prompt the seven headings cannot hold, the owner asks for another form or for their words to be sent, or a send with attached material misses its deadline.",
+  "confirmation": "`grep -n -A1 '^HEADINGS = ' skills/chatgpt-app/scripts/prompt_form.py`",
+  "provenance": "date=2026-12-04; actor=owner; model=claude-sonnet-5-5; basis=owner 2026-12-04 「正直ownerwordsを送る必要はない気がする変にプロンプトを長くする原因になってしまう。」 and 「OK.見出しはこの7このみで、追加も削除もスクリプトで禁止してください。」, docs/specs/chatgpt-images.md items 10 and 15; kind=owner-rule"
+}

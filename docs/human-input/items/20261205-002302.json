@@ -1,0 +1,28 @@
+{
+  "id": "43d05442a851db503779",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261129-022042"
+  ],
+  "lane": "022042-1",
+  "decision": "PR readiness stopped: integrate: git -c remote.origin.pushurl= push --force-with-lease=refs/heads/lane/022042-1: origin 99447f9878f7cd5446449f05f7f0e4925f48a60c:refs/heads/lane/022042-1 failed in ~/harness/agent-harness: remote: error: unable to write file /data/repositories/e/nw/e2/0d/a8/1292042498/1439573625.git/objects/ghq_LNsonymsS9N/pack/pack-d647569bcd80a9d0e2b3198ad107e4f2ed447f7f.pack: No such file or directory        \nremote: fatal: unable to rename temporary '*.pack' file to '/data/repositories/e/nw/e2/0d/a8/1292042498/1439573625.git/objects/ghq_LNsonymsS9N/pack/pack-d647569bcd80a9d0e2b3198ad107e4f2ed447f7f.pack'        \nerror: remote unpack failed: index-pack failed\nTo https://github.com/yomi202703/agent-harness.git\n ! [remote rejected]     99447f9878f7cd5446449f05f7f0e4925f48a60c -> lane/022042-1 (failed)\nerror: failed to push some refs to 'https://github.com/yomi202703/agent-harness.git'\nThe lane is stopped until this item is answered; the answer starts its next round in the same round directory, and that round's workers are told this stop and the answer.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id 43d05442a851db503779 --text W`.",
+  "evidence": {
+    "exit_code": 2,
+    "stop_state": null,
+    "refusal": {
+      "id": "herdr-ops:round",
+      "error": {
+        "code": "landing_input",
+        "message": "PR readiness stopped: integrate: git -c remote.origin.pushurl= push --force-with-lease=refs/heads/lane/022042-1: origin 99447f9878f7cd5446449f05f7f0e4925f48a60c:refs/heads/lane/022042-1 failed in ~/harness/agent-harness: remote: error: unable to write file /data/repositories/e/nw/e2/0d/a8/1292042498/1439573625.git/objects/ghq_LNsonymsS9N/pack/pack-d647569bcd80a9d0e2b3198ad107e4f2ed447f7f.pack: No such file or directory        \nremote: fatal: unable to rename temporary '*.pack' file to '/data/repositories/e/nw/e2/0d/a8/1292042498/1439573625.git/objects/ghq_LNsonymsS9N/pack/pack-d647569bcd80a9d0e2b3198ad107e4f2ed447f7f.pack'        \nerror: remote unpack failed: index-pack failed\nTo https://github.com/yomi202703/agent-harness.git\n ! [remote rejected]     99447f9878f7cd5446449f05f7f0e4925f48a60c -> lane/022042-1 (failed)\nerror: failed to push some refs to 'https://github.com/yomi202703/agent-harness.git'",
+        "stop_state": "died"
+      }
+    },
+    "resume": null,
+    "starts_round": true
+  },
+  "created_at": "2026-12-05T00:23:02.298182+09:00",
+  "origin_writer": true,
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude"
+}

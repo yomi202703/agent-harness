@@ -1,0 +1,11 @@
+lane = "022042-1"
+row_id = "t-ah-20261129-022042"
+spec = "docs/specs/chatgpt-images.md"
+carried_specs = ["docs/specs/chatgpt-images.md"]
+forbidden_paths = ["contracts/**", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "spec-acceptance"
+command = ["python3", "scripts/todo_v3.py", "acceptance", "--row", "t-ah-20261129-022042"]
+red_at_base = "This lane implements the Spec; its outcome check may fail before implementation."

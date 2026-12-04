@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261011-022923",
+  "relation": true,
   "question": "Under d-ah-20261010-212954, which of the app's own conversation sources does the chatgpt-app fetch read, and how does it prove that what it returns is one consistent, finished snapshot, given that the read-only investigation of 2026-10-11 (ChatGPT.app 26.1007.21159) found no conversation revision, ETag or Last-Modified?",
   "choice": "The fetch reads the full conversation graph `GET /conversation/{id}` through the app's own request service (Request.safeGet, reached with CDP Runtime) and builds the selected branch by following parent links from `current_node` to the root. It brackets that read: before and after, it reads the conversation's `update_time` and `current_node` and `GET /conversation/{id}/stream_status`; it exits 0 only when both brackets are equal, stream_status is COMPLETE at both, and every message on the selected path is finished_successfully; otherwise it exits 1 with nothing on stdout. Turns are the user messages on the selected path, each with its final assistant answer; message ids, `turn_exchange_id` and `update_time` come from that graph. A missing or reshaped field fails closed; there is no DOM scroll walk and no DOM fallback.",
   "rejected": [

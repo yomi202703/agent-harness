@@ -5,22 +5,26 @@ import ast
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import time
 
 import ask
 from outcomes import format_outcome
+import prompt_form
 
 HERE = Path(__file__).resolve().parent
 
 
 def help_text():
     return f"""Usage: agent.py COMMAND [OPTIONS]
-  send --prompt-file PATH|-        Start a detached new conversation
-  reply ID --prompt-file PATH|-    Start a detached follow-up to an issued id
+  send [--file PATH]... --prompt-file PATH|-
+                                   Start a detached new conversation
+  reply ID [--file PATH]... --prompt-file PATH|-
+                                   Start a detached follow-up to an issued id
   invocation INVOCATION_ID         Inspect saved state, logs and attempt receipts
-  fetch ID                        Print a settled conversation as JSON
+  fetch ID | read --all ID        Print a settled conversation and save its files
   attempt ATTEMPT_ID               Inspect one durable attempt
   show ID                         Show an issued conversation in the viewer
   status | windows | instances     Inspect managed runtime state
@@ -31,6 +35,15 @@ send/reply accept one prompt argument or --prompt-file PATH (- reads stdin).
 The literal prompt 'reply' must go by file. Input validation trims JavaScript
 edge whitespace only, reports removed counts, and refuses empty/oversized input
 before allocation; internal text must match the stored user message exactly.
+Every prompt has exactly these level-two headings, each once, in this order,
+`## Request` first and each with text under it, and no other top-level
+Markdown heading (fenced code lines are none):
+{', '.join(prompt_form.HEADINGS)}.
+Another form exits 2; no option turns the check off.
+--file PATH, once per file, attaches files in the order given. Any type the
+app accepts is sent; a missing, non-regular, unreadable or empty file exits 2
+before an instance is touched. Files are copied before send/reply return, and
+the attempt records each one's name, size and SHA-256.
 Options: --timeout SECONDS (default {ask.DEFAULT_TIMEOUT}, positive whole-send
 deadline including prompt spooling and supervisor startup), --effort
 none|medium|high|max|keep (default {ask.DEFAULT_EFFORT}; keep reads the existing
@@ -56,8 +69,12 @@ Foreground inspection/fetch is bounded to 300 seconds, including allocation.
 fetch prints only a verified, settled whole graph:
 {{"conversation_id": ID, "turns": [{{"user": TEXT, "assistant": MARKDOWN,
 "user_id": ID, "assistant_id": ID, "turn_exchange_id": ID,
-"update_time": TIME}}], "settled": true}}
-The last assistant is Markdown source. No partial snapshot is printed. A 429
+"update_time": TIME, "user_files": [FILE], "assistant_files": [FILE]}}],
+"settled": true}}
+assistant is "" when the turn has no answer text. fetch and read --all save
+every file under {ask.ISSUED_PATH}.files/;
+a FILE has name, mime_type, size and path, or error when it was not saved (the
+read still exits 0). No partial snapshot is printed. A 429
 does not prove settlement; the final NEXT line names the wait before fetching
 the same id. fetch, read --all, show and reply accept issued ids only.
 reply uses the conversation as it is now (no prior fetch required), binds the
@@ -218,7 +235,9 @@ def launch(argv, reply=False):
         # Parse only supported mutation flags. The existing CLI owns sending.
         options, positionals = [], []
         source = None
-        takes_value = {"--effort", "--wait", "--max-instances", "--meta", "--prompt-file"}
+        takes_value = {"--effort", "--wait", "--max-instances", "--meta", "--prompt-file",
+                       "--file"}
+        files = []
         at = 0
         while at < len(argv):
             arg = argv[at]
@@ -230,6 +249,8 @@ def launch(argv, reply=False):
                     source, error = ask.read_prompt_file(value)
                     if error:
                         raise ValueError(error)
+                elif arg == "--file":
+                    files.append(value)
                 else:
                     options += [arg, value]
                 at += 2
@@ -251,6 +272,20 @@ def launch(argv, reply=False):
         if source is not None and positionals or source is None and len(positionals) != 1:
             raise ValueError("give one prompt argument or --prompt-file PATH|-")
         prompt = source if source is not None else positionals[0]
+        refusal = (prompt_form.form_refusal(prompt.strip(ask.JS_TRIM))
+                   or next(filter(None, map(ask.file_refusal, files)), None))
+        if refusal:
+            shutil.rmtree(directory)
+            raise ValueError(f"{refusal}; nothing was sent")
+        # Each file under its own name, in a directory of its own, so the
+        # background send reads what was there when this was called.
+        for number, path in enumerate(files):
+            copy = directory / "files" / str(number) / os.path.basename(os.path.abspath(path))
+            copy.parent.mkdir(mode=0o700, parents=True)
+            with open(path, "rb") as handle, open(
+                    os.open(copy, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as out:
+                shutil.copyfileobj(handle, out)
+            options += ["--file", str(copy)]
         prompt_path = directory / "prompt"
         fd = os.open(prompt_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as handle:

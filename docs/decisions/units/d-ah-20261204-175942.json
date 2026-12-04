@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261204-175942",
+  "question": "What is a turn of a ChatGPT conversation that holds files, handoffs or image generation, what is its answer, and when is the last turn finished?",
+  "choice": "A turn is a prompt and what follows it up to the next prompt on the selected branch. Its answer is the text of its visible final messages, finished_successfully or finished_partial_completion, joined, and empty when there is none. An answer may carry another turn_exchange_id than its prompt, and an id that occurs in two turns is refused. A turn a later prompt follows is over. The last turn is settled when the stream is complete and either its last visible final message is finished_successfully with no local.handoff call after it, or it has no visible final message and holds a generated image with no such call after it. The status of other messages does not matter. The source of a read and its consistency proof are unchanged.",
+  "rejected": [
+    "requiring every message of the selected branch to be finished_successfully - a turn that only generated an image kept a hidden message in_progress while the stream was complete",
+    "requiring one final answer per turn - turns without answer text and turns with a partial message before a handoff were observed",
+    "requiring the answer to carry its prompt's turn_exchange_id - answers after local.handoff carry another"
+  ],
+  "unknown-then": "Whether another shape of finished turn exists that this rule leaves unsettled. One conversation's last turn held a partial message, a handoff and only a reasoning recap after it, and stays unsettled under this rule.",
+  "retrigger": "A read or a send waits on a turn the app shows as finished, or returns a turn whose answer was still being written.",
+  "confirmation": "`grep -n '^ANSWERED = \\|^HANDOFF = ' skills/chatgpt-app/scripts/ask.py`",
+  "provenance": "date=2026-12-04; actor=session; model=claude-sonnet-5-5; basis=docs/specs/chatgpt-images.md item 2 and measurements M4 and M5; kind=interface"
+}

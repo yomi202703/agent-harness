@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261204-175941",
+  "question": "Which reasoning effort does a chatgpt-app send use when none is named?",
+  "choice": "high, whatever the plan offers. --effort still takes none, medium, high, max and keep for each send. A level the effort slider has no stop for sends nothing, and Pro is never chosen.",
+  "rejected": [
+    "max, the earlier default - the owner's plan has no such stop, so a default send sent nothing",
+    "the highest level the plan offers - on the top plan that is Pro, which the owner declined because it runs for about an hour"
+  ],
+  "unknown-then": "Whether high answers well enough for the questions sent to ChatGPT, and whether the owner's plan will change.",
+  "retrigger": "The owner changes plan or asks for another default, or the effort slider's levels change.",
+  "confirmation": "`grep -n '^DEFAULT_EFFORT = \"high\"' skills/chatgpt-app/scripts/ask.py`",
+  "provenance": "date=2026-12-04; actor=owner; model=claude-sonnet-5-5; basis=owner 2026-12-04 「いやhighだな。もし最上位プランだと pro effortというのがあるが、それだと１時間くらい回ってしまう。」, docs/specs/chatgpt-images.md item 11; kind=owner-rule"
+}

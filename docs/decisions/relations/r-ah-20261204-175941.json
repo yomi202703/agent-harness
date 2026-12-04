@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261204-175941",
+  "subject": "d-ah-20261204-175941",
+  "type": "supersedes",
+  "object": "d-ah-20260930-015443",
+  "description": "Only the default level of its third behaviour changes, from max to high; the slider is still set on every send and never moved onto Pro.",
+  "extent": "partial",
+  "provenance": "date=2026-12-04; actor=owner; model=claude-sonnet-5-5; basis=owner 2026-12-04 「いやhighだな。もし最上位プランだと pro effortというのがあるが、それだと１時間くらい回ってしまう。」, docs/specs/chatgpt-images.md item 11; kind=owner-rule"
+}

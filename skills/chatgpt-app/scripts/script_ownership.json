@@ -1,9 +1,9 @@
 {
   "skill": "chatgpt-app",
   "status": "reviewed-clear",
-  "reviewed_sha256": "ff393cf28b11db2eaef178b4fcd9bf147c35d15b87bad6e0e9d741eb687e43d7",
+  "reviewed_sha256": "65eaebcbbbda35568b87caf302244fbc0abc407a7f275807f3c6c0efc47cf6e7",
   "caller_choices": [
-    "Choose prompt meaning and language; quote owner words faithfully, and choose JSON only for a program consumer.",
+    "Choose what stands under the seven prompt headings, in English and your own words, which material goes as files, whether the owner's wording itself is asked about, and JSON only for a program consumer.",
     "Choose a new question or follow-up, its timeout and whether preserving the existing effort is appropriate.",
     "Inspect uncertain outcomes before deciding on a distinct new submission; choose whether to show the conversation.",
     "Interpret the answer and assess whether it meets the task."

@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261204-175940",
+  "subject": "d-ah-20261204-175938",
+  "type": "supersedes",
+  "object": "d-ah-20261007-030940",
+  "description": "The review of a Spec against the owner's verbatim words was never built, and a prompt no longer carries those words.",
+  "extent": "whole",
+  "provenance": "date=2026-12-04; actor=owner; model=claude-sonnet-5-5; basis=owner 2026-12-04 「正直ownerwordsを送る必要はない気がする変にプロンプトを長くする原因になってしまう。」 and 「OK.見出しはこの7このみで、追加も削除もスクリプトで禁止してください。」, docs/specs/chatgpt-images.md items 10 and 15; kind=owner-rule"
+}

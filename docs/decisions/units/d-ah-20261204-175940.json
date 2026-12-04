@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261204-175940",
+  "question": "Which files does chatgpt-app send to ChatGPT, and which of a conversation's files does a read receive?",
+  "choice": "Files of every type the app accepts are sent; the skill keeps no list of allowed types. Every read (fetch, read --all) saves every file of the conversation, those the prompts held and those ChatGPT made, and names where each is saved.",
+  "rejected": [
+    "a list of allowed file types - the owner saw no need to cut any type, and a type the app refuses fails on its own",
+    "saving files only with an option - the owner chose that every read saves all",
+    "naming files without saving them - the owner chose that every read saves all, files ChatGPT made included"
+  ],
+  "unknown-then": "Whether ChatGPT can read each type it accepts (a wav file was answered as unreadable), and how much disk the saved files come to take, since nothing removes them.",
+  "retrigger": "The saved files take disk space the owner objects to, the app refuses a type the owner needs, or a read is made too slow by the files it saves.",
+  "confirmation": "`grep -n 'files=True' skills/chatgpt-app/scripts/ask.py`",
+  "provenance": "date=2026-12-04; actor=owner; model=claude-sonnet-5-5; basis=owner 2026-12-04 「全部対応できるのかな？png,jpeg,pdf,xlsx,pptxなどなどなど.」, 「全部かな。b」 and 「する」, docs/specs/chatgpt-images.md items 3 to 5; kind=owner-rule"
+}

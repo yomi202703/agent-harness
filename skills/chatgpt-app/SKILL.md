@@ -7,10 +7,27 @@ description: Ask the signed-in ChatGPT desktop app and capture its reply; not br
 
 ```bash
 python3 ~/.claude/skills/chatgpt-app/scripts/agent.py --help
-python3 ~/.claude/skills/chatgpt-app/scripts/agent.py send --prompt-file /path/prompt.txt
+python3 ~/.claude/skills/chatgpt-app/scripts/agent.py send --prompt-file /path/prompt.txt --file /path/material.pdf
 ```
 
-Choose the prompt's meaning in English, quoting the owner's words verbatim.
+Write the prompt in English, self-contained for a new conversation and in your
+own words. Quote the owner's words only when the wording itself is what you ask
+about. Every prompt has these seven headings, in this order:
+
+| heading | what goes under it |
+| --- | --- |
+| `## Request` | what is to be decided, the kind of answer and its language |
+| `## Background` | the facts needed for the answer |
+| `## Current state` | the method, events and results so far |
+| `## Constraints` | what cannot change, the owner's decisions among it |
+| `## Options` | the options and their weak points |
+| `## Unknowns` | what is not known |
+| `## Questions` | numbered questions |
+
+A part with nothing to say holds `None.`. A reply tells only what is new. Send
+material with `--file`, once per file, instead of pasting it. A read (`fetch`,
+`read --all`) saves the conversation's files and names their paths.
+
 Keep a supplied prompt file as provided. Request JSON only when a program
 consumes the answer; otherwise let the conversation choose its format.
 
