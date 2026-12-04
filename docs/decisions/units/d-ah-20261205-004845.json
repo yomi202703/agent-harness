@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261205-004845",
+  "question": "Is the investigate agent given the checklist by which the review judges its Spec?",
+  "choice": "No. The checklist is read by the review only, and the start brief neither holds it nor asks the agent to check the Spec against it before a review. The review stays the one judge by that list, and its findings reach the agent as messages.",
+  "rejected": [
+    "keep the checklist of about 3650 characters in the brief so that the agent settles findings before the review - the review applies the same list mechanically each time, and the brief is to hold only what no script can decide"
+  ],
+  "unknown-then": "Whether investigations need more reviews when the agent no longer checks its Spec against the list first.",
+  "retrigger": "Investigations started without the checklist need clearly more reviews before one finds nothing than those before.",
+  "confirmation": "UNKNOWN until the work of investigation stay-in-main lands; then `grep -c 'barecheck.checklist()' scripts/investigate.py` prints 0",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 in /investigate stay-in-main: 「2はい.」 to taking the checklist out of the brief, told that reviews may become more; kind=policy"
+}
