@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261204-150537",
+  "subject": "d-ah-20261204-150526",
+  "type": "supersedes",
+  "object": "d-ah-20261005-115508",
+  "description": "Replaces the third change's wait for working or done after a prompt to a done agent; not sending such a prompt twice stands.",
+  "extent": "partial",
+  "provenance": "date=2026-12-04; actor=owner; kind=owner-choice"
+}

@@ -333,6 +333,19 @@ def test_deliver_confirms_a_done_agent_whose_state_moved_after_the_prompt(monkey
     assert value['result']['prompts'] == 1, 'a moved agent is never prompted twice'
 
 
+def test_deliver_gives_a_done_agent_time_to_start(monkeypatch):
+    """f-ah-20261204-132359: herdr's wait returns at once on the `done` shown before the prompt, so an agent
+    already working on the text was reported as not having taken it."""
+    entry = dict(name='w', pane_id='w-pane', tab_id='w-tab', kind='claude')
+    sent, after = [], ['done', 'done', 'working']
+    monkeypatch.setattr(C, 'run_herdr', lambda *args: agent(
+        entry, after.pop(0) if sent and after else 'working' if sent else 'done', state_change_seq=7))
+    monkeypatch.setattr(deliver, 'send_prompt', lambda *args: sent.append(1) or {'exit': 0, 'json': {'result': {}}})
+    monkeypatch.setattr(deliver, 'wait_working', lambda *args: agent(entry, 'done', state_change_seq=7))
+    code, value = invoke(deliver.main, ['--target', 'w', '--text', 'hello'])
+    assert code == 0 and value['result']['prompts'] == 1, value
+
+
 def test_cleanup_counts_the_tabs_of_a_closed_workspace_as_gone(monkeypatch, tmp_path):
     """A workspace herdr no longer has holds no tabs: its ledger's tabs are already gone, not a failure."""
     entry = worker(tmp_path, 'gone-workspace')

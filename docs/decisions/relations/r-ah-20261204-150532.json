@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261204-150532",
+  "subject": "d-ah-20261204-150525",
+  "type": "supersedes",
+  "object": "d-ah-20261129-173758",
+  "description": "The main session is no longer told that a row with a kept agent is admitted and its lane open (farm-rebuild item 3).",
+  "extent": "partial",
+  "provenance": "date=2026-12-04; actor=owner; kind=owner-choice"
+}

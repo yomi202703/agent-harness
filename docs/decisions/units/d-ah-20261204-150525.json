@@ -1,0 +1,17 @@
+{
+  "id": "d-ah-20261204-150525",
+  "question": "Who sends the messages for an investigation's agent, and what does the session that started the investigation hear of them?",
+  "choice": "The Supervisor sends them and judges whether they arrived. A review's result without the owner's approval, a review that failed under it and the message that the lane is open are each kept in a file of the investigation's directory and sent once the agent is free (idle or done), waiting without a limit for one that works, waits at a dialog or cannot be read. The main session gets a notice only of a message that did not arrive (the agent is gone, was not seen to start on it, or it could not be sent), naming the message and its file and holding neither its text nor deliver.py's output. That a row with a kept agent is admitted and its lane open goes to the agent alone, and to the main session only when the agent cannot be told. A lane's item still goes to the main session when the agent is gone.",
+  "rejected": [
+    "repair only the wait of deliver.py and let the review's process go on delivering - a result could not wait at a dialog, and the rule of who is told would stay in several places",
+    "give the main session the whole text, as before - it makes the main session read what is the agent's",
+    "give the main session nothing - a result that nobody reads would be left",
+    "count an unconfirmed message as delivered - one typed and not taken in would be lost without a word",
+    "read the agent's transcript to see whether it arrived - another file for each provider, and herdr's status shows it in time",
+    "send again a message whose sending was cut off - the agent could be given the same message twice"
+  ],
+  "unknown-then": "Whether a message that waits without a limit stays unnoticed for long in use.",
+  "retrigger": "The owner receives a notice that a message did not arrive for one the agent has, or a message for an agent reaches neither it nor a notice.",
+  "confirmation": "`grep -n \"def send_kept\" scripts/investigation_states.py`",
+  "provenance": "date=2026-12-04; actor=owner; model=claude-sonnet-5-5; basis=docs/specs/notice-route.md items 2 to 6 and the owner's words 「あなたに連絡来るんだ。」, 「よくないな。色々変な誤報が来るのは。あなたに来るべきものとinvestigateに来るべきものってのを切り分けきれていない。」, 「herdrに聞くのか。herdrがいいのか。 supervisorではなく」, 「supervisor介して送るような設計にすることできないのかな？」(2026-11-12) and 「0a 1a 2a 33a」; kind=owner-choice"
+}

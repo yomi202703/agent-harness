@@ -18,10 +18,12 @@ STATE`: `escalation`, `checking`, `approved --words TEXT` or `stopped
 the adoption and the opening of the lane follow without another command.
 `bare` runs one review of the current Spec in a fresh session, outside the
 checkout, with the checklist, the Spec writing rules and web access; it appends
-a completed review's findings to `bare-history.json`, publishes the report and
-delivers them to the agent. The review text, answer form and runtime calls are
-in harness/barecheck/scripts/bare.py (docs/specs/bare-check-authority.md).
-`watch` and `item`, which the Supervisor runs, follow the agent's turns.
+a completed review's findings to `bare-history.json`, records them as a message
+for the agent and publishes the report. The review text, answer form and runtime
+calls are in harness/barecheck/scripts/bare.py
+(docs/specs/bare-check-authority.md). `watch`, `opened` and `item`, which the
+Supervisor runs, send the agent its messages and follow its turns
+(docs/specs/notice-route.md).
 
 An adoption merges nothing here: the Supervisor makes branch `investigate/NAME`
 in the worktree `investigate-NAME`, admits the draft there with `todo_v3.py
@@ -758,8 +760,8 @@ def state(args, root):
 
 def bare_running(status):
     group = status.get("bare_group")
-    # The detached group can outlive its launcher, including during delivery
-    # after the review result has been written.
+    # The detached group can outlive its launcher, including while the report
+    # is published after the review result has been written.
     return ((group and alive(-group))
             or (status.get("state") == "checking" and alive(status.get("bare_pid"))))
 
@@ -775,42 +777,6 @@ def alive(pid):
     except PermissionError:
         return True
     return True
-
-
-def notify(directory, root, name, status, findings):
-    """Publish the report for the main session and deliver the review's result
-    to the agent's tab. A message that cannot be delivered goes to the session
-    that started the investigation. The caller holds no lock on the directory."""
-    import investigation_states as states
-    herdr = status["herdr"]
-    record = status["bare"]
-    publish_report_for(directory, root, name, status, findings)
-    summary = f"{len(findings)} findings"
-    if record["state"] == "failed":
-        body = "the review failed: " + json.dumps(record["failed"], ensure_ascii=False)
-    else:
-        body = summary + "."
-        if findings:
-            body += (f" Line numbers for {status['spec']} refer to the rendered Spec reviewed by the check."
-                     " A quoted passage is one place where its finding's concern shows, not the only one"
-                     " to change.\n"
-                     + json.dumps(findings, ensure_ascii=False, indent=1))
-    if states.sha(states.review_text(root, name, status)) != record.get("spec_sha256"):
-        # The Spec was edited while the review ran; say so rather than let a
-        # file time stand for which version was read.
-        body += f"\nThis review read an earlier version of {status['spec']}; it has changed since."
-    message = directory / "bare-message.md"
-    message.write_text("[review] " + body + "\n", encoding="utf-8")
-    env = {**os.environ, "HERDR_ENV": "1"}
-    bind_session(herdr["ledger"], herdr["attempt_id"])
-    result = subprocess.run([sys.executable, str(HERDR_OPS / "deliver.py"), "--target", name,
-                             "--created-file", herdr["ledger"], "--text-file", str(message)],
-                            cwd=root, stdin=subprocess.DEVNULL, capture_output=True, text=True, env=env)
-    if result.returncode:
-        failed = f"deliver.py exited {result.returncode}: {result.stdout[-500:]}{result.stderr[-500:]}"
-        states.notice(root, status, f"The agent of investigation {name} did not get this message "
-                                    f"({failed}):\n[review] {body}")
-        raise Refused(failed)
 
 
 def publish_report_for(directory, root, name, status, findings):
@@ -829,7 +795,8 @@ def publish_report_for(directory, root, name, status, findings):
 
 def bare(args, root):
     """The review of the current Spec, started by `state`; what follows its end
-    is rows T28 and T34 to T37 (scripts/investigation_states.py)."""
+    is rows T28 and T34 to T37 (scripts/investigation_states.py). It sends the
+    agent nothing: the Supervisor's watcher does."""
     import investigation_states as states
     directory = run_path(root, args.name)
     with accepting_bare(directory):
@@ -838,6 +805,8 @@ def bare(args, root):
         if status.get("bare_pid") != pid:
             if bare_running(status):
                 raise Refused(f"bare check of {args.name} is already running")
+            # Run by hand: `state` has asked for no watcher to send the result.
+            states.hand_over_watch(root, args.name)
             if os.getpgrp() == pid:
                 # A detached child can start even if `state` was interrupted
                 # before recording the new process group.
@@ -857,50 +826,48 @@ def bare(args, root):
             history = read_json(history_path) if history_path.exists() else []
             write_json(history_path, [*history, {"run": len(history) + 1, "findings": findings,
                                                  "spec_sha256": record["spec_sha256"]}])
-        with investigation_lock.locked(directory):
-            status = read_json(directory / "status.json")
-            status["bare"] = record
-            status["state"] = "completed" if record["state"] == "completed" else "idle"
-            write_json(directory / "status.json", status)
         if "herdr" not in status:
+            with investigation_lock.locked(directory):
+                status = read_json(directory / "status.json")
+                status["bare"] = record
+                status["state"] = "completed" if record["state"] == "completed" else "idle"
+                write_json(directory / "status.json", status)
             break
-        then, requests = states.after_review(root, directory, args.name, content, findings)
+        then, requests = states.after_review(root, directory, args.name, content, record, findings)
         status = read_json(directory / "status.json")
-        if then in ("report", "failed"):
-            notify(directory, root, args.name, status, findings)
-        else:
-            publish_report_for(directory, root, args.name, status, findings)
+        publish_report_for(directory, root, args.name, status, findings)
         for request in requests:
             states.hand_over(request)
         if then != "again":
             break
-        with investigation_lock.locked(directory):
-            status = read_json(directory / "status.json")
-            status["state"] = "checking"
-            write_json(directory / "status.json", status)
     return {"bare": status["bare"], "findings": findings}
 
 
 def tell(args, root):
     """Deliver the main session's TEXT to the investigation's agent, prefixed
-    `[main session] `."""
+    `[main session] `. It does not wait for the agent to be free, and one
+    sending to the agent excludes every other."""
     status = read_json(run_path(root, args.name) / "status.json")
     herdr = status.get("herdr") or {}
     if not herdr.get("ledger"):
         raise Refused(f"investigation {args.name} records no agent ledger")
     env = {**os.environ, "HERDR_ENV": "1"}
-    if herdr.get("attempt_id"):
-        bind_session(herdr["ledger"], herdr["attempt_id"])
-    result = subprocess.run([sys.executable, str(HERDR_OPS / "deliver.py"), "--target", args.name,
-                             "--created-file", herdr["ledger"], "--text", "[main session] " + args.text],
-                            cwd=root, stdin=subprocess.DEVNULL, capture_output=True, text=True, env=env)
+    sys.path.insert(0, str(HERDR_OPS))
+    import _turn
+    with _turn.sending(root, args.name) as lock:
+        if herdr.get("attempt_id"):
+            bind_session(herdr["ledger"], herdr["attempt_id"])
+        result = subprocess.run([sys.executable, str(HERDR_OPS / "deliver.py"), "--target", args.name,
+                                 "--created-file", herdr["ledger"], "--text", "[main session] " + args.text],
+                                cwd=root, stdin=subprocess.DEVNULL, capture_output=True, text=True, env=env,
+                                pass_fds=(lock,))
     if result.returncode:
         raise Refused(f"deliver.py exited {result.returncode}: {result.stdout[-500:]}{result.stderr[-500:]}")
     return {"name": args.name, "delivered": True}
 
 
 def report(args, root):
-    """The newest summary `notify` published after a bare check, read from the
+    """The newest summary `bare` published after a check, read from the
     published file; no workers script runs, so nothing waits or is sealed."""
     status = read_json(run_path(root, args.name) / "status.json")
     path = (status.get("herdr") or {}).get("report")

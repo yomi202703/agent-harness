@@ -339,7 +339,7 @@ _OUTPUT_FIELDS = frozenset((
     "branch", "worktree", "base_commit", "report", "bytes", "waited_ms", "closed",
     "status_lines", "line", "linked", "commits", "uncommitted", "confirmed_by", "prior_status", "next",
     "status_file", "run_id", "worker_id", "attempt_id", "overflow", "last_seq", "event_count",
-    "answer_id", "answer_record", "prompt_sent", "resolved_key", "resend", "question_key", "question_event", "receipt",
+    "answer_id", "answer_record", "prompt_sent", "given", "held", "resolved_key", "resend", "question_key", "question_event", "receipt",
     "brief_bytes", "prompt_s", "prompt_timeout_ms",
 ))
 

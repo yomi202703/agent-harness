@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261204-150534",
+  "subject": "d-ah-20261204-150525",
+  "type": "supersedes",
+  "object": "d-ah-20261203-204811",
+  "description": "A message for the agent goes to the main session only as a short notice without its text, and only when it did not arrive (keep-investigate).",
+  "extent": "partial",
+  "provenance": "date=2026-12-04; actor=owner; kind=owner-choice"
+}

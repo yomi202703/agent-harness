@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261204-150526",
+  "question": "What shows that an agent that was done when it was sent a prompt has started on it?",
+  "choice": "herdr showing it working or with a higher state_change_seq, or fresh report files, within --timeout-ms. Its own done ends no wait, and a done become idle with the same state_change_seq was only looked at. Only when none is seen in that time is the delivery unconfirmed, and the prompt is not sent a second time by that run.",
+  "rejected": [
+    "wait with herdr agent wait for working or done - on a pane that is done already it returns in 9 ms, before the agent can have started",
+    "wait with herdr agent wait for working alone - a turn over before it is read would be missed, where state_change_seq shows it"
+  ],
+  "unknown-then": "Whether an agent can take longer than --timeout-ms to be shown working after a prompt to a done pane; 7 prompts were seen at most 0.31 s.",
+  "retrigger": "A delivery reported unconfirmed for a prompt the agent holds, or a herdr upgrade that changes how done or state_change_seq behave.",
+  "confirmation": "`grep -n \"wait_started\" harness/workers/scripts/deliver.py`",
+  "provenance": "date=2026-12-04; actor=owner; model=claude-sonnet-5-5; basis=docs/specs/notice-route.md item 1, its facts F1, F2 and F7, and the owner's words 「0a 1a 2a 33a」; kind=owner-choice"
+}

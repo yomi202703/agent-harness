@@ -309,6 +309,16 @@ usage limit, a tool error or a reboot, a refused round, a failed step and
 the agent's lane tests pass and, where the Spec lists something under
 `### Judged by the owner`, the owner has accepted the work.
 
+The Supervisor sends an investigation's messages to its agent. A review's result
+without the owner's approval, a review that failed under it and the open lane are
+each kept in a file of the investigation's directory until the agent is free
+(`idle` or `done`); an agent that works, waits at a dialog or cannot be read is
+waited for without a limit. The session that started the investigation is told
+only of a message that did not arrive (the agent is gone, was not seen to start
+on it, or could not be sent), with the file's path and not its text. It is not
+told that a row with a kept agent is admitted and its lane open unless that
+message did not arrive.
+
 `supervisor.py start` starts the `serve` of the checkout it runs from, with the
 pinned Python 3.14, in a session of its own, and says so once `serve` holds
 `supervisor.lock`; it starts nothing when a Supervisor holds the lock.

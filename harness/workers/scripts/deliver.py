@@ -18,6 +18,13 @@ recorded and delivered as written.
 The caller decides authority, never by approving permission with key presses.
 Codex delivery uses its thread; other agents receive agent prompt, never
 send-keys. Recovery reads sealed reports before replaying unfinished work.
+
+An agent that was `done` has started when it is seen `working` or with a higher
+`state_change_seq`, or by fresh report files, within --timeout-ms; its own
+`done`, or that `done` become `idle` by a look, ends no wait. An error says
+`given`, that the text may have reached the agent, and when it did not, `held`:
+`dialog` or `herdr` when only a dialog or a herdr that does not answer held it
+back, else null.
 """
 from __future__ import annotations
 
@@ -41,6 +48,21 @@ import providers
 VERB = "deliver"
 DEFAULT_TIMEOUT_MS = 15000
 DEFAULT_PROMPT_TIMEOUT_MS = 30000
+# How often a `done` agent is read while it is given time to start.
+DONE_POLL_S = 0.1
+# Errors of a call that leave open whether the text was given to the agent: no
+# answer came, or none that can be read, as when the server closes the
+# connection (`EmptyResponse`).
+UNTOLD_CODES = {"timeout", "unparseable", "socket_error"}
+# Errors that say herdr does not answer or is not running.
+NO_ANSWER_CODES = UNTOLD_CODES | {"server_not_running", "server_down", "herdr_missing"}
+
+
+def may_have_sent(call: dict) -> bool:
+    """Whether the prompt of this call may have reached the agent: it succeeded,
+    or ended without a refusal that says nothing was sent."""
+    code = C.error_code(call)
+    return call["exit"] == 0 or code is None or code in UNTOLD_CODES or call.get("untold", False)
 
 
 def queues_later_prompts(kind) -> bool:
@@ -67,6 +89,7 @@ def send_prompt(target: str, text: str, timeout_ms: int, entry: dict | None = No
             observed = C.run_herdr(["agent", "get", target], 30)
             event = F.observation(observed)
             if event in (F.WORKER_GONE, F.WORKER_BLOCKED):
+                call["untold"] = C.error_code(call) in UNTOLD_CODES
                 call["json"] = {"error": {"code": F.diagnostic_code(event),
                                           "message": f"{call['json']['error']['message']}; agent get: {observed['json']}"}}
                 call["failure_event"] = event
@@ -229,17 +252,24 @@ class Delivery:
     """Answer acceptance is write-ahead; receipts are best-effort evidence."""
     def __init__(self):
         self.sent = False
+        # `given`: the text may have reached the agent. `held`: why, when it
+        # did not, the send can simply wait.
+        self.given = False
+        self.held = None
         self.resolution = {}
         self.receipt = None
 
     def error(self, code, message, *, event=F.TERMINAL_REFUSAL, exit_code=1, extra=None):
         C.emit_error(VERB, code, message, exit_code=exit_code,
                      extra={**(extra or {}), **self.resolution,
-                            "prompt_sent": self.sent, **F.fields(event)})
+                            "prompt_sent": self.sent, "given": self.given,
+                            "held": None if self.given else self.held, **F.fields(event)})
 
     def check(self, call, context, *, bound=True, fallback="error", allow=(), extra=None):
         event = F.observation(call, bound=bound)
         if event is not None and event not in allow:
+            self.held = ("dialog" if event == F.WORKER_BLOCKED
+                         else "herdr" if C.error_code(call) in NO_ANSWER_CODES else None)
             self.error(F.delivery_code(call, event, fallback),
                        f"{context}: {call['json']}", event=event,
                        exit_code=2 if event == F.TERMINAL_REFUSAL else 1, extra=extra)
@@ -274,6 +304,7 @@ def main(argv: list[str] | None = None) -> None:
         # A deferred launch's idle-shell check reads the pane (_start.shell_idle).
         delivery.error(exc.error["code"], str(exc), event=exc.failure_event)
     except C.HerdrCallError as exc:
+        delivery.held = "herdr"
         delivery.error("error", str(exc), event=F.exception_event(exc))
     except (OSError, ValueError, KeyError, TypeError) as exc:
         delivery.error("local_state_failed", str(exc), exit_code=2)
@@ -539,7 +570,14 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
         completed_replay(prompts)
         with C.stage("reprompt" if round_no > 1 else "prompt_send", round=round_no):
             sent = time.monotonic()
-            prompt = send_prompt(args.target, text, args.prompt_timeout_ms, selected)
+            given = delivery.given
+            delivery.given = True  # Until the call says nothing was sent.
+            try:
+                prompt = send_prompt(args.target, text, args.prompt_timeout_ms, selected)
+            except (F.WorkerFailure, C.HerdrCallError):
+                delivery.given = given  # Raised before anything was sent.
+                raise
+            delivery.given = given or may_have_sent(prompt)
             if prompt["exit"] == 0:
                 delivery.sent = True
                 delivery.evidence()
@@ -547,6 +585,29 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
         prompts += 1
         completed_replay(prompts)
         delivery.check(prompt, f"agent prompt {round_no} failed", extra=measure)
+        if prior_status == "done":
+            # herdr's `agent wait` would return at once on the `done` the agent
+            # showed before it could start, so it is read until it has, and the
+            # task is never sent a second time.
+            with C.stage("wait_started", round=round_no):
+                deadline = time.monotonic() + args.timeout_ms / 1000
+                while True:
+                    completed_replay(prompts)
+                    observed = C.run_herdr(["agent", "get", args.target], 30)
+                    if fresh_evidence():
+                        delivered("attempt_files")
+                    if observed["exit"] == 0:
+                        agent = (observed["json"].get("result") or {}).get("agent") or {}
+                        if agent.get("agent_status") == "working":
+                            delivered("agent_get")
+                        if moved(observed):
+                            delivered("state_change")
+                    gone = F.observation(observed, bound=selected is not None) == F.WORKER_GONE
+                    if gone or time.monotonic() >= deadline:
+                        break
+                    C.sleep(DONE_POLL_S)
+            delivery.check(observed, "delivery observation failed", fallback="delivery_unconfirmed")
+            unconfirmed(f"the done agent was not seen to start within {args.timeout_ms} ms; no re-prompt sent")
         with C.stage("wait_working", round=round_no):
             waited = wait_working(args.target, args.timeout_ms)
         completed_replay(prompts)
@@ -555,7 +616,7 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
                            allow=(F.TRANSIENT_FAILURE,))
         if waited["exit"] == 0 and "result" in waited["json"]:
             status = ((waited["json"]["result"].get("agent") or {}).get("agent_status"))
-            if status == "working" or (status == "done" and prior_status != "done"):
+            if status in ("working", "done"):
                 delivered()
             if moved(waited):
                 delivered("state_change")
@@ -569,14 +630,10 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
         delivery.check(observed, "delivery observation failed",
                        fallback="delivery_unconfirmed")
         if observed["exit"] == 0:
-            if status == "working" or (status == "done" and prior_status != "done"):
+            if status in ("working", "done"):
                 delivered("agent_get")
             if moved(observed):
                 delivered("state_change")
-            if prior_status == "done":
-                if status is not None and status != "done":
-                    delivered("agent_get")
-                unconfirmed("agent remains done from its prior turn; no re-prompt sent")
             if status in ("idle", "ready"):
                 if round_no == 1:
                     restored(observed)

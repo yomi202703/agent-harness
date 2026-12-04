@@ -3,7 +3,8 @@ the agent (docs/specs/keep-investigate.md).
 
 `scripts/investigate.py` runs these: `amend`, `accept` and `lane-tests` are the
 agent's, or a main session's in its place; `run-tests` is the background run
-`lane-tests` starts; `opened` tells the agent its lane opened (row T48) and
+`lane-tests` starts; `opened` records the message that tells the agent its lane
+opened (row T48), which the watcher sends (docs/specs/notice-route.md), and
 `item` carries one item for the kept agent (rows T57 to T72), both run by the
 Supervisor.
 """
@@ -309,16 +310,17 @@ def run_tests(args, root: Path) -> dict:
 
 
 def opened(args, root: Path) -> dict:
-    """Row T48: the lane's Spec takes the draft's place, and the agent is told
-    that it is the lane's kept agent."""
-    import _turn
+    """Row T48: the lane's Spec takes the draft's place, and the message that
+    tells the agent it is the lane's kept agent is recorded and handed to the
+    Supervisor to send. A run again hands over the message already recorded."""
     import difflib
     name = I.component(args.name)
     lane = args.lane
     directory = I.run_path(root, name)
     if not (directory / "status.json").is_file():
-        return {"opened": lane, "told": False}
+        return {"opened": lane, "message": False}
     worktree = worktree_of_lane(root, lane)
+    data = kept.load(root, lane)
     difference = ""
     with I.investigation_lock.locked(directory):
         status = I.read_json(directory / "status.json")
@@ -334,33 +336,23 @@ def opened(args, root: Path) -> dict:
                 difference = "".join(difflib.unified_diff(
                     V.without_notes(lane_spec).splitlines(keepends=True),
                     content.decode("utf-8", "replace").splitlines(keepends=True), "the lane's Spec", str(draft)))
+        recorded = any(m["kind"] == "opened" and m["lane"] == lane for m in status.get("messages", []))
+        if data is not None and not recorded:
+            text = (f"[lane] Your investigation is adopted and its lane {lane} is open in {worktree}. You are the "
+                    "lane's kept agent: your tab stays until the lane closes. Change nothing in that worktree but "
+                    f"the Spec, through `python3 {ROOT / 'scripts/investigate.py'} amend --name {name} --spec FILE "
+                    "--words TEXT`, and what running the work to show it writes there. The lane's items for you "
+                    "arrive as messages that begin with `[lane] ` and say what to do. This message needs no answer.")
+            if difference:
+                text += (f"\n\nThe draft {directory / (name + '.md')} changed after the adoption copied it, so it "
+                         "is kept. Bring the difference into the Spec with `amend` when the lane stops:\n"
+                         + difference[:8000])
+            S.add_message(directory, status, "opened", text, lane=lane, row=data["row"])
+            recorded = True
         I.write_json(directory / "status.json", status)
-    data = kept.load(root, lane)
-    if data is None:
-        return {"opened": lane, "told": False}
-    text = (f"[lane] Your investigation is adopted and its lane {lane} is open in {worktree}. You are the lane's "
-            "kept agent: your tab stays until the lane closes. Change nothing in that worktree but the Spec, "
-            f"through `python3 {ROOT / 'scripts/investigate.py'} amend --name {name} --spec FILE --words TEXT`, "
-            "and what running the work to show it writes there. The lane's items for you arrive as messages "
-            "that begin with `[lane] ` and say what to do. This message needs no answer.")
-    if difference:
-        text += (f"\n\nThe draft {directory / (name + '.md')} changed after the adoption copied it, so it is kept. "
-                 "Bring the difference into the Spec with `amend` when the lane stops:\n" + difference[:8000])
-    herdr = status.get("herdr") or {}
-    deadline = time.monotonic() + 3600
-    failed = "the agent stayed busy for an hour"
-    while time.monotonic() < deadline:
-        agent, _ = _turn.observe(herdr) if herdr.get("ledger") else (_turn.GONE, None)
-        if agent == _turn.GONE:
-            failed = "its session has ended"
-            break
-        if agent in ("idle", "done"):
-            failed = _turn.deliver(root, name, herdr, text)
-            break
-        time.sleep(_turn.poll_seconds())
-    if failed:
-        S.notice(root, status, f"The agent of investigation {name} did not get this message ({failed}):\n{text}")
-    return {"opened": lane, "told": not failed}
+    if recorded:
+        S.hand_over(S.watch_request(root, name))
+    return {"opened": lane, "message": recorded}
 
 
 # ------------------------------------------------- an item for the agent
@@ -398,38 +390,51 @@ class Carrier:
             if data and data["items"].get(self.id, {}).get("state") != "ended":
                 data["items"].setdefault(self.id, {}).update(changes)
 
-    def deliver(self, text: str, then: str | None) -> None:
-        """Deliver into the agent's tab; a delivery that fails is the agent
-        being gone (rows T57 and T68). `then` is the state after it."""
-        status = self.status()
-        herdr = status.get("herdr") or {}
-        # The `escalation` commands counted before the turn this starts, kept
-        # with the item so a carrier that takes over within the turn sees one
-        # set in it (row T58).
-        self.set(escalations=status.get("escalations", 0))
-        failed = self.turns.deliver(self.root, self.name, herdr, text)
-        if failed:
-            return self.to_main(f"it could not be delivered to the agent: {failed}")
+    def deliver(self, text: str, then: str | None, result: bool = False) -> bool:
+        """Send into the tab of a free agent. A delivery that fails in a case of
+        item 3 of docs/specs/notice-route.md is the main session's (rows T57 and
+        T68). `then` is the state after one the agent started on. False when it
+        waits: the agent is not free, or the sending was held back."""
+        with self.turns.sending(self.root, self.name) as lock:
+            status = self.status()
+            herdr = status.get("herdr") or {}
+            agent = self.agent(herdr)
+            if agent in (self.turns.GONE, self.turns.UNSHOWN):
+                self.to_main("gone" if agent == self.turns.GONE else "unsent", result)
+                return True
+            if agent not in self.turns.FREE:
+                return False
+            # The `escalation` commands counted before the turn this starts,
+            # kept with the item so a carrier that takes over within the turn
+            # sees one set in it (row T58).
+            counted = self.record().get("escalations")
+            self.set(escalations=status.get("escalations", 0))
+            outcome, output = self.turns.send(self.root, self.name, herdr, text, lock)
+            if outcome == "unsent" and self.agent(herdr) == self.turns.GONE:
+                outcome = "gone"
+        if outcome == "held":
+            self.set(escalations=counted or 0)
+            return False
+        if outcome != "started":
+            print(f"item {self.id}: {output}", file=sys.stderr)
+            self.to_main(outcome, result)
+            return True
         self.turn = self.turns.Turn(herdr, delivered=True)
         if then:
             self.set(state=then)
+        return True
 
-    def to_main(self, why: str) -> None:
-        """Rows T67 and T68: it goes to the main session, whose notice says
-        that it answers in the agent's place."""
-        self.set(state="main", why=why)
+    def to_main(self, case: str, result: bool = False) -> None:
+        """Rows T67 and T68: it goes to the main session, whose notice says why,
+        by `case` (AGENT_CASES of harness/supervisor/supervisor.py), and that it
+        answers in the agent's place. `result` says that what did not arrive was
+        a result of the lane tests."""
+        self.set(state="main", case=case, undelivered_result=result, redeliver=False)
         self.turn = None
-        S.hand_over(dict(kind="kept-main", repository=str(self.root), id=self.id, why=why))
+        S.hand_over(dict(kind="kept-main", repository=str(self.root), id=self.id))
 
-    def agent_idle(self) -> bool | None:
-        """True when the agent can take a message, None when it is gone."""
-        herdr = self.status().get("herdr") or {}
-        if not herdr.get("ledger"):
-            return None
-        agent, _ = self.turns.observe(herdr)
-        if agent == self.turns.GONE:
-            return None
-        return agent in ("idle", "done")
+    def agent(self, herdr: dict) -> str:
+        return self.turns.observe(herdr)[0] if herdr.get("ledger") else self.turns.GONE
 
     def step(self) -> bool:
         data = kept.load(self.root, self.lane)
@@ -457,22 +462,21 @@ class Carrier:
         if state == "main":
             return True
         if state == "new":
-            idle = self.agent_idle()
-            if idle is None:
-                self.to_main("the agent is gone")
-            elif idle:
-                self.deliver(kept.message(self.root, data, queued), "delivered")
+            self.deliver(kept.message(self.root, data, queued), "delivered")
+            return True
+        if record.get("redeliver"):
+            self.again(data, queued, record, testing)  # T61, which had to wait
             return True
         if self.turn is None:
             # Taken over: the last delivery has been taken in.
             herdr = self.status().get("herdr") or {}
             self.turn = self.turns.Turn(herdr, delivered=state in ("delivered", "again"))
-        if state == "held" and time.time() >= (record.get("reset") or 0) and self.agent_idle():
-            self.deliver(kept.message(self.root, data, queued), "again")  # T66
-            return True
+        if state == "held" and time.time() >= (record.get("reset") or 0):
+            if self.deliver(kept.message(self.root, data, queued), "again"):  # T66
+                return True
         found = self.turn.poll()
         if found == self.turns.GONE:
-            self.to_main("the agent's session has ended")
+            self.to_main("gone")
         elif found == "ended":
             self.turn_ended(data, queued, state, testing)
         return True
@@ -495,29 +499,38 @@ class Carrier:
             failure = self.turns.turn_failure(herdr, status.get("provider"))
             if failure and failure[0] == "limit":
                 self.set(state="held", reset=failure[1])  # T60
+            elif not self.deliver(kept.message(self.root, data, queued), "again"):  # T61
+                self.set(redeliver=True)
             else:
-                self.deliver(kept.message(self.root, data, queued), "again")  # T61
+                self.set(redeliver=False)
         elif state == "again":
-            self.to_main("the agent ended its turns without answering or asking the owner")  # T67
+            self.to_main("silent")  # T67
+
+    def again(self, data: dict, queued: dict, record: dict, testing: bool) -> None:
+        """Send the item once more, unless meanwhile the agent asked the owner
+        or a run of the lane tests began."""
+        status = self.status()
+        if status.get("escalations", 0) > record.get("escalations", 0):
+            self.set(state="asked", redeliver=False, escalations=status.get("escalations", 0))
+        elif testing:
+            self.set(state="testing", redeliver=False)
+        elif self.deliver(kept.message(self.root, data, queued), "again"):
+            self.set(redeliver=False)
 
     def give_result(self, queued: dict, state: str, result: str) -> bool:
-        """Rows T64 and T65."""
-        hint = queued.get("decision", "")
+        """Rows T64 and T65. The result is dropped only once it has reached the
+        agent or the main session."""
         if state == "main":
             S.hand_over(dict(kind="notice", repository=str(self.root), session=queued.get("session"),
                              runtime=queued.get("runtime"),
                              text=f"For item {self.id}: {result}"))
         else:
-            idle = self.agent_idle()
-            if idle is None:
-                self.to_main("the agent is gone")
+            hint = queued.get("decision", "")
+            if not self.deliver(f"[lane] {result}\n\nSort each failure before you answer the item.\n{hint}",
+                                "delivered" if state == "testing" else None, result=True):
                 return True
-            if not idle:
-                return True
+            if self.record().get("state") == "main":
+                return True  # It follows the item there, in the next step.
         with kept.locked(self.root, self.lane) as current:
             current["items"].get(self.id, {}).pop("result", None)
-        if state != "main":
-            self.deliver(f"[lane] {result}\n\nSort each failure before you answer the item.\n{hint}",
-                         "delivered" if state == "testing" else None)
         return True
-

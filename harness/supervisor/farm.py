@@ -10,11 +10,14 @@ until the lane is closed, its row dropped or its PR read closed), which step eac
 is running or waits to run, and the requests handed over to it.
 
 For a lane with a kept agent (docs/specs/keep-investigate.md) it also runs the
-steps that carry an investigation and its items: `investigate-watch` (the turns
-of an investigation the owner has approved), `investigate-opened` (the message
-that its lane is open), `kept-item` (one item for the kept agent) and
-`investigate-stop` (the removal of an investigation given up). They take no turn,
-and one left without an exit status, as by a reboot, is started again.
+steps that carry an investigation and its items: `investigate-watch` (the
+messages of an investigation to its agent, docs/specs/notice-route.md, and the
+turns of one the owner has approved), `investigate-opened` (the message that its
+lane is open, recorded for the watcher to send), `kept-item` (one item for the
+kept agent) and `investigate-stop` (the removal of an investigation given up).
+They take no turn, and one left without an exit status, as by a reboot, is
+started again. A Supervisor that starts runs a watcher for each investigation of
+its repositories that is in checking or has a message not ended.
 
 Entry fields: repository, lane, row, request, name, argv, cwd, status
 ('waiting', 'started', 'escalated'), turns (the turns of the repository the entry
@@ -267,6 +270,8 @@ class Farm:
             # A fault while the other repositories are served (item 8).
             return self.fault_drops(directory, error)
         self.read_drops((str(root), str(directory)))
+        for status in sorted((root / kept.EXPLORE).glob('*/status.json')):
+            self.piece(f'investigation {status.parent}', self.watch_pending, root, status.parent.name)
 
     def read_repositories(self):
         for repository in self.home.listed(self.checkout):
@@ -790,7 +795,9 @@ class Farm:
                                   '--lane', entry['lane']], entry['repository'], lane=entry['lane'],
                                  row=entry['row']))
         self.apply(remove=[key], add=add)
-        if origin:
+        # A kept agent is told in the main session's stead, which hears of it
+        # only when the agent cannot be (docs/specs/notice-route.md item 5).
+        if origin and len(add) == 1:
             self.notify(origin, entry['repository'],
                         f"Row {entry['row']} is admitted and its lane {entry['lane']} is open.")
 
@@ -825,6 +832,21 @@ class Farm:
                    and e['ctx'].get('investigation') == name and e['status'] != 'escalated'
                    for _, e in self.store.all('steps'))
 
+    def investigation_waits(self, root, name, test):
+        """`needs_watch` or `pending_at_start` of the investigation, read under
+        its lock so that a change being made is seen whole."""
+        import investigation_states as states
+        directory = Path(root) / kept.EXPLORE / name
+        if (directory / states.I.investigation_lock.ENDING).exists():
+            return False  # Its removal holds the lock for long.
+        with states.I.investigation_lock.locked(directory, missing_ok=True) as held:
+            status = kept.status_of(Path(root), name) if held is not None else {}
+            return bool(status) and getattr(states, test)(Path(root), name, status)
+
+    def watch_pending(self, root, name):
+        if self.investigation_waits(root, name, 'pending_at_start') and not self.watched(root, name):
+            self.apply(add=[self.watch_entry(str(root), name)])
+
     def carry(self, root, row, lane, identity):
         if any(e['name'] == 'kept-item' and e['ctx'].get('item') == identity for _, e in self.store.all('steps')):
             return
@@ -844,8 +866,8 @@ class Farm:
             return self.fail(key, entry, code)
         # A state set while the watcher was ending is watched by the next one.
         name = entry['ctx']['investigation']
-        under = kept.status_of(Path(entry['repository']), name).get('agent_state') in ('reviewing', 'fixing')
-        self.apply(remove=[key], add=[self.again(entry, self.clock() + CARRIER_RESTART_SECONDS)] if under else [])
+        waits = self.investigation_waits(entry['repository'], name, 'needs_watch')
+        self.apply(remove=[key], add=[self.again(entry, self.clock() + CARRIER_RESTART_SECONDS)] if waits else [])
 
     def on_investigate_opened(self, key, entry, code):
         if code != 0:
@@ -854,13 +876,20 @@ class Farm:
 
     def on_kept_item(self, key, entry, code):
         root, lane, identity = Path(entry['repository']), entry['lane'], entry['ctx']['item']
-        self.apply(remove=[key])
+        add = []
         if code != 0:
             # An item nothing carries is the main session's.
             self.err(f'farm: the step carrying item {identity} for the agent exited {code}')
             with kept.locked(root, lane) as current:
                 if current:
-                    current['items'].setdefault(identity, {})['state'] = 'main'
+                    item = current['items'].setdefault(identity, {})
+                    if item.get('state') != 'main':  # Else the step has said why.
+                        item.update(state='main', case='step')
+                    if item.get('result') or (current.get('testing') or {}).get('item') == identity:
+                        # A result of its lane tests still has to follow it there (T65).
+                        add = [self.again(entry, self.clock() + CARRIER_RESTART_SECONDS)]
+        self.apply(remove=[key], add=add)
+        if code != 0:
             self.to_main(root, identity)
 
     def serve_stop(self, key, request):
