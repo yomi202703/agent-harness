@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261205-002644",
+  "premise": "The scripts of the harness that docs/specs/main-guard.md item 4 does not name run only listed git in configured repositories and can keep the mark AGENT_HARNESS_GIT_GUARD.",
+  "source": "docs/specs/main-guard.md, Scope item 4",
+  "broke": "On 2026-12-05, after docs/specs/spec-form.md had landed (merge b03f2f9c3), the review of investigation automerge, started with scripts/investigate.py state, failed in all three attempts: \"the copy of the repository cannot be made: git read-tree exited 128\", with the refusal text of git-guard. The call is in copy_repository of harness/barecheck/scripts/bare.py.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-05; actor=main session; model=claude-opus-5-5; kind=observation; observed=2026-12-05; git=caf2aa6d9; run=investigate.py state --name automerge checking"
+}
