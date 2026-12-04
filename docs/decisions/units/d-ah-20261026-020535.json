@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261026-020535",
+  "relation": true,
   "question": "check_superseded_citations.py (d-ah-20261001-231348) flags every tracked file outside docs/decisions/ and _dev/. On 2026-10-26 it held the route red on main with 84 lines, about half in records no one may edit: failure records, the v2 archive, the request log, terminal queue rows and the Specs they name. Which files does the check read as live?",
   "choice": "Also out of scope: docs/failures/ (append-only); docs/TODO.done.jsonl and docs/human-input.jsonl (owned by the queue scripts); a docs/TODO.jsonl row whose status is done or dropped, which todo_v3.py refuses to edit; the Spec such a row names; and a docs/specs/ file whose SHA-256 a decision unit records (an admitted Spec is immutable, d-ah-20261008-171106). Every other live citation names its successors beside the old id, all of them when the successor was itself superseded.",
   "rejected": [

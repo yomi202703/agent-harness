@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20260920-123138",
+  "relation": true,
   "question": "How should decision record ids be allocated when several sessions write into one working tree at once?",
   "choice": "Allocate the id from the clock at write time as d-ah-YYYYMMDD-HHMMSS, create the file with O_EXCL through scripts/new_decision.py, and refuse at commit time any staged change that modifies or deletes a record that already exists.",
   "rejected": [
