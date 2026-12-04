@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261205-005614",
+  "question": "Do the tests of the harness's scripts run with the git guard's mark removed, and in which environment do they run?",
+  "choice": "With the mark. Both the tests kept on main and a lane's lane tests run the harness's scripts as an agent session runs them: the environment holds AGENT_HARNESS_GIT_GUARD, the guard's git comes first on PATH, and the repositories the scripts work in hold .agent-harness.json. The git by which a test itself sets up its repositories is not judged. The kept tests that fail so are repaired.",
+  "rejected": [
+    "the lane tests only - the same miss would stay possible in the tests kept on main",
+    "keep the mark and leave the test repositories without .agent-harness.json - measured on b03f2f9c3, the copy that the guard refused in use passes with the mark in a repository without that file"
+  ],
+  "unknown-then": "How many further faults the guard causes that only these conditions show.",
+  "retrigger": "The guard refuses a harness script in use although the script's tests passed, or a test can no longer set up its repositories.",
+  "confirmation": "UNKNOWN until the work of investigation real-env-tests lands; then tests/conftest.py and environment() in harness/workers/scripts/lane_tests.py no longer remove the mark",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 in investigation real-env-tests: 「テストを実際の環境と全く同じではない環境でやるのはどうなんだって感じた」 and 「1a」, and failure f-ah-20261205-002644; kind=policy"
+}
