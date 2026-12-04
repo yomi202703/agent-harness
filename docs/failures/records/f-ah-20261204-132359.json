@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261204-132359",
+  "premise": "When the Supervisor tells the main session that an item \"went to the investigate agent of NAME first, which did not answer it: this session answers it in that agent's place\", the agent is not handling that item.",
+  "source": "the Supervisor's notice of item 465a47891b8a33b9a3ef; docs/specs/keep-investigate.md rows T67 and T68",
+  "broke": "On 2026-12-04 the notice for item 465a47891b8a33b9a3ef of lane 154619-1 came to the main session while pane w24:p4 showed the agent of unused-code with the item's text as its prompt, agent_status working, correcting the lane tests it had written for that item. _dev/farm/controller/kept/154619-1.json held state \"main\" with why \"it could not be delivered to the agent: deliver.py exited 1\", code delivery_unconfirmed, prompt_sent true.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-04; actor=main-session; model=claude-opus-5-5; kind=observation; observed=2026-12-04; git=e1639ee5f; run=lane 154619-1 item 465a47891b8a33b9a3ef"
+}
