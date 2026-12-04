@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261204-131439",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/idea-flex.md: Once the lanes of docs/specs/relation-auto.md and docs/specs/idea-flex.md have landed on main, record the decisions of investigation idea-flex with their relations in new_decision.py unit runs: an idea row's recorded text is never rewritten, and a row is reshaped by ending it and linking it to the rows that take its place; todo_v3.py merge with one row adds to it under its own id, where docs/specs/idea-merge.md (d-ah-20261111-153611) made a new row; todo_v3.py split divides an idea row, or puts a merged row back to the rows it came from, where d-ah-20261203-224937 let no merged row be an idea again; an idea row under investigation can be added to until its adoption starts, and its agent is told, where docs/specs/row-queue.md item 3 (d-ah-20261203-003327) refused it; and a new row's id is random and holds no time. The earlier units are superseded in part. It waits for relation-auto because that work keeps decisions out of a Spec and lets one run write a unit with its relations. Owner, 2026-12-04, asked whether to do it as a follow-up after relation-auto has landed: 「はい。」",
+  "summary_date": "2026-12-04"
+}
