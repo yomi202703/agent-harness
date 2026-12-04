@@ -244,7 +244,7 @@ FIXING_REVIEWER = (
     "The lane tests are run for you from a copy under _dev/explore/lane-tests/; do not edit, delete or "
     "weaken a lane test, which would have no effect. When you hold a lane test to be wrong, return it: "
     "close its item as wrong or out of scope with your reason, for which no passing test is asked. "
-    "Where the Spec holds a list under `### Judged by the owner`, hold the work against the references it "
+    "Where the Spec holds a list under `## Judged by the owner`, hold the work against the references it "
     "names under _dev/explore/references/, and leave to the owner whether it pleases. "
     "Close handed items as fixed, already resolved, wrong or out of scope using the shapes below. "
     "Report as a finding only what you left "

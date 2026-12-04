@@ -515,14 +515,13 @@ def collect(root, *, now=None):
         if not ours(status, associated):
             continue
         reader.errors.extend(probe.errors)
-        # `agent_state` is the investigation's state under the owner's go-ahead
-        # (docs/specs/keep-investigate.md): not shown, but it says whether the
-        # owner is waited for.
+        # `agent_state` is the investigation's state (docs/specs/spec-form.md):
+        # not shown, but it says whether the owner is waited for.
         shown = dict({k: v for k, v in status.items() if k != 'agent_state'}, name=directory.name)
         agent_state = status.get('agent_state')
         if agent_state in ('adopted', 'ended'):
             continue  # its lane is shown with the lanes
-        if status.get('state') == 'running' or agent_state in ('reviewing', 'fixing', 'adopting'):
+        if status.get('state') == 'running' or agent_state == 'adopting':
             sections['moving']['investigations'].append(shown)
         elif status.get('state') == 'completed':
             latest, questions = status.get('round', 0), status.get('owner_questions', 0)

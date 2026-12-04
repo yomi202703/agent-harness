@@ -308,7 +308,7 @@ reach a worker, a round stopped by a gone worker, a tool error or a reboot, a
 refused round, a failed step and `LANDED`, goes to that session as before. Such
 a lane opens its PR only after
 the agent's lane tests pass and, where the Spec lists something under
-`### Judged by the owner`, the owner has accepted the work.
+`## Judged by the owner`, the owner has accepted the work.
 
 A round ends a writer or reviewer as `died` only when its pane or process is
 gone (docs/specs/worker-alive.md). A worker not seen `working` for 10 s of time
@@ -326,11 +326,11 @@ that fails on a launched worker does not stop the round either: the Supervisor
 raises an ESCALATION holding the text, the reason and whether it may have
 arrived, which stays until it is answered or the wait ends.
 
-The Supervisor sends an investigation's messages to its agent. A review's result
-without the owner's approval, a review that failed under it and the open lane are
-each kept in a file of the investigation's directory until the agent is free
-(`idle` or `done`); an agent that works, waits at a dialog or cannot be read is
-waited for without a limit. The session that started the investigation is told
+The Supervisor sends an investigation's messages to its agent. A review's
+result, a refused adoption and the open lane are each kept in a file of the
+investigation's directory until the agent is free (`idle` or `done`); an agent
+that works, waits at a dialog or cannot be read is waited for without a limit.
+The session that started the investigation is told
 only of a message that did not arrive (the agent is gone, was not seen to start
 on it, or could not be sent), with the file's path and not its text. It is not
 told that a row with a kept agent is admitted and its lane open unless that

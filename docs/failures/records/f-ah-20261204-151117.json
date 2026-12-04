@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261204-151117",
+  "premise": "A Supervisor that starts with an `investigate-watch` step in its store removes the step and tells the agent.",
+  "source": "docs/specs/spec-form.md, Scope item 13 and Execution notes (\"the removal of `watch` work ... were run\"), as implemented in commit cf56abd5f",
+  "broke": "At 588887406, `Farm.startup` with one stored `investigate-watch` step, run by a test on a temporary store, raised \"TypeError: Farm.piece() got an unexpected keyword argument 'step'\" at harness/supervisor/farm.py:228, and the step stayed.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-04; actor=fixing reviewer 202812-1 round 2; model=claude-opus-5-5; kind=observation; observed=2026-12-04; git=588887406@investigate-spec-form; run=round 2 review of lane 202812-1"
+}

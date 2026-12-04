@@ -15,15 +15,15 @@ and for the texts that failed to reach one, withdraws it when the worker goes on
 or the round's wait for it ends, and sends an answer to that same worker as a
 `send-text` step. What it holds of these is the registry's `workers` table.
 
-For a lane with a kept agent (docs/specs/keep-investigate.md) it also runs the
-steps that carry an investigation and its items: `investigate-watch` (the
-messages of an investigation to its agent, docs/specs/notice-route.md, and the
-turns of one the owner has approved), `investigate-opened` (the message that its
-lane is open, recorded for the watcher to send), `kept-item` (one item for the
-kept agent) and `investigate-stop` (the removal of an investigation given up).
-They take no turn, and one left without an exit status, as by a reboot, is
-started again. A Supervisor that starts runs a watcher for each investigation of
-its repositories that is in checking or has a message not ended.
+It also runs the steps that carry an investigation (docs/specs/spec-form.md) and
+the items of a lane with a kept agent (docs/specs/keep-investigate.md):
+`investigate-watch` (the messages of an investigation to its agent,
+docs/specs/notice-route.md), `investigate-opened` (the message that its lane is
+open, recorded for the watcher to send), `kept-item` (one item for the kept
+agent) and `investigate-stop` (the removal of an investigation given up). They
+take no turn, and one left without an exit status, as by a reboot, is started
+again. A Supervisor that starts runs a watcher for each investigation of its
+repositories whose review runs or that has a message not ended.
 
 Entry fields: repository, lane, row, request, name, argv, cwd, status
 ('waiting', 'started', 'escalated'), turns (the turns of the repository the entry
@@ -738,9 +738,10 @@ class Farm:
         import investigation_states
         origin = self.row_origin_of(Path(request['repository']), request['row'], request['worktree'], request)
         reason = self.stdout_of(key).strip()
-        taken = investigation_states.refused(Path(request['repository']), request['investigation'], reason)
+        root, name = request['repository'], request['investigation']
+        taken = investigation_states.refused(Path(root), name, reason)
         self.apply(remove=[key], delete_requests=[entry['request']],
-                   add=[self.watch_entry(request['repository'], request['investigation'])] if taken else [])
+                   add=[self.watch_entry(root, name)] if taken and not self.watched(root, name) else [])
         if origin and not taken:
             self.notify(origin, request['repository'], f"The adoption of {request['investigation']} was refused: {reason}")
 
@@ -852,19 +853,19 @@ class Farm:
                    and e['ctx'].get('investigation') == name and e['status'] != 'escalated'
                    for _, e in self.store.all('steps'))
 
-    def investigation_waits(self, root, name, test):
-        """`needs_watch` or `pending_at_start` of the investigation, read under
-        its lock so that a change being made is seen whole."""
+    def investigation_waits(self, root, name):
+        """`needs_watch` of the investigation, read under its lock so that a
+        change being made is seen whole."""
         import investigation_states as states
         directory = Path(root) / kept.EXPLORE / name
         if (directory / states.I.investigation_lock.ENDING).exists():
             return False  # Its removal holds the lock for long.
         with states.I.investigation_lock.locked(directory, missing_ok=True) as held:
             status = kept.status_of(Path(root), name) if held is not None else {}
-            return bool(status) and getattr(states, test)(Path(root), name, status)
+            return bool(status) and states.needs_watch(Path(root), name, status)
 
     def watch_pending(self, root, name):
-        if self.investigation_waits(root, name, 'pending_at_start') and not self.watched(root, name):
+        if self.investigation_waits(root, name) and not self.watched(root, name):
             self.apply(add=[self.watch_entry(str(root), name)])
 
     def carry(self, root, row, lane, identity):
@@ -886,7 +887,7 @@ class Farm:
             return self.fail(key, entry, code)
         # A state set while the watcher was ending is watched by the next one.
         name = entry['ctx']['investigation']
-        waits = self.investigation_waits(entry['repository'], name, 'needs_watch')
+        waits = self.investigation_waits(entry['repository'], name)
         self.apply(remove=[key], add=[self.again(entry, self.clock() + CARRIER_RESTART_SECONDS)] if waits else [])
 
     def on_investigate_opened(self, key, entry, code):

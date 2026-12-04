@@ -117,12 +117,19 @@ def amended_text(root: Path, name: str, worktree: Path, path: str, given: str, c
     """The amended Spec as it is committed, without Execution notes; `Refused`
     when it changes what an amendment may not, or breaks the Spec form."""
     text = V.relativize_own_home(V.without_notes(given) + "\n", worktree)
-    for heading in ("Follow-ups", "Next step of", "Constraints"):
-        if section_of(text, heading) != section_of(V.without_notes(current), heading):
-            why = {"Follow-ups": "its items are idea rows by now", "Next step of": "it is the lane's own",
+    before = V.without_notes(current)
+    for heading in ("Follow-ups", "Constraints"):
+        if section_of(text, heading) != section_of(before, heading):
+            why = {"Follow-ups": "its items are idea rows by now",
                    "Constraints": "they are those of scripts/investigation-spec.md"}[heading]
             raise I.Refused(f"amend does not change ## {heading}: {why}")
-    breaks = V.spec_form_breaks(text) + S.missing_references(I.run_path(root, name), text)
+    # A Spec adopted in the form of the headings keeps it; one adopted before
+    # that form only keeps a `## Scope`.
+    if not V.spec_form_breaks(before + "\n", name):
+        breaks = V.spec_form_breaks(text, name)
+    else:
+        breaks = [] if section_of(text, "Scope") else ["## Scope is missing or empty"]
+    breaks += S.missing_references(I.run_path(root, name), text)
     if breaks:
         raise I.Refused(f"{path} breaks the Spec form: " + "; ".join(breaks))
     return text
@@ -325,7 +332,6 @@ def opened(args, root: Path) -> dict:
     with I.investigation_lock.locked(directory):
         status = I.read_json(directory / "status.json")
         status.update(agent_state="adopted", lane=lane)
-        status.pop("outbox", None)
         draft = directory / f"{name}.md"
         if status.get("draft") and draft.is_file():
             content = draft.read_bytes()
@@ -342,7 +348,8 @@ def opened(args, root: Path) -> dict:
                     "lane's kept agent: your tab stays until the lane closes. Change nothing in that worktree but "
                     f"the Spec, through `python3 {ROOT / 'scripts/investigate.py'} amend --name {name} --spec FILE "
                     "--words TEXT`, and what running the work to show it writes there. The lane's items for you "
-                    "arrive as messages that begin with `[lane] ` and say what to do. This message needs no answer.")
+                    "arrive as messages that begin with `[lane] ` and say what to do. The owner can go on talking to "
+                    "you here. This message needs no answer.")
             if difference:
                 text += (f"\n\nThe draft {directory / (name + '.md')} changed after the adoption copied it, so it "
                          "is kept. Bring the difference into the Spec with `amend` when the lane stops:\n"

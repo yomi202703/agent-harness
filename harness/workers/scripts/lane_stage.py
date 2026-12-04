@@ -176,7 +176,7 @@ def look_due(args, data) -> str | None:
         return "the Spec names what the owner judges, and the owner has accepted no commit of the lane"
     last = data["accepted"][-1]
     if last.get("judged") != listed:
-        return "the list under `### Judged by the owner` differs from that of the last accepted commit"
+        return "the list of `## Judged by the owner` differs from that of the last accepted commit"
     amended = {entry["commit"] for entry in data["amendments"]}
     spec = f"docs/specs/{name}.md"
     for line in git(args.worktree, "rev-list", "--first-parent", "--parents", f"{last['commit']}..HEAD").splitlines():

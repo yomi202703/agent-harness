@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261204-145039",
+  "premise": "An idea row that todo_v3.py writes and lands on main leaves the common check, which a lane's acceptance runs, green.",
+  "source": "UNKNOWN",
+  "broke": "At lane 202812-1's base 80cdec27b, before any change of the lane, `python3 scripts/check.py` passed 35/36: check_superseded_citations.py reported docs/rows/20261204-131440.json:7, whose idea row (commit dd19cd9fa) cites d-ah-20261203-003327, superseded by d-ah-20261203-224935; `todo_v3.py acceptance --row t-ah-20261203-202812` ended 35/36 on the same check.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-04; actor=lane writer 202812-1; model=claude-sonnet-5-5; kind=observation; observed=2026-12-04; git=80cdec27b@investigate-spec-form; run=acceptance of t-ah-20261203-202812 on lane 202812-1, base 80cdec27b"
+}

@@ -1,0 +1,24 @@
+{
+  "id": "c2c3fd4f8bdd2282024e",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261203-202812"
+  ],
+  "lane": "202812-1",
+  "decision": "Lane review: lane 202812-1 has run 3 cycles (rounds that ended with open items). Read its round records in the directories listed and look for a loop: whether the same point is being raised again; if so, which choice is right; whether the point, or the implementation itself, is needed at all. Record your judgment by answering this item; it reaches every later worker of the lane. If you want the owner's view, ask the owner yourself before you answer. The lane is stopped until this item is answered.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id c2c3fd4f8bdd2282024e --text W`.",
+  "evidence": {
+    "kind": "lane-review",
+    "cycle": 3,
+    "resume": "review",
+    "round_dirs": [
+      "~/harness/agent-harness/_dev/farm/rounds/202812-1"
+    ],
+    "starts_round": true
+  },
+  "created_at": "2026-12-04T15:22:17.479529+09:00",
+  "origin_writer": true,
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude",
+  "kept": "spec-form"
+}
