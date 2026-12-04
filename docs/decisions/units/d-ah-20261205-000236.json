@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261205-000236",
+  "question": "When does an open lane take in a newer main, and who runs the merge?",
+  "choice": "At the start of every round from the second on, and, as before, when the lane's PR no longer merges with main at landing. The farm's script runs `git merge` in the lane's worktree, with a conflict too; no agent runs it. Without a conflict the script commits the merge and no worker is asked for it. With one, the round's fixing reviewer resolves the conflicted places and commits, and asks the lane's kept investigate agent what concerns the Spec. The lanes that change the same files still run at the same time, and what is ready first lands first.",
+  "rejected": [
+    "take main in only when the common check failed - the owner chose every round from the second on",
+    "the reviewer runs the merge, as before - the owner holds that `git merge` is forbidden to agents everywhere in agent-harness, and on 2026-12-04 Claude Code's auto mode denied it to the reviewer of lane 202812-1, so the owner ran it by hand",
+    "let one lane wait for another that changes the same files - d-ah-20261021-154854 rejected it, after one landing had held back eight rows"
+  ],
+  "unknown-then": "How often a round's start meets a conflict now that every lane takes main in, and whether a lane that was green takes in a main that is red.",
+  "retrigger": "A lane's reviewer is asked to run a merge, or lanes spend rounds on what main brought in and not on their own work.",
+  "confirmation": "`grep -c \"authorizes that merge into the lane\" harness/workers/scripts/round.py` prints 0 once the work of investigation automerge has landed",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 「1a」 and 「gitmergeはどこでも基本的にagentharnessは禁止されているものです。やるとするならばmainとinvestigatelaneを完全自動同期とかになるでしょう。」; kind=owner-choice"
+}

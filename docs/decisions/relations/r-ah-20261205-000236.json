@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261205-000236",
+  "subject": "d-ah-20261205-000236",
+  "type": "supersedes",
+  "object": "d-ah-20261021-154854",
+  "description": "The reviewer no longer runs the merge of main into the lane, and a lane takes main in at the start of every round from the second on and not only when it no longer merges at landing; that lanes overlap and nothing is rebased or abandoned stands.",
+  "extent": "partial",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 「1a」 and 「gitmergeはどこでも基本的にagentharnessは禁止されているものです。やるとするならばmainとinvestigatelaneを完全自動同期とかになるでしょう。」; kind=owner-choice"
+}
