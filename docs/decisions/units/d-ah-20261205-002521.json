@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261205-002521",
+  "question": "How is an idea row reshaped: is its recorded text ever rewritten, and how many commands does it take?",
+  "choice": "No text an idea row holds is rewritten. A row is reshaped by ending it and linking it to the rows that take its place, so an old id leads a reader to the current ones. Merging, splitting and reopening are each one run of todo_v3.py that also takes its records to main, reopen included, which until then only stored its record in the main checkout.",
+  "rejected": [
+    "rewriting the text in place, with the old text left in the older state record - the owner refuses any rewriting of recorded text",
+    "one command for all three acts - the owner wants one run for each"
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was stated with the choice.",
+  "retrigger": "An idea has to be recorded again by hand because no command could take its matter over.",
+  "confirmation": "`grep -n \"def split\" scripts/todo_v3.py`",
+  "provenance": "date=2026-12-04; actor=owner; model=claude-opus-5-5; basis=the owner's words of 2026-12-04 in investigation idea-flex 「書き換えはやらないと何回言ったらわかるんだい？」 and 「１コマンド打つだけでmerge split reopenをできるようにしたい。」; kind=owner-choice"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261205-002521",
+  "subject": "d-ah-20261205-002521",
+  "type": "supersedes",
+  "object": "d-ah-20261203-204811",
+  "description": "reopen takes its record to main in its own run and no longer has to run in the main checkout (keep-investigate item 12).",
+  "extent": "partial",
+  "provenance": "date=2026-12-04; actor=owner; model=claude-opus-5-5; basis=the owner's words of 2026-12-04 in investigation idea-flex 「書き換えはやらないと何回言ったらわかるんだい？」 and 「１コマンド打つだけでmerge split reopenをできるようにしたい。」; kind=owner-choice"
+}
