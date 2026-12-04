@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261111-153611",
+  "relation": true,
   "question": "Which implementation specification did the owner adopt?",
   "choice": "Adopt docs/specs/idea-merge.md as the implementation authority; SHA-256 5a1531a795f902409f1cc23dfb4497fdc2d6f5fbc9de908903ac901622c0ec91.",
   "rejected": [
