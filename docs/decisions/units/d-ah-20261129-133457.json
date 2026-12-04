@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261129-133457",
+  "relation": true,
   "question": "Which level-two headings does the Spec form check refuse at admission and name after a review: a list of forbidden names, or every name outside a list of allowed ones?",
   "choice": "Every level-two heading, as scan_spec_headings in scripts/todo_v3.py reads them, whose name is not one of Scope, Preconditions, Constraints, Non-goals, Follow-ups and Next step of, the set execution_header already names as a Spec's authored headings. Deeper headings are not judged.",
   "rejected": [

@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261205-005924",
+  "question": "Where is it decided how a lane's finished work is checked, and by whom is each thing checked?",
+  "choice": "In a section of the Spec that every new Spec has and that is never empty, worked out with the owner during the investigation. Each item says what is checked, as behaviour seen in use, and where it is checked: from where the work is started and what of it runs for real. An item is checked by a test or by a person who looks at the work, the latter where a right answer is hard to state. The section holds no test code, file name or command. The kept agent makes the lane tests from it, once, and they are not kept on main.",
+  "rejected": [
+    "concrete test cases in the Spec - details fixed before the work exists come apart from it",
+    "one list for all work of what is not run for real - the owner holds that whether the real thing is used is not to be written as such a rule",
+    "an empty section, or the word none, for work without a test - the owner wants something filled in for every work, and a person's check is allowed for that"
+  ],
+  "unknown-then": "Whether what is agreed in the investigation finds more defects than tests the kept agent chooses after the work is done.",
+  "retrigger": "A defect met in use lands from a lane whose section was met, or agents fill the section with items that check nothing.",
+  "confirmation": "UNKNOWN until the work of investigation real-env-tests lands; then SPEC_HEADINGS in scripts/todo_v3.py and SPEC_RULES in scripts/investigate.py hold the section",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 in investigation real-env-tests: 「本物を使うかどうかとかって書くべきではないんだよなぁ。てかあれかぁ。specに、採用するtestみたいな##見出しを必須かするべきなのかもなぁ.」, then 「1a」, 「テストとはいうが、ここに人間がチェックするみたいな許容をするべきだ。」, 「何かを埋めるのが必須にしたいので、testという表現は正しくない可能性もある.」 and 「3変えてOK.」; kind=policy"
+}

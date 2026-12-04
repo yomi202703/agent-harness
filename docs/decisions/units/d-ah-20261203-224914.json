@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261203-224914",
+  "relation": true,
   "question": "Who tests a lane's finished work against the owner's words and the Spec before its PR opens?",
   "choice": "The kept agent, once: when a round is first ready it makes property-based and end-to-end lane tests, each resting on a quoted ground, which are run on the reviewer's last commit; a failed test that shows a real bug is an open item for the writer and fixing reviewer, and a wrong one is corrected or removed by the agent. A round of such a lane is done only once the lane tests pass.",
   "rejected": [
