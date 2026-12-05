@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261205-113135",
+  "subject": "d-ah-20261205-113133",
+  "type": "constrained-by",
+  "object": "d-ah-20261205-103434",
+  "description": "After a linked Spec that lands first has landed, the agent checks its own against main, and an unchanged one is adopted at once.",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 in the investigation bare-specs 「a」, shown both choices with the two earlier decisions and their reasons; kind=owner-choice"
+}
