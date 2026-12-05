@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261205-112122",
+  "subject": "d-ah-20261205-112121",
+  "type": "constrained-by",
+  "object": "d-ah-20261205-004818",
+  "description": "A rule that a message can keep does not stand in the start brief.",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 in the investigation bare-specs 「多分spec linkがかなり重要になってくるだろうね.」 and 「OK」 to this proposal, shown the two earlier decisions and their reasons; kind=owner-choice"
+}

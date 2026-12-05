@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261205-112121",
+  "question": "How does an investigate agent come to ask the owner whether to link its Spec with another running one, now that its start brief no longer tells it to look at them before the first review?",
+  "choice": "Through the review. When a review finds that the Spec and the draft of an investigation it is not linked with contradict each other, the message about the findings has the agent ask the owner, besides which of the two Specs changes, whether to link the two and which lands first, and names the command for it. The start brief says nothing about it. The owner still says when to link two that touch each other without a contradiction, and the agent links none without the owner's word.",
+  "rejected": [
+    "put the one look at the other running Specs before the first review back into the start brief - the review reads every draft each time, and the brief is to hold only what no script can decide"
+  ],
+  "unknown-then": "How often two running Specs touch the same thing without a contradiction, which the review does not report.",
+  "retrigger": "Two investigations that nobody linked turn out to belong together only once the lane of one is open.",
+  "confirmation": "UNKNOWN until the work of investigation bare-specs lands; then `findings_steps` in scripts/investigation_states.py names the command `link`",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 in the investigation bare-specs 「多分spec linkがかなり重要になってくるだろうね.」 and 「OK」 to this proposal, shown the two earlier decisions and their reasons; kind=owner-choice"
+}
