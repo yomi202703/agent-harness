@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261205-155112",
+  "subject": "d-ah-20261205-155112",
+  "type": "supersedes",
+  "object": "d-ah-20261205-120334",
+  "description": "the Codex client moves unchanged; dropping what the harness does not call is deferred to a later Spec instead of done in the same work.",
+  "extent": "partial",
+  "provenance": "date=2026-12-05; actor=owner+investigate agent ops-skills; model=claude-opus-5-5; basis=owner's answer \"A\" in investigation ops-skills to splitting the work after ten reviews in a row found something; kind=design"
+}
