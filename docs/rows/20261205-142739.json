@@ -1,0 +1,16 @@
+{
+  "id": "t-ah-20261114-042957",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-b380d36222e590ee6615368262cf5d7e",
+  "owner_words": "2026-11-14: なるほどね。あとこいつもsubagent読んでいるのははっきり言ってクソではあるけどね。やっぱhookで止めるべき事象かもしれないわ.ideaに残しておいて",
+  "owner_date": "2026-11-14",
+  "merged_from": [
+    "t-ah-20261114-035816"
+  ],
+  "failures": [
+    "f-ah-20261112-210958",
+    "f-ah-20261112-211115"
+  ]
+}
