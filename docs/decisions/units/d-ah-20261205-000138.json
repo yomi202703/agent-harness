@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261205-000138",
+  "relation": true,
   "question": "Who besides the main session is told when the lane of a linked Spec has been merged to main, and what does the one told do?",
   "choice": "The agent of every investigation that is linked with the merged one and has not ended is told once for that landing, one whose lane is open included. It checks whether its own Spec still agrees with the main of that moment and tells the owner the result briefly. While its Spec is still being written it corrects the Spec and has it reviewed again, asking first only where the answer changes what the owner gets; when it agrees and only this landing was waited for, it asks for the go-ahead. With its lane open it tells the owner what does not agree and what it would change, and amends only on the owner's words. No lane is stopped by the notice. An investigation that is not linked is not told, and a change of a linked Spec is still told to nobody.",
   "rejected": [
