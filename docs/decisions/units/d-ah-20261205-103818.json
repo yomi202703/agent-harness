@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261205-103818",
+  "relation": true,
   "question": "Does the review of an investigation read the Specs of the other investigations that run in the same repository, and what does a conflict with one of them do?",
   "choice": "Yes, of every one that runs in the repository, linked or not. A Spec whose lane is open counts as an adopted Spec. A Spec still being written is shown as a draft, and a conflict with it is told apart from the findings and does not hold back the adoption.",
   "rejected": [
