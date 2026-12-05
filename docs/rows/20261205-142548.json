@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261129-173808",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-9e2b86408b08f09567c4bdcce5aaeeef",
+  "summary": "From docs/specs/farm-rebuild.md: Apply the rule of items 4, 7 and 8 to the rest of the harness: a rare outcome is not retried, waited out, worked around or swallowed by the code, but stops and goes once to the main session, in the rest of the Supervisor, the hooks, the round and its workers, and the queue and investigation scripts (owner, 2026-11-25: 「稀なケースほどmainが対応する べき」, 「細かく作りすぎているだけで大半は使われていない」). Grounds, read from the code and the logs on 2026-11-25: the harness handles an unusual outcome by itself in 1,056 places, 247 of them refusals that already report; of the other 809, from 2026-11-18 to 2026-11-25, 353 would have left a trace and left none, 265 leave no trace at all, and 156 ran, most of them ordinary paths or the same fault repeated: the Supervisor's 738 restarts on 2026-11-20 (f-ah-20261120-204823), herdr cleanup rerun about 57,000 times on 2026-11-24 and 2026-11-25 over 383 round ledgers whose workspace no longer exists, and the after-merge close rerun 210 times over about 30 lanes on 2026-11-25. Among what ran, a bare check whose findings could not be delivered was written only to its `bare.log` (four times).",
+  "summary_date": "2026-11-29"
+}

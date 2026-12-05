@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261129-173810",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-9e2b86408b08f09567c4bdcce5aaeeef",
+  "summary": "From docs/specs/farm-rebuild.md: Make a record id that needs no stepping: `scripts/records.py` `write` names a record by its second and moves to the next free second when that one is taken (57 times from 2026-11-18 to 2026-11-25), so an id's time can differ from when it was written (owner, 2026-11-25: 「そもそも作りが雑すぎる ...もっと細かく作るべきかもしれん」).",
+  "summary_date": "2026-11-29"
+}

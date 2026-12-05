@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261129-173802",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-9e2b86408b08f09567c4bdcce5aaeeef",
+  "summary": "From docs/specs/farm-rebuild.md: Decide when a lane takes in main, which today happens only when landing finds a conflict (owner, 2026-11-18: 「todoにしておいて」, lane 171131-1).",
+  "summary_date": "2026-11-29"
+}

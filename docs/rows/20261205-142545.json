@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261129-173800",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-9e2b86408b08f09567c4bdcce5aaeeef",
+  "summary": "From docs/specs/farm-rebuild.md: Settle what closes another lane whose close failed in a landing step's or a main follow's `follow_remote` (`closed_by`): the rerun of item 10 reads only what arrived after the `MAIN_FOLLOWED` the failed run recorded, the answer starts `row_material.py` only for the rows printed as `row-material: ROW: not removed`, and the sweep that closed such lanes again is removed (item 8), so such a lane stays open with no step that reaches it (bare check of 2026-11-29; owner, 2026-11-29: 「OK」, to carrying it as a Follow-up).",
+  "summary_date": "2026-11-29"
+}

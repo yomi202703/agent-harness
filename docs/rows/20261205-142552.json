@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261203-185648",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-9e2b86408b08f09567c4bdcce5aaeeef",
+  "summary": "From docs/specs/formal-spec.md: Keep what each lane round handed its workers and what they returned when `harness/farm/row_material.py` removes it ([M9]).",
+  "summary_date": "2026-12-03"
+}
