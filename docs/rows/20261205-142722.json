@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-d617f41c9eec8b4c8e185310fadabc8c",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/ops-skills.md: After this work lands on main, delete every folder under skills/ of the agent-harness main checkout that holds no tracked file, and the file ~/.local/state/codex-ops/admitted.json, which nothing reads.",
+  "summary_date": "2026-12-05"
+}
