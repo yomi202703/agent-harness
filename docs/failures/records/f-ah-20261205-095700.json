@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261205-095700",
+  "premise": "The requests in the queue of a registered session's repository were written for that repository, so each pending one is to be delivered.",
+  "source": "harness/supervisor/supervisor.py, Supervisor.enroll and Supervisor.read_queue",
+  "broke": "On 2026-12-05 the main session was sent the LANDED item 9637834a8671fa056f9c of lane 140823-1 a second time, after it had answered it, under the repository _dev/explore/spec-link/trial/tested, a trial copy of agent-harness made in the investigation spec-link. The folder no longer existed. The registry held that copy and a second one, trial/lane, as queues, with notices for seven items of agent-harness under each and active faults about them.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-05; actor=main session; model=claude-opus-5-5; kind=operation; observed=2026-12-05; git=09d952d91; run=notice 9637834a8671fa056f9c"
+}
