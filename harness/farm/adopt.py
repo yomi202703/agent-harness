@@ -2,10 +2,11 @@
 """The steps of an adoption the Supervisor runs (docs/specs/farm-rebuild.md item 3,
 docs/specs/keep-investigate.md items 1, 8 and 14).
 
-The owner's go-ahead, once the last completed review of the investigation's Spec
-read that text and found nothing, hands the Supervisor one adoption request; the
-Supervisor then runs these commands, one step each, in the repository's main
-checkout, and `open_lane.py` after them:
+A review that found nothing in the investigation's Spec, or `checking` for a Spec
+the last completed review found nothing in, hands the Supervisor one adoption
+request (docs/specs/auto-adopt.md item 3); the Supervisor then runs these
+commands, one step each, in the repository's main checkout, and `open_lane.py`
+after them:
 
   check        refuse an adoption whose idea row is already admitted (exit 3,
                the reason on standard output)
@@ -16,7 +17,7 @@ checkout, and `open_lane.py` after them:
                from its start, merge the selected main into its branch
                (`merge` is its earlier name, which a step already held uses)
   admit        admit on that branch with `todo_v3.py admit` the investigation's
-               Spec, giving the owner's words; a refused admit (a failed leak
+               Spec, which rests on the review that found nothing in it; a refused admit (a failed leak
                scan among its refusals) admits nothing and is exit 3 with
                admit's whole output on standard output; an admit that crashes
                (an uncaught exception) or ends otherwise is a failed step,
@@ -28,7 +29,10 @@ A refusal removes the worktree and branch this adoption made; a failed step
 keeps them for its retry. The investigation agent's tab stays open: it is the
 lane's kept agent.
 
-Usage: adopt.py COMMAND --repo ROOT --investigation NAME [--words TEXT]
+Usage: adopt.py COMMAND --repo ROOT --investigation NAME
+
+`--words TEXT` is still taken, from a Supervisor that runs from before
+docs/specs/auto-adopt.md or a step held from before, and does nothing.
 """
 from __future__ import annotations
 
@@ -137,11 +141,11 @@ def make_worktree(root: Path, name: str) -> None:
     record(root, name, copied_sha256=hashlib.sha256(draft).hexdigest())
 
 
-def admit(root: Path, name: str, words: str) -> dict:
+def admit(root: Path, name: str) -> dict:
     status = status_of(root, name)
     worktree = I.worktree_of(status)
     result = subprocess.run([sys.executable, str(ROOT / "scripts/todo_v3.py"), "admit", "--root", str(worktree),
-                             "--investigation", name, "--words", words, "--row", status["idea_row"]],
+                             "--investigation", name, "--row", status["idea_row"]],
                             cwd=worktree, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     if result.returncode:
         # Whole, not a tail: a refused leak scan's hits head the scanner's
@@ -181,9 +185,10 @@ def main(argv=None) -> int:
     parser.add_argument("command", choices=("check", "worktree", "merge", "admit", "contract"))
     parser.add_argument("--repo", required=True, type=Path)
     parser.add_argument("--investigation", required=True)
-    parser.add_argument("--words", help="the owner's words that gave the go-ahead")
-    # What a step held from before gives: the arguments of the owner's /adopt.
-    parser.add_argument("--args", default="")
+    # What a Supervisor from before docs/specs/auto-adopt.md, or a step held
+    # from before, still gives; neither is used.
+    parser.add_argument("--words", help=argparse.SUPPRESS)
+    parser.add_argument("--args", default="", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     root = records.main_checkout(args.repo.resolve()).resolve()
     name = args.investigation
@@ -195,7 +200,7 @@ def main(argv=None) -> int:
             make_worktree(root, name)
             return 0
         if args.command == "admit":
-            result = admit(root, name, args.words or f"/adopt {args.args}")
+            result = admit(root, name)
         else:
             result = contract(root, name)
         print(json.dumps(result, ensure_ascii=False))

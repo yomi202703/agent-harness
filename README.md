@@ -286,6 +286,18 @@ From a Codex session that started an investigation, run
 `python3 AGENT_HARNESS/harness/supervisor/supervisor.py wait` in the repository to
 wait for a lane notification.
 
+## States of an investigation
+
+An investigation is what `scripts/investigate.py start` or `spin-off` starts: one Spec and one agent in its own tab. A Spec in which a review finds nothing is adopted by itself, and the state `escalation` is the one thing that holds it back. The agent runs `investigate.py state --name NAME STATE` with `escalation`, `checking` or `stopped`; `scripts/investigation_states.py` holds this explanation, and the start brief holds it whole, right after the agent's role.
+
+| state | what it means | who acts | what ends it |
+| --- | --- | --- | --- |
+| `escalation` | The Spec is being worked on in the tab, and nothing is adopted. An investigation starts here, and it is here while a question to the owner is open, while the owner adds something, while the agent settles what a review found and while something else stands in the way of adopting a clean Spec, such as a linked one that lands first. | the agent and the owner | the agent sets `checking` once the Spec holds every change decided and no question to the owner is open, which starts a review or, for a clean Spec, the adoption, or prints what still stands in the way |
+| `checking` | A review reads the Spec. When it finds nothing in the Spec as it stands, the adoption starts by itself, unless something else stands in its way, such as a linked Spec that lands first; a message then tells the agent what it is. | the review | the review ends, a question or an addition of the owner comes up, or news comes for the agent |
+| `adopting` | The Supervisor admits the Spec and opens its lane. | the Supervisor | the lane opens, or the adoption is refused |
+| `adopted` | The lane is open. The Spec changes only through `amend`, and the agent is the lane's kept agent. | the lane | the lane closes |
+| `ended` | The lane has closed, or, in one of the states before `adopted`, the investigation was given up or its idea row dropped. | nobody | nothing; a new investigation starts with the owner's `/investigate` |
+
 ## Resident Supervisor
 
 `python3 harness/supervisor/supervisor.py serve` watches registered work and
@@ -329,7 +341,8 @@ that fails on a launched worker does not stop the round either: the Supervisor
 raises an ESCALATION holding the text, the reason and whether it may have
 arrived, which stays until it is answered or the wait ends.
 
-The Supervisor sends an investigation's messages to its agent. A review's
+A review whose end starts the adoption gives no message; the open lane is told
+as before. The Supervisor sends an investigation's messages to its agent. A review's
 result, a refused adoption, the open lane, what its idea row has gained (`[row] `,
 after `todo_v3.py merge` added to the row of an investigation), a link with another
 investigation (`investigate.py link`) and the landing of a linked investigation's

@@ -1,0 +1,5 @@
+{
+  "input": "ac32c72f12b6fdd4f550",
+  "answer": "The lane tests are made: _dev/explore/auto-adopt/lane-tests/tests.json holds two (adoption, texts), and both pass at e245445bd304. The one earlier failure was a miswritten test (a phrase searched across a line break), corrected.",
+  "closed_at": "2026-12-05T14:22:10.195606+09:00"
+}

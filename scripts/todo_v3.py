@@ -2020,7 +2020,7 @@ def split(root: Path, identity: str, *, parts=None, merged: bool = False, rest: 
 
 def idea(root: Path, summary: str):
     """Record an idea row holding the session's summary of a topic; no Spec,
-    never ready. Its admission follows the owner's go-ahead.
+    never ready. An investigation of it is adopted by itself once a review finds nothing.
 
     Like an admission, it is committed on the branch the checkout names (the
     session's own branch, or the one `record_checkout` makes)."""
@@ -2243,12 +2243,25 @@ def scan_admission(root: Path, spec_text: str, *own: str):
         raise V3Error(f"the leak scan of the Spec or of the adoption's text failed: {error}") from error
 
 
-def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
-          investigation=None, idea_row=None):
-    """Register an owner-adopted Spec or readmit its existing row.
+def review_basis(root: Path, investigation: str | None) -> str:
+    """What an admission of a new Spec rests on (docs/specs/auto-adopt.md item
+    3): the investigation, and the number its `bare-history.json` gives the last
+    completed review, the one that found nothing."""
+    from investigate import run_path
+    try:
+        history = json.loads((run_path(records.main_checkout(root), investigation)
+                              / "bare-history.json").read_text(encoding="utf-8"))
+        number = history[-1]["run"]
+    except (OSError, ValueError, KeyError, IndexError, TypeError, RuntimeError) as error:
+        raise V3Error(f"investigation {investigation!r} has no completed review to rest on: {error}") from error
+    return f"investigation {investigation}, review {number} found nothing"
 
-    `basis` is what the admission decision rests on: the owner's words that
-    gave the go-ahead.
+
+def admit(root: Path, path: str, *, why: str, model="UNKNOWN", investigation=None, idea_row=None):
+    """Register an adopted Spec or readmit its existing row.
+
+    A new Spec is admitted only for an investigation whose last completed review
+    read this text and found nothing; the decision unit rests on that review.
 
     With idea_row, the adopted Spec goes to that idea row, which becomes open
     in place, so adopting an idea makes no second row (section 3.7)."""
@@ -2294,7 +2307,7 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
     brought, made = (bring_records(root, root, [target]) if idea_row is not None and configured(root)
                      else ([], []))
     try:
-        return admit_rows(root, path, spec, original, prepared, revised, basis=basis, why=why, model=model,
+        return admit_rows(root, path, spec, original, prepared, revised, why=why, model=model,
                           investigation=investigation, idea_row=idea_row, brought=brought)
     except BaseException:
         for each in made:
@@ -2303,7 +2316,7 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
 
 
 def admit_rows(root: Path, path: str, spec: Spec, original: str, prepared: str, revised: bool, *,
-               basis: str, why: str, model: str, investigation, idea_row, brought: list[str]):
+               why: str, model: str, investigation, idea_row, brought: list[str]):
     """`admit` once its Spec is prepared, under the queue lock."""
     with locked_rows(root) as (rows, specs, before):
         existing = next((r for r in rows if r["spec"] == path), None)
@@ -2357,7 +2370,7 @@ def admit_rows(root: Path, path: str, spec: Spec, original: str, prepared: str, 
                     raise
             return existing
         # Readmission writes no origin; a new row needs
-        # the owner's words and its admitting session. The resident checks
+        # its admitting session. The resident checks
         # the live peer's ancestry; inherited session variables cannot
         # attribute a new row to another conversation.
         try:
@@ -2366,8 +2379,7 @@ def admit_rows(root: Path, path: str, spec: Spec, original: str, prepared: str, 
         except (OSError, ValueError) as error:
             raise V3Error(f"cannot establish admitting session: {error}") from error
         require_completed_review(root, investigation, prepared)
-        if not basis.strip():
-            raise V3Error("a new row requires --investigation NAME with --words TEXT")
+        basis = review_basis(root, investigation)
         idea = None
         if idea_row is not None:
             idea = next((r for r in rows if r["id"] == idea_row), None)
@@ -2408,13 +2420,13 @@ def admit_rows(root: Path, path: str, spec: Spec, original: str, prepared: str, 
         directory.mkdir(parents=True, exist_ok=True)
         digest = hashlib.sha256(spec.text.encode()).hexdigest()
         clean = lambda s: " ".join(s.splitlines())
-        body = (f"- question: Which implementation specification did the owner adopt?\n"
+        body = (f"- question: Which implementation specification was adopted?\n"
                 f"- choice: Adopt {path} as the implementation authority; SHA-256 {digest}.\n"
                 f"- rejected:\n  - UNKNOWN: no rejected alternative was supplied.\n"
-                f"- unknown-then: UNKNOWN: no further uncertainty was supplied with the owner's adoption.\n"
+                f"- unknown-then: UNKNOWN: no further uncertainty was supplied with the adoption.\n"
                 f"- retrigger: The owner changes the adopted purpose or requirements.\n"
                 f"- confirmation: `python3 scripts/todo_v3.py validate`\n"
-                f"- provenance: date={datetime.now():%Y-%m-%d}; actor=owner; model={clean(model)}; "
+                f"- provenance: date={datetime.now():%Y-%m-%d}; actor=agent-harness; model={clean(model)}; "
                 f"basis={clean(basis)}; note={clean(why)}; kind=spec\n")
         # The ledger's own namespace, as new_decision reads it, never a fixed one.
         prefix = new_decision.infer_prefix(directory, "d")
@@ -2464,9 +2476,6 @@ def main(argv=None):
         if name == "admit":
             sub.add_argument("--spec")
             sub.add_argument("--investigation", metavar="NAME")
-            # The owner's words that gave the go-ahead; required for a new
-            # row, readmission needs none.
-            sub.add_argument("--words", metavar="TEXT")
             sub.add_argument("--why", default="")
             sub.add_argument("--model", default="UNKNOWN")
             sub.add_argument("--row", dest="idea_row", metavar="ID")
@@ -2516,13 +2525,8 @@ def main(argv=None):
             spec = args.spec or investigated_spec(root, args.investigation)
             if args.investigation and args.spec and args.spec != investigated_spec(root, args.investigation):
                 raise V3Error(f"--spec {args.spec} is not investigation {args.investigation}'s Spec")
-            basis = ""
-            if args.words is not None:
-                if not args.investigation or not args.words.strip():
-                    raise V3Error("--words needs --investigation NAME and the owner's words")
-                basis = args.words
             why = args.why or spec_title(root, spec)
-            print(json.dumps(admit(root, spec, basis=basis, why=why, model=args.model,
+            print(json.dumps(admit(root, spec, why=why, model=args.model,
                                    investigation=args.investigation,
                                    idea_row=args.idea_row)))
         elif args.mode == "idea":

@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261205-140643",
+  "premise": "Item 10 of docs/specs/auto-adopt.md names every kept test that holds an old rule of the state machine, so the other kept tests keep passing once items 1 to 9 are implemented.",
+  "source": "docs/specs/auto-adopt.md, Scope item 10",
+  "broke": "After the implementation of T4, `python3 -m pytest harness/barecheck/scripts/tests` failed in test_bare_orphan_cleanup.py::test_retry_waits_for_the_previous_detached_group[checking-state] and in test_detached_child_records_its_group_if_the_idle_command_is_interrupted: both assert `investigate.state(...) == {\"state\": \"running\"}` for `checking` while a review that has recorded no result runs, and T4 gives `checking` there.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-05; actor=worker w-100009-1-r1; model=claude-sonnet-5-5; kind=observed; observed=2026-12-05; git=bf9fb7a41@investigate-auto-adopt; run=lane 100009-1 round 1"
+}

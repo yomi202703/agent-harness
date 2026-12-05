@@ -1,13 +1,20 @@
-"""The states of an investigation (docs/specs/spec-form.md, "States of an
-investigation", rows T1-T31; docs/specs/keep-investigate.md for the lane) and its
-kept messages (docs/specs/notice-route.md items 2 to 4, rows T1-T14 there).
+"""The states of an investigation (docs/specs/auto-adopt.md item 2, rows T1-T42,
+which carries out docs/specs/spec-form.md; docs/specs/keep-investigate.md for the
+lane) and its kept messages (docs/specs/notice-route.md items 2 to 4, rows T1-T14
+there).
 
 `status.json` holds the state as `agent_state`: escalation, checking, adopting,
 adopted or ended. Its `state` field is, as before, the state of the review
-process. `investigate.py state` is the only command that is an event of the
-table; the review (`investigate.py bare`), the watcher (`investigate.py watch`,
-which the Supervisor runs) and the farm make the other events happen. Every
-change is made under the investigation's lock.
+process. `investigate.py state` is an event of the table; the review
+(`investigate.py bare`), the watcher (`investigate.py watch`, which the
+Supervisor runs) and the farm make the other events happen. Every change is
+made under the investigation's lock.
+
+An investigation whose review finds nothing is adopted by itself: the review's
+end, or `checking` in `escalation` for a Spec the last completed review found
+nothing in, hands the Supervisor the adoption request. The state `escalation`
+holds it back, as news the agent has not acted on, a linked Spec that lands
+first or a Spec that breaks the form do.
 
 A *kept message* is one the Supervisor sends to the agent for the investigation:
 the result of a review, a refused adoption, that the lane is open, what the idea
@@ -47,9 +54,58 @@ import investigate as I
 import records
 
 SCRIPT = Path(__file__).resolve().with_name("investigate.py")
-FOUR_STATES = ("`escalation`, when you wait for the owner; `checking`, to have the Spec reviewed; `approved --words "
-               "TEXT`, when a review of the Spec as it stands has found nothing and the owner has said to go ahead, "
-               "TEXT being the owner's words; `stopped`, when the owner has said to give the investigation up")
+# What each state means (docs/specs/auto-adopt.md item 1): (state, what it
+# means, who acts, what ends it). The start brief, README.md and what a state
+# command prints for the state it leaves the investigation in hold this.
+STATE_MEANINGS = (
+    ("escalation",
+     "The Spec is being worked on in the tab, and nothing is adopted. An investigation starts here, and it is here "
+     "while a question to the owner is open, while the owner adds something, while the agent settles what a review "
+     "found and while something else stands in the way of adopting a clean Spec, such as a linked one that lands "
+     "first.",
+     "the agent and the owner",
+     "the agent sets `checking` once the Spec holds every change decided and no question to the owner is open, "
+     "which starts a review or, for a clean Spec, the adoption, or prints what still stands in the way"),
+    ("checking",
+     "A review reads the Spec. When it finds nothing in the Spec as it stands, the adoption starts by itself, unless "
+     "something else stands in its way, such as a linked Spec that lands first; a message then tells the agent what "
+     "it is.",
+     "the review",
+     "the review ends, a question or an addition of the owner comes up, or news comes for the agent"),
+    ("adopting",
+     "The Supervisor admits the Spec and opens its lane.",
+     "the Supervisor",
+     "the lane opens, or the adoption is refused"),
+    ("adopted",
+     "The lane is open. The Spec changes only through `amend`, and the agent is the lane's kept agent.",
+     "the lane",
+     "the lane closes"),
+    ("ended",
+     "The lane has closed, or, in one of the states before `adopted`, the investigation was given up or its idea row "
+     "dropped.",
+     "nobody",
+     "nothing; a new investigation starts with the owner's `/investigate`"),
+)
+APPROVED_REFUSAL = ("`approved` is no state any more. `checking`, run in `escalation`, adopts a Spec in which a review "
+                    "found nothing; the owner's words are not asked for")
+# What the agent does while a review runs, for what `checking` prints in T4 and T11.
+REVIEW_GOES_ON = ("A review reads the Spec. When it finds nothing in the Spec as it stands, the adoption starts by "
+                  "itself, unless something else stands in its way, and a message then tells you what it is. If you "
+                  "have a question for the owner, or the owner says in the tab that something is to be added or to "
+                  "wait, run `{escalation}` before anything else.")
+
+
+def state_meaning(state: str) -> str:
+    """What the state means, who acts and what ends it, in one line."""
+    for each, means, acts, ends in STATE_MEANINGS:
+        if each == state:
+            return f"`{each}`: {means} Who acts: {acts}. What ends it: {ends}."
+    return ""
+
+
+def states_explanation() -> str:
+    """The five states and what each means, whole."""
+    return "\n".join(f"- {state_meaning(each[0])}" for each in STATE_MEANINGS)
 
 
 def state_command(name: str) -> str:
@@ -250,18 +306,26 @@ def row_lanes(root: Path, row: str | None, started_at: str | None) -> list[dict]
     return [lane for lane in records.lanes(root) if lane.get("row_id") == row and not closed_before(lane)]
 
 
+def settled_state(status: dict) -> str | None:
+    """The recorded state, with the names from before docs/specs/spec-form.md
+    read as the ones that replaced them."""
+    return {None: "escalation", "settled": "escalation", "running": "escalation",
+            "fixing": "escalation", "reviewing": "checking"}.get(status.get("agent_state"), status.get("agent_state"))
+
+
 def current(root: Path, name: str, status: dict) -> str:
     """The investigation's state now. A review whose process is gone without a
     result has ended and failed; an adoption the Supervisor holds is adopting
-    and an opened lane is adopted, whatever `status.json` says."""
-    recorded = status.get("agent_state")
-    # `reviewing` and `fixing` are states from before docs/specs/spec-form.md.
-    recorded = {None: "escalation", "settled": "escalation", "running": "escalation",
-                "fixing": "escalation", "reviewing": "checking"}.get(recorded, recorded)
+    and an opened lane is adopted, whatever `status.json` says. From the drop of
+    its idea row on, one in escalation, checking or adopting has ended, also
+    while its material is still there (docs/specs/auto-adopt.md item 2)."""
+    recorded = settled_state(status)
     if recorded in ("adopted", "ended"):
         return recorded
-    held = held_adoption(root, name)
     lanes = row_lanes(root, status.get("idea_row"), status.get("started_at"))
+    if not lanes and row_dropped(root, status.get("idea_row"), records_stamp(root)):
+        return "ended"
+    held = held_adoption(root, name)
     if held is not None:
         opened = held[1].get("lane")
         if opened and any(lane.get("lane") == opened for lane in lanes) and recorded != "adopting":
@@ -335,9 +399,9 @@ def hand_over_watch(root: Path, name: str) -> None:
 CASES = {"gone": "did not arrive: the agent is gone",
          "unsent": "did not arrive: it could not be sent",
          "unstarted": "was sent, and the agent was not seen to start on it; its tab shows whether it arrived"}
-# A message of these kinds says what is to be done before a go-ahead, so an
-# `approved` that is taken ends it.
-BEFORE_APPROVED = ("review", "refused", "go-ahead")
+# A message of these kinds says what is to be done before the adoption, so an
+# adoption that starts ends it (docs/specs/auto-adopt.md item 3).
+BEFORE_ADOPTION = ("review", "refused", "go-ahead")
 OLDER_BRIEF = "This message goes before what your start brief says."
 
 
@@ -354,12 +418,20 @@ def message_file(directory: Path, text: str) -> Path:
             number += 1
 
 
+# The kept messages that are news (docs/specs/auto-adopt.md Scope): a link, the
+# landing of a linked Spec and what the idea row has gained.
+NEWS = ("link", "landing", "row")
+
+
 def add_message(directory: Path, status: dict, kind: str, text: str, **fields) -> None:
     """Record a kept message, waiting; the caller holds the investigation's lock
-    and writes the status."""
+    and writes the status. News, recorded while a review reads the Spec, puts the
+    investigation in escalation and lets the review go on (T19)."""
     made = status.get("messages", [])
     status["messages"] = [*made, dict(id=len(made) + 1, kind=kind, state="waiting",
                                       file=str(message_file(directory, text)), at=I.now(), **fields)]
+    if kind in NEWS and status.get("agent_state") in ("checking", "reviewing"):
+        status["agent_state"] = "escalation"
 
 
 def pending_messages(status: dict) -> list[dict]:
@@ -397,9 +469,11 @@ def findings_steps(name: str, reviews: int) -> str:
     return steps
 
 
-def review_message(root: Path, name: str, spec: str, message: dict, earlier: bool) -> str:
-    """The `[review] ` message of a review that completed or failed. `earlier`
-    says that the Spec has changed since the review read it."""
+def review_message(root: Path, name: str, spec: str, message: dict, earlier: bool, status: dict | None = None) -> str:
+    """The `[review] ` message of a review that completed or failed, for the Spec
+    and the investigation as they are when it is sent (docs/specs/auto-adopt.md
+    item 4). `earlier` says that the Spec has changed since the review read it;
+    `status` is the investigation's, read from its file when not given."""
     command = state_command(name)
     if message["failed"]:
         return (f"[review] The review failed. {OLDER_BRIEF}\n"
@@ -413,33 +487,54 @@ def review_message(root: Path, name: str, spec: str, message: dict, earlier: boo
                 + "\n" + findings_steps(name, message["reviews"]))
     if earlier:
         return (f"[review] The review found nothing. {OLDER_BRIEF}{changed}\nRun `{command} checking` again once "
-                "the Spec holds every change decided.")
+                "the Spec holds every change decided and no question to the owner is open.")
     found = f"[review] The review found nothing in the Spec as it stands. {OLDER_BRIEF}\n"
     import investigation_links
     try:
+        status = status if status is not None else I.read_json(I.run_path(root, name) / "status.json")
+        breaks = form_breaks(root, name, status, review_text(root, name, status))
+    except (OSError, ValueError, KeyError) as error:
+        breaks = [f"the Spec cannot be read as a review reads it: {error}"]
+    if breaks:
+        return (found + "The Spec breaks the form, so it is not adopted:\n" + "".join(f"- {each}\n" for each in breaks)
+                + f"\nRun `{command} checking` once they are settled.")
+    try:
         waited = investigation_links.waited_for(root, name)
     except (OSError, ValueError, KeyError) as error:
-        return (found + f"{error}\nTell the owner that nothing was found and that the links cannot be read, and do "
-                "not ask for the go-ahead until they can be.")
+        return (found + f"{error}\nThe Spec is not adopted while the links cannot be read. Tell the owner that "
+                f"nothing was found and that they cannot be read, and run `{command} checking` once they can be.")
     if waited:
         specs = ", ".join(f"docs/specs/{other}.md" for other in waited)
-        return (found + f"Linked and landing first, and not landed: {specs}. Tell the owner that nothing was found "
-                "and that the go-ahead waits until each has landed, which a `[link] ` message tells you, or the owner "
-                "says that it has been given up.")
-    return (found + "Tell the owner and ask for "
-            f"the word to go ahead; run `{command} approved --words TEXT` only on that word, TEXT being the owner's "
-            "words.")
+        return (found + f"Linked and landing first, and not landed: {specs}. The Spec is not adopted while it is "
+                "waited for. Tell the owner that nothing was found and that the Spec waits. The wait ends when it "
+                "has landed, which a `[link] ` message tells you, when the owner says that it has been given up, "
+                "and when the owner takes the order of the two back or turns it round, which `links` shows. Run "
+                f"`{command} checking` when it has ended.")
+    if message.get("blocked"):
+        return (found + f"The adoption did not start: {message['blocked']}\nTell the owner, and run `{command} "
+                "checking` once the cause is gone.")
+    first = ("Act first on the message of news that comes with this one. " if message.get("news") else "")
+    return (found + first + f"Run `{command} checking` once no question to the owner is open and the Spec holds every "
+            "change decided. That adopts the Spec without another review when its text is unchanged.")
 
 
-def keep_review(directory: Path, name: str, status: dict, record: dict, findings: list) -> None:
+def pending_news(status: dict) -> bool:
+    """Whether a kept message of news has not ended."""
+    return any(each["kind"] in NEWS for each in pending_messages(status))
+
+
+def keep_review(directory: Path, name: str, status: dict, record: dict, findings: list,
+                blocked: str | None = None) -> None:
     """A review's result becomes a kept message. Its text is made again when it
-    is sent, for the Spec as it stands then."""
+    is sent, for the Spec as it stands then. `blocked` is why the adoption of the
+    Spec a review found nothing in did not start (T22, T25)."""
     failed = record["state"] == "failed"
     fields = dict(failed=failed, reasons=record["failed"] if failed else [],
                   findings=None if failed else len(findings), sentences=sentences(findings),
-                  reviews=unclean_reviews(directory), spec_sha256=record.get("spec_sha256"))
+                  reviews=unclean_reviews(directory), spec_sha256=record.get("spec_sha256"),
+                  news=pending_news(status), blocked=blocked)
     # An investigation's directory is `_dev/explore/NAME` of the main checkout.
-    text = review_message(directory.parents[2], name, status["spec"], fields, False)
+    text = review_message(directory.parents[2], name, status["spec"], fields, False, status)
     add_message(directory, status, "review", text, **fields)
 
 
@@ -453,7 +548,7 @@ def text_to_send(root: Path, name: str, status: dict, message: dict) -> str:
         earlier = sha(review_text(root, name, status)) != message["spec_sha256"]
     except ValueError:
         earlier = True  # No longer a file a review could read.
-    text = review_message(root, name, status["spec"], message, earlier)
+    text = review_message(root, name, status["spec"], message, earlier, status)
     path.write_text(text + "\n", encoding="utf-8")
     return text
 
@@ -463,14 +558,16 @@ def append_output(path: str, output: str) -> None:
         stream.write("\n--- deliver.py ---\n" + output.rstrip("\n") + "\n")
 
 
-def approve(status: dict) -> None:
-    """`approved` is taken (row T8 of docs/specs/spec-form.md): what waits of
-    the time before it is ended, for the adoption goes on from the Spec as it
-    stands (T4)."""
+def begin_adoption(status: dict) -> None:
+    """The adoption starts (T7, T26): what waited of the time before it ends, for
+    the adoption goes on from the Spec as it stands. The caller writes the
+    status. `approvals` counts the adoptions started; a message that was being
+    sent when one started is ended by it."""
     status["approvals"] = status.get("approvals", 0) + 1
+    status["agent_state"] = "adopting"
     for each in status.get("messages", []):
-        if each["kind"] in BEFORE_APPROVED and each["state"] == "waiting":
-            each.update(state="ended", ended_by="approved")
+        if each["kind"] in BEFORE_ADOPTION and each["state"] == "waiting":
+            each.update(state="ended", ended_by="adopting")
 
 
 # ------------------------------------------------------- what the row gained
@@ -530,35 +627,72 @@ def row_message(root: Path, name: str, row: str, text: str, failures: list[str])
     if failures:
         named = [{**unread, **on_main.get(each, {}), "id": each} for each in failures]
         parts.append("The failure records it now also names:" + I.failures_text(named).rstrip("\n"))
-    parts.append("The Spec is to take these into account where they bear on it. When the Spec stays as it is and "
-                 f"the owner has said to go ahead, run `{state_command(name)} approved --words TEXT`, TEXT being "
-                 "the owner's words.")
+    parts.append("The Spec is to take these into account where they bear on it. Run "
+                 f"`{state_command(name)} checking` once it does, also when the Spec stays as it is.")
     return "\n\n".join(parts)
 
 
-def keep_row(root: Path, name: str, directory: Path, status: dict) -> bool:
+def add_row_message(root: Path, name: str, directory: Path, status: dict) -> bool:
     """Keep a message of what the idea row has gained, and record in the same
-    write the state of the row it was made from. The caller holds the
-    investigation's lock. False when the agent is not behind."""
+    status the state of the row it was made from; the caller holds the
+    investigation's lock and writes the status. False when the agent is not
+    behind."""
     gain = row_gain(root, status)
     if gain is None:
         return False
     newest, text, failures = gain
     add_message(directory, status, "row", row_message(root, name, status["idea_row"], text, failures))
     status["row_state"] = newest
+    return True
+
+
+def keep_row(root: Path, name: str, directory: Path, status: dict) -> bool:
+    """`add_row_message`, written. The caller holds the investigation's lock."""
+    if not add_row_message(root, name, directory, status):
+        return False
     I.write_json(directory / "status.json", status)
     return True
 
 
-def ask_to_send(root: Path, name: str) -> None:
+def record_news(root: Path, name: str, directory: Path, status: dict,
+                found: list | None) -> bool:
+    """Record the news that is untold (what the idea row has gained, and the
+    landing of each linked Spec the investigation holds no message of) as kept
+    messages; the caller holds the investigation's lock and writes the status.
+    `found` is the one reading of the links the caller judged from, None while
+    they cannot be read, when no landing is untold. True when anything was
+    recorded."""
+    import investigation_links
+    added = add_row_message(root, name, directory, status)
+    for other in investigation_links.untold_in(found or [], status):
+        merge = investigation_links.landing_merge(root, other)
+        add_message(directory, status, "landing", investigation_links.landing_message(root, name, other, merge),
+                    spec=f"docs/specs/{other}.md", lane=None, merge=merge)
+        added = True
+    return added
+
+
+def read_links(root: Path, name: str) -> tuple[list | None, str | None]:
+    """(one reading of the links, None) or (None, why the links cannot be read)."""
+    import investigation_links
+    try:
+        return investigation_links.reading(root, name), None
+    except (OSError, ValueError, KeyError) as error:
+        return None, str(error)
+
+
+def ask_to_send(root: Path, name: str) -> str | None:
     """Hand the request to send the investigation's messages to the Supervisor,
-    saying so when it cannot be written."""
+    saying so when it cannot be written; returns the reason then."""
     try:
         hand_over_watch(root, name)
     except I.Refused as error:
-        print(f"investigation: the request to send the message to the agent of {name} was not handed over: "
-              f"{error}. The message waits for the next such request of the investigation, the start of a "
-              "Supervisor, or the same run again.", file=sys.stderr)
+        reason = (f"the request to send the message to the agent of {name} was not handed over: {error}. The "
+                  "message waits for the next such request of the investigation, the start of a Supervisor, or "
+                  "the same run again.")
+        print(f"investigation: {reason}", file=sys.stderr)
+        return reason
+    return None
 
 
 def row_waits(status: dict) -> bool:
@@ -597,7 +731,14 @@ def row_over(root: Path, row: str, stamp: tuple, started_at: str | None = None) 
     lanes = row_lanes(root, row, started_at)
     if lanes:
         return all(lane.get("closed_at") for lane in lanes)
-    return any(each.get("id") == row and each.get("status") == "dropped" for each in records.current_rows(root))
+    return row_dropped(root, row, stamp)
+
+
+@functools.lru_cache(maxsize=16)
+def row_dropped(root: Path, row: str | None, stamp: tuple) -> bool:
+    """Whether the idea row was dropped, read again only for a new `records_stamp`."""
+    return bool(row) and any(each.get("id") == row and each.get("status") == "dropped"
+                             for each in records.current_rows(root))
 
 
 def over(root: Path, name: str, status: dict) -> bool:
@@ -618,9 +759,12 @@ def end_messages(status: dict) -> None:
 
 
 def needs_watch(root: Path, name: str, status: dict) -> bool:
-    """Whether a watcher has something to do for this investigation. `reviewing`
-    and `fixing` are states from before docs/specs/spec-form.md (its item 13)."""
-    waits = status.get("agent_state") in ("checking", "reviewing", "fixing") or pending_messages(status)
+    """Whether a watcher has something to do for this investigation: a review
+    that has not recorded its result (running, or gone without one), in
+    `escalation` as in `checking`, or a message. `reviewing` and `fixing` are states from before
+    docs/specs/spec-form.md (its item 13)."""
+    waits = (status.get("agent_state") in ("checking", "reviewing", "fixing") or pending_messages(status)
+             or status.get("state") == "checking")
     return bool(waits) and not over(root, name, status)
 
 
@@ -642,7 +786,7 @@ def tell_undelivered(root: Path, name: str, directory: Path, identity: int, case
         elif message["kind"] == "refused":
             what = "that its adoption was refused"
         elif message["kind"] == "go-ahead":
-            what = "that its go-ahead has ended"
+            what = "that its state `fixing` is gone"
         elif message["kind"] == "row":
             what = "what the idea row has gained"
         elif message["kind"] == "link":
@@ -703,8 +847,8 @@ def send_kept(T, root: Path, name: str, directory: Path) -> None:
             elif outcome == "started":  # T8
                 message.update(state="ended", ended_by="delivered")
             elif outcome == "held":
-                if message["kind"] in BEFORE_APPROVED and status.get("approvals", 0) != message["approvals_at_send"]:
-                    message.update(state="ended", ended_by="approved")  # T9
+                if message["kind"] in BEFORE_ADOPTION and status.get("approvals", 0) != message["approvals_at_send"]:
+                    message.update(state="ended", ended_by="adopting")  # T9
                 else:
                     message["state"] = "waiting"  # T10
             else:  # T11
@@ -723,8 +867,7 @@ def adoption_request(root: Path, name: str, status: dict) -> dict:
     caller = [dict(pid=p["pid"], start=p["start"]) for p in ancestors(os.getpid(), process_table())]
     worktree = status.get("worktree") or str(root.parent / f"investigate-{name}")
     return dict(kind="adopt", repository=str(root), investigation=name, row=status["idea_row"],
-                words=status.get("words"), worktree=worktree, caller=caller,
-                **origin(root, status))
+                worktree=worktree, caller=caller, **origin(root, status))
 
 
 def start_review(root: Path, directory: Path, name: str, status: dict) -> None:
@@ -743,37 +886,50 @@ def refusal(state: str, event: str, name: str) -> str:
     why = {
         "checking": "a review is running; wait for its `[review] ` message",
         "adopting": "the adoption is under way; wait until its lane opens or the refusal reaches you",
-        "adopted": "the investigation is adopted and its lane is open; what changes now is the lane's, "
-                   "through `amend`",
+        "adopted": "the investigation is adopted and its lane is open; changes now go through `amend`, which is "
+                   "the lane's",
         "ended": "the investigation has ended; a new one starts with the owner's /investigate",
     }[state]
     return f"`{event}` is not taken in {state}: {why}"
 
 
+def answer(root: Path, name: str, result: dict) -> dict:
+    """A state command that is not refused prints what the state it leaves the
+    investigation in means (docs/specs/auto-adopt.md item 1)."""
+    try:
+        left = current(root, name, I.read_json(I.run_path(root, name) / "status.json"))
+    except (OSError, ValueError):
+        return result
+    return {**result, "meaning": state_meaning(left)}
+
+
 def state(args, root: Path) -> dict:
-    """One `state` command of the agent or of a main session (rows T1-T31).
-    A refused command changes nothing, but that `approved` of an investigation
-    whose idea row has gained something keeps the message of it
-    (docs/specs/idea-flex.md item 2)."""
+    """One `state` command of the agent or of a main session (rows T1-T14, T17,
+    T18, T27, T28, T31, T34-T36, T38 and T40-T42 of docs/specs/auto-adopt.md). A
+    refused command changes nothing."""
     name = I.component(args.name)
     directory = I.run_path(root, name)
     event = args.state
+    # Before the investigation's state is looked at.
     if event == "settled":
-        raise I.Refused(f"`settled` is no state any more. The states are {FOUR_STATES}.")
-    words = getattr(args, "words", None)
-    if event == "approved" and not (words or "").strip():
-        raise I.Refused("approved needs --words TEXT, the owner's words")
+        raise I.Refused("`settled` is no state any more. The states are `escalation`, `checking`, `adopting`, "
+                        "`adopted` and `ended`; the commands are `escalation`, `checking` and `stopped`.")
+    if event == "approved":
+        raise I.Refused(APPROVED_REFUSAL)
     if not (directory / "status.json").exists():
         # The material of an ended investigation is removed.
         raise I.Refused(f"no investigation {name!r} is open here: it has ended or was never started; "
                         "a new one starts with the owner's /investigate")
-    if event == "approved":
-        # Before the investigation's lock: the queue lock comes first.
-        import todo_v3
-        try:
-            todo_v3.complete_note(root)
-        except todo_v3.V3Error as error:
-            raise I.Refused(str(error)) from error
+    if event == "checking":
+        # Before the investigation's lock: the queue lock comes first (T1).
+        with I.accepting_bare(directory):
+            first = current(root, name, I.read_json(directory / "status.json"))
+        if first == "escalation":
+            import todo_v3
+            try:
+                todo_v3.complete_note(root)
+            except todo_v3.V3Error as error:
+                raise I.Refused(str(error)) from error
     with I.accepting_bare(directory):
         status = I.read_json(directory / "status.json")
         now = current(root, name, status)
@@ -798,11 +954,16 @@ def state(args, root: Path) -> dict:
         if event == "escalation":
             if now in ("adopting", "ended"):
                 raise I.Refused(refusal(now, event, name))
-            # A review that runs goes on, and one whose process is gone is left to
-            # the watcher, which records that it failed (T14).
+            if now == "checking":
+                # T18: the review goes on.
+                return answer(root, name, recorded({"state": "escalation", "note": "the review goes on"},
+                                                   agent_state="escalation",
+                                                   escalations=status.get("escalations", 0) + 1))
+            # A review whose process is gone without a result is left to the
+            # watcher, which records that it failed (T14).
             gone = now == "escalation" and status.get("agent_state") in ("checking", "reviewing")
-            return recorded({"state": "escalation"}, agent_state="checking" if gone else now,
-                            escalations=status.get("escalations", 0) + 1)
+            return answer(root, name, recorded({"state": "escalation"}, agent_state="checking" if gone else now,
+                                               escalations=status.get("escalations", 0) + 1))
         if event == "stopped":
             if now == "adopting":
                 if failed_step(root, name) is None:
@@ -812,56 +973,128 @@ def state(args, root: Path) -> dict:
             request = dict(kind="stop-investigation", repository=str(root), investigation=name,
                            row=status.get("idea_row"), summary=getattr(args, "summary", None),
                            **origin(root, status))
-            return handed(request, {"state": "ended"}, agent_state="ended", stopping=True)
+            return answer(root, name, handed(request, {"state": "ended"}, agent_state="ended", stopping=True))
         if now != "escalation":
             raise I.Refused(refusal(now, event, name))
-        if event == "approved":
-            behind = keep_row(root, name, directory, status)
-            if behind:
-                ask_to_send(root, name)
-            if behind or row_waits(status):
-                raise I.Refused("`approved` is refused: the agent is first given what its idea row has gained, in "
-                                "a `[row] ` message; `approved` can be set after that with the same words")
-        content = review_text(root, name, status)
-        breaks = form_breaks(root, name, status, content)
-        if breaks:
-            return {"state": "form", "breaks": breaks}
-        if event == "checking":
-            review = last_completed(directory, status)
-            if review is not None and review[0] == sha(content) and (
-                    not review[1] or given_now(directory, status, content, review[2])):
-                return {"state": "unchanged", "note": "the last completed review read this text",
-                        "findings": sentences(review[1])}
-            if I.bare_running(status):
-                # A review's process is still ending.
-                return {"state": "running"}
-            # Before the review starts, so that nothing its process does after
-            # recording the result can hold the result back (T31).
-            hand_over_watch(root, name)
-            start_review(root, directory, name, status)
-            return recorded({"state": "checking"}, agent_state="checking")
-        why = not_clean(directory, status, content)
-        if why:
-            raise I.Refused(f"`approved` is refused: {why}. It can be set once a review of the Spec as it "
-                            "stands has found nothing")
-        status["words"] = words
-        approve(status)
-        return handed(adoption_request(root, name, status), {"state": "adopting"}, agent_state="adopting")
+        return answer(root, name, check_in_escalation(root, name, directory, status, recorded))
+
+
+def check_in_escalation(root: Path, name: str, directory: Path, status: dict, recorded) -> dict:
+    """`checking` in `escalation` (T2-T11); the caller holds the investigation's
+    lock and has completed a cut-off row change (T1)."""
+    content = review_text(root, name, status)
+    breaks = form_breaks(root, name, status, content)
+    if breaks:
+        return {"state": "form", "breaks": breaks}  # T2
+    # One reading of where each linked Spec stands, for what is untold and what
+    # is waited for alike.
+    found, error = read_links(root, name)
+    import investigation_links
+    untold = row_gain(root, status) is not None or bool(investigation_links.untold_in(found or [], status))
+    if pending_news(status) or untold:
+        # T3
+        if untold:
+            record_news(root, name, directory, status, found)
+            I.write_json(directory / "status.json", status)
+        reason = ask_to_send(root, name)
+        note = "You are first given news in a message; run `checking` again after you have acted on it."
+        return {"state": "news", "note": note + (f" {reason} `checking` run again asks anew." if reason else "")}
+    if I.bare_running(status) and status.get("state") == "checking":
+        # T4: a review that has not recorded its result goes on.
+        return recorded({"state": "checking", "note": "the review goes on. "
+                         + REVIEW_GOES_ON.format(escalation=f"{state_command(name)} escalation")},
+                        agent_state="checking")
+    if not_clean(directory, status, content) is None:
+        if error:  # T5
+            return {"state": "escalation", "links": error,
+                    "note": "the links cannot be read, so the Spec is not adopted. Run `checking` once they can be."}
+        waited = investigation_links.waited_in(found)
+        if waited:  # T5
+            return {"state": "escalation", "waited_for": waited,
+                    "note": "the Spec is not adopted while a linked Spec that lands first is waited for. The wait "
+                            "ends when it has landed, when the owner says it has been given up, or when the order of "
+                            "the two is taken back or turned round, which `links` shows. Run `checking` when it "
+                            "has ended."}
+        # T6, T7: handed over first, so that a process killed before it leaves
+        # the investigation in the state it was in, and one killed after it
+        # leaves it adopting, which `current` reads from the request.
+        try:
+            hand_over(adoption_request(root, name, status))
+        except (OSError, ValueError) as reason:
+            raise I.Refused(str(reason)) from reason
+        begin_adoption(status)
+        return recorded({"state": "adopting"})
+    review = last_completed(directory, status)
+    # A clean Spec has been taken by T5 to T7, so this review found something.
+    if review is not None and review[0] == sha(content) and given_now(directory, status, content, review[2]):
+        return {"state": "unchanged", "note": "the last completed review read this text",
+                "findings": sentences(review[1])}  # T8
+    if I.bare_running(status):
+        # T9: a review's process is still ending.
+        return {"state": "running", "note": "run `checking` again"}
+    # T10: before the review starts, so that nothing its process does after
+    # recording the result can hold the result back.
+    hand_over_watch(root, name)
+    start_review(root, directory, name, status)  # T11
+    return recorded({"state": "checking", "note": REVIEW_GOES_ON.format(escalation=f"{state_command(name)} escalation")},
+                    agent_state="checking")
 
 
 # ---------------------------------------------------------- a review ended
 
 
 def after_review(root: Path, directory: Path, name: str, record: dict, findings: list) -> None:
-    """A review that completes or fails puts the investigation in escalation,
-    and in the same write its result becomes a kept message. An investigation
-    adopting, adopted or ended while it ran takes nothing from it."""
+    """A review that completes or fails (T15, T20-T26 of docs/specs/auto-adopt.md).
+    One that ended in `checking` for a Spec in which it found nothing starts the
+    adoption (T26) and gives no message; every other puts the investigation in
+    escalation and in the same write its result becomes a kept message. An
+    investigation adopting, adopted or ended while it ran takes nothing from it."""
+    completed = record["state"] == "completed"
+    cut_off = None
+    if completed and settled_state(I.read_json(directory / "status.json")) == "checking":
+        # Before the investigation's lock, as `checking` does (T22).
+        import todo_v3
+        try:
+            todo_v3.complete_note(root)
+        except todo_v3.V3Error as error:
+            cut_off = str(error)
     with I.investigation_lock.locked(directory):
         status = I.read_json(directory / "status.json")
-        status.update(bare=record, state="completed" if record["state"] == "completed" else "idle")
-        if status.get("agent_state") not in ("adopting", "adopted", "ended"):
-            status["agent_state"] = "escalation"
-            keep_review(directory, name, status, record, findings)
+        status.update(bare=record, state="completed" if completed else "idle")
+        if current(root, name, status) not in ("escalation", "checking"):
+            I.write_json(directory / "status.json", status)
+            return
+        reading_the_review = settled_state(status) == "checking"
+        status["agent_state"] = "escalation"
+        blocked = None
+        if completed and reading_the_review and not findings:
+            try:
+                content = review_text(root, name, status)
+                clean = not_clean(directory, status, content) is None and not form_breaks(root, name, status, content)
+            except (OSError, ValueError):
+                clean = False  # No longer a file a review could read (T21).
+            if clean:
+                if cut_off:  # T22
+                    blocked = cut_off
+                else:
+                    found, error = read_links(root, name)
+                    import investigation_links
+                    if investigation_links.untold_in(found or [], status) or row_gain(root, status) is not None:
+                        # T23
+                        record_news(root, name, directory, status, found)
+                        ask_to_send(root, name)
+                    elif error or investigation_links.waited_in(found):
+                        pass  # T24
+                    else:
+                        try:
+                            hand_over(adoption_request(root, name, status))
+                        except (OSError, ValueError) as reason:
+                            blocked = str(reason)  # T25
+                        else:
+                            begin_adoption(status)  # T26
+                            I.write_json(directory / "status.json", status)
+                            return
+        keep_review(directory, name, status, record, findings, blocked)
         I.write_json(directory / "status.json", status)
 
 
@@ -869,8 +1102,9 @@ def after_review(root: Path, directory: Path, name: str, record: dict, findings:
 
 
 def end_go_ahead(directory: Path, name: str, status: dict) -> None:
-    """The go-ahead of an investigation in `fixing` ended with the automatic
-    reviews after it (docs/specs/spec-form.md item 13); the caller writes the
+    """An investigation recorded in `fixing`, a state from before
+    docs/specs/spec-form.md (its item 13), goes back to escalation with a
+    message that says what the last review found; the caller writes the
     status."""
     status["agent_state"] = "escalation"
     review = last_completed(directory, status)
@@ -881,7 +1115,7 @@ def end_go_ahead(directory: Path, name: str, status: dict) -> None:
     else:
         found = "The last completed review found:\n" + "".join(f"- {s}\n" for s in sentences(review[1]))
     add_message(directory, status, "go-ahead", (
-        f"[review] The go-ahead has ended and no review starts by itself any more. {OLDER_BRIEF}\n\n"
+        f"[review] The state `fixing` is gone and no review starts by itself any more. {OLDER_BRIEF}\n\n"
         f"{found.rstrip()}\n\n" + findings_steps(name, unclean_reviews(directory))))
 
 
@@ -906,8 +1140,11 @@ def watch(args, root: Path) -> dict:
                             I.write_json(directory / "status.json", status)
                         break
                     running = I.bare_running(status)
-                    if status.get("agent_state") in ("checking", "reviewing") and not running:
-                        # T14: its process is gone without a result.
+                    unrecorded = (status.get("agent_state") in ("checking", "reviewing")
+                                  or (status.get("agent_state") in ("escalation", None)
+                                      and status.get("state") == "checking"))
+                    if unrecorded and not running and held_adoption(root, name) is None:
+                        # T15, T20: its process is gone without a result.
                         record = {"state": "failed", "failed": ["the review's process is gone without a result"]}
                         status.update(bare=record, state="idle", agent_state="escalation")
                         keep_review(directory, name, status, record, [])
@@ -936,7 +1173,7 @@ def watch(args, root: Path) -> dict:
 
 
 def refused(root: Path, name: str, reason: str) -> bool:
-    """A refused adoption: the investigation goes back to escalation, and in the
+    """A refused adoption (T32): the investigation goes back to escalation, and in the
     same write the refusal, whole, becomes a kept message. False when there is
     no investigation to take it, so the origin session is told instead."""
     directory = I.run_path(root, name)
@@ -950,9 +1187,8 @@ def refused(root: Path, name: str, reason: str) -> bool:
         command = state_command(name)
         add_message(directory, status, "refused", (
             f"[review] The adoption was refused:\n{reason}\n\n{OLDER_BRIEF} When the cause lies in the Spec, "
-            f"change it and run `{command} checking`. Otherwise tell the owner, and when the cause is gone and the "
-            f"owner has not taken the go-ahead back, run `{command} approved --words TEXT` again with the same "
-            "words."))
+            f"change it and run `{command} checking`. Otherwise tell the owner, and run `{command} checking` once "
+            "the cause is gone."))
         I.write_json(directory / "status.json", status)
     return True
 

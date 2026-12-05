@@ -753,8 +753,6 @@ class Farm:
         root = request['repository']
         argv = [self.python, HERE.parent / 'farm/adopt.py', command, '--repo', root,
                 '--investigation', request['investigation']]
-        if command == 'admit':
-            argv += ['--words', request.get('words') or f"/adopt {request.get('args', '')}"]
         return self.make('adopt-' + command, argv, root, row=request['row'], request=key, turn=turn,
                          ctx=dict(worktree=request['worktree'], **extra))
 
