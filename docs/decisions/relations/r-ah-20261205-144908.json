@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261205-144908",
+  "subject": "d-ah-20261205-144908",
+  "type": "supersedes",
+  "object": "d-ah-20261205-120435",
+  "description": "docker and colima stay in the Brewfile and the required commands for MSprimary's scripts/ci_docker.py; the rest of the explainer removal stands.",
+  "extent": "partial",
+  "provenance": "date=2026-12-05; actor=owner+investigate agent ops-skills; model=claude-opus-5-5; basis=review finding that docs/specs/main-guard.md has agent sessions run MSprimary's scripts/ci_docker.py on this machine, and the owner's answer \"じゃあ残してOK\" in investigation ops-skills; kind=design"
+}
