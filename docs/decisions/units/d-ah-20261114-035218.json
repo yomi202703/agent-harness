@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261114-035218",
+  "relation": true,
   "question": "Are IRREVERSIBLE and RECURRENCE still human-input request types through which a lane asks the owner?",
   "choice": "No. INPUT_TYPES in scripts/todo_v3.py is LANDING alone; no request is written for an irreversible act or for a recurrence of a fixed defect. The owner decides irreversible acts directly, as the Authority section of the global CLAUDE.md states (d-ah-20261108-070047), and a recurrence is reported, not filed as a request. No committed record under docs/human-input/, docs/rows/ or docs/lanes/ holds either type. This ends the owner's choice, recorded only in docs/specs/todo-v3.md, that a recurrence goes back to the owner as a request.",
   "rejected": [

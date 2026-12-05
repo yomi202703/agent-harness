@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261205-150502",
+  "subject": "d-ah-20261205-150502",
+  "type": "supersedes",
+  "object": "d-ah-20261108-070047",
+  "description": "The irreversible acts it names are no longer each the owner's decision; the script that performs each decides whether it may run. Landing on main stays as it was.",
+  "extent": "partial",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-03 「その書いてある部分も微妙だな。　だってスクリプトが制御するべきだから。」 and 2026-12-05 「はい。　おすすめで」 to the recommended answers on what lets an irreversible act run and on a command for leftovers; kind=owner-choice"
+}
