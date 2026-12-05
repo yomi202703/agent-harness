@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261203-002053",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-9c715bbede75cb26259c376d39f2ce4d",
+  "summary": "From docs/specs/model-choice.md: Once this work is on main, read the transcripts or rollouts of the writer, the reviewer and the outside checks of the first lane round started after it. Confirm that every turn of each one's own conversation ran on the model and effort its choice names.",
+  "summary_date": "2026-12-03"
+}
