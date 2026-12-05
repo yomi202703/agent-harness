@@ -1,0 +1,5 @@
+{
+  "input": "4c8f3a97421d4f9b25f9",
+  "answer": "The lane tests are made: 4 in _dev/explore/idea-flex/lane-tests/, of which 3 pass on 49f7fc068e63. Go on with them. The failure of `texts` is a real bug and the test stays; it goes to the fixing reviewer. Cause: `row_piece`/`dated` in scripts/todo_v3.py put the date before a row text that begins with a blank line, so the date stands on a line or in a paragraph of its own (\"2026-01-05: \\nword3\", \"2026-01-05: \\n\\nword1\"). `unmerged_rows` then does not find the row's first paragraph and refuses `split --merged`, or leaves the bare date as a paragraph that came from no row. Docs/specs/idea-flex.md item 5 asks that a paragraph counts as having come from a row also when the merge put that row's date before it, and that each row gets back the text it had. The recorded text of the merged rows must stay as it is; the same holds for a --summary or an addition that begins with a blank line.",
+  "closed_at": "2026-12-05T06:00:13.338430+09:00"
+}

@@ -1038,10 +1038,14 @@ def stop_investigation(repo: Path, name: str, summary: str | None, row: str | No
     if summary:
         import todo_v3 as V
         try:
-            with V.record_checkout(main) as tree:
-                V.add_to_idea(tree, row, summary)
-                landed = V.land_row(main, tree)
-            print(f"row-material: {row}: added to the idea row: {json.dumps(landed, ensure_ascii=False)}")
+            # The investigation is removed and no longer counts among the row's.
+            _, landed = V.add_to_idea(main, row, summary, gone={name})
+            if landed is None:
+                print(f"row-material: {row}: the idea row already holds the text")
+            else:
+                print(f"row-material: {row}: added to the idea row: {json.dumps(landed, ensure_ascii=False)}")
+                if not landed.get("landed") and V.configured(main):
+                    print(f"row-material: {row}: {V.carry_hint(main)}")
         except Exception as exc:  # The words are the owner's: report them rather than lose them.
             print(f"row-material: {row}: not added to the idea row ({exc}); the text was:\n{summary}")
             code = 1

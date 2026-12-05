@@ -14,9 +14,10 @@ one JSON object per line in failures.jsonl (original fields are immutable;
 any other key is not read), and one with neither keeps the markdown form and
 its append-only gate.
 
-Failures are gathered into an idea row with `scripts/todo_v3.py merge
---failure`, never processed by themselves; `committed_failures` is the reader
-`todo_v3.py` uses for that. See harness/global/reference/governance-failures.md
+Failures go to an idea row with `scripts/todo_v3.py merge --failure`, which
+adds them to one row or gathers rows and failures into a new one, and `split`
+divides those a row names; a failure is never processed by itself.
+`committed_failures` is the reader `todo_v3.py` uses for that. See harness/global/reference/governance-failures.md
 for the field meanings. No cause, fix, severity, owner or lesson belongs in a
 failure record. A repository without a failures directory passes; an existing
 empty directory fails because it validates no records.

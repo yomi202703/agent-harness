@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261205-064310",
+  "premise": "A run of `todo_v3.py merge` or `split` does as many writing acts as an earlier run of the same command on the same rows, so a run told to die at the last counted act dies.",
+  "source": "_dev/explore/lane-tests/test_interrupted.py, test_a_run_killed_anywhere_is_as_not_run_or_is_completed",
+  "broke": "Run beside two other lane tests, the cases merge and split failed with `assert 0 == -9` at acts 145 and 134: the runs ended by themselves. Alone, all 7 cases passed. Counted without a kill, four runs one at a time gave 145 each (merge) and 134 each (split); twelve together gave 143 to 145 and 132 to 134.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-05; actor=lane fixing reviewer; model=claude-opus-5-5; kind=spec; observed=2026-12-05; git=deb9d3ac8@investigate-idea-flex; run=lane 124249-1 round 2, test_interrupted.py beside test_sequences.py and test_investigated.py"
+}

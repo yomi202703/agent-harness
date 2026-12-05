@@ -3,7 +3,10 @@
 
 The controller uses admit, drop, contract, ready and reconcile; workers only
 read the spec and run acceptance. `ready` lists adopted rows and `ideas` the
-rows not yet adopted. Every row change is one new state record
+rows not yet adopted. An idea row is recorded with `idea` and reshaped with
+`merge` (with one row it adds to that row, which keeps its id), `split` and
+`reopen`, each one run that commits and lands what it writes; its text is never
+rewritten (docs/specs/idea-flex.md). Every row change is one new state record
 under docs/rows/ and every human-input item, answer and withdrawal one new file
 under docs/human-input/ (scripts/records.py); nothing is rewritten.
 --root makes copied rehearsals explicit.
@@ -15,10 +18,9 @@ from pathlib import Path as _SupervisorPath
 _supervisor_sys.path.insert(0, str(_SupervisorPath(__file__).resolve().parents[1]))
 
 import argparse
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
-from datetime import datetime, timedelta
-import errno
+from datetime import datetime
 import fcntl
 import hashlib
 import importlib.util
@@ -26,6 +28,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import re
+import secrets
 import shlex
 import signal
 import subprocess
@@ -41,7 +44,7 @@ INSTALL_ROOT = Path(__file__).resolve().parents[1]
 ARCHIVE = "docs/archive/TODO.v2.jsonl"
 FIELDS = {"id", "spec", "status", "depends_on", "reason"}
 OPTIONAL_FIELDS = {"runtime", "session", "hold", "summary", "summary_date", "owner_words", "owner_date",
-                   "landed", "yolo", "merged_from", "failures"}
+                   "landed", "yolo", "merged_from", "split_from", "failures"}
 # Fields of a state record that are not the row's: a reconciliation's note.
 RECORD_ONLY = {"note"}
 # `idea` is a row with no Spec yet: the session's summary of a topic and its
@@ -60,7 +63,8 @@ COMMON_CHECK = "python3 scripts/check.py"
 # tree; its first nonblank line is run as a shell command string from that
 # root. Absent, the common check judges it (docs/specs/farm-any-repo.md item 5).
 CHECK_FILE = ".agent-harness-check"
-ID_RE = re.compile(r"t-ah-(\d{8}-\d{6})\Z")
+# `records.ROW_ID`; the date and time of an id made from the clock is checked.
+ID_RE = re.compile(r"t-ah-(?:(\d{8}-\d{6})|[0-9a-f]{32})\Z")
 # An idea row's text and its date: `summary` from docs/specs/discard-words.md
 # on, `owner_words` on a row recorded before it.
 IDEA_PAIRS = (("summary", "summary_date"), ("owner_words", "owner_date"))
@@ -308,7 +312,8 @@ def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
         try:
             if match is None:
                 raise ValueError()
-            datetime.strptime(match.group(1), "%Y%m%d-%H%M%S")
+            if match.group(1):
+                datetime.strptime(match.group(1), "%Y%m%d-%H%M%S")
         except ValueError:
             raise V3Error(f"invalid row id {identity!r}") from None
         if identity in seen:
@@ -376,6 +381,10 @@ def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
                 raise V3Error(f"{row['id']}: merged_from must be a nonempty list of existing row ids")
             if row["id"] in merged:
                 raise V3Error(f"{row['id']}: merged_from names the row itself")
+        if "split_from" in row:
+            origin = row["split_from"]
+            if not isinstance(origin, str) or origin not in seen or origin == row["id"]:
+                raise V3Error(f"{row['id']}: split_from must be the id of another existing row")
     visiting, visited = set(), set()
 
     def visit(identity):
@@ -441,8 +450,7 @@ def unmerged_failures(root: Path) -> list[dict]:
     and no discard record on main names, oldest observed first: id, observed,
     premise and broke. A discarded failure stays off the list whatever later
     happens to the rows that name it."""
-    rows, _ = load(root)
-    held = {f for r in rows if r["status"] != "dropped" for f in r.get("failures", [])}
+    held = {f for r in joined_rows(root) if r["status"] != "dropped" for f in r.get("failures", [])}
     held |= discarded_failures(root)
     checker = failure_checker()
     found = [dict(id=r["id"], observed=checker.observed_day(r), premise=r["premise"], broke=r["broke"])
@@ -468,8 +476,7 @@ def spec_of(row: dict) -> str:
 
 
 def dump_rows(rows: list[dict]) -> str:
-    return "".join(json.dumps(row, ensure_ascii=False) + "\n"
-                   for row in sorted(rows, key=lambda r: r["id"]))
+    return "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows)
 
 
 def new_row(identity, path) -> dict:
@@ -477,72 +484,11 @@ def new_row(identity, path) -> dict:
 
 
 ROW_PREFIX = "t-ah-"
-ROW_CLAIMS = "todo-ids"
-# A queue somehow full of future-dated ids fails loudly rather than spinning;
-# concurrent sessions need one or two steps.
-ROW_ID_STEPS = 120
 
 
-def claim_dir(directory: Path) -> Path | None:
-    """Where row ids are claimed across worktrees: `<git common dir>/todo-ids`.
-
-    Mirrors `new_decision.claim_dir`, which names its own directory. None
-    outside git.
-    """
-    try:
-        done = subprocess.run(
-            ("git", "-C", str(directory), "rev-parse", "--git-common-dir"),
-            capture_output=True, text=True, check=False)
-    except OSError:
-        return None
-    if done.returncode != 0 or not done.stdout.strip():
-        return None
-    claims = Path(directory, done.stdout.strip()).resolve() / ROW_CLAIMS
-    claims.mkdir(exist_ok=True)
-    return claims
-
-
-def claim(claims: Path | None, taken: set[str], start: datetime) -> str:
-    """The first id from `start` that is neither in `taken` nor claimed."""
-    for step in range(ROW_ID_STEPS):
-        candidate = f"{ROW_PREFIX}{start + timedelta(seconds=step):%Y%m%d-%H%M%S}"
-        if candidate in taken:
-            continue
-        if claims is not None:
-            try:
-                os.close(os.open(claims / candidate,
-                                 os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644))
-            except OSError as error:
-                if error.errno != errno.EEXIST:
-                    raise
-                continue
-        return candidate
-    raise V3Error(f"no free id within {ROW_ID_STEPS}s of {start:%Y-%m-%d %H:%M:%S}")
-
-
-def archive_ids(text: str) -> set[str]:
-    """The string `id` of every parseable line of the v2 archive."""
-    ids = set()
-    for line in text.splitlines():
-        try:
-            row = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if isinstance(row, dict) and isinstance(row.get("id"), str):
-            ids.add(row["id"])
-    return ids
-
-
-def allocate_id(rows: list[dict], root: Path) -> str:
-    """A row id free in `rows` and in every row of the state records (swept
-    v2 rows included), the v2 archive and the cross-worktree claims, so a
-    live id is never reused."""
-    taken = {r["id"] for r in rows}
-    stamp = datetime.now()
-    taken |= {r["id"] for r in record_rows(root)}
-    if (root / ARCHIVE).exists():
-        taken |= archive_ids(read_utf8(root / ARCHIVE))
-    return claim(claim_dir(root), taken, stamp)
+def new_row_id() -> str:
+    """A new row's id, from the system's source of randomness."""
+    return ROW_PREFIX + secrets.token_hex(16)
 
 
 def input_records(root: Path, read=None) -> list[dict]:
@@ -658,11 +604,12 @@ def row_tree(root: Path, identity: str | None) -> Path:
     return tree if tree.is_dir() else root
 
 
-def record_rows(root: Path) -> list[dict]:
-    """Every row, swept v2 rows included, as its latest state record holds it."""
+def record_rows(root: Path, *others: Path) -> list[dict]:
+    """Every row, swept v2 rows included, as its latest state record holds it,
+    in the order of each row's first record; with `others`, their records too."""
     try:
         return [{k: v for k, v in row.items() if k not in RECORD_ONLY}
-                for row in records.current_rows(root)]
+                for row in records.current_rows(root, *others)]
     except records.RecordError as error:
         raise V3Error(str(error)) from error
 
@@ -690,20 +637,7 @@ def conflicted_specs(root: Path) -> dict[str, str]:
             for meta, path in entries if meta.split()[2] == "2"}
 
 
-def atomic_write(path: Path, text: str | bytes):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    descriptor, name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
-    temporary = Path(name)
-    try:
-        with os.fdopen(descriptor, "wb") as stream:
-            stream.write(text.encode("utf-8") if isinstance(text, str) else text)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, path)
-    finally:
-        # Only the temporary file this invocation created is ours to remove.
-        if temporary.exists():
-            temporary.unlink()
+atomic_write = records.replace_whole
 
 
 @contextmanager
@@ -751,6 +685,8 @@ def row_named(rows: list[dict], identity: str) -> dict:
 def unfinished_row(rows: list[dict], identity: str) -> dict:
     row = row_named(rows, identity)
     if row["status"] in TERMINAL:
+        if row["status"] == "dropped" and row["spec"] is None:
+            raise V3Error(not_idea(rows, identity))
         raise V3Error(f"{identity} is terminal; returning work needs another spec")
     return row
 
@@ -866,7 +802,7 @@ def ready_rows(root: Path):
     lanes = active_contracts(root)
     busy = held_rows(lanes) | readmitted_rows(root)
     # Only open rows are ready: an idea row has no Spec and never is.
-    return [r for r in sorted(rows, key=lambda r: r["id"])
+    return [r for r in rows
             if r["status"] == "open" and not r.get("hold") and r["id"] not in busy
             and all(by_id[d]["status"] == "done" for d in r["depends_on"])]
 
@@ -1344,7 +1280,10 @@ def drop(root: Path, identity: str, reason: str):
                       f"{drop_command(main, identity)}")
     if not reason.strip():
         raise V3Error("dropping a row requires a reason")
-    with locked_rows(root) as (rows, _, before):
+    with queue_lock(root):
+        complete_note_locked(main)
+        rows, _ = load(root)
+        before = snapshot(rows)
         row = unfinished_row(rows, identity)
         row.update(status="dropped", reason=reason)
         publish(root, before, rows)
@@ -1368,56 +1307,9 @@ def material_left(main: Path, identity: str) -> str | None:
     return None
 
 
-def reopen(root: Path, identity: str, reason: str):
-    """Make a dropped row that never held a Spec an idea row again, by one new
-    state record written where a drop's is (docs/specs/keep-investigate.md
-    item 12)."""
-    main = records.main_checkout(Path(root))
-    if Path(root).resolve() != main.resolve() and (Path(main) / records.POLICY_FILE).is_file():
-        raise V3Error(f"{root} is not the main checkout {main}; reopen is written there, as a drop is")
-    if not reason.strip():
-        raise V3Error("reopening a row requires a reason")
-    with locked_rows(root) as (rows, _, before):
-        row = row_named(rows, identity)
-        if row["status"] != "dropped":
-            raise V3Error(f"{identity} is not dropped; it is {row['status']}")
-        into = next((r["id"] for r in rows if identity in r.get("merged_from", [])), None)
-        if into:
-            raise V3Error(f"{identity} was merged into {into}")
-        if row["spec"] is not None:
-            raise V3Error(f"{identity} held a Spec; returning work needs another spec")
-        if left := material_left(Path(main), identity):
-            raise V3Error(f"the material of {identity} is still being removed: {left}")
-        row.update(status=IDEA, reason="")
-        row.pop("hold", None)
-        publish(root, before, rows, notes={identity: f"Reopened: {' '.join(reason.split())}"})
-        return row
-
-
-def add_to_idea(root: Path, identity: str, summary: str) -> dict:
-    """Add to an idea row what is to be kept of an investigation given up, as
-    `merge` adds a summary: one more dated piece after the row's own text
-    (docs/specs/keep-investigate.md item 12). The row keeps its id."""
-    with locked_rows(root) as (rows, _, before):
-        row = row_named(rows, identity)
-        if row["status"] != IDEA:
-            raise V3Error(f"{identity} is not an idea row; it is {row['status']}")
-        day, text = idea_text(row)
-        if summary in text:
-            return row  # Added by an earlier run of the same removal.
-        pieces = [text if DATE_PREFIX.match(text) else f"{day}: {text}",
-                  summary if DATE_PREFIX.match(summary) else f"{datetime.now():%Y-%m-%d}: {summary}"]
-        row.pop("owner_words", None)
-        row.pop("owner_date", None)
-        row.update(summary="\n\n".join(pieces), summary_date=day)
-        written = publish(root, before, rows)
-        try:
-            commit_paths(root, written, f"Add to idea row {identity} what its investigation learned")
-        except BaseException:
-            for name in written:
-                (root / name).unlink(missing_ok=True)
-            raise
-        return row
+# --- idea rows (docs/specs/idea-flex.md) ------------------------------------
+# A row's states are item 9's: an idea row is "idea", "investigated" or
+# "held" by what has taken it up, and `merge` and `split` end it.
 
 
 def idea_text(row: dict) -> tuple[str, str]:
@@ -1427,38 +1319,142 @@ def idea_text(row: dict) -> tuple[str, str]:
             else (row["owner_date"], row["owner_words"]))
 
 
-def dropped_in_main(root: Path) -> set[str]:
-    """The rows the repository's main checkout reads as dropped. `drop` stores
-    its record there, and a worktree at main's HEAD, where `idea` and `merge`
-    run, still reads such a row as an idea row until the record is carried."""
-    return {r["id"] for r in record_rows(records.main_checkout(root)) if r.get("status") == "dropped"}
+# The date a merged piece, and a follow-up's path, put before a row's text.
+DATE_PREFIX = re.compile(r"\d{4}-\d{2}-\d{2}: ")
+FROM_PREFIX = re.compile(r"From docs/specs/[^\s,]+\.md(?:, docs/specs/[^\s,]+\.md)*(?:: |\.\n\n)")
 
 
-def idea(root: Path, summary: str):
-    """Record an idea row holding the session's summary of a topic; no Spec,
-    never ready. Its admission follows the owner's go-ahead.
+def without_prefixes(text: str) -> str:
+    """A row's text without the dates and `From` paths it begins with."""
+    text = text.strip()
+    while found := DATE_PREFIX.match(text) or FROM_PREFIX.match(text):
+        text = text[found.end():].strip()
+    return text
 
-    Like an admission, it is committed on the branch the checkout names (the
-    session's own branch, or the one `record_checkout` makes)."""
-    if not summary.strip():
-        raise V3Error("an idea row requires a nonempty --summary")
-    with locked_rows(root) as (rows, _, before):
-        dropped = dropped_in_main(root)
-        same = next((r for r in rows if r["status"] == IDEA and r["id"] not in dropped
-                     and idea_text(r)[1] == summary), None)
-        if same is not None:
-            return same
-        identity = allocate_id(rows, root=root)
-        row = dict(id=identity, spec=None, status=IDEA, depends_on=[], reason="",
-                   summary=summary, summary_date=datetime.now().strftime("%Y-%m-%d"))
-        written = publish(root, before, [*rows, row])
-        try:
-            commit_paths(root, written, f"Record idea row {identity}")
-        except BaseException:
-            for name in written:
-                (root / name).unlink(missing_ok=True)
-            raise
-        return row
+
+def paragraphs(text: str) -> list[str]:
+    """The parts of a text that a blank line separates, word for word."""
+    found, current = [], []
+    for line in text.split("\n"):
+        if line.strip():
+            current.append(line)
+        elif current:
+            found.append("\n".join(current))
+            current = []
+    if current:
+        found.append("\n".join(current))
+    return found
+
+
+def undated(paragraph: str) -> str:
+    """A paragraph without a date before it."""
+    found = DATE_PREFIX.match(paragraph)
+    return (paragraph[found.end():] if found else paragraph).strip()
+
+
+def date_of(paragraph: str) -> str | None:
+    """The date a paragraph begins with, or None."""
+    return paragraph[:10] if DATE_PREFIX.match(paragraph) and valid_day(paragraph[:10]) else None
+
+
+def dated(text: str, day: str) -> str:
+    """The text with the date before its first paragraph, unless that begins
+    with one; blank lines before it stay before the date."""
+    start = re.match(r"(?:[^\S\n]*\n)*", text).end()
+    return text if DATE_PREFIX.match(text, start) else f"{text[:start]}{day}: {text[start:]}"
+
+
+def row_piece(row: dict) -> str:
+    """A row's text as merging and adding keep it: its date is put before it,
+    unless it begins with one or its paragraphs hold the dates they have."""
+    day, text = idea_text(row)
+    return text if "merged_from" in row or "split_from" in row else dated(text, day)
+
+
+def holds_already(text: str, addition: str) -> bool:
+    """Whether `addition` is, apart from a date before either, one whole
+    paragraph of `text` or several that follow one another there."""
+    def comparable(parts):
+        return [undated(parts[0]), *(part.strip() for part in parts[1:])]
+
+    wanted, held = paragraphs(addition), paragraphs(text)
+    return bool(wanted) and any(comparable(held[start:start + len(wanted)]) == comparable(wanted)
+                                for start in range(len(held) - len(wanted) + 1))
+
+
+def dated_paragraphs(row: dict) -> list[tuple[str, str | None]]:
+    """Each paragraph of an idea row with its date: the one it begins with, or
+    that of the nearest paragraph before it that begins with one. Where none
+    does, the row's date, or none for a row that was merged or split off."""
+    day, text = idea_text(row)
+    current = None if "merged_from" in row or "split_from" in row else day
+    out = []
+    for paragraph in paragraphs(text):
+        current = date_of(paragraph) or current
+        out.append((paragraph, current))
+    return out
+
+
+def compose(selected: list[tuple[str, str | None]]) -> list[str]:
+    """The paragraphs of a new row: one whose date it does not begin with gets
+    it when it is the first or the one before it has another date or none."""
+    out, before = [], None
+    for number, (paragraph, day) in enumerate(selected):
+        if day and not date_of(paragraph) and (number == 0 or before != day):
+            paragraph = f"{day}: {paragraph}"
+        out.append(paragraph)
+        before = day
+    return out
+
+
+def current_of(by_id: dict[str, dict], identity: str) -> list[str]:
+    """The current rows of a row: the reasons of `merge` and `split` followed
+    until a row neither of them ended."""
+    found, seen = [], set()
+
+    def follow(each):
+        if each in seen:
+            return
+        seen.add(each)
+        ended = records.ended_into(by_id.get(each, {}))
+        if ended:
+            for following in ended[1]:
+                follow(following)
+        else:
+            found.append(each)
+
+    follow(identity)
+    return found
+
+
+def not_idea(rows: list[dict], identity: str) -> str:
+    """Why a row that is no idea row is refused, and the run that does what was
+    wanted, when there is one."""
+    by_id = {r["id"]: r for r in rows}
+    row = by_id[identity]
+    ended = records.ended_into(row)
+    if ended:
+        how, into = ended
+        now = ", ".join(
+            f"{i} ({by_id.get(i, {}).get('status', 'unknown')}"
+            + (f", {by_id[i]['spec']}" if by_id.get(i, {}).get("spec") else "") + ")"
+            for i in current_of(by_id, identity))
+        again = (f"`todo_v3.py split --row {into[0]} --merged` puts it back" if how == "Merged" else
+                 "its parts are put together again by merging them (`todo_v3.py merge --row ID --row ID`)")
+        return (f"{identity} was {how.lower()} into {', '.join(into)}; its current rows are {now}; {again}")
+    if row["status"] == "dropped" and row.get("spec") is None:
+        return f"{identity} is dropped; `todo_v3.py reopen --row {identity} --reason TEXT` makes it an idea row again"
+    return (f"{identity} is not an idea row; it is {row['status']}"
+            + (f" with Spec {row['spec']}" if row.get("spec") else "")
+            + ". A further matter is recorded as an idea of its own with `todo_v3.py idea --summary TEXT`")
+
+
+def dropped_refusal(root: Path, identity: str) -> str | None:
+    """`not_idea` of a row that is no idea row, as the checkouts of `root` read
+    it; None for an idea row or an unknown id."""
+    rows = joined_rows(root)
+    row = next((r for r in rows if r["id"] == identity), None)
+    return None if row is None or row["status"] == IDEA else not_idea(rows, identity)
 
 
 def investigations_by_row(root: Path) -> dict[str, list[str]]:
@@ -1480,6 +1476,11 @@ def investigations_by_row(root: Path) -> dict[str, list[str]]:
 def lanes_by_row(root: Path) -> dict[str, str]:
     """The unclosed lane that holds each row. An unreadable lane record is
     refused, never read as no lane."""
+    import repo_policy
+    # A lane's main is named by `.agent-harness.json`: a repository without it
+    # holds no lane, and a run there must still commit.
+    if not repo_policy.enabled(records.main_checkout(root)):
+        return {}
     issues: list[str] = []
     found: dict[str, str] = {}
     for record in lane_records(root, issues):
@@ -1490,6 +1491,558 @@ def lanes_by_row(root: Path) -> dict[str, str]:
     return found
 
 
+def standing(root: Path, identity: str, held: ExitStack | None = None, gone=()):
+    """(state, investigations, lane) of an idea row: "idea", "investigated"
+    (each investigation in escalation or checking, and no unclosed lane) or
+    "held". `investigations` are (name, directory, state). With `held`, the
+    lock of each is taken before its state is read and kept there. `gone`
+    names investigations that were removed."""
+    import investigation_lock
+    import investigation_states
+    main = records.main_checkout(root)
+    found = []
+    for name in investigations_by_row(root).get(identity, []):
+        if name in gone:
+            continue
+        directory = main / "_dev/explore" / name
+        # A removal holds the lock for long and has ended the investigation.
+        if (directory / investigation_lock.ENDING).exists():
+            found.append((name, directory, "ended"))
+            continue
+        if held is not None and held.enter_context(
+                investigation_lock.locked(directory, missing_ok=True)) is None:
+            continue
+        try:
+            status = json.loads(read_utf8(directory / "status.json"))
+        except FileNotFoundError:
+            continue
+        found.append((name, directory, investigation_states.current(main, name, status)))
+    lane = lanes_by_row(root).get(identity)
+    if not found and not lane:
+        state = IDEA
+    elif not lane and all(each in ("escalation", "checking") for _, _, each in found):
+        state = "investigated"
+    else:
+        state = "held"
+    return state, found, lane
+
+
+def taken_by(identity: str, investigations, lane) -> list[str]:
+    return ([f"{identity} has investigation {name}" for name, _, _ in investigations]
+            + ([f"{identity} is held by unclosed lane {lane}"] if lane else []))
+
+
+def refuse_taken_up(root: Path, identities: list[str], what: str = "merged"):
+    """Refuse to merge, split or reopen a row an investigation was started
+    from, or an unclosed lane holds (docs/specs/idea-flex.md item 9)."""
+    found, states, lanes = [], set(), False
+    for identity in identities:
+        state, investigations, lane = standing(root, identity)
+        if state == IDEA:
+            continue
+        found += taken_by(identity, investigations, lane)
+        states.add(state)
+        lanes = lanes or bool(lane)
+    if not found:
+        return
+    ends = []
+    if "investigated" in states:
+        ends.append("A further matter is added to a row under investigation with `todo_v3.py merge --row ID "
+                    "--summary TEXT`, or goes to its agent with `investigate.py tell`; `investigate.py state "
+                    "--name NAME stopped` gives an investigation up.")
+    if "held" in states:
+        ends.append("A further matter of a held row is recorded as an idea of its own with `todo_v3.py idea`, "
+                    "or goes to the agent with `investigate.py tell`.")
+        ends.append(("Dropping the row ends the lane." if lanes else
+                     "Dropping the row ends the investigation when it is to be given up.")
+                    + " `todo_v3.py reopen` makes a dropped row that never held a Spec an idea row again.")
+    raise V3Error(f"not {what}: {'; '.join(found)}. {' '.join(ends)}")
+
+
+# --- one run does the whole (item 7) ----------------------------------------
+
+
+def configured(root: Path) -> bool:
+    """Whether `root` is a checkout of a repository with `.agent-harness.json`."""
+    main = records.main_checkout(Path(root))
+    return records.common_dir(main) is not None and (main / records.POLICY_FILE).is_file()
+
+
+def read_roots(root: Path) -> tuple[Path, ...]:
+    """The checkouts whose records are read together for `root`: in a
+    configured repository, the main checkout, stored records included, and
+    `root`; anywhere else, `root`."""
+    root = Path(root)
+    if not configured(root):
+        return (root,)
+    main = records.main_checkout(root)
+    return (main,) if main.resolve() == root.resolve() else (main, root)
+
+
+def joined_rows(root: Path) -> list[dict]:
+    """The v3 rows by their newest state in the checkouts of `read_roots`, in
+    the order of each row's first record; not validated."""
+    return [row for row in record_rows(*read_roots(root)) if "spec" in row]
+
+
+def complete_note_locked(main: Path):
+    try:
+        records.complete_row_note(main)
+    except records.RecordError as error:
+        raise V3Error(str(error)) from error
+
+
+def complete_note(root: Path):
+    """What a completing run does before it reads a row: store what an earlier
+    run noted and did not store (rows T19 and T20)."""
+    if records.common_dir(root) is None:
+        return
+    main = records.main_checkout(root)
+    with queue_lock(main):
+        complete_note_locked(main)
+
+
+def bring_records(tree: Path, root: Path, rows: list[dict]) -> tuple[list[str], list[Path]]:
+    """Write into `tree` every state record its HEAD lacks of each row in
+    `rows` and of each row their `merged_from`, `split_from` and `depends_on`
+    name, followed to the end, as the checkouts of `read_roots(root)` hold
+    them. Returns the paths HEAD lacks and the files made here."""
+    roots = read_roots(root)
+    states = records.row_states(*roots)
+    held_files = {path.name: path for path in records.row_files(*roots)}
+    latest = {identity: found[-1][1] for identity, found in states.items()}
+    latest.update({row["id"]: row for row in rows})
+    reached, waiting = set(), [row["id"] for row in rows]
+    while waiting:
+        identity = waiting.pop()
+        if identity in reached or identity not in latest:
+            continue
+        reached.add(identity)
+        row = latest[identity]
+        waiting += [*row.get("merged_from", []), *row.get("depends_on", [])]
+        if "split_from" in row:
+            waiting.append(row["split_from"])
+    head = set(git(tree, "ls-tree", "-r", "-z", "--name-only", "HEAD", "--",
+                   records.ROWS).stdout.decode().split("\0"))
+    lacking, made = [], []
+    for identity in reached:
+        for record_id, _ in states.get(identity, []):
+            rel = f"{records.ROWS}/{record_id}.json"
+            if rel in head:
+                continue
+            lacking.append(rel)
+            if not (tree / rel).exists():
+                atomic_write(tree / rel, held_files[f"{record_id}.json"].read_bytes())
+                made.append(tree / rel)
+    return sorted(lacking), made
+
+
+@dataclass
+class Change:
+    """What a run decided: the new and changed rows in the order they are
+    stored (new rows first, ended rows last), and the rows it prints."""
+    message: str
+    rows: list
+    printed: list
+    notes: dict | None = None
+    after: object = None  # Runs once the rows are stored, before the landing.
+
+
+def applied(rows: list[dict], changed: list[dict]) -> list[dict]:
+    identities = {row["id"] for row in changed}
+    return [row for row in rows if row["id"] not in identities] + changed
+
+
+def commit_rows(root: Path, rows: list[dict], change: Change, brought: list[str]) -> list[str]:
+    """Publish the change's rows at `root` and commit them in one commit."""
+    written = publish(root, snapshot(rows), applied(rows, change.rows), notes=change.notes)
+    try:
+        commit_paths(root, [*brought, *written], change.message)
+    except BaseException:
+        for name in written:
+            (root / name).unlink(missing_ok=True)
+        raise
+    return written
+
+
+def store_rows(main: Path, root: Path, tree: Path, kind: str, change: Change):
+    """Commit the change on a new `records/` branch in `tree`, a worktree of
+    its own, then store in the main checkout each record of the commit it
+    lacks, under a note that a later run completes (rows T16 to T21)."""
+    brought, _ = bring_records(tree, root, change.rows)
+    held = [row for row in record_rows(tree) if "spec" in row]
+    written = commit_rows(tree, held, change, brought)
+    git(tree, "switch", "--quiet", "-c",
+        f"records/{kind}-{datetime.now():%Y%m%d-%H%M%S}-{os.getpid()}-{secrets.token_hex(3)}")
+    entries = [(Path(rel).name, git(tree, "show", f"HEAD:{rel}").stdout.decode("utf-8"))
+               for rel in [*brought, *written] if not records.locate(main, rel).is_file()]
+    try:
+        records.write_row_note(main, entries)
+    except (OSError, records.RecordError) as error:
+        raise V3Error(f"nothing is stored or landed: the note of the records to store cannot be written: "
+                      f"{error}") from error
+    complete_note_locked(main)
+
+
+def run_rows(root: Path, kind: str, decide) -> tuple[list[dict], dict | None]:
+    """One run that changes rows (docs/specs/idea-flex.md item 7).
+
+    `decide(rows, held)` judges the rows and returns a `Change`, or refuses;
+    locks it enters into `held` are kept until `Change.after` has run. Returns
+    the rows to print and the landing's result, None when nothing was
+    committed. In a repository without `.agent-harness.json` the run commits
+    in the checkout it is given."""
+    root = Path(root)
+    if not configured(root):
+        with ExitStack() as held, locked_rows(root) as (rows, _, _before):
+            change = decide(rows, held)
+            if change.rows:
+                commit_rows(root, rows, change, [])
+        return change.printed, land_row(root, root, kind) if change.rows else None
+    import land_records
+    main = records.main_checkout(root)
+    with ExitStack() as trees:
+        tree = None
+        with ExitStack() as held, queue_lock(main):
+            complete_note_locked(main)
+            change = decide(joined_rows(root), held)
+            if change.rows:
+                tree = trees.enter_context(own_worktree(main))
+                store_rows(main, root, tree, kind, change)
+            if change.after:
+                change.after()
+        # Outside the queue lock: following main after the landing takes it.
+        landing = land_records.land_quietly(tree) if tree else None
+    return change.printed, landing
+
+
+def carry_hint(root: Path) -> str:
+    command = shlex.join(["python3", str(INSTALL_ROOT / "scripts" / "records.py"), "carry",
+                          "--root", str(records.main_checkout(Path(root)))])
+    return f"The new records are stored in the main checkout; `{command}` takes them to main."
+
+
+def print_run(root: Path, printed: list[dict], landing: dict | None):
+    for row in printed:
+        print(json.dumps(row, ensure_ascii=False), flush=True)
+    if landing is None:
+        return
+    print(json.dumps(landing, ensure_ascii=False), file=sys.stderr)
+    if not landing.get("landed") and configured(root):
+        print(carry_hint(root), file=sys.stderr)
+
+
+def reopen(root: Path, identity: str, reason: str):
+    """Make a dropped row that never held a Spec an idea row again, and take it
+    to main in the same run (docs/specs/idea-flex.md item 6)."""
+    if not reason.strip():
+        raise V3Error("reopening a row requires a reason")
+
+    def decide(rows, held):
+        row = row_named(rows, identity)
+        if records.ended_into(row):
+            raise V3Error(not_idea(rows, identity))
+        if row["status"] == IDEA:
+            refuse_taken_up(root, [identity], "reopened")
+            raise V3Error(f"{identity} is not dropped; it is an idea row, and `todo_v3.py merge --row {identity} "
+                          "--summary TEXT` adds to it")
+        if row["status"] != "dropped":
+            raise V3Error(f"{identity} is not dropped; it is {row['status']}")
+        if row["spec"] is not None:
+            raise V3Error(f"{identity} held a Spec; returning work needs another spec")
+        if left := material_left(records.main_checkout(Path(root)), identity):
+            raise V3Error(f"the material of {identity} is still being removed: {left}")
+        row = dict(row, status=IDEA, reason="")
+        row.pop("hold", None)
+        return Change(f"Reopen idea row {identity}", [row], [row],
+                      notes={identity: f"Reopened: {' '.join(reason.split())}"})
+
+    return run_rows(root, "reopen", decide)
+
+
+def check_on_main(root: Path, failures: list[str]):
+    if not failures:
+        return
+    on_main = {r["id"] for r in main_failures(root)}
+    absent = [f for f in failures if f not in on_main]
+    if absent:
+        raise V3Error(f"{', '.join(absent)}: not a failure record committed on main")
+
+
+def refuse_whole_text(summary: str, rows: list[dict]):
+    for r in rows:
+        held = without_prefixes(idea_text(r)[1])
+        if held and held in summary:
+            raise V3Error(f"--summary holds the whole text of {r['id']}, which the row "
+                          "takes by itself; give only the addition")
+
+
+def add(root: Path, identity: str, summary: str | None = None, *, failures: list[str] = (), gone=(),
+        whole_refused: bool = True):
+    """Add to one idea row, which keeps its id (items 1 and 2): one more dated
+    piece after its text, and failures after those it names. What the row holds
+    is not added again. The agent of each investigation of the row is given
+    what the row has gained."""
+    given = list(dict.fromkeys(failures))
+
+    def decide(rows, held):
+        row = row_named(rows, identity)
+        if row["status"] != IDEA:
+            raise V3Error(not_idea(rows, identity))
+        state, investigations, lane = standing(root, identity, held, gone)
+        if state == "held":
+            raise V3Error(f"not added: {'; '.join(taken_by(identity, investigations, lane))}. Record the matter "
+                          "as an idea of its own with `todo_v3.py idea`, or give it to the agent with "
+                          "`investigate.py tell`")
+        day, text = idea_text(row)
+        new = summary if summary and summary.strip() and not holds_already(text, summary) else None
+        left = [f for f in given if f not in row.get("failures", [])]
+        check_on_main(root, left)
+        if new is not None and whole_refused:
+            refuse_whole_text(new, [row])
+        changed = dict(row)
+        if new is not None:
+            pieces = [row_piece(row), dated(new, f"{datetime.now():%Y-%m-%d}")]
+            changed.pop("owner_words", None)
+            changed.pop("owner_date", None)
+            changed.update(summary="\n\n".join(pieces), summary_date=day)
+        if left:
+            changed["failures"] = [*row.get("failures", []), *left]
+        written = [changed] if new is not None or left else []
+
+        def tell():
+            import investigation_states
+            for name, directory, _ in investigations:
+                investigation_states.tell_row(records.main_checkout(Path(root)), name, directory,
+                                              again=not written)
+
+        return Change(f"Add to idea row {identity}", written, [changed], after=tell)
+
+    return run_rows(root, "idea", decide)
+
+
+def add_to_idea(root: Path, identity: str, summary: str, *, gone=()):
+    """Add to an idea row what is to be kept of an investigation given up and
+    removed, which `gone` names (item 9, "Adding")."""
+    return add(root, identity, summary, gone=gone, whole_refused=False)
+
+
+def new_idea(identity: str, text: str, day: str, failures: list[str], **fields) -> dict:
+    row = dict(id=identity, spec=None, status=IDEA, depends_on=[], reason="", summary=text,
+               summary_date=day, **fields)
+    if failures:
+        row["failures"] = failures
+    return row
+
+
+def merge(root: Path, identities: list[str], summary: str | None = None, *, failures: list[str] = ()):
+    """With one row, add to it (`add`). With several, gather them, optionally
+    failure records on main and the session's further summary, into one new
+    idea row; each merged row becomes dropped (docs/specs/idea-merge.md,
+    docs/specs/failure-merge.md).
+
+    Each merged row gives one piece, the new summary one more, each placed by
+    one date; a failure gives no piece. The summary is only what is added, and
+    a row already taken up is not merged."""
+    order = list(dict.fromkeys(identities))
+    given = list(dict.fromkeys(failures))
+    if not order:
+        raise V3Error("merge needs at least one --row; failures are gathered into idea rows")
+    if summary is not None and not summary.strip():
+        raise V3Error("--summary must be nonempty")
+    if len(order) == 1:
+        if summary is None and not given:
+            raise V3Error("merging one row needs --summary or a --failure")
+        return add(root, order[0], summary, failures=given)
+    check_on_main(root, given)
+
+    def decide(rows, held):
+        by_id = {r["id"]: r for r in rows}
+        for identity in order:
+            if row_named(rows, identity)["status"] != IDEA:
+                raise V3Error(not_idea(rows, identity))
+        merged = [by_id[i] for i in order]
+        refuse_taken_up(root, order)
+        if summary is not None:
+            refuse_whole_text(summary, merged)
+        pieces = [(idea_text(r)[0], row_piece(r)) for r in merged]
+        if summary is not None:
+            today = datetime.now().strftime("%Y-%m-%d")
+            pieces.append((today, dated(summary, today)))
+        # sorted() is stable: equal dates keep --row order, the new summary last.
+        pieces = sorted(pieces, key=lambda piece: piece[0])
+        identity = new_row_id()
+        row = new_idea(identity, "\n\n".join(text for _, text in pieces), pieces[0][0],
+                       list(dict.fromkeys([*given, *(f for r in merged for f in r.get("failures", []))])),
+                       merged_from=order)
+        ended = [dict(old, status="dropped", reason=f"Merged into {identity}") for old in merged]
+        waiting = [dict(other, depends_on=list(dict.fromkeys(
+                       identity if d in order else d for d in other["depends_on"])))
+                   for other in rows if other["id"] not in order and other["status"] not in TERMINAL
+                   and any(d in order for d in other["depends_on"])]
+        changed = [row, *waiting, *ended]
+        return Change(f"Merge idea rows {', '.join(order)}"
+                      + (f" and failures {', '.join(given)}" if given else "") + f" into {identity}",
+                      changed, changed)
+
+    return run_rows(root, "idea", decide)
+
+
+def read_parts(source: str) -> list[dict]:
+    """The parts `split --parts` takes from a file, or standard input for `-`."""
+    try:
+        text = sys.stdin.read() if source == "-" else read_utf8(Path(source))
+        return json.loads(text, object_pairs_hook=object_pairs)
+    except (OSError, ValueError) as error:
+        raise V3Error(f"--parts {source}: {error}") from error
+
+
+def check_parts(parts) -> None:
+    form = ("--parts must be a JSON list with one object for each part, holding `paragraphs`, a list of "
+            "paragraph numbers, or `text`, a string, or both, and optionally `failures`, a list of failure ids")
+    if not isinstance(parts, list):
+        raise V3Error(form)
+    for part in parts:
+        if not isinstance(part, dict) or set(part) - {"paragraphs", "text", "failures"}:
+            raise V3Error(form)
+        numbers, failures = part.get("paragraphs", []), part.get("failures", [])
+        if (not isinstance(numbers, list) or not all(type(n) is int for n in numbers)
+                or not isinstance(failures, list) or not all(isinstance(f, str) for f in failures)
+                or ("text" in part and (not isinstance(part["text"], str) or not part["text"].strip()))
+                or not (numbers or "text" in part)):
+            raise V3Error(form)
+
+
+def parts_rows(row: dict, parts: list[dict], rest: bool, leave: bool) -> list[dict]:
+    """The new rows `split --parts` makes of an idea row (item 4)."""
+    identity, held, failures = row["id"], dated_paragraphs(row), row.get("failures", [])
+    wanted = [(sorted(set(p.get("paragraphs", []))), p.get("text"), set(p.get("failures", [])))
+              for p in parts]
+    for numbers, _, named in wanted:
+        if absent := [n for n in numbers if not 1 <= n <= len(held)]:
+            raise V3Error(f"{identity} has no paragraph {', '.join(map(str, absent))}")
+        if absent := sorted(named - set(failures)):
+            raise V3Error(f"{identity} names no failure {', '.join(absent)}")
+    loose = [n for n in range(1, len(held) + 1) if not any(n in numbers for numbers, _, _ in wanted)]
+    unnamed = [f for f in failures if not any(f in named for _, _, named in wanted)]
+    if (loose or unnamed) and not rest and not leave:
+        left = [f"paragraph {n}" for n in loose] + [f"failure {f}" for f in unnamed]
+        raise V3Error(f"given to no part: {', '.join(left)}; --rest makes one more row of them, "
+                      "--leave leaves them to the ended row")
+    if rest and unnamed and not loose:
+        raise V3Error(f"--rest has no paragraph to go with failure {', '.join(unnamed)}")
+    if rest and loose:
+        wanted.append((loose, None, set(unnamed)))
+    if len(wanted) < 2:
+        raise V3Error("a split makes at least two rows")
+    today = datetime.now().strftime("%Y-%m-%d")
+    made = []
+    for numbers, text, named in wanted:
+        selected = [held[n - 1] for n in numbers]
+        body = compose(selected)
+        if text is not None:
+            body.append(dated(text.strip("\n"), today))
+        days = [day for _, day in selected if day]
+        day = today if not numbers else min(days) if days else idea_text(row)[0]
+        made.append(new_idea(new_row_id(), "\n\n".join(body), day,
+                             [f for f in failures if f in named], split_from=identity))
+    return made
+
+
+def unmerged_rows(rows: list[dict], row: dict) -> tuple[list[dict], list[dict]]:
+    """(the rows `split --merged` makes idea rows again, the new row for what
+    came from none of them) (item 5)."""
+    identity, sources = row["id"], row.get("merged_from")
+    if not sources:
+        raise V3Error(f"{identity} has no merged_from; `split --parts` splits it")
+    by_id = {r["id"]: r for r in rows}
+    for source in sources:
+        if records.ended_into(by_id.get(source, {})) != ("Merged", [identity]):
+            raise V3Error(f"the newest state of {source} is not its merge into {identity}")
+    held, used, start = dated_paragraphs(row), set(), 0
+    # The merge laid the rows' texts one after another, the oldest first.
+    for source in sorted(sources, key=lambda each: idea_text(by_id[each])[0]):
+        day, text = idea_text(by_id[source])
+        first, *others = paragraphs(text)
+        # It may have put the row's date before its text.
+        forms = [[first, *others], [f"{day}: {first}", *others]]
+        length = len(forms[0])
+        found = next((i for i in range(start, len(held) - length + 1)
+                      if [each for each, _ in held[i:i + length]] in forms), None)
+        if found is None:
+            raise V3Error(f"the text of {identity} does not hold all the paragraphs of {source}")
+        start = found + length
+        used.update(range(found, start))
+    again = []
+    for source in sources:
+        back = dict(by_id[source], status=IDEA, reason="")
+        back.pop("hold", None)
+        again.append(back)
+    selected = [each for i, each in enumerate(held) if i not in used]
+    if not selected:
+        return again, []
+    taken = {f for source in sources for f in by_id[source].get("failures", [])}
+    days = [day for _, day in selected if day]
+    new = new_idea(new_row_id(), "\n\n".join(compose(selected)), min(days) if days else idea_text(row)[0],
+                   [f for f in row.get("failures", []) if f not in taken], split_from=identity)
+    return again, [new]
+
+
+def split(root: Path, identity: str, *, parts=None, merged: bool = False, rest: bool = False,
+          leave: bool = False):
+    """End an idea row: make a new idea row for each part of `parts` (item 4),
+    or, with `merged`, put it back to the rows it was merged from (item 5)."""
+    if merged == (parts is not None):
+        raise V3Error("split takes either --parts or --merged")
+    if rest and leave:
+        raise V3Error("--rest and --leave are not given together")
+    if merged and (rest or leave):
+        raise V3Error("--rest and --leave go with --parts only")
+    if not merged:
+        check_parts(parts)
+
+    def decide(rows, held):
+        row = row_named(rows, identity)
+        if row["status"] != IDEA:
+            raise V3Error(not_idea(rows, identity))
+        refuse_taken_up(root, [identity], "split")
+        if waiting := [r["id"] for r in rows if r["status"] not in TERMINAL and identity in r["depends_on"]]:
+            raise V3Error(f"not split: the depends_on of {', '.join(waiting)} names {identity}")
+        again, new = (unmerged_rows(rows, row) if merged else ([], parts_rows(row, parts, rest, leave)))
+        into = [r["id"] for r in [*again, *new]]
+        ended = dict(row, status="dropped", reason=f"Split into {', '.join(into)}")
+        ended.pop("hold", None)
+        changed = [*new, *again, ended]
+        return Change(f"Split idea row {identity} into {', '.join(into)}", changed, changed)
+
+    return run_rows(root, "split", decide)
+
+
+def idea(root: Path, summary: str):
+    """Record an idea row holding the session's summary of a topic; no Spec,
+    never ready. Its admission follows the owner's go-ahead.
+
+    Like an admission, it is committed on the branch the checkout names (the
+    session's own branch, or the one `record_checkout` makes)."""
+    if not summary.strip():
+        raise V3Error("an idea row requires a nonempty --summary")
+    complete_note(root)
+    with locked_rows(root) as (rows, _, before):
+        same = next((r for r in joined_rows(root) if r["status"] == IDEA and idea_text(r)[1] == summary), None)
+        if same is not None:
+            return same
+        row = new_idea(new_row_id(), summary, datetime.now().strftime("%Y-%m-%d"), [])
+        identity = row["id"]
+        written = publish(root, before, [*rows, row])
+        try:
+            commit_paths(root, written, f"Record idea row {identity}")
+        except BaseException:
+            for name in written:
+                (root / name).unlink(missing_ok=True)
+            raise
+        return row
+
+
 # A paragraph is cut to this many characters in the `ideas` listing.
 IDEA_CUT = 150
 
@@ -1497,132 +2050,39 @@ IDEA_CUT = 150
 def idea_listing(root: Path, only: list[str] = ()) -> list[dict]:
     """The idea rows, oldest first, as `ideas` prints them; writes nothing.
 
-    Each paragraph of a text is cut to its first IDEA_CUT characters, unless
-    `only` names the rows wanted, which are given whole."""
-    rows, _ = load(root)
-    ideas = {r["id"]: r for r in rows if r["status"] == IDEA}
+    Each paragraph of a text is cut to its first IDEA_CUT characters. With
+    `only`, the rows it names, any rows, are given instead, each paragraph
+    whole with its number; one that is no idea row also gives its status,
+    reason and Spec, and one `merge` or `split` ended its current rows."""
+    rows = record_rows(*read_roots(root))
+    by_id = {r["id"]: r for r in rows}
     for identity in only:
-        if identity not in ideas:
-            raise V3Error(f"{identity} is not an idea row")
+        if identity not in by_id:
+            raise V3Error(f"no row {identity}")
     investigations, lanes = investigations_by_row(root), lanes_by_row(root)
     listed = []
-    for identity in sorted(set(only) or ideas):
-        day, text = idea_text(ideas[identity])
-        if not only:
-            text = "\n\n".join(part if len(part) <= IDEA_CUT else part[:IDEA_CUT] + "…"
-                               for part in text.split("\n\n"))
-        listed.append(dict(id=identity, date=day, text=text, failures=ideas[identity].get("failures", []),
-                           investigation=next(iter(investigations.get(identity, [])), None),
-                           lane=lanes.get(identity)))
+    for row in rows:
+        identity = row["id"]
+        if (identity not in only) if only else row.get("status") != IDEA:
+            continue
+        day, text = idea_text(row) if "summary" in row or "owner_words" in row else (None, "")
+        line = dict(id=identity, date=day)
+        if only:
+            line["paragraphs"] = [dict(number=number, text=part)
+                                  for number, part in enumerate(paragraphs(text), 1)]
+        else:
+            line["text"] = "\n\n".join(part if len(part) <= IDEA_CUT else part[:IDEA_CUT] + "…"
+                                       for part in text.split("\n\n"))
+        line.update(failures=row.get("failures", []),
+                    investigation=next(iter(investigations.get(identity, [])), None), lane=lanes.get(identity))
+        if only and row.get("status") != IDEA:
+            line.update(status=row.get("status"), reason=row.get("reason"), spec=row.get("spec"))
+            if records.ended_into(row):
+                line["now"] = [dict(id=each, status=by_id.get(each, {}).get("status"),
+                                    spec=by_id.get(each, {}).get("spec"))
+                               for each in current_of(by_id, identity)]
+        listed.append(line)
     return listed
-
-
-# The date a merged piece, and a follow-up's path, put before a row's text.
-DATE_PREFIX = re.compile(r"\d{4}-\d{2}-\d{2}: ")
-FROM_PREFIX = re.compile(r"From docs/specs/[^\s,]+\.md(?:, docs/specs/[^\s,]+\.md)*(?:: |\.\n\n)")
-
-
-def without_prefixes(text: str) -> str:
-    """A row's text without the dates and `From` paths it begins with."""
-    text = text.strip()
-    while found := DATE_PREFIX.match(text) or FROM_PREFIX.match(text):
-        text = text[found.end():].strip()
-    return text
-
-
-def refuse_taken_up(root: Path, identities: list[str]):
-    """Refuse a merge of a row an investigation was started from, or an
-    unclosed lane holds (docs/specs/row-queue.md item 3)."""
-    investigations, lanes = investigations_by_row(root), lanes_by_row(root)
-    found, ends = [], []
-    for identity in identities:
-        for name in investigations.get(identity, []):
-            found.append(f"{identity} has investigation {name}")
-        if identity in lanes:
-            found.append(f"{identity} is held by unclosed lane {lanes[identity]}")
-    if not found:
-        return
-    if any(i in investigations for i in identities):
-        ends.append("Words for a running investigation go to its agent with `investigate.py tell`; "
-                    "dropping the row ends the investigation when it is to be given up.")
-    if any(i in lanes for i in identities):
-        ends.append("Dropping the row ends the lane.")
-    raise V3Error(f"not merged: {'; '.join(found)}. {' '.join(ends)} To keep the matter of a dropped row, "
-                  "record its text again with `todo_v3.py idea` and merge its failures, which "
-                  "`todo_v3.py failures` lists again, into that new row.")
-
-
-def merge(root: Path, identities: list[str], summary: str | None = None, *, failures: list[str] = ()):
-    """Gather idea rows, optionally failure records on main and the session's
-    further summary, into one new idea row; each merged row becomes dropped
-    (docs/specs/idea-merge.md, docs/specs/failure-merge.md).
-
-    Each merged row gives one piece, the new summary one more, each placed by
-    one date; a failure gives no piece. The summary is only what is added, and
-    a row already taken up is not merged (docs/specs/row-queue.md item 3)."""
-    order = list(dict.fromkeys(identities))
-    given = list(dict.fromkeys(failures))
-    if not order:
-        raise V3Error("merge needs at least one --row; failures are gathered into idea rows")
-    if summary is not None and not summary.strip():
-        raise V3Error("--summary must be nonempty")
-    if len(order) == 1 and summary is None and not given:
-        raise V3Error("merging one row needs --summary or a --failure")
-    if given:
-        on_main = {r["id"] for r in main_failures(root)}
-        absent = [f for f in given if f not in on_main]
-        if absent:
-            raise V3Error(f"{', '.join(absent)}: not a failure record committed on main")
-    with locked_rows(root) as (rows, _, before):
-        by_id = {r["id"]: r for r in rows}
-        dropped = dropped_in_main(root)
-        for identity in order:
-            if identity not in by_id:
-                raise V3Error(f"no row {identity}")
-            if identity in dropped:
-                raise V3Error(f"{identity} is dropped; a dropped row is not merged")
-            if by_id[identity]["status"] != IDEA:
-                raise V3Error(f"{identity} is not an idea row; a row holding a Spec is not merged")
-        merged = [by_id[i] for i in order]
-        refuse_taken_up(root, order)
-        if summary is not None:
-            for r in merged:
-                held = without_prefixes(idea_text(r)[1])
-                if held and held in summary:
-                    raise V3Error(f"--summary holds the whole text of {r['id']}, which the merged row "
-                                  "takes by itself; give only the addition")
-        pieces = []
-        for r in merged:
-            day, text = idea_text(r)
-            pieces.append((day, text if "merged_from" in r else f"{day}: {text}"))
-        if summary is not None:
-            today = datetime.now().strftime("%Y-%m-%d")
-            pieces.append((today, summary if DATE_PREFIX.match(summary) else f"{today}: {summary}"))
-        # sorted() is stable: equal dates keep --row order, the new summary last.
-        pieces = sorted(pieces, key=lambda piece: piece[0])
-        identity = allocate_id(rows, root=root)
-        row = dict(id=identity, spec=None, status=IDEA, depends_on=[],
-                   reason="", summary="\n\n".join(text for _, text in pieces),
-                   summary_date=pieces[0][0], merged_from=order)
-        named = list(dict.fromkeys([*given, *(f for r in merged for f in r.get("failures", []))]))
-        if named:
-            row["failures"] = named
-        for old in merged:
-            old.update(status="dropped", reason=f"Merged into {identity}")
-        for other in rows:
-            if other["status"] not in TERMINAL and any(d in order for d in other["depends_on"]):
-                other["depends_on"] = list(dict.fromkeys(
-                    identity if d in order else d for d in other["depends_on"]))
-        written = publish(root, before, [*rows, row])
-        try:
-            commit_paths(root, written, f"Merge idea rows {', '.join(order)}"
-                                        + (f" and failures {', '.join(given)}" if given else "")
-                                        + f" into {identity}")
-        except BaseException:
-            for name in written:
-                (root / name).unlink(missing_ok=True)
-            raise
-        return row
 
 
 def discard(root: Path, failures: list[str], reason: str) -> dict:
@@ -1652,8 +2112,8 @@ def discard(root: Path, failures: list[str], reason: str) -> dict:
 
 @contextmanager
 def record_checkout(root: Path):
-    """The checkout an idea row, a merge, a discard, or a record
-    `new_decision.py` writes is committed and landed from.
+    """The checkout an idea row, a discard, or a record `new_decision.py`
+    writes is committed and landed from.
 
     In a repository configured by `.agent-harness.json` whose checkout `root`
     has main or a detached HEAD, a worktree of its own at that HEAD, where
@@ -1666,6 +2126,13 @@ def record_checkout(root: Path):
             or branch and branch != repo_policy.main_ref(root)):
         yield root
         return
+    with own_worktree(root) as tree:
+        yield tree
+
+
+@contextmanager
+def own_worktree(root: Path):
+    """A temporary detached worktree at the HEAD of `root`."""
     head = git(root, "rev-parse", "HEAD").stdout.decode().strip()
     with tempfile.TemporaryDirectory(prefix="records-") as temporary:
         tree = Path(temporary) / "tree"
@@ -1677,8 +2144,8 @@ def record_checkout(root: Path):
 
 
 def land_row(root: Path, tree: Path, kind: str = "idea") -> dict:
-    """Land the record an `idea`, `merge` or `discard` (or `new_decision.py`,
-    naming its `kind`) committed in `tree`, the checkout `record_checkout(root)` gave. In
+    """Land the record an `idea` or `discard` (or `new_decision.py`, naming its
+    `kind`) committed in `tree`, the checkout `record_checkout(root)` gave. In
     a worktree of its own, the branch is made only once a record is committed
     there, so a duplicate idea row makes none."""
     import land_records
@@ -1796,9 +2263,10 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
             raise V3Error(f"{path} is already {registered['id']}'s Spec; --row adopts a new Spec only")
         if not investigation:
             raise V3Error("an idea row becomes open only with --investigation NAME")
-        target = next((r for r in record_rows(root) if r["id"] == idea_row), None)
+        target = next((r for r in joined_rows(root) if r["id"] == idea_row), None)
         if target is None or target.get("status") != IDEA:
-            raise V3Error(f"{idea_row} is not an idea row")
+            why_not = dropped_refusal(root, idea_row)
+            raise V3Error(f"{idea_row} is not an idea row" + (f": {why_not}" if why_not else ""))
     original = file_text(root, path)
     # The default is prepared in memory; only the allocated id is published.
     if registered:
@@ -1821,6 +2289,22 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
             committed = git(root, "show", f"{commit}:{path}", check=False)
             revised = not committed.returncode and without_notes(committed.stdout.decode()) != without_notes(original)
     spec = read_spec(root, path, {path: prepared})
+    # The adoption's commit holds the records its branch lacks of the idea row
+    # and of the rows reached from it.
+    brought, made = (bring_records(root, root, [target]) if idea_row is not None and configured(root)
+                     else ([], []))
+    try:
+        return admit_rows(root, path, spec, original, prepared, revised, basis=basis, why=why, model=model,
+                          investigation=investigation, idea_row=idea_row, brought=brought)
+    except BaseException:
+        for each in made:
+            each.unlink(missing_ok=True)
+        raise
+
+
+def admit_rows(root: Path, path: str, spec: Spec, original: str, prepared: str, revised: bool, *,
+               basis: str, why: str, model: str, investigation, idea_row, brought: list[str]):
+    """`admit` once its Spec is prepared, under the queue lock."""
     with locked_rows(root) as (rows, specs, before):
         existing = next((r for r in rows if r["spec"] == path), None)
         if existing:
@@ -1902,7 +2386,7 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
         # below commit each Follow-ups item joined onto one line.
         scan_admission(root, prepared, why, basis, *later_texts)
         if idea is None:
-            identity = allocate_id(rows, root=root)
+            identity = new_row_id()
             row = new_row(identity, path)
         else:
             # The idea row itself becomes open.
@@ -1917,9 +2401,7 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
         # One idea row per `## Follow-ups` item, written with the admission.
         later = []
         for text in later_texts:
-            later.append(dict(id=allocate_id([*rows, row, *later], root=root), spec=None, status=IDEA,
-                              depends_on=[], reason="",
-                              summary=text, summary_date=datetime.now().strftime("%Y-%m-%d")))
+            later.append(new_idea(new_row_id(), text, datetime.now().strftime("%Y-%m-%d"), []))
         validate_rows(root, [*rows, row, *later], {path: prepared})
         import new_decision
         directory = root / "docs/decisions/units"
@@ -1949,7 +2431,7 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
             # Committed on the branch this checkout names, the session's own:
             # the row is ready only after its records PR merges and local
             # main fast-forwards to it (local-main-pr-only item 7).
-            commit_paths(root, [*written, path, unit.relative_to(root).as_posix()],
+            commit_paths(root, [*brought, *written, path, unit.relative_to(root).as_posix()],
                          f"Admit {path} as {identity}" + (" (idea row adopted)" if idea else ""))
         except BaseException:
             # The unit and state record are append-only once committed;
@@ -1967,13 +2449,13 @@ def main(argv=None):
     parser = argparse.ArgumentParser(add_help=False)
     subs = parser.add_subparsers(dest="mode", required=True)
     for name in ("validate", "migrate", "ready", "ideas", "contract", "brief", "admit", "drop", "idea", "merge",
-                 "failures", "discard", "reconcile", "inputs", "acceptance", "reopen"):
+                 "failures", "discard", "reconcile", "inputs", "acceptance", "reopen", "split"):
         sub = subs.add_parser(name, add_help=False)
         sub.add_argument("--root", type=Path, default=Path.cwd())
         if name == "validate":
             sub.add_argument("--lane")
             sub.add_argument("--spec")
-        if name in {"contract", "brief", "reconcile", "acceptance", "drop", "reopen"}:
+        if name in {"contract", "brief", "reconcile", "acceptance", "drop", "reopen", "split"}:
             sub.add_argument("--row", required=True)
         if name in {"drop", "reopen"}:
             sub.add_argument("--reason", required=True)
@@ -1996,6 +2478,10 @@ def main(argv=None):
             sub.add_argument("--row", action="append", required=True, metavar="ID")
             sub.add_argument("--failure", action="append", default=[], metavar="ID")
             sub.add_argument("--summary", metavar="TEXT")
+        if name == "split":
+            sub.add_argument("--parts", metavar="FILE")
+            for flag in ("--merged", "--rest", "--leave"):
+                sub.add_argument(flag, action="store_true")
         if name == "discard":
             sub.add_argument("--failure", action="append", default=[], metavar="ID")
             sub.add_argument("--reason", required=True, metavar="TEXT")
@@ -2039,15 +2525,24 @@ def main(argv=None):
             print(json.dumps(admit(root, spec, basis=basis, why=why, model=args.model,
                                    investigation=args.investigation,
                                    idea_row=args.idea_row)))
-        elif args.mode in ("idea", "merge"):
+        elif args.mode == "idea":
             # An idea row, the session's record of a topic, lands without the
             # owner's merge (land_records.py); `investigate.py start` reads it
             # from main.
             with record_checkout(root) as tree:
-                row = (idea(tree, args.summary) if args.mode == "idea"
-                       else merge(tree, args.row, args.summary, failures=args.failure))
-                print(json.dumps(row, ensure_ascii=False))
+                print(json.dumps(idea(tree, args.summary), ensure_ascii=False))
                 print(json.dumps(land_row(root, tree), ensure_ascii=False), file=sys.stderr)
+        elif args.mode in ("merge", "split", "reopen"):
+            # Each is one run that commits, stores and lands what it writes.
+            if args.mode == "merge":
+                result = merge(root, args.row, args.summary, failures=args.failure)
+            elif args.mode == "reopen":
+                result = reopen(root, args.row, args.reason)
+            else:
+                parts = None if args.parts is None else read_parts(args.parts)
+                result = split(root, args.row, parts=parts, merged=args.merged, rest=args.rest,
+                               leave=args.leave)
+            print_run(root, *result)
         elif args.mode == "discard":
             # A discard, written only on the owner's word, lands as an idea
             # row does, without the owner's merge (land_records.py).
@@ -2062,8 +2557,6 @@ def main(argv=None):
                 print(json.dumps(failure, ensure_ascii=False))
         elif args.mode == "drop":
             print(json.dumps(drop(root, args.row, args.reason), ensure_ascii=False))
-        elif args.mode == "reopen":
-            print(json.dumps(reopen(root, args.row, args.reason), ensure_ascii=False))
         elif args.mode == "reconcile":
             print(json.dumps(reconcile(root, args.row, args.outcome, args.commit, note=args.note)))
         elif args.mode == "inputs":

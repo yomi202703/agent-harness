@@ -7,12 +7,13 @@ merges records PRs through the configured route
 main follows it. Local Git records the PR in the repository and merges it
 into local main. On the owner's go-ahead the Supervisor admits the Spec and
 row on the adoption's branch. The lane PR carries that admission to main.
-`todo_v3.py idea` and `merge`, and `new_decision.py` writing a
-decision or failure record, and `todo_v3.py discard` writing a discard
-record, which it writes only on the owner's word that the failures it names
-are not worth investigating (docs/specs/october-failures.md item 2), run in a
-checkout whose HEAD is main or detached, commit the record on a new branch of
-their own and land it from there;
+`todo_v3.py idea`, `new_decision.py` writing a decision or failure record, and
+`todo_v3.py discard` writing a discard record, which it writes only on the
+owner's word that the failures it names are not worth investigating
+(docs/specs/october-failures.md item 2), run in a checkout whose HEAD is main
+or detached, commit the record on a new branch of their own and land it from
+there; `todo_v3.py merge`, `split` and `reopen` do so from whatever checkout
+they are given (docs/specs/idea-flex.md item 7);
 `records.py carry` lands the stored records it carries the same way
 (docs/specs/hands-off.md items 5-7). An `investigate/` or `lane/` branch is
 refused: it lands through the farm's lane PR. A branch whose diff against

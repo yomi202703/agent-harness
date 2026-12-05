@@ -330,9 +330,11 @@ raises an ESCALATION holding the text, the reason and whether it may have
 arrived, which stays until it is answered or the wait ends.
 
 The Supervisor sends an investigation's messages to its agent. A review's
-result, a refused adoption, the open lane, a link with another investigation
-(`investigate.py link`) and the landing of a linked investigation's Spec are each
-kept in a file of the investigation's directory until the agent is free (`idle` or `done`); an agent
+result, a refused adoption, the open lane, what its idea row has gained (`[row] `,
+after `todo_v3.py merge` added to the row of an investigation), a link with another
+investigation (`investigate.py link`) and the landing of a linked investigation's
+Spec are each kept in a file of the investigation's directory until the agent is
+free (`idle` or `done`); an agent
 that works, waits at a dialog or cannot be read is waited for without a limit.
 For an investigation started with `investigate.py spin-off`, split off from
 another on the owner's word in that one's tab, the session that started it is the

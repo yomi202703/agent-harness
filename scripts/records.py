@@ -47,6 +47,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -86,6 +87,13 @@ CONTRACTS = "contracts"
 # A clock id, or a migrated one: the migration's second plus the line's place.
 ID_RE = re.compile(r"\d{8}-\d{6}(?:-\d{5})?\Z")
 FAILURE_ID_RE = re.compile(r"f-[a-z0-9]+-\d{8}-\d{3,}\Z")
+# A row id: the clock id of a row made before docs/specs/idea-flex.md, or 32
+# random hexadecimal digits.
+ROW_ID = r"t-ah-(?:\d{8}-\d{6}|[0-9a-f]{32})"
+# The reason of a row `merge` or `split` ended names the rows that took its place.
+ENDED_RE = re.compile(rf"(?:(Merged) into ({ROW_ID})|(Split) into ({ROW_ID}(?:, {ROW_ID})*))\Z")
+# The note of a run that is storing row records, in the common git directory.
+ROW_NOTE = "agent-harness-row-note.json"
 # Concurrent writers need one or two steps; the bound fails loudly instead of
 # spinning on a directory full of future-dated ids (new_decision.MAX_STEPS).
 MAX_STEPS = 120
@@ -113,9 +121,27 @@ def _git(root: Path, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, env=env)
 
 
+# The common git directory of each checkout this process asked git about.
+_common_dirs: dict[tuple, Path] = {}
+
+
 def common_dir(root: Path) -> Path | None:
+    """The common git directory of `root`, or None outside git. One run asks
+    for it many times, so git is asked once for each `.git` found at a root."""
+    try:
+        held = os.stat(Path(root) / ".git")
+        key = (os.path.abspath(root), held.st_dev, held.st_ino)
+    except OSError:
+        key = None
+    if key in _common_dirs:
+        return _common_dirs[key]
     done = _git(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
-    return Path(done.stdout.strip()) if done.returncode == 0 and done.stdout.strip() else None
+    if done.returncode or not done.stdout.strip():
+        return None
+    found = Path(done.stdout.strip())
+    if key is not None:
+        _common_dirs[key] = found
+    return found
 
 
 def main_checkout(root: Path) -> Path:
@@ -233,6 +259,10 @@ def _create(path: Path, text: str) -> bool:
 def _claim(claims: Path | None, name: str) -> bool:
     if claims is None:
         return True
+    # A name already taken is passed over without a write, so a run writes as
+    # often whatever was recorded in the same second; the create decides a race.
+    if (claims / name).exists():
+        return False
     try:
         os.close(os.open(claims / name, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644))
     except OSError as error:
@@ -298,25 +328,50 @@ def listing(root: Path, directory: str) -> list[tuple[str, dict]]:
 
 # --- rows -------------------------------------------------------------------
 
-def row_states(root: Path) -> dict[str, list[tuple[str, dict]]]:
-    """Each row's state records, oldest first, keyed by row id."""
+def row_files(root: Path, *others: Path) -> list[Path]:
+    """The state record files of `root` and `others` together, oldest first; a
+    file that several hold is taken once, from the first of them."""
+    found: dict[str, Path] = {}
+    for place in (root, *others):
+        for each in files(place, ROWS):
+            found.setdefault(each.name, each)
+    return [found[name] for name in sorted(found, key=lambda n: Path(n).stem)]
+
+
+def row_states(root: Path, *others: Path) -> dict[str, list[tuple[str, dict]]]:
+    """Each row's state records, oldest first, keyed by row id, in the order of
+    each row's first record."""
     states: dict[str, list[tuple[str, dict]]] = {}
-    for identity, record in listing(root, ROWS):
+    for path in row_files(root, *others):
+        record = read(path)
         row = record.get("id")
         if not isinstance(row, str):
-            raise RecordError(f"{ROWS}/{identity}.json names no row")
-        states.setdefault(row, []).append((identity, record))
+            raise RecordError(f"{ROWS}/{path.name} names no row")
+        states.setdefault(row, []).append((path.stem, record))
     return states
 
 
-def current_rows(root: Path) -> list[dict]:
-    """Every row as its latest state record holds it, in order of admission,
-    read as `_as_read` reads a record written before docs/specs/row-queue.md."""
-    latest = {row: states[-1][1] for row, states in row_states(root).items()}
-    return [_as_read(record, latest) for record in latest.values()]
+def current_rows(root: Path, *others: Path) -> list[dict]:
+    """Every row as its latest state record holds it, in the order of each
+    row's first record, read as `as_read` reads a record written before
+    docs/specs/row-queue.md. With `others`, their records count as `root`'s."""
+    latest = {row: states[-1][1] for row, states in row_states(root, *others).items()}
+    return [as_read(record, latest) for record in latest.values()]
 
 
-def _as_read(record: dict, latest: dict[str, dict]) -> dict:
+def ended_into(record: dict) -> tuple[str, list[str]] | None:
+    """("Merged" or "Split", the rows that took its place) of a row `merge` or
+    `split` ended, or None."""
+    reason = record.get("reason")
+    if record.get("status") != "dropped" or not isinstance(reason, str):
+        return None
+    found = ENDED_RE.match(reason)
+    if found is None:
+        return None
+    return found.group(1) or found.group(3), (found.group(2) or found.group(4)).split(", ")
+
+
+def as_read(record: dict, latest: dict[str, dict]) -> dict:
     """A row's latest record as it is read; no record is rewritten.
 
     Its priority `p` is ignored and status `after` is `idea`. An idea row
@@ -336,6 +391,66 @@ def _as_read(record: dict, latest: dict[str, dict]) -> dict:
     if paths and isinstance(row.get(field), str):
         row[field] = (f"From {paths}.\n\n" if "merged_from" in row else f"From {paths}: ") + row[field]
     return row
+
+
+# --- the note of a run that stores row records --------------------------------
+
+
+def row_note(root: Path) -> Path | None:
+    common = common_dir(root)
+    return None if common is None else common / ROW_NOTE
+
+
+def replace_whole(path: Path, content: str | bytes) -> None:
+    """Write a file so that it appears complete or not at all."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    temporary = Path(name)
+    try:
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(content.encode("utf-8") if isinstance(content, str) else content)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    finally:
+        # Only the temporary file this call created is its own to remove.
+        if temporary.exists():
+            temporary.unlink()
+
+
+def write_row_note(root: Path, entries: list[tuple[str, str]]) -> None:
+    """Note the (name, content) of each row record about to be stored, in the
+    order they are stored (docs/specs/idea-flex.md item 7, row T16)."""
+    path = row_note(root)
+    if path.exists():
+        raise RecordError(f"{path} already exists")
+    replace_whole(path, dump({"records": [dict(name=n, content=c) for n, c in entries]}))
+
+
+def complete_row_note(root: Path) -> None:
+    """Store what a note names and the main checkout lacks, then remove the
+    note (rows T19 and T20); nothing without a note. The caller holds the main
+    checkout's queue lock."""
+    main = main_checkout(Path(root))
+    path = row_note(main)
+    if path is None:
+        return
+    try:
+        try:
+            text = path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            return
+        for entry in json.loads(text)["records"]:
+            name = entry["name"]
+            if Path(name).name != name:
+                raise ValueError(f"{name!r} is not a record name")
+            rel = f"{ROWS}/{name}"
+            if not locate(main, rel).exists():
+                replace_whole(target(main, rel), entry["content"])
+        path.unlink()
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise RecordError(f"row records are not all stored; note {path}: {error}. Nothing else is done; "
+                          "the next completing run tries again") from error
 
 
 # --- human input --------------------------------------------------------------

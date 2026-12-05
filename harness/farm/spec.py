@@ -28,7 +28,7 @@ def binding(repo, contract, entry=None):
         # annotated archived row carried into v3, as ready_rows does; any other
         # legacy lane lands as before, never assigned to unrelated new work.
         text = V3.records.locate(Path(repo), entry.contract).read_text()
-        mentioned = set(re.findall(r"\bt-ah-\d{8}-\d{6}\b", text))
+        mentioned = set(re.findall(rf"\b{V3.records.ROW_ID}\b", text))
         archive = V3.rows_from(V3.read_utf8(Path(repo) / V3.ARCHIVE))
         archived = [r for r in archive if r.get("id") in mentioned]
         if len(mentioned) != 1 or len(archived) != 1:
