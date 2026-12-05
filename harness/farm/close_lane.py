@@ -743,8 +743,8 @@ def main(argv: list[str] | None = None) -> int:
                      "--row-ended or --after-merge")
     row_ended = args.row_ended
     if row_ended:
-        # The row's end is the owner's word for this lane, as the go-ahead of an
-        # adoption is for a readmission; its working processes are already stopped.
+        # The row's end is the owner's word for this lane, as the readmission of
+        # a Spec is; its working processes are already stopped.
         args.readmit = True
     if args.claude_project_only and (args.keep_worktree or args.check_only):
         parser.error("--claude-project-only cannot be combined with other modes")
@@ -801,7 +801,7 @@ def main(argv: list[str] | None = None) -> int:
     worktree = registry_mod.worktree_path(entry)
     branch = f"lane/{args.lane}"
     if args.readmit:
-        # The readmission's go-ahead is the word for this lane: unlanded commits are
+        # The readmission is the word for this lane: unlanded commits are
         # abandoned, and a lane without them, or without a branch, closes as
         # an ordinary close.
         tip = _git(repo, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}")

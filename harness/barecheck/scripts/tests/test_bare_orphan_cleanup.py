@@ -71,7 +71,10 @@ def test_retry_waits_for_the_previous_detached_group(investigation, monkeypatch,
     monkeypatch.setattr(investigate, "bare_check", check)
     args = SimpleNamespace(name=NAME, state="checking")
     if command == "state":
-        assert investigate.state(args, repo) == {"state": "running"}
+        # A review that has not recorded its result goes on (T4 of
+        # docs/specs/auto-adopt.md); one that has, and whose process has not
+        # ended, is waited for (T9).
+        assert investigate.state(args, repo)["state"] == ("checking" if state == "checking" else "running")
     else:
         with pytest.raises(investigate.Refused, match="already running"):
             investigate.bare(args, repo)
@@ -119,7 +122,8 @@ def test_detached_child_records_its_group_if_the_idle_command_is_interrupted(inv
             investigate.bare(args, repo)
 
     monkeypatch.setattr(investigate, "alive", {-PID}.__contains__)
-    assert investigate.state(args, repo) == {"state": "running"}
+    # The review run by hand has not recorded its result: it goes on (T4).
+    assert investigate.state(args, repo)["state"] == "checking"
     assert launches == [PID]
 
 

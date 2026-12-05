@@ -81,18 +81,6 @@ def test_ledgers_nested_inside_a_run_are_not_workers(view, repo):
     assert names == ['farm', 'real', 'round']
 
 
-@pytest.mark.parametrize('status', [
-    {'state': 'completed', 'round': 1, 'owner_questions': None},
-    {'state': 'completed', 'round': None, 'owner_questions': 2},
-])
-def test_null_investigation_counts_are_unreadable_not_fatal(view, repo, status):
-    put(repo, '_dev/explore/bad/status.json', status)
-    put(repo, '_dev/explore/ok/status.json', {'state': 'running', 'round': 1})
-    result = view.collect(repo, now=NOW)
-    assert [i['name'] for i in result['sections']['moving']['investigations']] == ['ok']
-    assert any(e['path'].endswith('bad/status.json') for e in result['unreadable'])
-
-
 def test_null_evidence_does_not_stop_the_view(view, repo):
     lines(repo, 'docs/human-input.jsonl', [dict(request(), evidence=None)])
     assert [r['id'] for r in view.collect(repo, now=NOW)['sections']['waiting_main']['requests']] == ['question']

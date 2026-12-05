@@ -1,0 +1,11 @@
+{
+  "lane": "100009-1",
+  "worktree": "~/harness/investigate-auto-adopt",
+  "contract": "contracts/100009-1.toml",
+  "contract_sha256": "cacf9bfc723a172c8b3b5f2dfb8fc9a62d4afb9af31fbf18632629a38c596086",
+  "base_commit": "10645ebeda1f1f70f5fca2fad5f3e8167160e303",
+  "opened_at": "2026-12-05T04:54:46Z",
+  "row_id": "t-ah-20261205-100009",
+  "spec": "docs/specs/auto-adopt.md",
+  "admitted": "3c784b8c22b3203c114807c2f05f00756d6b599e"
+}

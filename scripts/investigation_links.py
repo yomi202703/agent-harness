@@ -172,7 +172,9 @@ def report(root: Path, name: str) -> dict:
         raise I.Refused(f"no investigation {name!r} exists here")
     linked = []
     for other, first in found:
-        linked.append({**entry(root, other), "lands_first": first})
+        shown = entry(root, other)
+        linked.append({**shown, "lands_first": first,
+                       "waited_for": first == other and shown["stands"] in WAITED_FOR})
     others = []
     for other in names(root):
         if other == name or any(other == each for each, _ in found):
@@ -185,11 +187,49 @@ def report(root: Path, name: str) -> dict:
     return {"name": name, "linked": linked, "not_linked": others}
 
 
+def reading(root: Path, name: str) -> list[tuple[str, str | None, str]]:
+    """(other, which of the two lands first, where the other's Spec stands) of
+    each link of NAME, from one reading of where each stands. What is waited for
+    and what is untold are both judged from it, so a Spec that lands meanwhile is
+    either still waited for or untold."""
+    return [(other, first, standing(root, other)[0]) for other, first in partners(root, name)]
+
+
+def waited_in(found: list[tuple[str, str | None, str]]) -> list[str]:
+    """The linked investigations of a reading that land before the reading's
+    investigation and whose Spec is neither landed nor given up."""
+    return [other for other, first, stands in found if first == other and stands in WAITED_FOR]
+
+
 def waited_for(root: Path, name: str) -> list[str]:
     """The linked investigations that land before NAME and whose Spec is
     neither landed nor given up."""
-    return [other for other, first in partners(root, name)
-            if first == other and standing(root, other)[0] in WAITED_FOR]
+    return waited_in(reading(root, name))
+
+
+def landing_recorded(status: dict, landed: str) -> bool:
+    """Whether the investigation holds a record of a message of the landing of
+    LANDED's Spec, sent or not."""
+    return any(each["kind"] == "landing" and each.get("spec") == f"docs/specs/{landed}.md"
+               for each in status.get("messages", []))
+
+
+def untold_in(found: list[tuple[str, str | None, str]], status: dict) -> list[str]:
+    """The linked investigations of a reading whose Spec has landed and of whose
+    landing the investigation holds no record of a message."""
+    return [other for other, _, stands in found if stands == "landed" and not landing_recorded(status, other)]
+
+
+def landing_merge(root: Path, landed: str) -> str:
+    """The merge that brought the Spec of LANDED to the main checkout's main: the
+    first-parent commit that added it, or the main's newest commit when none is
+    found."""
+    path = f"docs/specs/{I.component(landed)}.md"
+    try:
+        added = I.git(root, "log", "--first-parent", "--diff-filter=A", "--format=%H", "HEAD", "--", path).split()
+        return added[-1] if added else I.git(root, "rev-parse", "HEAD")
+    except I.Refused:
+        return "unknown"
 
 
 # ---------------------------------------------------------------- the texts
@@ -206,16 +246,14 @@ def link_message(name: str, other: str) -> str:
     return (
         f"[link] Investigation {name}, yours, and investigation {other} are linked. {states.OLDER_BRIEF}\n"
         f"`{links_command(name)}` prints each linked investigation, which of two lands first when that is settled, "
-        "and where its Spec stands now.\n"
+        "where its Spec stands now, and whether it is waited for.\n"
         "- Read the linked Specs before you settle something they share with yours, and tell the owner where they "
         "contradict it. Change only your own Spec; what is to change in a linked one the owner takes to that one's "
         "tab.\n"
-        "- While a linked Spec that lands first is neither landed nor given up, neither offer the go-ahead nor ask "
-        "for it. When the owner goes ahead all the same, say that the other has not landed and set `approved` once "
-        "the owner confirms.\n"
-        "- A linked Spec is no longer waited for once the owner says that it has been given up, or once the order "
-        "is taken back or turned round, which `links` shows. When you wait for no other, and the last completed "
-        f"review found nothing in your Spec as it stands, ask for the go-ahead and run `{command} escalation`.\n"
+        "- A Spec in which a review finds nothing is not adopted while a linked Spec that lands first is waited for. "
+        "The wait for it ends when it has landed, when the owner says that it has been given up, and when the owner "
+        "takes the order of the two back or turns it round, which `links` shows. `links` shows whether one is "
+        f"waited for. Run `{command} checking` when no wait is left and no question to the owner is open.\n"
         f"- Before you run `{command} stopped`, name to the owner each linked investigation that has not ended and "
         "for which your Spec lands first, and say that the owner has to say in that one's tab that your Spec is "
         "given up."
@@ -234,11 +272,9 @@ def landing_message(root: Path, name: str, landed: str, merge: str) -> str:
         f"linked with yours, has landed in merge {merge}. {states.OLDER_BRIEF}\n"
         "Check whether your own Spec still agrees with the selected main as it is now, tell the owner the result "
         "briefly, and do the following.\n"
-        "- Before the adoption of your Spec has begun: when it does not agree, correct it and have it reviewed again "
-        f"(`{state} checking`), asking the owner first only where the answer changes what the owner gets. When it "
-        "agrees, the last completed review found nothing in your Spec as it stands and no other linked Spec that "
-        f"lands first is still to land (`{links_command(name, script)}`), ask for the word to go ahead and run "
-        f"`{state} escalation`. When it agrees otherwise, go on as before.\n"
+        "- Before the adoption of your Spec has begun: when it does not agree, correct it, asking the owner first "
+        "only where the answer changes what the owner gets. In either case run "
+        f"`{state} checking` once no question to the owner is open.\n"
         "- From the start of the adoption on: when it does not agree, tell the owner what does not and what you "
         f"would change, and run `python3 {script} amend --name {name} --spec FILE --words TEXT` only on the owner's "
         "words; when `amend` says that the change takes a Spec of its own, tell the owner so. When it agrees, go on "
@@ -305,8 +341,9 @@ def links(args, root: Path) -> dict:
 
 
 def tell_landing(root: Path, name: str, landed: str, lane: str, merge: str) -> None:
-    """Keep, once for this lane, the message of LANDED's landing for the agent of
-    NAME, unless that investigation has ended, and ask for its watcher."""
+    """Keep, once for the Spec, the message of LANDED's landing for the agent of
+    NAME, unless that investigation has ended or holds a record of one already
+    (`state` can have recorded it), and ask for its watcher."""
     directory = I.run_path(root, name)
     with I.investigation_lock.locked(directory, missing_ok=True) as held:
         if held is None or (directory / I.investigation_lock.ENDING).exists():
@@ -315,7 +352,7 @@ def tell_landing(root: Path, name: str, landed: str, lane: str, merge: str) -> N
         if status is None:
             return
         kept = next((each for each in status.get("messages", [])
-                     if each["kind"] == "landing" and each.get("lane") == lane), None)
+                     if each["kind"] == "landing" and each.get("spec") == f"docs/specs/{landed}.md"), None)
         if kept is None:
             states.add_message(directory, status, "landing", landing_message(root, name, landed, merge),
                                spec=f"docs/specs/{landed}.md", lane=lane, merge=merge)

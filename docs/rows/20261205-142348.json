@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261205-100009",
+  "spec": "docs/specs/auto-adopt.md",
+  "status": "done",
+  "depends_on": [],
+  "reason": "Reconciliation e245445bd3046827b7a3a2a7e2a0f877cf36c048 t-ah-20261205-100009 DONE: Landed lane 100009-1 at judged head e245445bd3046827b7a3a2a7e2a0f877cf36c048 (lane 100009-1)",
+  "summary": "When the review of an investigation's Spec ends with no finding, the investigation goes to adopting by itself, without the owner's word after that review. The owner's words, 2026-12-05: 「いや、私的には0件というのが起点となってadoptingstatusに自動変化する、ってのを想像していたが」. Today docs/specs/spec-form.md row T13 takes such a review to escalation and row T8 asks for approved with the owner's words.",
+  "summary_date": "2026-12-05",
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude",
+  "note": "Reconciliation e245445bd3046827b7a3a2a7e2a0f877cf36c048 t-ah-20261205-100009 DONE: Landed lane 100009-1 at judged head e245445bd3046827b7a3a2a7e2a0f877cf36c048 (lane 100009-1)"
+}

@@ -25,12 +25,12 @@ investigations of one repository, and `links --name NAME` prints the linked ones
 with where each Spec stands (scripts/investigation_links.py,
 docs/specs/spec-link.md).
 
-The agent, or a main session, sets one of four states with `state --name NAME
-STATE`: `escalation`, `checking`, `approved --words TEXT` or `stopped
-[--summary TEXT]`. `scripts/investigation_states.py` holds what each does
-(docs/specs/spec-form.md): `approved` is taken only when the last completed
-review read the Spec as it stands and found nothing, and the adoption and the
-opening of the lane then follow.
+The agent, or a main session, runs `state --name NAME STATE` with `escalation`,
+`checking` or `stopped [--summary TEXT]`. `scripts/investigation_states.py` holds
+what each does and what each of the states `escalation`, `checking`, `adopting`,
+`adopted` and `ended` means (docs/specs/auto-adopt.md): a Spec in which a review
+finds nothing is adopted by itself, by the review's end or by `checking`, and the
+opening of the lane follows; `escalation` holds it back.
 `bare` runs one review of the current Spec in a fresh session, outside the
 checkout, which reads the Spec, the adopted Specs, the drafts of the other
 investigations and the web, with the checklist and the Spec writing rules, and
@@ -170,12 +170,22 @@ recorded no longer hold, and record newer ones for those.
 Show the owner what of the work only the owner's eye can judge, and save the
 references the owner hands over in `{directory}/references/`.
 
-Run `python3 {script} state --name {name} checking` by yourself once the Spec
-holds every change decided and no question to the owner is open.
+Neither offer the owner the go-ahead nor ask for it: a Spec in which a review
+finds nothing is adopted by itself, and the state `escalation` holds it back.
 
-Run `python3 {script} state --name {name} approved --words TEXT`, TEXT being the
-owner's words, and `python3 {script} state --name {name} stopped
-[--summary TEXT]` only on the owner's word."""
+Run `python3 {script} state --name {name} checking` by yourself whenever the
+Spec holds every change decided and no question to the owner is open, also when
+the last completed review found nothing in this text, since that is what starts
+the adoption then. Do not run it when the last completed review read this text
+and a review started now would be given nothing else than it was, which
+`checking` prints as `unchanged`.
+
+Run `python3 {script} state --name {name} escalation` before anything else when
+you have a question for the owner, or when the owner says in the tab, during a
+review, that something is to be added or to wait.
+
+Run `python3 {script} state --name {name} stopped [--summary TEXT]` only on the
+owner's word."""
 # The limit on the use of the credentials among the linked inputs
 # (d-ah-20261203-224947).
 LINK_RULES = """These are gitignored paths of the main checkout. The credentials among them may
@@ -316,6 +326,13 @@ def row_failures(root, row):
     return [{k: on_main[f][k] for k in ("id", "premise", "broke")} for f in named]
 
 
+def states_text():
+    """What each state of an investigation means, whole (docs/specs/auto-adopt.md
+    item 1), as scripts/investigation_states.py holds it."""
+    import investigation_states
+    return investigation_states.states_explanation()
+
+
 def brief_text(name, spec, understanding, failures=(), linked=(), parent=None):
     """The start brief. `parent` names the investigation this one was split off
     from, whose agent wrote the understanding."""
@@ -337,7 +354,9 @@ def brief_text(name, spec, understanding, failures=(), linked=(), parent=None):
                    + f"\n\n# The link with investigation {parent}\n\n"
                    + investigation_links.link_message(name, parent))
     return (opening + started
-            + "\n\n# Your role\n\n" + role + "\n\n# Linked inputs\n\n" + LINK_RULES + "\n" + inputs
+            + "\n\n# Your role\n\n" + role
+            + "\n\n# The states of an investigation\n\n" + states_text()
+            + "\n\n# Linked inputs\n\n" + LINK_RULES + "\n" + inputs
             + "\n\n# Writing the Spec\n\n" + SPEC_RULES + "\n")
 
 
@@ -969,7 +988,8 @@ def main(argv=None):
     command("report")
     p = command("state")
     p.add_argument("state", choices=("escalation", "checking", "approved", "stopped", "settled"))
-    p.add_argument("--words", metavar="TEXT")
+    # Taken, so that the refusal of `approved` can say what holds now.
+    p.add_argument("--words", metavar="TEXT", help=argparse.SUPPRESS)
     p.add_argument("--summary", metavar="TEXT")
     p = command("follow-up")
     group = p.add_mutually_exclusive_group(required=True)
