@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261205-171410",
+  "subject": "d-ah-20261205-171410",
+  "type": "supersedes",
+  "object": "d-ah-20261205-152957",
+  "description": "`checkout`, `switch` and `stash` leave the lane list.",
+  "extent": "partial",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 「mspとかなぁ。結構古いものがあるからなぁ。aでいいと思うよ.」; kind=owner-choice"
+}
