@@ -110,6 +110,14 @@ under `refs/heads/lane/`) with the decisions root inside it, or in a main
 checkout whose HEAD is another branch, the record is written and nothing is
 committed; the lane's writer commits it with its work.
 
+`unit` and `relation` say on stderr what to do when their record does not reach
+main (docs/specs/stay-in-main.md item 4): a run that lands prints the record's
+id and that instruction before it commits, so a run killed while it lands has
+said it; a run in a main checkout whose HEAD is another branch prints the files
+it wrote, that they are not committed, and the instruction; a run that refuses
+the body says also that nothing was written and to correct the body. `failure`,
+and a run in a lane's worktree, print none of this.
+
 In a repository configured by `.agent-harness.json` whose main checkout has a
 `.git` directory (not a file, not bare), `unit`, `relation` and `failure`
 refuse, before the body is read and before an id is claimed or anything is
@@ -159,6 +167,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import check_decision_records as checker
 import check_failure_records as failure_checker
+
+class BodyRefused(SystemExit):
+    """A run that refuses the body, before anything is written."""
+
+
+# What `unit` and `relation` say of a record that has not reached main
+# (docs/specs/stay-in-main.md item 4).
+NOT_AGAIN = ("do not run this command again for this record or a newer one in its place; tell the owner the "
+             "reason and what the run left, and wait for what the owner says.")
 
 # Kind: the directory it lives in, the letter its ids start with, and the
 # kind that shares its namespace.
@@ -350,7 +367,7 @@ def refuse_unresolved_ends(directory: Path, body: str) -> None:
         value = record.fields.get(end)
         if value in (None, "", checker.UNKNOWN) or value in known:
             continue
-        raise SystemExit(
+        raise BodyRefused(
             f"relation {end} '{value}' names no unit under {units_dir}; no id was taken and "
             "nothing was written. File the relation again once the unit is in this tree "
             "(from the main checkout, once it has followed the landing of the unit).")
@@ -368,7 +385,7 @@ def allocate(directory: Path, prefix: str, body: str, kind: str, now: datetime) 
         text = compose(record_id, body)
         problems = validate(kind, record_id, text)
         if problems:
-            raise SystemExit(
+            raise BodyRefused(
                 "record is not valid; no id was taken and nothing was written:\n"
                 + "\n".join(f"  {line}" for line in problems)
             )
@@ -513,8 +530,8 @@ def allocate_unit(directory: Path, prefix: str, body: str, now: datetime, create
             problems += [f"line {line.number}: {problem}"
                          for problem in validate("relation", relation_id, composed)]
     if problems:
-        raise SystemExit("record is not valid; no id was taken and nothing was written:\n"
-                         + "\n".join(f"  {problem}" for problem in problems))
+        raise BodyRefused("record is not valid; no id was taken and nothing was written:\n"
+                          + "\n".join(f"  {problem}" for problem in problems))
     unit = allocate(directory, prefix, unit_body, "unit", now)
     created.append(unit)
     relations = directory.parent / KINDS["relation"][0]
@@ -827,11 +844,24 @@ def main(argv: list[str] | None = None) -> int:
             "expected something like d-ah- (letters, a dash, letters, a dash)"
         )
 
+    checkout = toplevel(root)
+    # `failure`, and a run in a lane's worktree, say nothing more than before.
+    advises = args.kind != "failure" and not (checkout is not None and lane_worktree(checkout))
+    try:
+        return file_record(args, root, directory, prefix, checkout, advises)
+    except BodyRefused as refused:
+        if not advises:
+            raise
+        raise SystemExit(f"{refused.code}\nNothing was written: correct the body and run again.") from None
+
+
+def file_record(args, root: Path, directory: Path, prefix: str, checkout: Path | None, advises: bool) -> int:
+    """Read the body, write the record and, where it can, commit and land it."""
     body = sys.stdin.read()
     if not body.strip():
-        raise SystemExit("no record body on stdin; see --help")
+        raise BodyRefused("no record body on stdin; see --help")
     if "- id:" in body:
-        raise SystemExit(
+        raise BodyRefused(
             "the body carries an 'id' field; the id is allocated here, "
             "so write the body without one"
         )
@@ -841,7 +871,6 @@ def main(argv: list[str] | None = None) -> int:
     elif args.observed or args.run:
         raise SystemExit("--observed and --run belong to the failure kind")
 
-    checkout = toplevel(root)
     if checkout is None:
         print("\n".join(write_record(args.kind, directory, prefix, body)[0]))
         return 0
@@ -849,7 +878,13 @@ def main(argv: list[str] | None = None) -> int:
     import todo_v3
     with todo_v3.record_checkout(checkout) as tree:
         if tree == checkout:
-            print("\n".join(write_record(args.kind, directory, prefix, body)[0]))
+            lines, changed, record_id = write_record(args.kind, directory, prefix, body)
+            print("\n".join(lines), flush=True)
+            if advises and (branch := other_branch(checkout)):
+                print(f"{args.kind} {record_id} is written and not committed, as HEAD of the main checkout "
+                      f"{checkout} is {branch}, not main. The run wrote:\n"
+                      + "".join(f"  {path}\n" for path in changed)
+                      + NOT_AGAIN.capitalize(), file=sys.stderr)
             return 0
         # A worktree of its own at the checkout's HEAD: the records are written,
         # committed and landed there (docs/specs/hands-off.md item 5).
@@ -858,6 +893,10 @@ def main(argv: list[str] | None = None) -> int:
         # directory for the first unit or relation (docs/specs/setup.md item 6).
         target.mkdir(parents=True, exist_ok=True)
         lines, changed, record_id = write_record(args.kind, target, prefix, body)
+        if advises:
+            # Before the commit, so a run killed while it lands has said it.
+            print(f"{args.kind} {record_id} is being committed and landed. Unless this run ends with a result "
+                  f'that says "landed": true, {NOT_AGAIN}', file=sys.stderr, flush=True)
         todo_v3.commit_paths(tree, [path.relative_to(tree).as_posix() for path in changed],
                              f"Record {args.kind} {record_id}")
         landing = todo_v3.land_row(checkout, tree, args.kind)
@@ -866,6 +905,20 @@ def main(argv: list[str] | None = None) -> int:
     print("\n".join(line.replace(str(tree), main_tree, 1) for line in lines), flush=True)
     print(json.dumps(landing, ensure_ascii=False), file=sys.stderr)
     return 0
+
+
+def other_branch(checkout: Path) -> str | None:
+    """The branch HEAD of `checkout` is on, when that is a main checkout of a
+    configured repository and the branch is not main; else None."""
+    import records
+    import repo_policy
+    main = records.main_checkout(checkout)
+    if main.resolve() != checkout or not (main / records.POLICY_FILE).is_file():
+        return None
+    head = _git(checkout, "symbolic-ref", "-q", "HEAD").stdout.strip()
+    if not head or head == repo_policy.main_ref(checkout):
+        return None
+    return head.removeprefix("refs/heads/")
 
 
 def _git(path: Path, *args: str) -> subprocess.CompletedProcess:

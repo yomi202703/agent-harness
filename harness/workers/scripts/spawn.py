@@ -228,7 +228,11 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
         try:
             # Nothing is created before the provider is known to offer the choice.
             providers.require_offered(role, choice)
-            agent_args = provider.worker_args(args.model, args.effort, profile=args.profile)
+            # The investigate agent's name is its investigation's, and its
+            # working directory the main checkout it is started in.
+            own = ({"investigation": args.name, "checkout": os.path.realpath(cwd)}
+                   if args.profile == "investigate" else {})
+            agent_args = provider.worker_args(args.model, args.effort, profile=args.profile, **own)
         except providers.ChoiceRefused as exc:
             C.emit_error(VERB, exc.code, str(exc), exit_code=2)
         except flags.CodexOpsError as exc:

@@ -18,6 +18,7 @@ The measurement ledger behind `../scripts/client.py`, for whoever changes the cl
 | 10 | Resume and compaction |
 | 11 | Workers in a herdr pane |
 | 12 | The current design of 0.167.0, and the prompt-only call |
+| 13 | Hooks of one session, and what a `PreToolUse` hook is given |
 
 ## 1. Versions
 
@@ -258,4 +259,15 @@ Measured on codex-cli 0.167.0 (Homebrew cask, `/opt/homebrew/bin/codex`) on 2026
 `prompt_only(prompt, schema=None)` owns the process. It makes one temporary root holding `home/` (the run's `HOME`), `codex-home/` (its `CODEX_HOME`: a link to the owner's `auth.json` and the profile file `codex_ops_prompt_only.config.toml` that `isolated_profile()` writes, writable only for `work/`), and `work/`, the empty working directory. The argv is `exec_argv(access=ISOLATED, profile=...)` (the model and effort pins, depth 0, `TOOL_ARGS`, `--skip-git-repo-check`, `--json`, `-o`, `--output-schema` with a schema) plus `PROMPT_ONLY_ARGS` (`--disable shell_tool -c web_search="disabled" --disable view_image`). When the call ends, whatever its outcome, a `codex-home/auth.json` that is no longer the link replaces the owner's `~/.codex/auth.json` atomically, then the root is removed, which removes the link and the run's rollout but not the owner's file. With a schema it returns the parsed answer, without one the answer text.
 
 Measured 2026-11-11 through `prompt_only()` with a schema holding one required and one optional property: exit 1, the usage-limit events above, `ERROR: usage-limit: You’ve hit your usage limit. ... try again at Nov 13th, 2026 7:04 PM.`; no `codex-ops-prompt-*` directory was left and `~/.codex/auth.json` was unchanged (same size and mtime). An answer of the schema has not yet been measured on 0.167.0: the allowance was spent on both days.
+
+## 13. Hooks of one session, and what a `PreToolUse` hook is given
+
+Measured 2026-12-05 on 0.174.0 with `codex app-server` and with `codex exec` against a local stand-in for the model that issued the tool calls (no model call, no login).
+
+- A hook given as `-c 'hooks.PreToolUse=[...]'` is listed by `hooks/list` with `source: "sessionFlags"`, `key: "/<session-flags>/config.toml:pre_tool_use:0:0"`, a `currentHash` and `trustStatus: "untrusted"`. Adding `-c 'hooks.state={"<key>"={trusted_hash="<currentHash>"}}'` lists it as `trusted`; the hooks of `~/.codex/hooks.json` stay listed as before. With `--disable hooks` the list is empty.
+- `app-server` takes the TUI's own argv before it (`-m`, `-c`, `--disable`, `--dangerously-bypass-approvals-and-sandbox`).
+- A shell call reaches the hook as `tool_name: "Bash"`, `tool_input.command`, and `cwd` the folder the call runs in (its `workdir` when it names one). A patch reaches it as `tool_name: "apply_patch"`, `tool_input.command` the patch text, `cwd` the turn's. `apply_patch` or `applypatch` typed as a shell command, with a heredoc or an argument, applies the patch and reaches the hook only as `Bash`.
+- A hook that exits 2 stops the call; the model gets "Command blocked by PreToolUse hook: <stderr>. Command: ...".
+- A `*** Add/Update/Delete File:` or `*** Move to:` line is a header whatever space stands around it, except that inside an update a line beginning with a space is content. The path keeps space after the marker's own, and `~` is not expanded.
+- A shell call's folder does not carry over to the next call.
 

@@ -1,0 +1,11 @@
+{
+  "lane": "001905-1",
+  "worktree": "~/harness/investigate-stay-in-main",
+  "contract": "contracts/001905-1.toml",
+  "contract_sha256": "1cc504a097cebe74801e665516f6830b58bfab5a71f7449dee62cd7532a0907e",
+  "base_commit": "09d952d913b44d9ae9da3a9aebbfb5a3d6663b06",
+  "opened_at": "2026-12-05T00:55:16Z",
+  "row_id": "t-ah-20261205-001905",
+  "spec": "docs/specs/stay-in-main.md",
+  "admitted": "a24b8298d1eaca0d6b1a03d53162ad06ee0d693a"
+}
