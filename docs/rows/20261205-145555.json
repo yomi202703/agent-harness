@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-35b209de6ae8a58cb6588ebe2e45772d",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/landed-path.md: Investigate replacing the owner's home folder with ~ where records and other published text are written or copied, as an improvement of leak-check, so that a home path is turned into ~ instead of only being refused by the publication leak scan.",
+  "summary_date": "2026-12-05"
+}
