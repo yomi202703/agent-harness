@@ -1,7 +1,5 @@
-"""Guards of docs/specs/spec-form.md: what the go-ahead takes, and what the
-reviewer's copy of the repository holds."""
+"""Guard of docs/specs/spec-form.md: what the go-ahead takes."""
 import json
-import os
 import subprocess
 import sys
 from pathlib import Path
@@ -11,7 +9,6 @@ import pytest
 
 ROOT = next(parent for parent in Path(__file__).resolve().parents if (parent / "AGENTS.md").is_file())
 sys.path[:0] = [str(ROOT / part) for part in ("scripts", "harness/barecheck/scripts")]
-import bare
 import investigate
 import investigation_states
 
@@ -56,30 +53,3 @@ def test_approved_is_taken_only_for_a_text_whose_last_review_found_nothing(tmp_p
     history.write_text(json.dumps([{"findings": [], "spec_sha256": read}]))
     assert investigation_states.state(args, repo) == {"state": "adopting"}
     assert requests == [{"kind": "adopt"}]
-
-
-def test_the_reviewers_copy_leads_to_no_file_it_may_not_read(tmp_path):
-    repo = tmp_path / "repo"
-    (tmp_path / "outside").write_text("another file of the disk")
-    for name in ("docs/specs/a.md", "_dev/archive/b.md", "AGENTS.md", "source/kept.py", "source/docs/kept.md"):
-        path = repo / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(name)
-    os.symlink("AGENTS.md", repo / "CLAUDE.md")
-    os.symlink(tmp_path / "outside", repo / "source/leaves")
-    os.symlink("../source/leaves", repo / "source/leaves-through")
-    os.symlink("kept.py", repo / "source/stays")
-    commit_all(repo)
-    review = tmp_path / "review"
-    (review / "work").mkdir(parents=True)
-    copy = review / "work/repository"
-
-    bare.copy_repository(repo, "HEAD", copy)
-
-    held = sorted(path.relative_to(copy).as_posix() for path in copy.rglob("*") if not path.is_dir())
-    assert held == ["source/docs/kept.md", "source/kept.py", "source/leaves", "source/leaves-through",
-                    "source/stays"]
-    inside = copy.resolve()
-    leaving = [name for name in held if not (copy / name).resolve().is_relative_to(inside)]
-    assert not leaving, "the copy leads out of itself"
-    assert (copy / "source/stays").is_symlink()

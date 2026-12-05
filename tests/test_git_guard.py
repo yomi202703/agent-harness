@@ -79,7 +79,8 @@ def test_only_reading_forms_run_in_the_main_worktree(repos):
 def test_a_review_started_by_an_agent_session_copies_the_repository(repos, monkeypatch):
     _, setup, main, _, plain = repos
     (main / ".agent-harness.json").write_text(json.dumps({"service": "local", "main_branch": "main"}))
-    (main / "kept.txt").write_text("tracked")
+    (main / "docs/specs").mkdir(parents=True)
+    (main / "docs/specs/kept.md").write_text("tracked")
     setup(main, "add", "-A")
     setup(main, "commit", "-qm", "configured")
     directory = main / "_dev/explore/example"
@@ -91,7 +92,7 @@ def test_a_review_started_by_an_agent_session_copies_the_repository(repos, monke
     copied = []
 
     def check(work, prompt, timeout, *, choice):
-        copied.append((work / "repository/kept.txt").read_text())
+        copied.append((work / "adopted/kept.md").read_text())
         return {"findings": [], "checked": []}
 
     # The model's turn and the Supervisor's lists are replaced; the git is not.

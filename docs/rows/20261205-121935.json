@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261205-005940",
+  "spec": "docs/specs/bare-specs.md",
+  "status": "done",
+  "depends_on": [],
+  "reason": "Reconciliation 9971f51813eaac3d8686311c583234fd215dd7d2 t-ah-20261205-005940 DONE: Landed lane 005940-1 at judged head 9971f51813eaac3d8686311c583234fd215dd7d2 (lane 005940-1)",
+  "summary": "Let the review of an investigation (the bare check) read the Specs under docs/specs/. The owner, 2026-12-05: 「やっぱbareはspecは見れるようにした方が良いかもしれないわ。ここから拾えること結構あるとおもた。なんあらソースコードをみるよりも。　ミスの大半は防げると思うんだよね。どう思う?正本なんだよ」. Facts: docs/specs/spec-form.md item 7 gives the review a copy of the tracked files without docs/, _dev/ and the root's AGENTS.md and CLAUDE.md. docs/specs/ holds 198 Specs, about 3.1 MB; an earlier Spec is not rewritten when a later one changes what it says, and 82 of them name controller.py, which no longer exists. Whether reading the Specs changes what a review finds has not been measured.",
+  "summary_date": "2026-12-05",
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude",
+  "note": "Reconciliation 9971f51813eaac3d8686311c583234fd215dd7d2 t-ah-20261205-005940 DONE: Landed lane 005940-1 at judged head 9971f51813eaac3d8686311c583234fd215dd7d2 (lane 005940-1)"
+}

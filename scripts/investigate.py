@@ -32,11 +32,14 @@ STATE`: `escalation`, `checking`, `approved --words TEXT` or `stopped
 review read the Spec as it stands and found nothing, and the adoption and the
 opening of the lane then follow.
 `bare` runs one review of the current Spec in a fresh session, outside the
-checkout, which reads the Spec, a copy of the selected main and the web, with
-the checklist and the Spec writing rules; it appends a completed review's
-findings, `checked` list and commit to `bare-history.json`, records the result
-as a message for the agent and publishes the report. The review text, answer
-form and runtime calls are in harness/barecheck/scripts/bare.py. `watch`,
+checkout, which reads the Spec, the adopted Specs, the drafts of the other
+investigations and the web, with the checklist and the Spec writing rules, and
+no code (docs/specs/bare-specs.md). It appends to `bare-history.json` a
+completed review's findings, `checked` list, a hash over its prompt and files
+and, for a doubting review, the text under `## Aim`, records the result as a
+message for the agent and publishes the report. What a review is given is
+gathered by scripts/investigation_review.py; the review text, answer form and
+runtime calls are in harness/barecheck/scripts/bare.py. `watch`,
 `opened` and `item`, which the Supervisor runs, send the agent its messages
 (docs/specs/notice-route.md).
 
@@ -722,8 +725,10 @@ def codex_review_directory(directory):
 
 def bare_check(directory, spec, content):
     """Review this Spec with the writing rules given to the investigate agent,
-    beside a copy of the repository's selected main, on the `bare` choice read
-    when the check starts."""
+    beside the adopted Specs and the drafts, on the `bare` choice read when the
+    check starts. Every attempt that gets as far as the reviewer gives it the
+    same prompt and files; the record of a completed review holds their hash
+    and, for a doubting one, the text under `## Aim`."""
     try:
         choice = providers.committed_choice("bare", ROOT)
         providers.require_offered("bare", choice)
@@ -735,18 +740,17 @@ def bare_check(directory, spec, content):
         # row_material.py reads whose process group this check is while it runs.
         status = read_json(directory / "status.json")
         write_json(directory / "status.json", {**status, "bare_provider": entry.name})
-    prompt = barecheck.investigation_prompt(spec, content.decode("utf-8"), SPEC_RULES)
-    for stale in ["bare-findings.json", *(f"bare-{n}.json" for n in range(1, BARE_ATTEMPTS + 1))]:
+    for stale in ["bare-brief.md", "bare-findings.json", *(f"bare-{n}.json" for n in range(1, BARE_ATTEMPTS + 1))]:
         (directory / stale).unlink(missing_ok=True)
-    (directory / "bare-brief.md").write_text(prompt, encoding="utf-8")
-    # The investigation's directory is `_dev/explore/NAME` of the main checkout.
-    root = directory.parents[2]
-    commit = None
+    import investigation_review
+    given = None
     failed = []
     for attempt in range(1, BARE_ATTEMPTS + 1):
         try:
-            # One commit for the review: the one an adoption would start from.
-            commit = commit or selected_main(root)
+            if given is None:
+                # Gathered once: every later attempt is given the same.
+                given = investigation_review.given(directory, spec, content)
+                (directory / "bare-brief.md").write_text(given.prompt, encoding="utf-8")
             # The review starts outside the checkout on both runtimes, so
             # repository skills and git status cannot enter its context.
             with codex_review_directory(directory) as temporary:
@@ -759,13 +763,14 @@ def bare_check(directory, spec, content):
                 if entry.keeps_project_dir:
                     with open(directory / BARE_CLONES, "a", encoding="utf-8") as clones:
                         clones.write(str(work.resolve()) + "\n")
-                barecheck.copy_repository(root, commit, work / "repository")
-                answer = barecheck.check_investigation(work, prompt, BARE_TIMEOUT, choice=choice)
+                barecheck.write_specs(work, given.files)
+                answer = barecheck.check_investigation(work, given.prompt, BARE_TIMEOUT, choice=choice)
                 findings = answer["findings"]
                 write_json(directory / f"bare-{attempt}.json", answer)
                 write_json(directory / "bare-findings.json", findings)
                 return {"state": "completed", "findings": len(findings), "attempts": attempt,
-                        "choice": choice, "commit": commit, "checked": answer["checked"]}, findings
+                        "choice": choice, "checked": answer["checked"], "given_sha256": given.sha256,
+                        **({} if given.aim is None else {"aim": given.aim})}, findings
         except InvestigationEnding:
             raise
         except Exception as exc:
@@ -850,14 +855,15 @@ def bare(args, root):
     record, findings = bare_check(directory, status["spec"], content)
     record["spec_sha256"] = hashlib.sha256(content).hexdigest()
     checked = record.pop("checked", [])
+    # What the history keeps for the next review and `checking`, not the status.
+    compared = {key: record.pop(key) for key in ("given_sha256", "aim") if key in record}
     if record["state"] == "completed":
         # Keep an archive of delivered findings outside the review input; its
         # entries are also what tells which text a completed review read.
         history_path = directory / "bare-history.json"
         history = read_json(history_path) if history_path.exists() else []
         write_json(history_path, [*history, {"run": len(history) + 1, "findings": findings, "checked": checked,
-                                             "spec_sha256": record["spec_sha256"],
-                                             "commit": record.get("commit")}])
+                                             "spec_sha256": record["spec_sha256"], **compared}])
     if "herdr" in status:
         states.after_review(root, directory, args.name, record, findings)
         status = read_json(directory / "status.json")
