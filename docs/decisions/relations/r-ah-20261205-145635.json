@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261205-145635",
+  "subject": "d-ah-20261205-145635",
+  "type": "supersedes",
+  "object": "d-ah-20261205-142431",
+  "description": "LANDED items are kept off main instead of having the home folder replaced in every record; the replacement moves to separate leak-check work.",
+  "extent": "whole",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=investigation landed-path, owner's words 「確かに。必要ないかもしれないですね。」 and 「置換という発想自体はleakcheckを改善するのにつながるのでやるべきだと思うが」 (outside this Spec); kind=owner-choice"
+}
