@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261205-100009",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "When the review of an investigation's Spec ends with no finding, the investigation goes to adopting by itself, without the owner's word after that review. The owner's words, 2026-12-05: 「いや、私的には0件というのが起点となってadoptingstatusに自動変化する、ってのを想像していたが」. Today docs/specs/spec-form.md row T13 takes such a review to escalation and row T8 asks for approved with the owner's words.",
+  "summary_date": "2026-12-05"
+}
