@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261205-002233",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-878487d011da900c4514f89e51cdd137",
+  "summary": "From docs/specs/automerge.md: After the lane PR of docs/specs/automerge.md (the farm merges a finished lane's hosted PR itself and gives every round from a lane's second on the newest main) is on agent-harness's main: stop and start the Supervisor, so that it runs the new harness/supervisor/farm.py. Then check, on the first lane that finishes on GitHub and the first that finishes on Bitbucket, that the farm merged the PR without the owner, that the lane's LANDED item was written, and that its round records from the second round on name the main they took in or why they took in none.",
+  "summary_date": "2026-12-05"
+}

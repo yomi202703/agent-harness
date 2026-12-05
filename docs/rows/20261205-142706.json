@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261129-173804",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-878487d011da900c4514f89e51cdd137",
+  "summary": "From docs/specs/farm-rebuild.md: Remove the README section \"Moving from the launchd-run Supervisor\" (item 13) once the main session has followed it, since it then describes a Supervisor that no longer runs.",
+  "summary_date": "2026-11-29"
+}

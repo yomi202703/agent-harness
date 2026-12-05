@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261129-173806",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-878487d011da900c4514f89e51cdd137",
+  "summary": "From docs/specs/farm-rebuild.md: Remove the files the removed controller leaves (item 2): `farm-controller.lock`, `farm-controller.requests` and the `_dev/farm/controller/<lane>.json` files with their locks that lane-leftovers' `closed-lanes` does not remove (it removes those of each closed lane it lists, see Non-goals) (owner, 2026-11-24: 「消すのはfollowupでいいと思います」).",
+  "summary_date": "2026-11-29"
+}

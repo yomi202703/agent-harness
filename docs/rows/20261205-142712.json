@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261205-120523",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-878487d011da900c4514f89e51cdd137",
+  "summary": "From docs/specs/ops-skills.md: After the removal of the ops skills and explainer lands on main, delete from the agent-harness main checkout the folder of explainer projects under its drafts (the agent-harness deck, its copy from before the figure change, and llm-survey), as the owner decided on 2026-12-05.",
+  "summary_date": "2026-12-05"
+}

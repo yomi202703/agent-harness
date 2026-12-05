@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261205-002253",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-878487d011da900c4514f89e51cdd137",
+  "summary": "From docs/specs/automerge.md: In the repository sonylife/demo, correct the line of AGENTS.md, section Authority, that says the owner lands work on main: once the work of agent-harness's docs/specs/automerge.md is on main, the farm merges a finished lane's PR there, and the owner still merges every other PR.",
+  "summary_date": "2026-12-05"
+}
