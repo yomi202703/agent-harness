@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261205-154701",
+  "premise": "The adopted Specs given to an investigation's review together say what the system does, so a review that reads only them judges the Spec under review against the system as it stands.",
+  "source": "harness/barecheck/reference/check.md, section \"Investigation review\" (\"Together they say what the system does\"); docs/specs/bare-specs.md item 3",
+  "broke": "In investigation ops-skills on 2026-12-05 the review raised, in 7 of 10 rounds, that skills/codex-ops/scripts/tests/test_prompt_stdin.py still exists as docs/specs/codex-prompt-stdin.md provides; that file was deleted on main in commit 4e810b0ce on 2026-11-08 under d-ah-20261108-054540, which no Spec records. The investigate agent reported in its tab that rewording the Spec did not stop the finding.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-05; actor=main session; model=claude-opus-5-5; kind=review-premise; observed=2026-12-05; git=fd70b5f54; run=investigate.py bare ops-skills 2026-12-05"
+}
