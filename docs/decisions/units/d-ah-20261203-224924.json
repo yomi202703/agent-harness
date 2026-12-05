@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261203-224924",
+  "relation": true,
   "question": "How does the owner's go-ahead take an investigated Spec to its lane?",
   "choice": "The go-ahead is the state approved of the investigation, set with the owner's words by its agent or a main session. Scripts carry it: reviews follow until one finds nothing, then the Supervisor adopts the Spec and opens its lane without a further command. The /adopt command, the skill adopt and the state settled are removed.",
   "rejected": [

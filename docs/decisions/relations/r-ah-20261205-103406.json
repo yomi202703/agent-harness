@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261205-103406",
+  "subject": "d-ah-20261205-103406",
+  "type": "supersedes",
+  "object": "d-ah-20261203-224924",
+  "description": "The owner's go-ahead and the state approved no longer start the adoption; a review that finds nothing does. That the Supervisor then adopts the Spec and opens its lane without a further command stays.",
+  "extent": "partial",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 「いや、私的には0件というのが起点となってadoptingstatusに自動変化する、ってのを想像していたが」, and in the investigation auto-adopt 「なんで最初の一回は人間が関わる必要があるんだい？」, 「いや、エスカレーション起点じゃないのか？」 and 「はい」 to the proposal with these details; kind=owner-choice"
+}
