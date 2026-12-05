@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261205-100152",
+  "premise": "`scripts/records.py carry`, run in a main checkout, lands the controller's stored records that main does not hold, so a row state written there reaches the repository's main.",
+  "source": "scripts/records.py, module docstring; harness git-guard's refusal text (\"the records left in the main checkout, `records.py carry`\")",
+  "broke": "In MSprimary `carry` printed {\"landed\": false, \"reason\": \"landing failed: publication history leak scan failed (scanner exit 1, private-home=True, ignored-additions=0)\"}. Five stored records under docs/human-input/items/ (20261130-133106, 20261130-182913, 20261203-190951, 20261203-200855, 20261205-095635) hold the main checkout's absolute home path in `decision`, in the Supervisor's LANDED text \"answer it with `cd <main checkout>`\". None of the stored records landed, the dropped state of row t-ah-20261205-003903 among them.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-05; actor=claude-code main session; model=claude-opus-5-5; kind=observation; observed=2026-12-05; git=a37f235e8; run=records.py carry --root . in MSprimary's main checkout, 2026-12-05"
+}
