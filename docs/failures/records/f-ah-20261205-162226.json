@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261205-162226",
+  "premise": "`supervisor.py stop` kills the processes of the Supervisor's running steps, so stopping the Supervisor is an irreversible act that a script must decide.",
+  "source": "decision unit d-ah-20261205-152050 and its relation r-ah-20261205-152050, written by the lane-only investigate agent from its own report to the owner",
+  "broke": "harness/supervisor/step_launch.py runs each step as the leader of a session of its own and writes the step's exit into the registry itself, `supervisor.py stop` sends SIGTERM to the `serve` process only, and farm.py `take_over` has the next Supervisor watch every `started` step an earlier one launched, so a stop leaves running steps running",
+  "decision": "d-ah-20261205-152050",
+  "provenance": "date=2026-12-05; actor=claude; model=claude-opus-5-5; kind=own-report; observed=2026-12-05; git=213a6fb3c; run=read harness/supervisor/farm.py take_over and step_launch.py"
+}
