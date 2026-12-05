@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261019-224528",
+  "relation": true,
   "question": "Which implementation specification did the owner adopt?",
   "choice": "Adopt docs/specs/multiple-main-sessions.md as the implementation authority; SHA-256 133f634a7ffacd259cae46aa8fff4842cabeba02c316891166e187a10e3a32f4.",
   "rejected": [

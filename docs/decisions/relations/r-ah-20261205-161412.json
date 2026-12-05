@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261205-161412",
+  "subject": "d-ah-20261205-161411",
+  "type": "constrained-by",
+  "object": "d-ah-20261205-145730",
+  "description": "A session's change reaches main only through a lane.",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 「1ってbじゃあんまり良くないの？」 and, after being told it is unused and that b fits, 「OK」; kind=owner-choice"
+}
