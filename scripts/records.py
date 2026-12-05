@@ -25,9 +25,11 @@ controller's records and contracts are written under `_dev/farm/records/`
 given the main checkout take the committed file when it exists and otherwise
 the stored one (docs/specs/controller-no-main.md items 3 and 4). `carry`, run
 in the main checkout, commits and lands the stored files the selected main does
-not hold, except the input records of no lane and the records of a lane
-still open: it copies them into a worktree of its own at the main checkout's
-HEAD, commits them on a new branch of its own there and lands them with
+not hold, except the input records of no lane, the records of a lane
+still open, the `LANDED` items, the answers and withdrawals of one and those
+that name no item (docs/specs/landed-path.md item 1): it copies them into a
+worktree of its own at the main checkout's HEAD, commits them on a new branch
+of its own there and lands them with
 `scripts/land_records.py`, without the owner's merge. It prints each path
 carried on stdout and the landing result on stderr
 (docs/specs/hands-off.md item 6).
@@ -532,20 +534,27 @@ def carry_plan(main: Path, base: str, held: set[str]) -> list[str]:
         if (store / directory).is_dir():
             candidates += sorted((store / directory).glob("*.json"))
     def selected_records(directory):
+        """(held by the selected main, record) for each record of `directory`."""
         paths = {rel for rel in held if rel.rsplit("/", 1)[0] == directory and rel.endswith(".json")}
         for rel in sorted(paths):
             shown = _git(main, "show", f"{base}:{rel}")
             if shown.returncode:
                 raise RecordError(shown.stderr.strip())
-            yield json.loads(shown.stdout)
+            yield True, json.loads(shown.stdout)
         for path in sorted((store / directory).glob("*.json")):
             if repo_path(main, path) not in paths:
-                yield read(path)
+                yield False, read(path)
 
-    item_lanes = {r.get("id"): r.get("lane") for r in selected_records(INPUT_ITEMS)}
+    items = list(selected_records(INPUT_ITEMS))
+    item_lanes = {r.get("id"): r.get("lane") for _, r in items}
+    # The `LANDED` items only the store holds. Such an item is never carried
+    # (docs/specs/landed-path.md item 1); neither is a record that answers or
+    # withdraws one of them, or one that names no item.
+    stored_landed = ({r.get("id") for on_main, r in items if not on_main and r.get("type") == "LANDED"}
+                     - {r.get("id") for on_main, r in items if on_main})
     # Open: an open record and no close record.
-    closed = {r.get("lane") for r in selected_records(LANES_CLOSED)}
-    open_lanes = {r.get("lane") for r in selected_records(LANES_OPENED)} - closed
+    closed = {r.get("lane") for _, r in selected_records(LANES_CLOSED)}
+    open_lanes = {r.get("lane") for _, r in selected_records(LANES_OPENED)} - closed
     out = []
     for found in candidates:
         rel = repo_path(main, found)
@@ -554,6 +563,12 @@ def carry_plan(main: Path, base: str, held: set[str]) -> list[str]:
         record = None if rel.endswith(".toml") else read(found)
         lane = _carried_lane(rel, record, item_lanes)
         directory = rel.rsplit("/", 1)[0]
+        if directory == INPUT_ITEMS and record.get("type") == "LANDED":
+            continue  # stays in the store (landed-path item 1)
+        if directory in (INPUT_ANSWERS, INPUT_WITHDRAWALS):
+            named = record.get("input")
+            if not isinstance(named, str) or named not in item_lanes or named in stored_landed:
+                continue  # names no item, or a `LANDED` one only the store holds (landed-path item 1)
         if directory in INPUT_DIRS and not lane:
             continue  # of no lane: left uncommitted (item 5)
         if lane and lane in open_lanes:
