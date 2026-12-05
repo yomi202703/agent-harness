@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261205-152050",
+  "question": "May `supervisor.py stop` stop the Supervisor while a step it started is running?",
+  "choice": "No. `supervisor.py stop` refuses while the Supervisor's registry holds a step that has started and not ended, naming each such step, and sends `SIGTERM` only when none is running; whoever runs it, a session included, is held to that.",
+  "rejected": [
+    "leave stop as it is and keep stopping the Supervisor outside the irreversible acts - on 2026-12-05 a main session's stop and start ended a lane round that was starting (f-ah-20261205-002432), and the owner chose the refusal"
+  ],
+  "unknown-then": "Whether a step can stay started for so long that the Supervisor cannot be stopped when new code must be loaded.",
+  "retrigger": "The Supervisor must be stopped while a step stays started, or a stop still ends a running step.",
+  "confirmation": "UNKNOWN: the refusal exists only once the work of investigation lane-only lands; until then stop signals whatever runs.",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 「a」 to having supervisor.py stop refuse while steps or rounds run; kind=owner-choice"
+}
