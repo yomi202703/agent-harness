@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261129-173758",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-9e2b86408b08f09567c4bdcce5aaeeef",
+  "summary": "From docs/specs/farm-rebuild.md: Settle what `start` gives `serve` as `HERDR_SOCKET_PATH` when its caller, such as the owner's terminal outside herdr in the Non-goal on a refused `start`, has none: `start` passes a missing value as missing (item 6), so the herdr steps of that Supervisor fail (bare check of 2026-11-29; owner, 2026-11-29: 「OK」, to carrying it as a Follow-up).",
+  "summary_date": "2026-11-29"
+}
