@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261205-152957",
+  "question": "Which git subcommands may a lane's own worker run in its lane's worktree?",
+  "choice": "The main list and the subcommands that change only that worktree's index, files and checked-out branch: `add`, `rm`, `mv`, `commit`, `restore`, `reset`, `clean`, `apply`, `am`, `format-patch`, `read-tree`, `update-index`, `checkout`, `switch`, `merge`, `rebase`, `cherry-pick`, `revert`, `bisect` and `stash`. `fetch`, `branch`, `worktree`, `tag`, `clone`, `init`, `push`, `pull`, `remote` and `config` are not on its list, since the farm's scripts push, fetch and make branches.",
+  "rejected": [
+    "keep today's linked-worktree list, `fetch`, `branch`, `push` and `config` included - with names judged alone, `fetch -u . lane:main` and `branch -m main` run from a lane's worktree move main outside the lane's PR"
+  ],
+  "unknown-then": "Whether a lane's worker needs one of the removed subcommands, such as `fetch` to read main or `config` to read a setting, often enough to stall a round.",
+  "retrigger": "A lane round stops because its worker was refused a removed subcommand it needed.",
+  "confirmation": "UNKNOWN: the lane list changes only once the work of investigation lane-only lands; until then today's linked list holds.",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 「a a」 to the review's doubt that the lane list let a worker move main, answering a: remove those subcommands; kind=owner-choice"
+}

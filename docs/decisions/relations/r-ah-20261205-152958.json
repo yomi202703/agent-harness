@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261205-152958",
+  "subject": "d-ah-20261205-152957",
+  "type": "supersedes",
+  "object": "d-ah-20261205-151137",
+  "description": "A lane's own call no longer runs the whole of today's linked-worktree list.",
+  "extent": "partial",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 「a a」 to the review's doubt that the lane list let a worker move main, answering a: remove those subcommands; kind=owner-choice"
+}
