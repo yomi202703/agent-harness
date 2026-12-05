@@ -162,7 +162,10 @@ def script_merge(worktree, commit: str, parents: list[str]) -> bool:
         return False
     if not git(worktree, "log", "-1", "--format=%s", commit).startswith("farm:"):
         return False
-    merged = git(worktree, "merge-tree", "--write-tree", *parents).split()[0]
+    try:
+        merged = git(worktree, "merge-tree", "--write-tree", *parents).split()[0]
+    except ValueError:  # The parents conflict: no script made this merge.
+        return False
     return merged == git(worktree, "rev-parse", f"{commit}^{{tree}}").strip()
 
 
@@ -236,6 +239,10 @@ def end_of_round(args, record) -> None:
     if not data:
         return
     record.pop("lane_stop", None)
+    if T.merge_head(Path(args.worktree)):
+        # No stop while a merge is in progress: a wanted correction stays wanted,
+        # and nothing here resets the worktree under the merge.
+        return
     if data["stop"] == "wanted":
         return stop(args, record, data, kept.CORRECTION, "a correction of the Spec is wanted")
     if not record.get("done"):

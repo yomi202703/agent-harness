@@ -16,16 +16,20 @@ defect, which is how a gate becomes something people work around.
 Every judgement uses local main for local Git and freshly fetched main for
 GitHub or Bitbucket. --check-only also trial-merges with that main the lane,
 or, at the judged head, its PR's one commit (or the record commit whose merge
-with main conflicted). A conflict sends the lane back
-to its worker to merge main and resolve it. A lane whose head main already
+with main conflicted). A conflict sends the lane back:
+the script takes main into the lane at the start of its next round, whose first
+worker resolves it. A lane whose head main already
 carries, or whose PR has merged at the judged head, has nothing left to land,
 and --check-only says so and exits 0.
 
 The lane's PR is one commit on the main it was judged against: its tree is
 the lane's record commit merged with that main, its message the PR's title and
 body (docs/specs/git-hooks.md item 2). The lane's own commits are neither
-pushed nor merged. Run without --check-only, the farm merges ready local PRs.
-The owner merges hosted PRs. After a merge, hosted main
+pushed nor merged. Run without --check-only, the farm merges the ready PR, local
+or hosted (docs/specs/automerge.md item 2): a hosted one is trial-merged with a
+freshly fetched main, and the service is asked to merge its one commit while the
+repository's queue lock shows the row open and the lane not closed. After a
+merge, hosted main
 is synced and all routes clean up the lane from local main. With --outcome or
 --note, rebuild the PR's record commit with the specified outcome.
 
@@ -39,7 +43,8 @@ Exit codes:
      removal did not finish
   8  selected main could not be refreshed or read;
      no verdict was reached and nothing changed
-  9  the lane's PR is not merged yet
+  9  the lane's PR is not merged: the service took the merge and does not show
+     it yet, or the PR is closed without a merge
  10  readiness checks for a local PR on a stale base could not finish
 """
 from __future__ import annotations
@@ -397,8 +402,9 @@ def build_candidate(repo: Path, lane: str, main: str, head: str, *, message: str
 
 def combine_refused(lane: str, detail: str) -> int:
     print(f"integrate: {lane} cannot combine with main: {detail}; main is unchanged. "
-          "The lane's worker merges current main into the lane, resolves the "
-          "conflict, then runs the usual checks before another landing request.", file=sys.stderr)
+          "The script takes main into the lane at the start of its next round, whose "
+          "first worker resolves the conflict; the usual checks run before another "
+          "landing request.", file=sys.stderr)
     return EXIT_CANDIDATE
 
 
@@ -445,6 +451,23 @@ def gh_json(repo, *argv):
         return json.loads(result.stdout)
     except ValueError as exc:
         raise ValueError('gh returned invalid JSON') from exc
+
+
+# GitHub may still be computing whether a PR can be merged and answers 405.
+MERGE_405_DELAYS = (2, 5, 10)
+
+
+def merge_retrying(service, attempt):
+    """Run `attempt`, which asks the service to merge; a GitHub 405 is tried
+    again after 2, 5 and 10 seconds, and any other failure, or a 405 at the last
+    try, is raised. On Bitbucket a write is not retried."""
+    for delay in ((*MERGE_405_DELAYS, None) if service == 'github' else (None,)):
+        try:
+            return attempt()
+        except GhError as exc:
+            if delay is None or '405' not in exc.stderr:
+                raise
+        time.sleep(delay)
 
 
 # The re-read after a push, which waits for the service to show the pushed head.
@@ -511,6 +534,7 @@ class GitHub:
     def close_pr(self, number):
         gh_json(self.repo, 'api', '--method', 'PATCH', f"repos/{self.repository}/pulls/{number}",
                 '-f', 'state=closed')
+        return True
 
     def attach_status(self, commit, branch, description):
         gh_json(self.repo, 'api', f"repos/{self.repository}/statuses/{commit}", '-f', 'state=success',
@@ -629,6 +653,7 @@ class Bitbucket:
 
     def close_pr(self, number):
         self.request('POST', f'pullrequests/{number}/decline')
+        return True
 
     def attach_status(self, commit, branch, description):
         # The refname, the PR's source branch, links the status to the PR.
@@ -761,12 +786,16 @@ def pr_placed(pr, config, lane, number):
             and pr['source_branch'] == f'lane/{lane}')
 
 
+class ClosedUnmerged(ValueError):
+    """The PR is the lane's and is closed without a merge."""
+
+
 def pr_identity(pr, config, lane, head, number):
     try:
         if not pr_placed(pr, config, lane, number) or not head_matches(pr, head):
             raise ValueError('PR repository, lane, base or approved head differs')
         if pr['state'] == 'closed':
-            raise ValueError('PR is closed without merge; not landed')
+            raise ClosedUnmerged('PR is closed without merge; not landed')
     except (KeyError, TypeError) as exc:
         raise ValueError('PR identity cannot be established') from exc
 
@@ -1148,7 +1177,8 @@ def _row_tree(repo, row_id):
 
 
 def require_local_lane(repo, lane, host, pr):
-    """Apply the newest row states across main and the lane before merging."""
+    """Apply the newest row states across main and the lane before merging a
+    local or hosted PR: a closed lane or an ended row closes the PR and raises."""
     registry = _load('registry')
     entry = registry.find(registry.registry_path(repo), lane)
     material = _load('row_material')
@@ -1198,20 +1228,50 @@ def merge_local_lane(repo, config, lane, host, pr, journal):
     return EXIT_READY
 
 
+def merge_hosted_lane(repo, config, lane, host, pr, journal):
+    """Ask the service to merge the lane's open hosted PR
+    (docs/specs/automerge.md item 2). The queue lock is held for the check of
+    the row and the lane and the calls of one try, and released between tries."""
+    repo = _records().main_checkout(repo)
+    pushed = journal.get('pr_head', journal.get('head'))
+    main = fetch_main(repo, config)
+    # In the object store alone: no index and no worktree is touched.
+    built = build_candidate(repo, lane, main, pushed)
+    if isinstance(built, str):
+        return combine_refused(lane, built)
+    todo = _todo_v3()
+
+    def attempt():
+        with todo.queue_lock(repo):
+            require_local_lane(repo, lane, host, pr)
+            host.merge_pr(pr['number'], pushed)
+
+    merge_retrying(config['service'], attempt)
+    return EXIT_READY
+
+
 def finish_merged(repo, lane, args):
-    """Merge a ready local PR and finish merged lanes."""
+    """Merge a ready lane PR and finish merged lanes."""
     try:
         config = repo_policy().settings(repo, required=True)
         host = hosting(repo, config)
         journal = json.loads(pr_journal(repo, lane).read_text())
         number = journal['number']
         pushed = journal.get('pr_head', journal.get('head'))
+        hosted = config['service'] != 'local'
         pr = host.read_pr(number)
         # The PR head must be the record commit the farm prepared.
-        pr_identity(pr, config, lane, pushed, number)
-        if pr['state'] == 'open' and config['service'] == 'local':
+        try:
+            pr_identity(pr, config, lane, pushed, number)
+        except ClosedUnmerged as exc:
+            if not hosted:
+                raise
+            print(f"integrate: PR #{number} for {lane}: {exc}", file=sys.stderr)
+            return EXIT_UNMERGED
+        if pr['state'] == 'open':
+            merge = merge_hosted_lane if hosted else merge_local_lane
             try:
-                result = merge_local_lane(repo, config, lane, host, pr, journal)
+                result = merge(repo, config, lane, host, pr, journal)
             except FetchFailed as exc:
                 print(f"{exc}; no verdict for {lane}", file=sys.stderr)
                 return EXIT_FETCH
@@ -1219,8 +1279,9 @@ def finish_merged(repo, lane, args):
                 return result
             pr = host.read_pr(number)
         if pr['state'] != 'merged':
-            print(f"integrate: PR #{number} for {lane} is not merged; the owner merges it on "
-                  f"{config['service']}", file=sys.stderr)
+            why = (f"{config['service']} took the merge and does not show it yet" if pr['state'] == 'open'
+                   else 'it is closed without a merge')
+            print(f"integrate: PR #{number} for {lane} is not merged: {why}", file=sys.stderr)
             return EXIT_UNMERGED
         problems = follow_remote(repo, config, also=[lane])
     except (ValueError, OSError, KeyError, subprocess.SubprocessError, SystemExit) as exc:

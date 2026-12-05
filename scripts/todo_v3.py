@@ -581,6 +581,15 @@ def main_ref(root: Path) -> str:
         raise V3Error(str(error)) from error
 
 
+def selected_main_ref(root: Path) -> str:
+    """The selected main as the repository holds it, fetching nothing."""
+    import repo_policy
+    try:
+        return repo_policy.selected_main_ref(repo_policy.settings(root, required=True))
+    except repo_policy.PolicyError as error:
+        raise V3Error(str(error)) from error
+
+
 def lane_records(root: Path, issues: list[str] | None = None) -> list[dict]:
     """Every lane's open record, closed ones with their close fields.
 
@@ -665,7 +674,20 @@ def load(root: Path, queue: Path | None = None):
     only so its id is never reused.
     """
     rows = [row for row in record_rows(root) if "spec" in row]
-    return rows, validate_rows(root, rows, {})
+    return rows, validate_rows(root, rows, conflicted_specs(root))
+
+
+def conflicted_specs(root: Path) -> dict[str, str]:
+    """Each Spec a merge in progress left conflicted, as this checkout's last
+    commit has it: its file holds both sides, and the worker who resolves it is
+    started from the rows and Specs (docs/specs/automerge.md item 8)."""
+    listed = git(root, "ls-files", "--unmerged", "-z", "--", "docs/specs", check=False)
+    if listed.returncode:
+        return {}
+    # Each entry is `MODE BLOB STAGE<TAB>PATH`; stage 2 is this checkout's side.
+    entries = [entry.split("\t", 1) for entry in listed.stdout.decode().split("\0") if entry]
+    return {path: git(root, "cat-file", "blob", meta.split()[1]).stdout.decode()
+            for meta, path in entries if meta.split()[2] == "2"}
 
 
 def atomic_write(path: Path, text: str | bytes):
@@ -916,10 +938,10 @@ def worker_brief(root: Path, identity: str) -> str:
             "Read relevant code, decide unspecified technical details, implement, and report "
             "results with concise Execution notes. Do not create Design, Phase, review-plan or questionnaire "
             "deliverables. " + FOLLOW_UPS_NOT_LANE_WORK
-            + " Only the owner decides landing. "
+            + " Landing is the farm's, which merges the finished lane's PR, and not yours. "
             + record_filing_rule() + " "
             "The controller writes TODO; record no decision of your own; acceptance success does not authorize "
-            "landing.\n\n"
+            "you to land the work.\n\n"
             + spec.text)
 
 
@@ -987,7 +1009,7 @@ def validate_lane(root: Path, lane: str, rows, specs):
         raise V3Error(f"lane {lane} records no base_commit")
     # Main merged into the lane is main's change, not the lane's: judge from
     # where the lane last joined main, when that is at or after its base.
-    joined = git(root, "merge-base", head, main_ref(root), check=False)
+    joined = git(root, "merge-base", head, selected_main_ref(root), check=False)
     if not joined.returncode:
         joined = joined.stdout.decode().strip()
         if not git(root, "merge-base", "--is-ancestor", base, joined, check=False).returncode:
@@ -1066,7 +1088,7 @@ def notes_only_issue(root: Path, spec: Spec) -> str | None:
     elif isinstance(admitted, str) and admitted:
         reference = admitted
     else:
-        base = git(root, "merge-base", "HEAD", main_ref(root), check=False)
+        base = git(root, "merge-base", "HEAD", selected_main_ref(root), check=False)
         if base.returncode:
             return None
         reference = base.stdout.decode().strip()

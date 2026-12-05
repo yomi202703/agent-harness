@@ -63,8 +63,9 @@ Prepare the first-commit audit before running setup on a new repository.
 Setup records the choice in `.agent-harness.json` and registers the main
 checkout with the farm once the setup files are on main. Local setup creates
 the initial commit on `main` or merges a setup PR into the existing `main`.
-The farm automatically merges ready local lane PRs. It keeps their checks
-and merge results under `agent-harness-local-prs/` in the common Git directory.
+The farm merges a ready lane PR, on GitHub, Bitbucket or local Git, without the
+owner. It keeps the checks and merge results of local PRs under
+`agent-harness-local-prs/` in the common Git directory.
 
 For a local session PR, run `python3 AGENT_HARNESS/scripts/open_pr.py open`
 in the repository's worktree on the source branch after preparing its body
@@ -288,9 +289,11 @@ wait for a lane notification.
 ## Resident Supervisor
 
 `python3 harness/supervisor/supervisor.py serve` watches registered work and
-request queues, and runs the farm: it opens a lane, runs its rounds, judges and
-prepares its landing, follows main after a merge, closes the lane and removes a
-dropped row's material. State defaults to `~/.local/state/agent-harness/supervisor`;
+request queues, and runs the farm: it opens a lane, runs its rounds, judges its
+PR and merges it, follows main after the merge, closes the lane and removes a
+dropped row's material. Every round of a lane from the second on starts on the
+newest selected main, which the round's script merges into the lane; a conflict
+is resolved by the round's first worker. State defaults to `~/.local/state/agent-harness/supervisor`;
 `AGENT_SUPERVISOR_STATE_DIR` or `--state-dir` selects an isolated store.
 `audit` answers from the resident or explicitly labels the last stored state
 when it is unavailable. `show <absolute queue repository>#<queue id>` reads a

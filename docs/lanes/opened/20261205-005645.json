@@ -1,0 +1,11 @@
+{
+  "lane": "233948-1",
+  "worktree": "~/harness/investigate-automerge",
+  "contract": "contracts/233948-1.toml",
+  "contract_sha256": "37a6dd4d8fa92f91970db9a1a6c093ebdf87b995fb9a2f2d2ac80339fd37e0ac",
+  "base_commit": "ab874040fb0046427c1bbb8c3e45d30d0c99c842",
+  "opened_at": "2026-12-04T15:56:45Z",
+  "row_id": "t-ah-20261204-233948",
+  "spec": "docs/specs/automerge.md",
+  "admitted": "2e372477f01194c313a3bceafda6b08bb5a4f3d3"
+}
