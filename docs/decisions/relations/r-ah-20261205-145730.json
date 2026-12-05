@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261205-145730",
+  "subject": "d-ah-20261205-145730",
+  "type": "supersedes",
+  "object": "d-ah-20261107-221630",
+  "description": "A main session no longer pushes a work branch or opens a PR outside a lane.",
+  "extent": "whole",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 「なんで避けたいか、というとmainが雑に作るものは後に大きくバグを生みやすいから、ただもしバグが起きない（並走しているlaneなどと衝突しない）と保証できるのであればやってもいい。みたいな意図です。」 and, after being shown the session PRs and hand acts that later broke main or a lane, 「やっぱ作らない」; kind=owner-choice"
+}

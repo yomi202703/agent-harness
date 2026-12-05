@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261204-235358",
+  "relation": true,
   "question": "Which pull requests of a hosted repository does the farm merge without the owner's merge, and what must hold before it does?",
   "choice": "Every lane PR, in every repository whose `.agent-harness.json` names a hosting service (GitHub or Bitbucket). The farm merges it once the lane is ready as it is today (the reviewer's verdict, the common check on the judged commit, the kept agent's lane tests and the owner's look where the lane has them) and the PR merges with the current main without a conflict. Nothing marks a single row or lane as exempt, and yolo does not come back. A PR a session opens outside a lane still waits for the owner's merge.",
   "rejected": [
