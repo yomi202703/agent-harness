@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261205-120610",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/ops-skills.md: After the removal of the ops skills and explainer lands on main, delete from the agent-harness main checkout every folder under skills/ that holds no tracked file (today herdr-ops, deadcode, barecheck and leak-check; after the landing also codex-ops, claude-ops, opencode-ops and explainer if caches remain), and the codex-ops state directory under ~/.local/state, as the owner decided on 2026-12-05.",
+  "summary_date": "2026-12-05"
+}
