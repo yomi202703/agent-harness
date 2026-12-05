@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261203-002059",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-878487d011da900c4514f89e51cdd137",
+  "summary": "From docs/specs/model-choice.md: Remove the empty file `_dev/farm/codex-paused` from the main checkout, which nothing reads once this work is on main.",
+  "summary_date": "2026-12-03"
+}

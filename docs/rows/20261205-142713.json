@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261205-121705",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-878487d011da900c4514f89e51cdd137",
+  "summary": "From docs/specs/ops-skills.md: After this work lands on main, run python3 scripts/harnessctl.py install in the main checkout, then confirm that ~/.claude/skills and ~/.agents/skills hold no link for codex-ops, claude-ops, opencode-ops or explainer, and that the Supervisor's next Codex wake, its hourly model job with update_codex() and a try, and a bare review on Codex each run through harness/workers/scripts/codex_client.py as before.",
+  "summary_date": "2026-12-05"
+}
