@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261205-163628",
+  "subject": "d-ah-20261205-163628",
+  "type": "supersedes",
+  "object": "d-ah-20261205-154750",
+  "description": "The drain is not built; stop stays as it is.",
+  "extent": "whole",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 「はい」 to removing the stop change after being told a stop kills no step; kind=owner-choice"
+}
