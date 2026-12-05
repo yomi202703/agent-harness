@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-ce472df309171b4c29a6d717b1289b74",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/ops-skills.md: After this work lands on main, delete the file ~/.local/state/codex-ops/admitted.json.",
+  "summary_date": "2026-12-05"
+}
