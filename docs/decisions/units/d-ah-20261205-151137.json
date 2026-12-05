@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261205-151137",
+  "relation": true,
   "question": "Which git subcommands does git-guard let an agent session run in a configured repository, and does it look at a subcommand's options to decide?",
   "choice": "It goes by who calls, where, and the subcommand's name; it never looks at options. A call that carries the mark of a lane, made in that lane's worktree, may run the subcommands of today's linked-worktree list. Every other marked call, in the main worktree or in any linked worktree, may run only the subcommands that change no ref, index, working tree or configuration in any form: today's reading list and the subcommands that write objects only. `branch`, `worktree`, `tag`, `fetch`, `clone` and `init` leave the main list, and `config`, `remote`, `stash`, `reflog` and `symbolic-ref` leave it with their reading forms.",
   "rejected": [
