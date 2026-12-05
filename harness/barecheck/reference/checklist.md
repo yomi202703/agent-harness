@@ -35,10 +35,8 @@ the work, so that it has no measurable criterion is no finding.
   investigation tell from the Spec what each term and reference means?
 - **Able to be validated** (29148 5.2.6): Does the Spec say what will
   show, once the work is in use, whether it reached the aim?
-- **Factual** (harness): Is each statement about the repository as it
-  stands true of the copy, and each about an outside tool or service true
-  by its current official documentation? What only a file the copy lacks
-  could show is not judged.
+- **Factual** (harness): Is each statement about an outside tool or
+  service true by its current official documentation?
 - **Stated once** (harness): Is each fact stated in one place only, and
   referred to from the others?
 

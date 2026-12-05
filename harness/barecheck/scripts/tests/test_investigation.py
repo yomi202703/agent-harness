@@ -93,6 +93,8 @@ def test_codex_review_omits_checkout_skills_with_project_tmpdir(tmp_path, monkey
     (skill / "SKILL.md").write_text(
         f"---\nname: test-skill\ndescription: {marker}\n---\nTest.\n"
     )
+    (repo / "docs/specs").mkdir(parents=True)
+    (repo / "docs/specs/earlier.md").write_text("# earlier\n")
     commit_all(repo)
     local_tmp = repo / "tmp"
     local_tmp.mkdir()
@@ -105,7 +107,8 @@ def test_codex_review_omits_checkout_skills_with_project_tmpdir(tmp_path, monkey
     (investigation / "status.json").write_text("{}")
 
     def review(argv, *, cwd, env, timeout, input):
-        assert (Path(cwd) / "repository/.agents/skills/test-skill/SKILL.md").is_file()
+        assert sorted(path.relative_to(cwd).as_posix() for path in Path(cwd).rglob("*")) == [
+            "adopted", "adopted/earlier.md", "drafts"]
         prompt = subprocess.check_output(
             [argv[0], "-c", "project_doc_max_bytes=0", "--disable", "plugins",
              "--disable", "apps", "debug", "prompt-input", input.decode()],

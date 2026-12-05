@@ -1,0 +1,11 @@
+{
+  "lane": "005940-1",
+  "worktree": "~/harness/investigate-bare-specs",
+  "contract": "contracts/005940-1.toml",
+  "contract_sha256": "4fc65b8595be5ace88dbad7e752d5142041ec91731c4c0a329cabacffdb9e7e0",
+  "base_commit": "85c0cb1a5716ed106323ca0eb462de1f88d85936",
+  "opened_at": "2026-12-05T02:37:32Z",
+  "row_id": "t-ah-20261205-005940",
+  "spec": "docs/specs/bare-specs.md",
+  "admitted": "5f064774a30acfb6e2ef50f7901ba3364eba1ac7"
+}

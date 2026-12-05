@@ -2,18 +2,20 @@
 """Run one investigation review in a fresh session of the provider the `bare` role is chosen on.
 
 scripts/investigate.py calls this in its own process: `investigation_prompt`
-builds what is sent, `copy_repository` makes the copy the reviewer reads and
-`check_investigation` runs the review on the `bare` choice it passes. The
-prompt is the "Investigation review" part of
-harness/barecheck/reference/check.md followed by the checklist of
-harness/barecheck/reference/checklist.md, the Spec writing rules and the current
-Spec with its lines numbered, sent in one fresh turn with an answer form of two
-lists, `findings` and `checked`.
+builds what is sent, `write_specs` fills the reviewer's working directory and
+`check_investigation` runs the review on the `bare` choice it passes.
+scripts/investigation_review.py gathers the Specs both take. The prompt is the
+"Investigation review" part of harness/barecheck/reference/check.md, for a
+doubting review followed by its "Doubting the premises" part, then the
+checklist of harness/barecheck/reference/checklist.md, the Spec writing rules,
+the lists of the files given, for a doubting review the findings of the earlier
+doubting ones, and the current Spec with its lines numbered, sent in one fresh
+turn with an answer form of two lists, `findings` and `checked`.
 
-The reviewer's working directory holds `repository`, the tracked files of one
-commit without `docs/`, `_dev/`, `AGENTS.md` and `CLAUDE.md` of the root and
-without git data. It lists, searches and reads that copy and searches and opens
-web pages; it writes nothing and reads no other file.
+The reviewer's working directory holds Specs and nothing else: `adopted`, the
+Specs adopted before the one under review, and `drafts`, those of the
+investigations that run beside it. It lists, searches and reads them and
+searches and opens web pages; it writes nothing and reads no other file.
 
 Claude runs the chosen model and effort, named by `--model` and `--effort`, with
 the owner's settings, MCP servers, instruction discovery and slash commands off
@@ -37,7 +39,6 @@ import os
 from pathlib import Path
 import subprocess
 import sys
-import tempfile
 import uuid
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -50,9 +51,6 @@ CHECKLIST = CHECK.with_name("checklist.md")
 TOOLS = ["Read", "Grep", "Glob", "WebSearch", "WebFetch"]
 # The reading tools are left to `dontAsk`, which keeps them to the working directory.
 ALLOWED_TOOLS = ["WebSearch", "WebFetch"]
-# What the copy of the repository lacks at its root.
-LEFT_OUT_DIRECTORIES = (b"docs/", b"_dev/")
-LEFT_OUT_FILES = (b"AGENTS.md", b"CLAUDE.md")
 
 
 def _object(**properties):
@@ -89,53 +87,44 @@ def checklist():
     return CHECKLIST.read_text(encoding="utf-8").strip()
 
 
-def investigation_prompt(spec, content, rules):
-    """The investigation review text, checklist, Spec rules and complete current
-    Spec, its lines numbered from 1."""
-    review = CHECK.read_text(encoding="utf-8").split("\n## Investigation review\n", 1)[1].strip() + "\n"
+def _part(text, heading):
+    """The part of check.md under `## HEADING`."""
+    return text.split(f"\n## {heading}\n", 1)[1].split("\n## ", 1)[0].strip() + "\n"
+
+
+def investigation_prompt(spec, content, rules, files, *, doubting=False, earlier=()):
+    """The investigation review text, checklist, Spec rules, the lists of FILES
+    (`{directory: [(name, content)]}`, each in the order it is listed) and the
+    complete current Spec, its lines numbered from 1. A doubting review also
+    holds the part that asks for doubts, and EARLIER, the sentences of the
+    findings of the doubting reviews before it."""
+    text = CHECK.read_text(encoding="utf-8")
+    review = _part(text, "Investigation review")
+    if doubting:
+        review += "\n" + _part(text, "Doubting the premises")
+
+    def listed(directory):
+        return "".join(f"- {directory}/{name}\n" for name, _ in files[directory]) or "(none)\n"
+
     return (review + "\n# The checklist\n\n" + checklist() + "\n\n# The Spec writing rules\n\n" + rules
-            + f"\n\n# The current Spec at {spec}\n\nEach line below begins with its number and a tab; the "
+            + "\n\n# The files of `adopted`, the one adopted last first\n\n" + listed("adopted")
+            + "\n# The files of `drafts`\n\n" + listed("drafts")
+            + ("\n# The findings of the earlier doubting reviews\n\n"
+               + "".join(f"- {sentence}\n" for sentence in earlier) if doubting and earlier else "")
+            + f"\n# The current Spec at {spec}\n\nEach line below begins with its number and a tab; the "
             "numbers are not part of the Spec.\n\n"
             + "".join(f"{number}\t{line}\n" for number, line in enumerate(content.splitlines(), 1)))
 
 
-def copy_repository(root, commit, destination):
-    """Write into DESTINATION the tracked files of COMMIT of the repository at
-    ROOT, without LEFT_OUT_* and without git data."""
-    destination = Path(destination)
-    destination.mkdir()
-    with tempfile.TemporaryDirectory(prefix="index-", dir=destination.parent.parent) as scratch:
-        env = {k: v for k, v in os.environ.items()
-               if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY")}
-        # An index of its own: the repository's is left as it is.
-        env["GIT_INDEX_FILE"] = str(Path(scratch) / "index")
-
-        def git(*args, input=None):
-            done = subprocess.run(["git", "-C", str(root), *args], env=env, input=input, capture_output=True,
-                                  check=False)
-            if done.returncode:
-                raise Failed(f"the copy of the repository cannot be made: git {args[0]} exited "
-                             f"{done.returncode}: {done.stderr.decode(errors='replace').strip()[-500:]}")
-            return done.stdout
-
-        git("read-tree", commit)
-        names = [name for name in git("ls-files", "-z").split(b"\0")
-                 if name and name not in LEFT_OUT_FILES and not name.startswith(LEFT_OUT_DIRECTORIES)]
-        git("checkout-index", "-z", "--stdin", f"--prefix={destination}{os.sep}",
-            input=b"".join(name + b"\0" for name in names))
-    _close_links(destination, [destination / os.fsdecode(name) for name in names])
-
-
-def _close_links(destination, paths):
-    """A symlink leading out of the copy becomes a file holding its target's
-    text, so nothing in the copy leads to another file of the disk."""
-    inside = os.path.realpath(destination)
-    # All judged before any is replaced, since one link may lead through another.
-    leaving = [(path, os.readlink(path)) for path in paths if path.is_symlink()
-               and not Path(os.path.realpath(path)).is_relative_to(inside)]
-    for path, target in leaving:
-        path.unlink()
-        path.write_bytes(os.fsencode(target))
+def write_specs(work, files):
+    """Write FILES, as `investigation_prompt` takes them, into WORK, the
+    reviewer's working directory: each directory, also when it holds none."""
+    for directory, entries in files.items():
+        place = Path(work) / directory
+        place.mkdir()
+        for name, content in entries:
+            with (place / name).open("xb") as stream:
+                stream.write(content)
 
 
 def argv(session, choice):

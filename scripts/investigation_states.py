@@ -17,6 +17,10 @@ directory and a record in `status.json` under `messages`, whose `state` is
 waiting, sending or ended; the watcher sends it. The main session is told only of
 one that did not arrive, and where its file is.
 
+A review reads the Spec, the adopted Specs, the drafts of the other
+investigations and the web, and no code (scripts/investigation_review.py,
+docs/specs/bare-specs.md).
+
 An investigation is started by `investigate.py start` or, split off from another
 on the owner's word in that one's tab, by `spin-off`. Its main session is the one
 `origin` gives: the session that ran `start`, and for a split-off one the main
@@ -142,8 +146,8 @@ def history(directory: Path) -> list[dict]:
 
 
 def last_completed(directory: Path, status: dict) -> tuple[str | None, list, str | None] | None:
-    """(the text's hash, the findings, the commit its copy was made from) of the
-    last completed review. A review from before the copy holds no commit."""
+    """(the text's hash, the findings, the hash over its prompt and files) of
+    the last completed review. A review from before that last hash holds none."""
     entries = history(directory)
     if not entries:
         return None
@@ -152,7 +156,7 @@ def last_completed(directory: Path, status: dict) -> tuple[str | None, list, str
     record = status.get("bare") or {}
     if digest is None and record.get("state") == "completed":
         digest = record.get("spec_sha256")  # Appended before entries held it.
-    return digest, found.get("findings") or [], found.get("commit")
+    return digest, found.get("findings") or [], found.get("given_sha256")
 
 
 def sentences(findings: list) -> list[str]:
@@ -184,14 +188,17 @@ def not_clean(directory: Path, status: dict, content: bytes) -> str | None:
     return None
 
 
-def main_moved(root: Path, commit: str | None) -> bool:
-    """Whether the selected main is another commit than the one a review read."""
-    if not commit:
-        return True
+def given_now(directory: Path, status: dict, content: bytes, digest: str | None) -> bool:
+    """Whether a review of this text started now would be given the prompt and
+    the files DIGEST is the hash of: the adopted Specs and drafts it would read
+    and what it would be asked. False when that cannot be told."""
+    if not digest:
+        return False
+    import investigation_review
     try:
-        return I.selected_main(root) != commit
-    except I.Refused:
-        return True
+        return investigation_review.given(directory, status["spec"], content).sha256 == digest
+    except Exception:
+        return False  # The review starts, and its attempts name what failed.
 
 
 def supervisor_rows():
@@ -353,7 +360,20 @@ def findings_steps(name: str, reviews: int) -> str:
              "whole Spec and changing every passage it touches. Ask the owner only where the answer changes what "
              "the owner gets; put an exclusion the owner decides into `## Non-goals`. Tell the owner briefly what "
              f"was found and changed, and run `{command} checking` again without asking whether to. With a question "
-             "for the owner, ask it, and run `checking` once it is answered and the Spec changed.")
+             "for the owner, ask it, and run `checking` once it is answered and the Spec holds every change the "
+             "answer asks for, which can be none.\n"
+             "Two kinds of finding are settled otherwise.\n"
+             "- A contradiction between your Spec and a draft (`drafts/`): unless the owner has already said which "
+             "of the two Specs changes, tell the owner of it, ask which, and change nothing for it before the "
+             "answer. When yours is to change, change it. When the draft is to change, the owner takes that to the "
+             "other investigation's tab, and you run `checking` once the draft has changed. When the two "
+             f"investigations are not linked (`python3 {SCRIPT} links --name {name}` shows it) and the owner has "
+             "not already said whether to link them, also ask that and, if so, which lands first. "
+             f"`python3 {SCRIPT} link --name {name} --with OTHER [--first WHO]` links them, OTHER being the other "
+             "investigation and WHO the one of the two that lands first; run it only on the owner's word.\n"
+             "- A doubt about a premise (`Doubt:`) is settled when the owner has said, before or after the review, "
+             "that the premise holds; the Spec then needs no change for it. Ask the owner about a doubt that "
+             "nothing the owner has said settles.")
     if reviews and not reviews % 10:
         return (f"{reviews} reviews have completed since the last one that found nothing, or since the "
                 "investigation began. Change nothing yet: tell the owner how many reviews there were and what "
@@ -672,7 +692,7 @@ def state(args, root: Path) -> dict:
         if event == "checking":
             review = last_completed(directory, status)
             if review is not None and review[0] == sha(content) and (
-                    not review[1] or not main_moved(root, review[2])):
+                    not review[1] or given_now(directory, status, content, review[2])):
                 return {"state": "unchanged", "note": "the last completed review read this text",
                         "findings": sentences(review[1])}
             if I.bare_running(status):
