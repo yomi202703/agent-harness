@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261202-180343",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Owner, 2026-12-05: 「あとideaとかfailureが古くなっているもの結構あると思うdropやdiscardしておいて」. Outdated: settled is no state any more (scripts/investigation_states.py refuses it; docs/specs/spec-form.md).",
+  "summary": "From docs/specs/settled.md: In the investigations run after this work lands, check that an owner's answer leaving a review's finding as it is leads the agent to set `settled` without editing the Spec, so that `/adopt` is not refused for a Spec that differs from the reviewed one; file each contradiction as a failure.",
+  "summary_date": "2026-12-02"
+}

@@ -1,0 +1,5 @@
+{
+  "input": "b8ebf704f5fc307e4935",
+  "answer": "Lane review, cycle 9. (1) handed_by: the owner's choice (2026-11-30) is to keep handed_by. Notices of an adoption refused before admission go to the session that ran /adopt, found from the ancestry investigate.py adopt records. The departure from item 6 is accepted (f-ah-20261129-233459) and is not raised again. (2) Fix what it exposes, round 9's outside finding: identify/bound_session raises ValueError when the binding is ambiguous or identity_pending, and the refusal path calls handed_by again, so serve exits 1 and replays the request on every start. A request whose sender cannot be identified must still be refused (with no session to notify, or to the owner), never end serve, and must not be replayed. (3) No other loop: acceptance passes, and the other outside findings differ each round; keep fixing them.",
+  "closed_at": "2026-11-30T11:49:13.830310+09:00"
+}

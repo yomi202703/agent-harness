@@ -1,0 +1,5 @@
+{
+  "input": "6ebcdcc3d8d0b699cf2e",
+  "answer": "Rerun read-pr. The failure was a transient network error reaching api.github.com; gh api for PR #613 answers now.",
+  "closed_at": "2026-12-03T08:43:05.173441+09:00"
+}

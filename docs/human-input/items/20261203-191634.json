@@ -1,0 +1,35 @@
+{
+  "id": "5b1cc658aa7e6e69570c",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261201-225709"
+  ],
+  "lane": "225709-1",
+  "decision": "Step follow-main of lane 225709-1 ended with exit status 6: /opt/homebrew/opt/python@3.14/bin/python3.14 ~/harness/agent-harness/harness/farm/follow.py follow-main --repo ~/harness/agent-harness --lane 225709-1\nIts output ends:\n\nIts error output ends:\nrow-material: t-ah-20261201-225709: kept ~/harness/investigate-formal-spec (open by a running process (pid 13351)); remove it with: /opt/homebrew/opt/python@3.14/bin/python3.14 ~/harness/agent-harness/harness/farm/row_material.py retry --repo ~/harness/agent-harness\nrow-material: t-ah-20261201-225709: removed ~/harness/agent-harness/_dev/explore/formal-spec\nfollow: 225709-1 was not finished:\n  ~/harness/investigate-formal-spec: open by a running process (pid 13351)\n\nAnswering runs the step again; or drop the row.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id 5b1cc658aa7e6e69570c --text W`.",
+  "evidence": {
+    "kind": "step-failed",
+    "resume": "step",
+    "entry": 603,
+    "step": "follow-main",
+    "argv": [
+      "/opt/homebrew/opt/python@3.14/bin/python3.14",
+      "~/harness/agent-harness/harness/farm/follow.py",
+      "follow-main",
+      "--repo",
+      "~/harness/agent-harness",
+      "--lane",
+      "225709-1"
+    ],
+    "exit_code": 6,
+    "output_file": "~/.local/state/agent-harness/supervisor/step-603",
+    "error_file": "~/.local/state/agent-harness/supervisor/step-603.err",
+    "stdout": "",
+    "stderr": "row-material: t-ah-20261201-225709: kept ~/harness/investigate-formal-spec (open by a running process (pid 13351)); remove it with: /opt/homebrew/opt/python@3.14/bin/python3.14 ~/harness/agent-harness/harness/farm/row_material.py retry --repo ~/harness/agent-harness\nrow-material: t-ah-20261201-225709: removed ~/harness/agent-harness/_dev/explore/formal-spec\nfollow: 225709-1 was not finished:\n  ~/harness/investigate-formal-spec: open by a running process (pid 13351)\n",
+    "rows": []
+  },
+  "created_at": "2026-12-03T19:16:34.705586+09:00",
+  "origin_writer": true,
+  "session": "dbd2349a-db04-4d96-93c6-16eba676da32",
+  "runtime": "claude"
+}

@@ -1,0 +1,33 @@
+{
+  "id": "62ca109601a0dd93e822",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261201-142633"
+  ],
+  "lane": "142633-1",
+  "decision": "Step landing of lane 142633-1 ended with exit status 6: bash ~/harness/agent-harness/harness/farm/integrate.sh 142633-1 --repo ~/harness/agent-harness\nIts output ends:\nCLOSE-LANE-OK 142633-1 closed_at=2026-12-03T11:11:07Z (no record written) worktree removed: ~/harness/investigate-main-guard branch deleted: lane/142633-1\n\nIts error output ends:\nss --registry ~/harness/agent-harness --claude-project-only\nrow-material: t-ah-20261201-142633: kept 142633-1 (142633-1: /opt/homebrew/opt/python@3.14/bin/python3.14 ~/harness/agent-harness/harness/farm/close_lane.py 142633-1 --repo ~/harness/agent-harness --after-merge --target main); remove it with: /opt/homebrew/opt/python@3.14/bin/python3.14 ~/harness/agent-harness/harness/farm/row_material.py retry --repo ~/harness/agent-harness\nrow-material: t-ah-20261201-142633: removed /tmp/claude-501/-private-var-folders-1t-12j9b68s5tj28wbq7wd-6fm80000gn-T-investigate-bare-f7ad6ab11af94e9e99b6d30abe0d966c-claude\nrow-material: t-ah-20261201-142633: removed ~/harness/agent-harness/_dev/explore/main-guard\nintegrate: 142633-1 was not finished:\n  142633-1: 142633-1: /opt/homebrew/opt/python@3.14/bin/python3.14 ~/harness/agent-harness/harness/farm/close_lane.py 142633-1 --repo ~/harness/agent-harness --after-merge --target main\n\nAnswering runs the step again; or drop the row.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id 62ca109601a0dd93e822 --text W`.",
+  "evidence": {
+    "kind": "step-failed",
+    "resume": "step",
+    "entry": 629,
+    "step": "landing",
+    "argv": [
+      "bash",
+      "~/harness/agent-harness/harness/farm/integrate.sh",
+      "142633-1",
+      "--repo",
+      "~/harness/agent-harness"
+    ],
+    "exit_code": 6,
+    "output_file": "~/.local/state/agent-harness/supervisor/step-629",
+    "error_file": "~/.local/state/agent-harness/supervisor/step-629.err",
+    "stdout": "CLOSE-LANE-OK 142633-1 closed_at=2026-12-03T11:11:07Z (no record written) worktree removed: ~/harness/investigate-main-guard branch deleted: lane/142633-1\n",
+    "stderr": "ss --registry ~/harness/agent-harness --claude-project-only\nrow-material: t-ah-20261201-142633: kept 142633-1 (142633-1: /opt/homebrew/opt/python@3.14/bin/python3.14 ~/harness/agent-harness/harness/farm/close_lane.py 142633-1 --repo ~/harness/agent-harness --after-merge --target main); remove it with: /opt/homebrew/opt/python@3.14/bin/python3.14 ~/harness/agent-harness/harness/farm/row_material.py retry --repo ~/harness/agent-harness\nrow-material: t-ah-20261201-142633: removed /tmp/claude-501/-private-var-folders-1t-12j9b68s5tj28wbq7wd-6fm80000gn-T-investigate-bare-f7ad6ab11af94e9e99b6d30abe0d966c-claude\nrow-material: t-ah-20261201-142633: removed ~/harness/agent-harness/_dev/explore/main-guard\nintegrate: 142633-1 was not finished:\n  142633-1: 142633-1: /opt/homebrew/opt/python@3.14/bin/python3.14 ~/harness/agent-harness/harness/farm/close_lane.py 142633-1 --repo ~/harness/agent-harness --after-merge --target main\n",
+    "rows": []
+  },
+  "created_at": "2026-12-03T20:12:01.454847+09:00",
+  "origin_writer": true,
+  "session": "dbd2349a-db04-4d96-93c6-16eba676da32",
+  "runtime": "claude"
+}

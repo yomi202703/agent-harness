@@ -1,0 +1,26 @@
+{
+  "id": "de3eb4721263a0bdd4de",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261124-171211"
+  ],
+  "lane": "171211-1",
+  "decision": "--rejoin-main requires the last round to have exited 0, without --resume\nThe lane is stopped until this item is answered; the answer starts its next round in the same round directory, and that round's workers are told this stop and the answer.",
+  "evidence": {
+    "exit_code": 2,
+    "stop_state": null,
+    "refusal": {
+      "id": "herdr-ops:round",
+      "error": {
+        "code": "round_rejoin",
+        "message": "--rejoin-main requires the last round to have exited 0, without --resume",
+        "stop_state": "terminal"
+      }
+    }
+  },
+  "created_at": "2026-12-01T22:51:30.619293+09:00",
+  "origin_writer": true,
+  "session": "dbd2349a-db04-4d96-93c6-16eba676da32",
+  "runtime": "claude"
+}

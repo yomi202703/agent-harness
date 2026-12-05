@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261129-173805",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Owner, 2026-12-05: 「あとideaとかfailureが古くなっているもの結構あると思うdropやdiscardしておいて」. Outdated: the owner no longer adopts with /adopt NAME; the adoption follows the state approved of the named investigation (docs/specs/spec-form.md).",
+  "summary": "From docs/specs/farm-rebuild.md: Settle which repository an `/adopt NAME` names when the session that receives it is not that repository's main session: today, and after item 3, that session chooses the repository, nothing checks which session received `/adopt`, and an investigation name is distinct only within one repository, so a name in use in two repositories could adopt the other one's Spec (t-ah-20261119-145124).",
+  "summary_date": "2026-11-29"
+}

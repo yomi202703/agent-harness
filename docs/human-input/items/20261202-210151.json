@@ -1,0 +1,36 @@
+{
+  "id": "78ad40724c9820824e7d",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261202-045504"
+  ],
+  "lane": "045504-1",
+  "decision": "Step read-pr of lane 045504-1 ended with exit status 1: /opt/homebrew/opt/python@3.14/bin/python3.14 ~/harness/agent-harness/harness/farm/follow.py read-pr --repo ~/harness/agent-harness --lane 045504-1 --judged fa2d136f80729052fe552c9667f0934fcc18b7c8\nIts output ends:\n\nIts error output ends:\nain\n    print(json.dumps(read_pr(repo, args.lane, args.judged)))\n                     ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"~/harness/agent-harness/harness/farm/follow.py\", line 48, in read_pr\n    pr = integrate.hosting(repo, config).read_pr(journal[\"number\"])\n  File \"~/harness/agent-harness/harness/farm/integrate.py\", line 493, in read_pr\n    return self.form(gh_read(self.repo, 'api', f\"repos/{self.repository}/pulls/{number}\"))\n                     ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"~/harness/agent-harness/harness/farm/integrate.py\", line 446, in gh_read\n    return gh_json(repo, *argv)\n  File \"~/harness/agent-harness/harness/farm/integrate.py\", line 432, in gh_json\n    raise GhError(f\"gh {' '.join(argv)}: {result.stderr.strip()}\", result.stderr)\nfollow_integrate.GhError: gh api repos/yomi202703/agent-harness/pulls/585: error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com\n\nAnswering runs the step again; or drop the row.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id 78ad40724c9820824e7d --text W`.",
+  "evidence": {
+    "kind": "step-failed",
+    "resume": "step",
+    "entry": 121,
+    "step": "read-pr",
+    "argv": [
+      "/opt/homebrew/opt/python@3.14/bin/python3.14",
+      "~/harness/agent-harness/harness/farm/follow.py",
+      "read-pr",
+      "--repo",
+      "~/harness/agent-harness",
+      "--lane",
+      "045504-1",
+      "--judged",
+      "fa2d136f80729052fe552c9667f0934fcc18b7c8"
+    ],
+    "exit_code": 1,
+    "output_file": "~/.local/state/agent-harness/supervisor/step-121",
+    "error_file": "~/.local/state/agent-harness/supervisor/step-121.err",
+    "stdout": "",
+    "stderr": "ain\n    print(json.dumps(read_pr(repo, args.lane, args.judged)))\n                     ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"~/harness/agent-harness/harness/farm/follow.py\", line 48, in read_pr\n    pr = integrate.hosting(repo, config).read_pr(journal[\"number\"])\n  File \"~/harness/agent-harness/harness/farm/integrate.py\", line 493, in read_pr\n    return self.form(gh_read(self.repo, 'api', f\"repos/{self.repository}/pulls/{number}\"))\n                     ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"~/harness/agent-harness/harness/farm/integrate.py\", line 446, in gh_read\n    return gh_json(repo, *argv)\n  File \"~/harness/agent-harness/harness/farm/integrate.py\", line 432, in gh_json\n    raise GhError(f\"gh {' '.join(argv)}: {result.stderr.strip()}\", result.stderr)\nfollow_integrate.GhError: gh api repos/yomi202703/agent-harness/pulls/585: error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com\n"
+  },
+  "created_at": "2026-12-02T21:01:51.927374+09:00",
+  "origin_writer": true,
+  "session": "dbd2349a-db04-4d96-93c6-16eba676da32",
+  "runtime": "claude"
+}

@@ -1,0 +1,5 @@
+{
+  "input": "c7c3a28e493ae17e7ff2",
+  "answer": "Lane review, cycle 21. The owner's choice (2026-11-30): land the lane and leave compounded-failure edge cases for later. Acceptance has passed since round 10. From now on an outside finding that needs two failures to coincide (a step that wrote no exit status whose rerun also wrote none; a launch-id write that failed; serve ending while it held a taken request; two notices to one session within one waiter poll) is not fixed in this lane. Record each one in the Execution notes under 'Left for later' with its file:line and one sentence, and close it citing this answer. This covers rounds 19-21's findings: farm.py:1282 rerun without brief_answer, farm.py:1295 then_rows lost on a second missing exit status, lock_watch.py:49 taken answer requests, supervisor.py:2700 one notice replacing another. Fix only a finding that breaks the normal path (one failure at a time, or none). Earlier rulings (HERDR_ENV, handed_by without strict refusal, no fetch in a round) stand.",
+  "closed_at": "2026-11-30T15:42:06.788577+09:00"
+}

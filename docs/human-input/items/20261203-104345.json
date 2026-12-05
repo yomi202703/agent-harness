@@ -1,0 +1,35 @@
+{
+  "id": "3860f4ca26c562d42857",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261129-002752"
+  ],
+  "lane": "002752-1",
+  "decision": "Step follow-main of lane 002752-1 ended with exit status 6: /opt/homebrew/opt/python@3.14/bin/python3.14 ~/harness/agent-harness/harness/farm/follow.py follow-main --repo ~/harness/agent-harness --lane 002752-1\nIts output ends:\nCLOSE-LANE-OK 002752-1 closed_at=2026-12-03T01:17:41Z (no record written) worktree removed: ~/harness/investigate-model-choice branch deleted: lane/002752-1\n\nIts error output ends:\nounds/002752-1/round-9\nrow-material: t-ah-20261129-002752: kept ~/harness/agent-harness/_dev/farm/rounds/002752-1 (open by a running process (pid 19758)); remove it with: /opt/homebrew/opt/python@3.14/bin/python3.14 ~/harness/agent-harness/harness/farm/row_material.py retry --repo ~/harness/agent-harness\nrow-material: t-ah-20261129-002752: kept ~/harness/agent-harness/_dev/farm/rounds/002752-1/round-6 (open by a running process (pid 19758)); remove it with: /opt/homebrew/opt/python@3.14/bin/python3.14 ~/harness/agent-harness/harness/farm/row_material.py retry --repo ~/harness/agent-harness\nrow-material: t-ah-20261129-002752: removed ~/harness/agent-harness/_dev/explore/model-choice\nfollow: 002752-1 was not finished:\n  ~/harness/agent-harness/_dev/farm/rounds/002752-1: open by a running process (pid 19758)\n  ~/harness/agent-harness/_dev/farm/rounds/002752-1/round-6: open by a running process (pid 19758)\n\nAnswering runs the step again; or drop the row.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id 3860f4ca26c562d42857 --text W`.",
+  "evidence": {
+    "kind": "step-failed",
+    "resume": "step",
+    "entry": 425,
+    "step": "follow-main",
+    "argv": [
+      "/opt/homebrew/opt/python@3.14/bin/python3.14",
+      "~/harness/agent-harness/harness/farm/follow.py",
+      "follow-main",
+      "--repo",
+      "~/harness/agent-harness",
+      "--lane",
+      "002752-1"
+    ],
+    "exit_code": 6,
+    "output_file": "~/.local/state/agent-harness/supervisor/step-425",
+    "error_file": "~/.local/state/agent-harness/supervisor/step-425.err",
+    "stdout": "CLOSE-LANE-OK 002752-1 closed_at=2026-12-03T01:17:41Z (no record written) worktree removed: ~/harness/investigate-model-choice branch deleted: lane/002752-1\n",
+    "stderr": "ounds/002752-1/round-9\nrow-material: t-ah-20261129-002752: kept ~/harness/agent-harness/_dev/farm/rounds/002752-1 (open by a running process (pid 19758)); remove it with: /opt/homebrew/opt/python@3.14/bin/python3.14 ~/harness/agent-harness/harness/farm/row_material.py retry --repo ~/harness/agent-harness\nrow-material: t-ah-20261129-002752: kept ~/harness/agent-harness/_dev/farm/rounds/002752-1/round-6 (open by a running process (pid 19758)); remove it with: /opt/homebrew/opt/python@3.14/bin/python3.14 ~/harness/agent-harness/harness/farm/row_material.py retry --repo ~/harness/agent-harness\nrow-material: t-ah-20261129-002752: removed ~/harness/agent-harness/_dev/explore/model-choice\nfollow: 002752-1 was not finished:\n  ~/harness/agent-harness/_dev/farm/rounds/002752-1: open by a running process (pid 19758)\n  ~/harness/agent-harness/_dev/farm/rounds/002752-1/round-6: open by a running process (pid 19758)\n",
+    "rows": []
+  },
+  "created_at": "2026-12-03T10:43:45.866407+09:00",
+  "origin_writer": true,
+  "session": "dbd2349a-db04-4d96-93c6-16eba676da32",
+  "runtime": "claude"
+}

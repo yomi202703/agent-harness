@@ -1,0 +1,11 @@
+{
+  "lane": "012131-1",
+  "worktree": "~/harness/investigate-multi-spec",
+  "contract": "contracts/012131-1.toml",
+  "contract_sha256": "7e6fbcc970ce651b8dfeaf10628c6e6c11e09666b529aad5ef5eef7584fe62c4",
+  "base_commit": "fa2d136f80729052fe552c9667f0934fcc18b7c8",
+  "opened_at": "2026-12-02T09:52:25Z",
+  "row_id": "t-ah-20261127-012131",
+  "spec": "docs/specs/multi-spec.md",
+  "admitted": "5f2c4a9cc53a2db60937aa69490d638eb4e6847f"
+}

@@ -1,0 +1,5 @@
+{
+  "input": "15ec33fc784adfe18a89",
+  "answer": "Lane review: no loop; the outside findings differ each round and shrink (11, 4, 1), and nothing raised in round 1 returns. Keep going: fix round 3's finding. Acceptance failed in all three rounds only on main's two red checks. The two checks that failed identically on main (check_decision_records on r-ah-20261129-143327, check_superseded_citations on d-ah-20261018-042132 citations) pass on main since merge 90c997c2c (red-main, lane 174152-1). Merge main 90c997c2c into the lane and rerun acceptance; do not fix those two in the lane.",
+  "closed_at": "2026-11-29T22:47:04.988057+09:00"
+}
