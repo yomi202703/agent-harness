@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261205-104408",
+  "question": "What does a review make of a conflict between the Spec it reviews and the draft of another investigation that runs in the repository?",
+  "choice": "A finding like any other. A review runs again on an unchanged Spec when the Specs it is given have changed, so a conflict that the other draft has removed is gone from the next review.",
+  "rejected": [
+    "told apart from the findings and not holding back the adoption, as decided earlier the same day - the owner sees nothing that tells such remarks apart from findings, and two investigations are not to drift apart"
+  ],
+  "unknown-then": "How long a Spec waits for a conflict that only the other investigation's draft can remove.",
+  "retrigger": "An investigation stands still because of a draft that nobody is working on.",
+  "confirmation": "UNKNOWN until the work of investigation bare-specs lands; then the review's answer has one list for all it finds",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 in the investigation bare-specs 「疑いも指摘では？今表現が違うだけで、別に2つを分けるものなどないと思うけど」, said of the separate list that held the doubts and the conflicts with drafts, and 「草案を見せるつまりinvestigateどうしの乖離をなくすのが目的でもある」; note=that the words cover the conflicts with drafts too is the agent's reading, told to the owner; kind=owner-choice"
+}
