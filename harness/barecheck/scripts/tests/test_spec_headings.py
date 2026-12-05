@@ -9,7 +9,7 @@ ROOT = next(parent for parent in Path(__file__).resolve().parents if (parent / "
 sys.path.insert(0, str(ROOT / "scripts"))
 import todo_v3
 
-SPEC = ("# example\n\n## Aim\n\n## Scope\n\nx\n\n## Judged by the owner\n\nlook\n\n## Preconditions\n\n"
+SPEC = ("# example\n\n## Aim\n\n## Scope\n\nx\n\n## Verification\n\n- Owner: look\n\n## Preconditions\n\n"
         "## Constraints\n\n## Non-goals\n\n## Follow-ups\n\n- later\n")
 
 

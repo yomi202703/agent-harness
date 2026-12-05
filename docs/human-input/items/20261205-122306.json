@@ -1,0 +1,26 @@
+{
+  "id": "df2c5d89238e7ddb9003",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261205-003116"
+  ],
+  "lane": "003116-1",
+  "decision": "The writer of round 1 of lane 003116-1 rests: it has not been seen working for 10 s and the round has accepted no report of it. Pane w25:p18, status idle.\nIts screen is saved at ~/harness/agent-harness/_dev/farm/rounds/003116-1/round-1/screens/2-3e0389a3d0814551bda1a33083a7885e.txt.\nIts last status line: blocked: usage limit reached; items 1-8, 10, 11 committed on lane/003116-1 except item 6's refusal in lane_agent.amended_text; remaining: that refusal, item 9 (kept.py/lane_stage.py texts), Execution notes, report\nThe round is still waiting for this worker. This item is withdrawn by itself when the worker goes on; an answer is sent to this same worker.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id df2c5d89238e7ddb9003 --text W`.",
+  "evidence": {
+    "kind": "worker-rest",
+    "run": "~/harness/agent-harness/_dev/farm/rounds/003116-1/round-1",
+    "attempt": "3e0389a3d0814551bda1a33083a7885e",
+    "round": 1,
+    "role": "writer",
+    "pane": "w25:p18",
+    "episode": 1,
+    "status": "idle",
+    "screen": "~/harness/agent-harness/_dev/farm/rounds/003116-1/round-1/screens/2-3e0389a3d0814551bda1a33083a7885e.txt",
+    "line": "blocked: usage limit reached; items 1-8, 10, 11 committed on lane/003116-1 except item 6's refusal in lane_agent.amended_text; remaining: that refusal, item 9 (kept.py/lane_stage.py texts), Execution notes, report"
+  },
+  "created_at": "2026-12-05T12:23:06.358622+09:00",
+  "origin_writer": true,
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude"
+}

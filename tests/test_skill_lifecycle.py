@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from git_fixtures import git_environment
+from git_fixtures import MARK, configure, git_environment, unmarked
 
 # The evidence runner collects registered guards only; this fixture module has
 # no guards of its own and is therefore loaded explicitly by path.
@@ -29,7 +29,8 @@ class SkillLifecycleTests(unittest.TestCase):
         fixture.setUp()
         self.addCleanup(fixture.tearDown)
         self.repo, self.home, self.state = fixture.repo, fixture.home, fixture.state
-        env = git_environment(fixture.root.parent)
+        # harnessctl.py removes the mark as it starts; `audit` puts it back.
+        env = unmarked(git_environment(fixture.root.parent))
         env['GIT_CONFIG_GLOBAL'] = os.environ['GIT_CONFIG_GLOBAL']
         self.enterContext(mock.patch.dict(os.environ, env, clear=True))
         registry = self.repo / "registry.toml"
@@ -38,13 +39,19 @@ class SkillLifecycleTests(unittest.TestCase):
                             f'[targets.pi]\nroot = "{self.home}/.pi/agent/skills"\n'
                             '[inventory_roots]')
         registry.write_text(text)
-        subprocess.run(['git', 'init', '-q', str(self.repo)], check=True)
+        subprocess.run(['git', 'init', '-q', str(self.repo)], check=True, env=unmarked())
+        configure(self.repo)
         for name in ('skillctl.py', 'skill_policy.py', 'skill_identity.py', 'check_skill_policy.py', 'check_skill_lifecycle.py', 'harnessctl.py'):
             shutil.copy(fixtures.SCRIPTS / name, self.repo / 'scripts' / name)
         self.manager = fixtures.harnessctl.HarnessManager(self.repo, self.home, self.state)
 
     def install(self):
         return self.manager.install(replace=True, retire_legacy=True, dry_run=False)
+
+    def audit(self):
+        # check_skill_lifecycle.py keeps the mark.
+        with mock.patch.dict(os.environ, {MARK: '1'}):
+            return lifecycle.check(self.manager.skills, live=True)
 
     def create(self, name):
         path = self.repo / 'skills' / name
@@ -80,7 +87,7 @@ class SkillLifecycleTests(unittest.TestCase):
         self.assertEqual(notes.read_bytes(), b'foreign owner content')
         shutil.rmtree(foreign)
         self.install()
-        self.assertEqual(lifecycle.check(self.manager.skills, live=True), [])
+        self.assertEqual(self.audit(), [])
 
     def test_empty_foreign_entry_of_another_skill_does_not_block_a_switch(self):
         self.install()
@@ -91,7 +98,7 @@ class SkillLifecycleTests(unittest.TestCase):
         other.mkdir()
         self.manager.set_skill_enabled('demo', False)
         self.manager.set_skill_enabled('demo', True)
-        self.assertEqual(lifecycle.check(self.manager.skills, live=True), [])
+        self.assertEqual(self.audit(), [])
 
 
 if __name__ == "__main__":

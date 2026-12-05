@@ -4,7 +4,7 @@
 
 ## Scope
 
-## Judged by the owner
+## Verification
 
 ## Preconditions
 

@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 
+from git_fixtures import reached_without_mark
 from test_pr_landing import commit, git, write
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,6 +56,7 @@ class World:
         monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(self.config))
         monkeypatch.setenv("CLAUDE_CODE_TMPDIR", str(self.claude_tmp))
         monkeypatch.setenv("HERDR_OPS_RUNS_ROOT", str(self.runs))
+        reached_without_mark(monkeypatch)  # row_material.py removes the mark as it starts.
         self.material = load()
         self.held = []
         monkeypatch.setattr(self.material, "lsof_listing", lambda: (list(self.held), ""))

@@ -16,6 +16,7 @@ from pathlib import Path
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 
 LIMIT_EACH_S = 600
@@ -23,6 +24,8 @@ LIMIT_ALL_S = 1800
 OUTPUT_CAP = 4000
 COPY = Path("_dev/explore/lane-tests")
 REFERENCES = Path("_dev/explore/references")
+ROOT = Path(__file__).resolve().parents[3]
+GUARD = Path("harness/git-guard")
 
 
 def directory(main: Path, name: str) -> Path:
@@ -80,6 +83,27 @@ def digest(main: Path, name: str) -> str:
 def environment() -> dict:
     return {k: v for k, v in os.environ.items()
             if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "AGENT_HARNESS_GIT_GUARD")}
+
+
+def earlier_spec(worktree: Path, name: str) -> bool:
+    """Whether the lane's Spec is an earlier Spec, one without
+    `## Verification` (docs/specs/real-env-tests.md)."""
+    if str(ROOT / "scripts") not in sys.path:
+        sys.path.append(str(ROOT / "scripts"))
+    import todo_v3
+    return not todo_v3.has_verification(git(worktree, "show", f"HEAD:docs/specs/{name}.md"))
+
+
+def session_environment(worktree: Path) -> dict:
+    """What a lane test runs in: an agent session's environment, with the mark
+    and with the guard of the lane's worktree, or else of this checkout, as the
+    first git on PATH (docs/specs/real-env-tests.md item 5)."""
+    own = Path(worktree).resolve() / GUARD
+    guard = own if os.access(own / "git", os.X_OK) else ROOT / GUARD
+    found = environment()
+    found["AGENT_HARNESS_GIT_GUARD"] = "1"
+    found["PATH"] = os.pathsep.join([str(guard), found.get("PATH", os.defpath)])
+    return found
 
 
 def git(worktree: Path, *args: str) -> str:
@@ -143,12 +167,12 @@ def end_group(process: subprocess.Popen) -> None:
             continue
 
 
-def run_one(test: dict, worktree: Path) -> dict:
+def run_one(test: dict, worktree: Path, env: dict) -> dict:
     result = {k: test[k] for k in ("id", "ground", "expected", "command")}
     with tempfile.TemporaryFile() as output:
         process = subprocess.Popen(test["command"], shell=True, cwd=worktree, stdin=subprocess.DEVNULL,
                                    stdout=output, stderr=subprocess.STDOUT, start_new_session=True,
-                                   env=environment())
+                                   env=env)
         why = ""
         try:
             code = process.wait(timeout=test["limit_seconds"])
@@ -177,12 +201,13 @@ def run(main: Path, name: str, worktree: Path) -> list[dict]:
         raise ValueError("; ".join(problems))
     worktree = Path(worktree)
     restore(worktree)
+    earlier = earlier_spec(worktree, name)
     place(directory(main, name), worktree / COPY)
     place_references(main, name, worktree)
     results = []
     for test in tests:
         try:
-            results.append(run_one(test, worktree))
+            results.append(run_one(test, worktree, environment() if earlier else session_environment(worktree)))
         finally:
             restore(worktree)
     return results

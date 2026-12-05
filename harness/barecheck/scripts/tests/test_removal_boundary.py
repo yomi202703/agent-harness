@@ -10,19 +10,27 @@ ROOT = next(parent for parent in Path(__file__).resolve().parents if (parent / "
 sys.path[:0] = [str(ROOT / part) for part in ("scripts", "harness/farm")]
 import investigate
 import row_material
+from git_fixtures import configure, reached_without_mark, unmarked
 
 # Rendering the reviewed Spec runs Git; only the review launch is replaced.
 REAL_POPEN = subprocess.Popen
 
 
+@pytest.fixture(autouse=True)
+def without_mark(monkeypatch):
+    # investigate.py and row_material.py remove the mark as they start.
+    reached_without_mark(monkeypatch)
+
+
 @pytest.fixture
 def investigation(tmp_path, monkeypatch):
     repo = tmp_path / "repo"
-    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run(["git", "init", "-q", str(repo)], check=True, env=unmarked())
+    configure(repo)
     worktree = tmp_path / "worktree"
     spec = worktree / "docs/specs/example.md"
     spec.parent.mkdir(parents=True)
-    spec.write_text("# example\n\n## Aim\n\n## Scope\n\nx\n\n## Judged by the owner\n\n## Preconditions\n\n"
+    spec.write_text("# example\n\n## Aim\n\n## Scope\n\nx\n\n## Verification\n\n- Test: x\n\n## Preconditions\n\n"
                     "## Constraints\n\n## Non-goals\n\n## Follow-ups\n")
     directory = repo / "_dev/explore/example"
     directory.mkdir(parents=True)

@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from git_fixtures import configure, unmarked
 # Sibling guards are imported by name, also under --import-mode=importlib.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_supervisor import engine, session, ROOT, HERDR_PIN_STATUS, herdr_pin  # noqa: F401
@@ -83,7 +84,7 @@ def test_whoami_never_confirms_a_notice_or_changes_the_registry(engine, tmp_path
 
 def git(root, *args):
     return subprocess.run(['git', '-C', str(root), *args], check=True,
-                          capture_output=True, text=True).stdout.strip()
+                          capture_output=True, text=True, env=unmarked()).stdout.strip()
 
 
 @pytest.mark.parametrize('role,number,offset', [('writer', 1, 0), ('reviewer', 1, 0),
@@ -95,6 +96,7 @@ def test_round_passes_metadata_through_real_spawn_ledger(tmp_path, monkeypatch, 
     git(root, 'init', '-b', 'main')
     git(root, 'config', 'user.name', 'Fixture')
     git(root, 'config', 'user.email', 'fixture@example.invalid')
+    configure(root)
     (root / 'seed').write_text('fixture')
     git(root, 'add', '.')
     git(root, 'commit', '-m', 'Fixture')

@@ -13,11 +13,13 @@ import pytest
 import _common
 import cleanup
 import scratch
+from git_fixtures import configure, unmarked
 
 
 def git_repo(path: Path) -> Path:
     path.mkdir()
-    subprocess.run(["git", "init", "-q", str(path)], check=True)
+    subprocess.run(["git", "init", "-q", str(path)], check=True, env=unmarked())
+    configure(path)
     return path.resolve()
 
 

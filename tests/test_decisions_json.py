@@ -12,6 +12,7 @@ import sys
 
 import pytest
 
+from git_fixtures import reached_without_mark, unmarked
 ROOT = Path(__file__).resolve().parents[1]
 TOOL = ROOT / "scripts/new_decision.py"
 sys.path.insert(0, str(ROOT / "harness/farm"))
@@ -33,12 +34,12 @@ UNIT = """# d-ah-20261101-000001
 """
 
 
-def run(repo, *argv, input=None):
-    return subprocess.run(argv, cwd=repo, input=input, text=True, capture_output=True)
+def run(repo, *argv, input=None, env=None):
+    return subprocess.run(argv, cwd=repo, input=input, text=True, capture_output=True, env=env)
 
 
 def git(repo, *args):
-    p = run(repo, "git", *args)
+    p = run(repo, "git", *args, env=unmarked())
     assert p.returncode == 0, p.stdout + p.stderr
     return p.stdout.strip()
 
@@ -176,7 +177,7 @@ def test_new_relation_carries_description_and_supersedes_extent(repo):
     assert "'extent'" in failed.stderr
 
 
-def test_admission_markdown_unit_counts_unchanged_when_migrated(repo):
+def test_admission_markdown_unit_counts_unchanged_when_migrated(repo, monkeypatch):
     import integrate
     path = "docs/decisions/units/d-ah-20261101-000001.md"
     (repo / path).write_text(UNIT)
@@ -187,6 +188,7 @@ def test_admission_markdown_unit_counts_unchanged_when_migrated(repo):
     git(repo, "add", "-A")
     git(repo, "commit", "-qm", "migrate")
     head = git(repo, "rev-parse", "HEAD")
+    reached_without_mark(monkeypatch)  # integrate.py removes the mark as it starts.
     assert integrate.migrated_unit(repo, admitted, head, path)
     json_path = repo / Path(path).with_suffix(".json")
     json_path.write_text(json_path.read_text().replace("One JSON file.", "Something else."))

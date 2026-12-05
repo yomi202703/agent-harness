@@ -9,7 +9,7 @@ import pytest
 
 ROOT = next(path for path in Path(__file__).resolve().parents if (path / "AGENTS.md").is_file())
 sys.path.insert(0, str(ROOT / "tests"))
-from git_fixtures import isolate_git
+from git_fixtures import isolate_git, reached_without_mark
 from test_pr_landing import commit, git, load_integrate, write
 
 import open_pr
@@ -38,6 +38,7 @@ def local_repo(monkeypatch, tmp_path):
 
 
 def test_dropped_row_closes_local_pr_with_worktree_held(local_repo, monkeypatch, tmp_path):
+    reached_without_mark(monkeypatch)  # integrate.py and row_material.py remove the mark as they start.
     repo, config = local_repo
     write(repo, "docs/rows/20261120-100000.json", json.dumps(dict(id=ROW, status="idea")))
     base = commit(repo)
@@ -78,6 +79,7 @@ def test_dropped_row_closes_local_pr_with_worktree_held(local_repo, monkeypatch,
 
 
 def test_foreign_claude_project_leaves_landed_cleanup_free(local_repo, monkeypatch, tmp_path):
+    reached_without_mark(monkeypatch)  # integrate.py and row_material.py remove the mark as they start.
     repo, _ = local_repo
     config = dict(service="github", repository="example/repo", remote="origin", main_branch="main")
     write(repo, ".agent-harness.json", json.dumps(config))
@@ -134,15 +136,17 @@ def test_foreign_claude_project_leaves_landed_cleanup_free(local_repo, monkeypat
     assert not git(repo, "ls-remote", "origin", f"refs/heads/{BRANCH}")
 
 
-def test_owner_merges_reviewed_non_record_local_session_pr(local_repo, tmp_path):
+def test_owner_merges_reviewed_non_record_local_session_pr(local_repo, monkeypatch, tmp_path):
     repo, _ = local_repo
     base = commit(repo)
     worktree = tmp_path / "session"
     git(repo, "worktree", "add", "-qb", "session/fix", str(worktree))
     write(worktree, "fix.py", "value = 1\n")
     head = commit(worktree)
-    open_pr.draft(worktree)
-    pr = open_pr.open_pr(worktree)
+    with monkeypatch.context() as script:
+        reached_without_mark(script)  # open_pr.py removes the mark as it starts.
+        open_pr.draft(worktree)
+        pr = open_pr.open_pr(worktree)
     assert git(repo, "rev-parse", "main") == base
     assert git(repo, "remote") == ""
 

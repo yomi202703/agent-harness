@@ -89,18 +89,23 @@ HERDR_OPS = ROOT / "harness/workers/scripts"
 SPEC_TEMPLATE = Path(__file__).with_name("investigation-spec.md")
 # The rules on what a Spec holds that no command keeps: `scripts/todo_v3.py`
 # checks the form of its headings and `render_spec` puts `## Constraints` in place.
-SPEC_RULES = """A section other than `## Scope` may be empty.
+SPEC_RULES = """A section other than `## Scope` and `## Verification` may be empty.
 `## Aim` says in a few sentences what the work is for and what will show, in
 use, that it got there.
 `## Scope` states the finished behaviour and names the relevant files, not
 steps; their order is the implementing agent's plan unless the order is itself
 a contract of the finished work.
-`## Judged by the owner` lists what only the owner's eye can judge, and only
-that: what a test can decide, what the work must not do included, is not in
-it. It names a reference by the path `_dev/explore/references/` followed by
-the file's name and says in words what of it is wanted. It is empty when
-nothing is judged by the owner's eye alone, and no lane then stops for the
-owner's look.
+`## Verification` says how the work is checked, in one or more items and
+nothing else. An item begins a line with `- Test: ` or `- Owner: ` and goes on
+over the indented lines after it. Each item says what is checked, as behaviour
+seen in use, and where it is checked: from where the work is started, and what
+of it runs for real. A `Test:` item is something a test can decide before the
+work lands, what the work must not do included, with the same result each time
+and without an act that cannot be undone. What only use after landing can show
+is a Follow-up. An `Owner:` item is something only the owner's eye can decide,
+and only that. It names a reference by the path `_dev/explore/references/`
+followed by the file's name and says in words what of it is wanted. The lane
+stops for the owner's look when the Spec has such an item.
 `## Preconditions` identifies the completed outside work Scope relies on. It
 records completed human actions and other prerequisites outside the lane, such
 as a choice the owner has made, a permission or input already available, or
@@ -114,9 +119,13 @@ it is asked to do in your own sentence.
 A Spec says what the finished work is and does, and gives no reason, history
 or source for it: no quoted words of the owner, no measurement, no design that
 was not taken and no record named as the ground of a statement.
-A Spec holds no test case for the work: no test runner, test file or test name
-the work adds or is judged by. A test the work removes is named as a removal. A
-lane is judged by the repository's common check.
+A Spec holds no test case for the work, in `## Verification` or elsewhere: no
+test code, and no test runner, test file, test name or command line that runs a
+test, which the work adds or is judged by. The commands of the work itself may
+be named, as what the work builds in `## Scope` and as where an item of
+`## Verification` starts it. A test the work removes is named as a removal. A
+lane is judged by the repository's common check, by the lane tests made from the
+`Test:` items, and by the owner's acceptance where there are `Owner:` items.
 The Spec names no decision unit or relation to be written and does not say which
 decision it changes.
 A Spec that replaces existing code, text or behaviour states in its Scope that
@@ -167,8 +176,9 @@ When the owner decides on later work, also while the lane is open, run
 Before you give the investigation up, ask the owner which of the units you
 recorded no longer hold, and record newer ones for those.
 
-Show the owner what of the work only the owner's eye can judge, and save the
-references the owner hands over in `{directory}/references/`.
+Work out the items of the Spec's `## Verification` with the owner, and write
+them after the owner agrees. Save the references the owner hands over in
+`{directory}/references/`.
 
 Neither offer the owner the go-ahead nor ask for it: a Spec in which a review
 finds nothing is adopted by itself, and the state `escalation` holds it back.

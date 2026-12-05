@@ -3,14 +3,24 @@ from pathlib import Path
 import subprocess
 import sys
 
+import pytest
+
 ROOT = next(parent for parent in Path(__file__).resolve().parents if (parent / "AGENTS.md").is_file())
 sys.path.insert(0, str(ROOT / "harness/farm"))
 import row_material
+from git_fixtures import configure, reached_without_mark, unmarked
+
+
+@pytest.fixture(autouse=True)
+def without_mark(monkeypatch):
+    # row_material.py removes the mark as it starts.
+    reached_without_mark(monkeypatch)
 
 
 def test_overlapping_cleanup_publishes_complete_retry_records(tmp_path, monkeypatch):
     repo = tmp_path.resolve() / "repo"
-    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run(["git", "init", "-q", str(repo)], check=True, env=unmarked())
+    configure(repo)
     row = "ended-row"
     investigation = repo / row_material.EXPLORE / "example"
     investigation.mkdir(parents=True)

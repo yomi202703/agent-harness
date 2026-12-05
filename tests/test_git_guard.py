@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from git_fixtures import unmarked
 ROOT = Path(__file__).resolve().parents[1]
 GUARD = ROOT / "harness" / "git-guard" / "git"
 sys.path[:0] = [str(ROOT / part) for part in ("scripts", "harness/barecheck/scripts", "harness/workers/scripts")]
@@ -22,8 +23,8 @@ def repos(tmp_path):
     shim = tmp_path / "bin"
     shim.mkdir()
     (shim / "git").symlink_to(GUARD)
-    plain = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.invalid",
-                 GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.invalid")
+    plain = unmarked(dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.invalid",
+                          GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.invalid"))
     marked = dict(plain, PATH=f"{shim}{os.pathsep}{plain['PATH']}", AGENT_HARNESS_GIT_GUARD="1")
 
     def git(where, *args, env=marked):

@@ -118,12 +118,18 @@ def stop(args, record, data, kind: str, why: str, amended_from: int | None = Non
     name = data["investigation"]
     script = ROOT / "scripts/investigate.py"
     tests = Path("_dev/explore") / name / "lane-tests"
+    earlier = kept.is_earlier(Path(args.worktree), name)
     if kind == kept.TESTS:
         text = (f"Lane {args.lane} stopped before its PR opens, at commit {commit[:12]}: {why}\n"
                 f"The lane tests are in {tests}/ of the main checkout; run them with `python3 {script} lane-tests "
-                f"--name {name}` and sort each failure before you answer. A session that has this item in the "
-                "agent's place asks the owner whether to make the tests there or to open the PR without them, and "
-                "leaves a tests.json either way, an empty one with its reason.")
+                f"--name {name}` and sort each failure before you answer. "
+                + ("" if earlier else kept.TESTS_ASK + " ")
+                + "A session that has this item in the agent's place asks the owner whether to make the tests "
+                  "there or to open the PR without them, and "
+                + ("leaves a tests.json either way, an empty one with its reason." if earlier else
+                   "tells the owner which `Test:` items would then be checked by no lane test; when the owner "
+                   "chooses to go without, it leaves an empty list in tests.json with the owner's choice as its "
+                   "reason, and otherwise it leaves the tests made as asked."))
     elif kind == kept.LOOK:
         text = (f"Lane {args.lane} stopped before its PR opens, at commit {commit[:12]}: {why}\n"
                 f"Show the owner the work from the lane worktree {args.worktree}, beside the references, and end "
@@ -131,7 +137,8 @@ def stop(args, record, data, kind: str, why: str, amended_from: int | None = Non
                 "TEXT`, TEXT being the owner's words, then answer.")
     else:
         text = (f"Lane {args.lane} stopped for the correction of the Spec that was asked for: run `python3 {script} "
-                f"amend --name {name} --spec FILE --words TEXT` again, bring the lane tests into line, then answer.")
+                f"amend --name {name} --spec FILE --words TEXT` again, "
+                + ("bring the lane tests into line, then answer." if earlier else kept.INTO_LINE + ", then answer."))
     record["lane_stop"] = {"kind": kind, "text": text, "commit": commit}
     with kept.locked(args_main(args), args.lane) as current:
         hold = dict(commit=commit, tests=T.digest(args_main(args), name),
@@ -179,7 +186,7 @@ def look_due(args, data) -> str | None:
         return "the Spec names what the owner judges, and the owner has accepted no commit of the lane"
     last = data["accepted"][-1]
     if last.get("judged") != listed:
-        return "the list of `## Judged by the owner` differs from that of the last accepted commit"
+        return "what the Spec leaves to the owner's eye differs from that of the last accepted commit"
     amended = {entry["commit"] for entry in data["amendments"]}
     spec = f"docs/specs/{name}.md"
     for line in git(args.worktree, "rev-list", "--first-parent", "--parents", f"{last['commit']}..HEAD").splitlines():

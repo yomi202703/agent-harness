@@ -190,8 +190,39 @@ def sections(text: str) -> dict[str, str]:
 
 
 # The headings of a Spec, in their order (docs/specs/spec-form.md item 1).
-SPEC_HEADINGS = ("Aim", "Scope", "Judged by the owner", "Preconditions", "Constraints",
+SPEC_HEADINGS = ("Aim", "Scope", "Verification", "Preconditions", "Constraints",
                  "Non-goals", "Follow-ups")
+# What `## Verification` holds (docs/specs/real-env-tests.md item 6). A break of
+# it says all of this, so an agent whose start brief is older can write it.
+VERIFICATION_HOLDS = (
+    "`## Verification` holds one or more items and nothing else but blank lines. An item begins a line with "
+    "`- Test: ` (what a test can decide before the work lands) or `- Owner: ` (what only the owner's eye can "
+    "decide) followed by its text, and goes on over the indented lines after it. Each item says what is "
+    "checked, as behaviour seen in use, and where it is checked; an `Owner:` item names a reference as "
+    "`_dev/explore/references/` followed by the file's name")
+VERIFICATION_ITEM = re.compile(r"- (Test|Owner): \s*\S")
+
+
+def has_verification(text: str) -> bool:
+    """Whether the Spec `text` holds `## Verification`; one without it is an
+    earlier Spec (docs/specs/real-env-tests.md), and a lane keeps that kind."""
+    return any(heading == "Verification" for heading, _, _ in header_positions(text))
+
+
+def verification_items(lines: list[str]) -> tuple[list[tuple[str, str]], list[int]]:
+    """(each item of the lines of `## Verification` as its kind and its whole
+    text, the index of each non-blank line that belongs to no item)."""
+    items: list[tuple[str, list[str]]] = []
+    strays = []
+    for index, line in enumerate(lines):
+        found = VERIFICATION_ITEM.match(line)
+        if found:
+            items.append((found.group(1), [line]))
+        elif items and line[:1] in (" ", "\t"):
+            items[-1][1].append(line)
+        elif line.strip():
+            strays.append(index)
+    return [(kind, "\n".join(held).rstrip()) for kind, held in items], strays
 
 
 def heading_lines(text: str) -> list[tuple[int, str]]:
@@ -205,7 +236,8 @@ def spec_form_breaks(text: str, name: str) -> list[str]:
     """Each way `text`, the Spec of the file `name`.md, breaks the form: the line
     `# NAME`, then SPEC_HEADINGS as level-two headings, each once and in order,
     with no other heading and nothing before the first of them; `Scope` holds
-    text, and `Follow-ups` that holds text gives an item to `follow_ups`. Each
+    text, `Verification` holds items and nothing else (`verification_items`),
+    and `Follow-ups` that holds text gives an item to `follow_ups`. Each
     break names its line where it has one, and the headings in order."""
     lines, breaks = text.splitlines(), []
     headings = heading_lines(text)
@@ -234,7 +266,8 @@ def spec_form_breaks(text: str, name: str) -> list[str]:
         if SPEC_HEADINGS.index(heading) < latest:
             breaks.append(f"## {heading} is out of order (line {number})")
         latest = max(latest, SPEC_HEADINGS.index(heading))
-    breaks += [f"## {heading} is missing" for heading in SPEC_HEADINGS if heading not in found]
+    breaks += [f"## {heading} is missing" + (f"; {VERIFICATION_HOLDS}" if heading == "Verification" else "")
+               for heading in SPEC_HEADINGS if heading not in found]
     first = headings[0][0] if headings else len(lines) + 1
     for number in range(2 if titled else 1, first):
         if lines[number - 1].strip() and not (number == 1 and not titled):
@@ -248,6 +281,13 @@ def spec_form_breaks(text: str, name: str) -> list[str]:
 
     if "Scope" in found and not body("Scope").strip():
         breaks.append(f"## Scope is empty (line {found['Scope']})")
+    if "Verification" in found:
+        held = body("Verification").split("\n")
+        items, strays = verification_items(held)
+        if not items:
+            breaks.append(f"## Verification gives no item (line {found['Verification']}); {VERIFICATION_HOLDS}")
+        breaks += [f"`{held[index]}` belongs to no item of ## Verification "
+                   f"(line {found['Verification'] + 1 + index}); {VERIFICATION_HOLDS}" for index in strays]
     if ("Follow-ups" in found and body("Follow-ups").strip()
             and not follow_ups("## Follow-ups\n" + body("Follow-ups"))):
         breaks.append(f"## Follow-ups gives no item (line {found['Follow-ups']})")

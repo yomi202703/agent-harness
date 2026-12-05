@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from git_fixtures import reached_without_mark, unmarked
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import open_pr as O  # noqa: E402
@@ -22,7 +23,7 @@ CONFIG = dict(service='bitbucket', repository='workspace/demo', remote='bitbucke
 
 def git(root, *args):
     done = subprocess.run(['git', '-C', str(root), *args],
-                          capture_output=True, text=True)
+                          capture_output=True, text=True, env=unmarked())
     assert done.returncode == 0, done.stderr
     return done.stdout.strip()
 
@@ -51,6 +52,7 @@ def session(tmp_path, monkeypatch):
     git(repo, 'commit', '-q', '-m', 'Fixture')
     git(repo, 'switch', '-q', '-c', BRANCH)
     git(repo, 'remote', 'add', 'bitbucket', str(bare))
+    reached_without_mark(monkeypatch)  # open_pr.py removes the mark as it starts.
     O.draft(repo).write_text('## What\n\nDemo.\n\n## Check\n\n## Left out\n\n')
 
     integrate = O._integrate()
