@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261203-002056",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-f275ddfbe113c9ce3926e08111f5275f",
+  "summary": "From docs/specs/model-choice.md: Investigate moving into the repository, applied by the Supervisor, what the harness relies on that lives only in private or temporary directories, under `~/.local`, or in a provider's own settings, beyond the model choice of this work (owner, 2026-11-29: 「もっとsupervisorに集約できるものがあったらどんどん集約していきたい。 個人的にprivateやtmp, .local, プロバイダーにしかない設定などは全部集約されていくべきだと思っている」, with the settings kept in the repository and the Supervisor applying them: 「リポジトリに置き Supervisor が当てる」, and the rest left to a separate investigation: 「モデル関係だけここ、残りは別調査」).",
+  "summary_date": "2026-12-03"
+}

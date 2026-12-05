@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261203-002057",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-f275ddfbe113c9ce3926e08111f5275f",
+  "summary": "From docs/specs/model-choice.md: Investigate taking herdr out: the Supervisor would start each worker headless and hold its process, its state and its later prompts (owner, 2026-11-29: 「herdrへの依存もなくしてsupervisorに一本化できたらいいんだけどね」, and chose a separate investigation for it).",
+  "summary_date": "2026-12-03"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261203-232719",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-f275ddfbe113c9ce3926e08111f5275f",
+  "summary": "Find why idle herdr shell panes exit on their own right after a Claude pane ends, and keep the farm's lane workspace from depending on its first tab. ~/.config/herdr/herdr-server.log on 2026-12-03 shows it three times: at 04:48:42Z Claude pane 268 ended and plain shell panes 241 and 239 exited with code 0 within 3 s; at 11:48:41Z pane 292 ended (code 127) and panes 274 and 272 exited with code 0 within 3 s, 272 being the first tab of the lane workspace w1Y that harness/farm/workspace.py keeps open so the workspace does not close; at 14:10:56Z the Claude of pane 1 (workspace w5) ended and pane 2, the first tab of workspace w0 'farm lanes', exited with code 0 a second later, closing w5 and w0. No herdr API request came in the seconds before any of these exits. Once w1Y's first tab was gone, round 2 of lane 142818-1 closing round 1's writer tab closed w1Y, and its writer spawn failed with workspace_not_found (f-ah-20261203-231125); the same round 1 had been declared died while its writer still worked (f-ah-20261203-231108). Owner, 2026-12-03: 「俺は絶対にやってないんだよな。閉じるタイミングとネットワークエラーが被ったとか?」, then 「ideaに残しておいて」.",
+  "summary_date": "2026-12-03"
+}

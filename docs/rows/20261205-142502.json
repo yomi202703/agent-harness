@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261129-173803",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-f275ddfbe113c9ce3926e08111f5275f",
+  "summary": "From docs/specs/farm-rebuild.md: Leave herdr: the Supervisor starts, briefs, checks and closes every worker and agent session itself, judging a worker by its process and its report rather than a pane's screen, in a form that serves other vendors' agents too (owner, 2026-11-12: 「herdrへの依存も無くしたい」, 「t3codeなど他ベンダーでも 使える汎用的な形が理想だ。だからsupervisorに権限を委譲しようと考えている」; 2026-11-24: 「bまでやろうか」).",
+  "summary_date": "2026-11-29"
+}
