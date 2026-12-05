@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-679e0e1f9fafcc5180f8d9be4034760f",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/ops-skills.md: After this work lands on main, run python3 scripts/harnessctl.py install in the main checkout, then confirm that ~/.claude/skills and ~/.agents/skills hold no link for codex-ops, claude-ops, opencode-ops or explainer, and that each of these runs through harness/workers/scripts/codex_client.py as before: the start of a Codex pane worker with its thread found, the start of a Codex investigate agent, a bare review on Codex, and, on the Supervisor that was already running before the landing and has not been restarted since, its next Codex wake, Codex usage read, hourly update_codex() and try.",
+  "summary_date": "2026-12-05"
+}
