@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-b60efc1fb7e5248e5c0a3c7f68912e31",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Brainstorm, with nothing decided, on failure f-ah-20261205-154701: in investigation ops-skills the review raised in 7 of 10 rounds that skills/codex-ops/scripts/tests/test_prompt_stdin.py still exists as docs/specs/codex-prompt-stdin.md provides, though commit 4e810b0ce deleted it on 2026-11-08 under d-ah-20261108-054540 and no Spec records that. The review reads only Specs (docs/specs/bare-specs.md) and harness/barecheck/reference/check.md says the adopted Specs together say what the system does. The owner, 2026-12-05: 「bareが全specを正しいものとして捉えてしまっているなぁ」, 「その防止って根本的解決になっているのか？あるかないかの判定だけで」, 「やっぱ質問箱みたいなの、必要だよなぁ。」, 「いやちょっとこの失敗に関してブレストしたい、という感じがいいと思う.あまり決めたくない。」",
+  "summary_date": "2026-12-05"
+}
