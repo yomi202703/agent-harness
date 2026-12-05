@@ -1,0 +1,11 @@
+{
+  "lane": "140823-1",
+  "worktree": "~/harness/investigate-spec-link",
+  "contract": "contracts/140823-1.toml",
+  "contract_sha256": "7fb8df5e64197eee7adb995b45594910ea8b4b670171512d1de887b71a842679",
+  "base_commit": "ab874040fb0046427c1bbb8c3e45d30d0c99c842",
+  "opened_at": "2026-12-04T15:52:28Z",
+  "row_id": "t-ah-20261204-140823",
+  "spec": "docs/specs/spec-link.md",
+  "admitted": "0fb8f6a60f64f50330f02890589b824960602ef0"
+}

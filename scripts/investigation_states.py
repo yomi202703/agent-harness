@@ -10,11 +10,17 @@ which the Supervisor runs) and the farm make the other events happen. Every
 change is made under the investigation's lock.
 
 A *kept message* is one the Supervisor sends to the agent for the investigation:
-the result of a review, a refused adoption, and that the lane is open. Each has a
-file of its own in the investigation's directory and a record in `status.json`
-under `messages`, whose `state` is waiting, sending or ended; the watcher sends
-it. The main session is told only of one that did not arrive, and where its file
-is.
+the result of a review, a refused adoption, that the lane is open, and, of
+docs/specs/spec-link.md, that the investigation is linked with another and that a
+linked Spec has landed. Each has a file of its own in the investigation's
+directory and a record in `status.json` under `messages`, whose `state` is
+waiting, sending or ended; the watcher sends it. The main session is told only of
+one that did not arrive, and where its file is.
+
+An investigation is started by `investigate.py start` or, split off from another
+on the owner's word in that one's tab, by `spin-off`. Its main session is the one
+`origin` gives: the session that ran `start`, and for a split-off one the main
+session of the investigation it came from. What is told of it goes there.
 """
 from __future__ import annotations
 
@@ -341,7 +347,7 @@ def findings_steps(name: str, reviews: int) -> str:
     return steps
 
 
-def review_message(name: str, spec: str, message: dict, earlier: bool) -> str:
+def review_message(root: Path, name: str, spec: str, message: dict, earlier: bool) -> str:
     """The `[review] ` message of a review that completed or failed. `earlier`
     says that the Spec has changed since the review read it."""
     command = state_command(name)
@@ -358,7 +364,19 @@ def review_message(name: str, spec: str, message: dict, earlier: bool) -> str:
     if earlier:
         return (f"[review] The review found nothing. {OLDER_BRIEF}{changed}\nRun `{command} checking` again once "
                 "the Spec holds every change decided.")
-    return (f"[review] The review found nothing in the Spec as it stands. {OLDER_BRIEF}\nTell the owner, ask for "
+    found = f"[review] The review found nothing in the Spec as it stands. {OLDER_BRIEF}\n"
+    import investigation_links
+    try:
+        waited = investigation_links.waited_for(root, name)
+    except (OSError, ValueError, KeyError) as error:
+        return (found + f"{error}\nTell the owner that nothing was found and that the links cannot be read, do not "
+                f"ask for the go-ahead until they can be, and run `{command} escalation`.")
+    if waited:
+        specs = ", ".join(f"docs/specs/{other}.md" for other in waited)
+        return (found + f"Linked and landing first, and not landed: {specs}. Tell the owner that nothing was found "
+                "and that the go-ahead waits until each has landed, which a `[link] ` message tells you, or the owner "
+                f"says that it has been given up; run `{command} escalation`.")
+    return (found + "Tell the owner, ask for "
             f"the word to go ahead and run `{command} escalation`; run `{command} approved --words TEXT` only on "
             "that word, TEXT being the owner's words.")
 
@@ -370,7 +388,9 @@ def keep_review(directory: Path, name: str, status: dict, record: dict, findings
     fields = dict(failed=failed, reasons=record["failed"] if failed else [],
                   findings=None if failed else len(findings), sentences=sentences(findings),
                   reviews=unclean_reviews(directory), spec_sha256=record.get("spec_sha256"))
-    add_message(directory, status, "review", review_message(name, status["spec"], fields, False), **fields)
+    # An investigation's directory is `_dev/explore/NAME` of the main checkout.
+    text = review_message(directory.parents[2], name, status["spec"], fields, False)
+    add_message(directory, status, "review", text, **fields)
 
 
 def text_to_send(root: Path, name: str, status: dict, message: dict) -> str:
@@ -383,7 +403,7 @@ def text_to_send(root: Path, name: str, status: dict, message: dict) -> str:
         earlier = sha(review_text(root, name, status)) != message["spec_sha256"]
     except ValueError:
         earlier = True  # No longer a file a review could read.
-    text = review_message(name, status["spec"], message, earlier)
+    text = review_message(root, name, status["spec"], message, earlier)
     path.write_text(text + "\n", encoding="utf-8")
     return text
 
@@ -469,6 +489,10 @@ def tell_undelivered(root: Path, name: str, directory: Path, identity: int, case
             what = "that its adoption was refused"
         elif message["kind"] == "go-ahead":
             what = "that its go-ahead has ended"
+        elif message["kind"] == "link":
+            what = f"the message of a link with investigation {message['with']}"
+        elif message["kind"] == "landing":
+            what = f"the message of the landing of {message['spec']}"
         elif message.get("failed"):
             what = "the result of a review, which failed"
         else:

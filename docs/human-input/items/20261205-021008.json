@@ -1,0 +1,26 @@
+{
+  "id": "29043640b21ef33d76b1",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261204-140823"
+  ],
+  "lane": "140823-1",
+  "decision": "The reviewer of round 1 of lane 140823-1 rests: it has not been seen working for 10 s and the round has accepted no report of it. Pane w25:pY, status idle.\nIts screen is saved at ~/harness/agent-harness/_dev/farm/rounds/140823-1/round-1/screens/2-c32adaaca8bb4036a04ca31554ea280d.txt.\nThe round is still waiting for this worker. This item is withdrawn by itself when the worker goes on; an answer is sent to this same worker.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id 29043640b21ef33d76b1 --text W`.",
+  "evidence": {
+    "kind": "worker-rest",
+    "run": "~/harness/agent-harness/_dev/farm/rounds/140823-1/round-1",
+    "attempt": "c32adaaca8bb4036a04ca31554ea280d",
+    "round": 1,
+    "role": "reviewer",
+    "pane": "w25:pY",
+    "episode": 1,
+    "status": "idle",
+    "screen": "~/harness/agent-harness/_dev/farm/rounds/140823-1/round-1/screens/2-c32adaaca8bb4036a04ca31554ea280d.txt",
+    "line": null
+  },
+  "created_at": "2026-12-05T02:10:08.621222+09:00",
+  "origin_writer": true,
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude"
+}
