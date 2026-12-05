@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261205-120435",
+  "question": "Does the explainer skill stay, and with which judge backends?",
+  "choice": "The explainer skill is removed whole, with every judge backend, its registry entry, the commands only it needed from the tool list and Brewfile (opencode, docker, colima, drawio), and the owner's explainer projects kept untracked in the agent-harness main checkout (the agent-harness deck, its copy from before the figure change, and llm-survey), which are deleted once the removal lands.",
+  "rejected": [
+    "Keeping explainer with the api and claude backends only - offered as the recommendation; the owner chose to remove explainer itself.",
+    "Keeping explainer with api, claude and codex - would have needed the check that refuses a symlink leaving a skill to change.",
+    "Keeping the projects' folder or only the copy from before the figure change - the owner chose to delete all three projects."
+  ],
+  "unknown-then": "Whether any repository outside those searched on 2026-12-05 (agent-harness, TDF, MSprimary, sonylife, ivy and the two lab repositories, and the home directory to depth seven) holds an explainer project; TDF's draft under its own drafts was already left to fail by the owner on 2026-11-27.",
+  "retrigger": "The owner wants an evidence-checked explainer deck again, or the idea of explaining agent-harness with an image-to-SVG model is taken up and needs a deck to put figures in.",
+  "confirmation": "`test ! -e skills/explainer`",
+  "provenance": "date=2026-12-05; actor=owner+investigate agent ops-skills; model=claude-opus-5-5; basis=owner's answers 「explainer自体消す。」 and \"3つとも消す\" in investigation ops-skills; kind=design"
+}

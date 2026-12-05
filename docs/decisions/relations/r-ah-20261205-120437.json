@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261205-120437",
+  "subject": "d-ah-20261205-120435",
+  "type": "supersedes",
+  "object": "d-ah-20261112-125545",
+  "description": "the judge backends this Spec adopted are removed with explainer",
+  "extent": "whole",
+  "provenance": "date=2026-12-05; actor=owner+investigate agent ops-skills; model=claude-opus-5-5; basis=owner's answers 「explainer自体消す。」 and \"3つとも消す\" in investigation ops-skills; kind=design"
+}
