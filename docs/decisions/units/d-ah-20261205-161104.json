@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261205-161104",
+  "question": "Does `row_material.py leftovers` delete merged branches on the remote, given that GitHub can delete a merged PR's head branch by its own `delete_branch_on_merge` setting?",
+  "choice": "Yes. `leftovers` keeps reading, fetching and deleting merged remote branches with a lease, for the services that keep them, and `setup_repo.py` also turns on `delete_branch_on_merge` for a GitHub repository, beside allowing merge commits only.",
+  "rejected": [
+    "keep the remote cleanup and leave GitHub's setting as it is - GitHub can delete the branch itself at the merge",
+    "drop the remote cleanup and handle local branches only - on 2026-12-05 the Bitbucket remotes held 113 (MSprimary), 47 (TDF), 13 (sonylife demo) and 4 (lab_msad_damage) branches with main, and the farm sets no Bitbucket option that deletes them"
+  ],
+  "unknown-then": "Whether any farm step on GitHub reads a lane's head branch on the remote after its PR has merged.",
+  "retrigger": "A step fails because a merged PR's head branch is gone from GitHub, or Bitbucket gains a repository setting that deletes merged source branches.",
+  "confirmation": "UNKNOWN: the settings are checked by `gh api repos/OWNER/REPO` once setup_repo.py runs again after the work of investigation lane-only lands.",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 「他はおすすめで」 to the recommended answer on remote branch cleanup; kind=owner-choice"
+}
