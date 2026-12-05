@@ -204,8 +204,11 @@ PreToolUse = "Bash"
 # `_dev/explore/NAME/` (docs/specs/keep-investigate.md item 14).
 # Owner, 2026-11-07: 「specをmainが書くことを禁止するスクリプトを用意するべきだ。」
 # Fails OPEN on an unreadable payload (exec-guard already denies
-# that Bash case) and CLOSED on an identified write. Claude only: codex was not
-# verified to carry PreToolUse. The module docstring lists its known gaps.
+# that Bash case) and CLOSED on an identified write. This entry registers it for
+# Claude. For Codex it is registered only for a Codex investigate agent's
+# session, by the launch arguments harness/workers/scripts/providers.py makes
+# (docs/specs/stay-in-main.md item 2), so `codex_events` stays empty. The module
+# docstring lists its known gaps.
 [[hooks]]
 id = "spec-guard"
 script = "harness/hooks/spec_guard.py"

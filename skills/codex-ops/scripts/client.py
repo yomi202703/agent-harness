@@ -24,6 +24,7 @@ whose result is not that shape is a `protocol` failure naming the build.
     isolated_profile()          the permissions profile that closes reads too;
                                 exec_argv(access=ISOLATED, profile=) selects it
     tui_args()                  argv after `codex` for a herdr pane worker
+    hooks_list()                the hooks a session with given argv would have
     find_thread(), queue_argv() find a pane worker's thread and queue to it
     update_codex()              bring a Homebrew codex up to date
 
@@ -57,6 +58,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -551,6 +553,73 @@ def tui_args(bin="codex", choice=None):
         return (_pins(effort, model) + list(CHOICE_ARGS) + list(DEPTH0_ARGS) + list(UPDATE_ARGS)
                 + [BYPASS_FLAG])
     return _pins(TUI_EFFORT) + list(DEPTH0_ARGS) + list(UPDATE_ARGS) + [BYPASS_FLAG]
+
+
+HOOKS_LIST_TIMEOUT = 60
+
+
+def hooks_list(args, cwd):
+    """The app server's `hooks/list` entry for `cwd`, asked with `args`, the
+    argv after `codex` a session there would be launched with: a dict holding
+    `hooks`, `warnings` and `errors` (manual §13). Each hook has `key`,
+    `source`, `eventName`, `command`, `enabled`, `trustStatus` and
+    `currentHash`. Owns one app server and ends it; no turn is run.
+    """
+    check_version()
+    argv = ["codex", *args, "app-server"]
+    with tempfile.TemporaryFile() as stderr:
+        try:
+            proc = subprocess.Popen(argv, cwd=str(cwd), env=auth_env(os.environ), stdin=subprocess.PIPE,
+                                    stdout=subprocess.PIPE, stderr=stderr, text=True, errors="replace")
+        except OSError as exc:
+            raise CodexOpsError("binary", f"`codex app-server` could not start: {exc}") from exc
+        expired = threading.Event()
+        watchdog = threading.Timer(HOOKS_LIST_TIMEOUT, lambda: (expired.set(), proc.kill()))
+        watchdog.start()
+
+        def send(message):
+            proc.stdin.write(json.dumps(message) + "\n")
+            proc.stdin.flush()
+
+        def answer(number):
+            for line in proc.stdout:
+                try:
+                    message = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(message, dict) and message.get("id") == number and "method" not in message:
+                    if not isinstance(message.get("result"), dict):
+                        raise CodexOpsError("protocol", f"app-server refused request {number}: "
+                                            f"{json.dumps(message.get('error'))[:400]}")
+                    return message["result"]
+            if expired.is_set():
+                raise CodexOpsError("timeout", f"app-server did not answer within {HOOKS_LIST_TIMEOUT} s")
+            stderr.seek(0)
+            raise CodexOpsError("exit", "app-server ended before it answered: "
+                                + stderr.read().decode("utf-8", "replace").strip()[-400:])
+
+        try:
+            send({"id": 1, "method": "initialize",
+                  "params": {"clientInfo": {"name": "codex-ops", "version": "1"}}})
+            answer(1)
+            send({"method": "initialized"})
+            send({"id": 2, "method": "hooks/list", "params": {"cwds": [str(cwd)]}})
+            data = answer(2).get("data")
+        except OSError as exc:
+            raise CodexOpsError("exit", f"app-server's pipe failed: {exc}") from exc
+        finally:
+            watchdog.cancel()
+            try:
+                proc.stdin.close()
+                proc.wait(timeout=10)
+            except (OSError, subprocess.TimeoutExpired):
+                proc.kill()
+                proc.wait()
+            proc.stdout.close()
+    if not (isinstance(data, list) and len(data) == 1 and isinstance(data[0], dict)
+            and isinstance(data[0].get("hooks"), list)):
+        raise CodexOpsError("protocol", f"hooks/list answered no entry for {cwd}: {json.dumps(data)[:400]}")
+    return data[0]
 
 
 # A pane worker takes no typed prompt: codex 0.162.0's TUI leaves a typed

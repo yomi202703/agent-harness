@@ -80,8 +80,24 @@ def review_text(root: Path, name: str, status: dict) -> bytes:
 
 def form_breaks(root: Path, name: str, status: dict, content: bytes) -> list[str]:
     import todo_v3
-    breaks = todo_v3.spec_form_breaks(content.decode("utf-8"), name)
-    return breaks + missing_references(I.run_path(root, name), content.decode("utf-8"))
+    text = content.decode("utf-8")
+    breaks = todo_v3.spec_form_breaks(text, name) + hand_written_follow_ups(name, status, text)
+    return breaks + missing_references(I.run_path(root, name), text)
+
+
+def hand_written_follow_ups(name: str, status: dict, text: str) -> list[str]:
+    """Each item of `## Follow-ups` that does not begin with the id of a row
+    `follow-up` recorded for this investigation and a colon
+    (docs/specs/stay-in-main.md item 3). The text after the id is not compared."""
+    import todo_v3
+    recorded = tuple(f"{entry['id']}:" for entry in status.get("follow_ups", []))
+    try:
+        items = todo_v3.follow_ups(text)
+    except todo_v3.V3Error:
+        return []  # A repeated heading, which spec_form_breaks names.
+    return [f"## Follow-ups holds an item that `follow-up` did not record: `- {item}`. Take it out of the Spec "
+            f"and record it with `python3 {SCRIPT} follow-up --name {name} --text TEXT`, which writes the item"
+            for item in items if not item.startswith(recorded)]
 
 
 JUDGED = "Judged by the owner"
@@ -337,12 +353,11 @@ def findings_steps(name: str, reviews: int) -> str:
              "whole Spec and changing every passage it touches. Ask the owner only where the answer changes what "
              "the owner gets; put an exclusion the owner decides into `## Non-goals`. Tell the owner briefly what "
              f"was found and changed, and run `{command} checking` again without asking whether to. With a question "
-             f"for the owner, run `{command} escalation`, and run `checking` once it is answered and the Spec "
-             "changed.")
+             "for the owner, ask it, and run `checking` once it is answered and the Spec changed.")
     if reviews and not reviews % 10:
         return (f"{reviews} reviews have completed since the last one that found nothing, or since the "
                 "investigation began. Change nothing yet: tell the owner how many reviews there were and what "
-                f"keeps coming up, and run `{command} escalation`. When the owner says so, go on as follows.\n"
+                "keeps coming up. When the owner says so, go on as follows.\n"
                 + steps)
     return steps
 
@@ -354,8 +369,8 @@ def review_message(root: Path, name: str, spec: str, message: dict, earlier: boo
     if message["failed"]:
         return (f"[review] The review failed. {OLDER_BRIEF}\n"
                 + "".join(f"- {reason}\n" for reason in message["reasons"])
-                + f"\nTell the owner the reason of each attempt, run `{command} escalation`, and run "
-                f"`{command} checking` only when the owner says that the cause is dealt with.")
+                + f"\nTell the owner the reason of each attempt, and run `{command} checking` only when the owner "
+                "says that the cause is dealt with.")
     changed = f"\nThis review read an earlier version of {spec}; it has changed since." if earlier else ""
     if message["sentences"]:
         return (f"[review] The review found {len(message['sentences'])} findings. {OLDER_BRIEF}\n"
@@ -369,16 +384,16 @@ def review_message(root: Path, name: str, spec: str, message: dict, earlier: boo
     try:
         waited = investigation_links.waited_for(root, name)
     except (OSError, ValueError, KeyError) as error:
-        return (found + f"{error}\nTell the owner that nothing was found and that the links cannot be read, do not "
-                f"ask for the go-ahead until they can be, and run `{command} escalation`.")
+        return (found + f"{error}\nTell the owner that nothing was found and that the links cannot be read, and do "
+                "not ask for the go-ahead until they can be.")
     if waited:
         specs = ", ".join(f"docs/specs/{other}.md" for other in waited)
         return (found + f"Linked and landing first, and not landed: {specs}. Tell the owner that nothing was found "
                 "and that the go-ahead waits until each has landed, which a `[link] ` message tells you, or the owner "
-                f"says that it has been given up; run `{command} escalation`.")
-    return (found + "Tell the owner, ask for "
-            f"the word to go ahead and run `{command} escalation`; run `{command} approved --words TEXT` only on "
-            "that word, TEXT being the owner's words.")
+                "says that it has been given up.")
+    return (found + "Tell the owner and ask for "
+            f"the word to go ahead; run `{command} approved --words TEXT` only on that word, TEXT being the owner's "
+            "words.")
 
 
 def keep_review(directory: Path, name: str, status: dict, record: dict, findings: list) -> None:

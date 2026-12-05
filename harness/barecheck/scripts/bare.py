@@ -85,7 +85,7 @@ class Unreadable(Exception):
 
 
 def checklist():
-    """The checklist an investigation's agent and review judge a Spec by."""
+    """The checklist an investigation's review judges a Spec by."""
     return CHECKLIST.read_text(encoding="utf-8").strip()
 
 

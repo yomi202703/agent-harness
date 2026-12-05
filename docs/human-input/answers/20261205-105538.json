@@ -1,0 +1,5 @@
+{
+  "input": "365c93d6fec41dbf2735",
+  "answer": "The lane tests are made: real-sessions, guard-properties and commands-and-brief in _dev/explore/stay-in-main/lane-tests/. All 3 passed on 99fbb27b66cb, so there is no failure to sort. Go on and open the PR.",
+  "closed_at": "2026-12-05T10:55:38.408461+09:00"
+}

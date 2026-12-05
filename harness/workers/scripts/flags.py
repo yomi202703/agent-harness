@@ -32,6 +32,11 @@ CLAUDE_WORKER_ENV = {
 }
 CLAUDE_DENIED_TOOLS = ("Monitor", "Agent", "Workflow")
 
+# The investigate agent's shell commands start in the main checkout it was
+# started in: a folder a command went into does not carry over to the next call
+# (docs/specs/stay-in-main.md item 1). No other role has it.
+CLAUDE_INVESTIGATE_ENV = {"CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR": "1"}
+
 # What every Claude role carries in its `--settings` (docs/specs/model-choice.md
 # item 1): fast mode off entirely, `ultrathink` and the dynamic workflows
 # (the `Workflow` tool, the `ultracode` keyword and setting) turned off.
@@ -66,9 +71,10 @@ def claude_args(model: str, effort: str, *, worker: bool = True) -> list[str]:
     # word: the spaced form takes every later word, the prompt among them.
     # A lane worker also carries the worker env and denies Monitor, Agent and
     # Workflow; the investigate agent (`worker=False`) keeps every tool but
-    # Workflow, which CLAUDE_CODE_DISABLE_WORKFLOWS removes.
+    # Workflow, which CLAUDE_CODE_DISABLE_WORKFLOWS removes, and carries its
+    # own env.
     settings = claude_role_settings(available_model=model,
-                                    worker_env=CLAUDE_WORKER_ENV if worker else None)
+                                    worker_env=CLAUDE_WORKER_ENV if worker else CLAUDE_INVESTIGATE_ENV)
     argv = ["--settings", json.dumps(settings)]
     if worker:
         argv.append("--disallowedTools=" + ",".join(CLAUDE_DENIED_TOOLS))

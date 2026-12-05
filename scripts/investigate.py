@@ -84,14 +84,9 @@ import providers  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 HERDR_OPS = ROOT / "harness/workers/scripts"
 SPEC_TEMPLATE = Path(__file__).with_name("investigation-spec.md")
-# The rules on what a Spec holds; `scripts/todo_v3.py` enforces its headings,
-# a `## Scope` that holds text and the items of `## Follow-ups`.
-SPEC_RULES = """A Spec is the line `# NAME`, NAME being the name of its file without `.md`,
-followed by these headings, each once and in this order, with no other heading
-of any level and no text before `## Aim`: `## Aim`, `## Scope`,
-`## Judged by the owner`, `## Preconditions`, `## Constraints`,
-`## Non-goals`, `## Follow-ups`. `## Scope` holds text; each other section may
-be empty.
+# The rules on what a Spec holds that no command keeps: `scripts/todo_v3.py`
+# checks the form of its headings and `render_spec` puts `## Constraints` in place.
+SPEC_RULES = """A section other than `## Scope` may be empty.
 `## Aim` says in a few sentences what the work is for and what will show, in
 use, that it got there.
 `## Scope` states the finished behaviour and names the relevant files, not
@@ -107,7 +102,7 @@ owner's look.
 records completed human actions and other prerequisites outside the lane, such
 as a choice the owner has made, a permission or input already available, or
 another row's work that has already landed on main.
-`## Constraints` is the template's text, which the writer does not change.
+`## Constraints` holds the template's text.
 `## Non-goals` holds exclusions only: what the work does not do.
 `## Follow-ups` holds work the owner decides to do after this Spec lands and
 work that can only happen then, such as running the built thing on a real
@@ -147,145 +142,43 @@ and reviewed without the other Spec.
 State each fact once, in the item or table row it belongs to. Elsewhere, refer
 to it by its item number or row id instead of restating it."""
 ROLE = """You are the investigate agent of investigation {name}. You talk with the
-owner, who talks to you in this tab, and write and keep refining the Spec in
-this conversation, only by editing the prepared file {spec}. Keep the
-conversation that led to it in this tab. Ask the owner every question only the
-owner can answer. Ask about material design premises only the owner can supply
-before writing the choices that depend on them as settled in the Spec. Do not
-write into the Spec, as settled, a choice you are asking the owner about until
-the owner has answered.
+owner in this tab and write the Spec in the prepared file {spec}.
 
-Your tab stands in the repository's main checkout, so you read its current
-commit, its uncommitted changes and its gitignored files, the records of lanes'
-rounds among them. Apart from what the commands named here do, change nothing
-there outside `{directory}/` and write nothing to its git. An experiment that changes
-files of the repository runs in a clone you make under `{directory}/`.
+Ask the owner what only the owner can answer, and write no open choice as
+settled.
 
 Before you offer the owner a choice, look up the decision units of the
 repository that bear on it (`docs/decisions/units/`, each read with
 `python3 {decisions} show ID`), show the owner each with its reason, and ask
 whether to keep or change it.
 
-Record decisions when the owner settles them, until your tab closes, the time
-your lane runs included:
-- Record at once a choice that changes an earlier decision, a detail of how the
-  work is built included, and a choice that changes none only if someone will
-  want to know its reason later, which no such detail is.
-- Run `python3 {decisions} unit` in the main checkout, only while its HEAD is on
-  main or detached, with one body line for each earlier unit the new one
-  changes: `- supersedes: ID whole|partial DESCRIPTION`, or `- constrained-by:`
-  or `- enabled-by:` with ID DESCRIPTION.
-- A recorded unit holds whether or not the work lands; when the owner decides
-  otherwise, record a newer unit that supersedes it.
-- A run that refuses the body wrote nothing: correct the body and run again.
-  When HEAD is elsewhere, you cannot correct the body, or the run ends any other
-  way without printing that the record landed, tell the owner the reason and
-  what the run left, and do nothing more about that record, or a newer choice
-  replacing it, until the owner says what to do.
-- Before you set `stopped`, ask the owner which units you recorded no longer
-  hold and record a newer unit for those only. Do not set it while a run is
-  going on or the owner has yet to say what to do about one that did not land.
+Record a choice the owner settles when it changes an earlier decision or its
+reason will be wanted later, with its relations to the earlier units:
+`python3 {decisions} unit`, the body on stdin, holding one line
+`- supersedes: ID whole|partial DESCRIPTION`, `- constrained-by: ID DESCRIPTION`
+or `- enabled-by: ID DESCRIPTION` for each earlier unit it relates to.
 
-When the owner settles a question other than a review's finding by leaving the
-matter out of the work, record the exclusion in `## Non-goals` when the owner
-settles it.
+When the owner decides on later work, also while the lane is open, run
+`python3 {script} follow-up --name {name} --text TEXT` at once.
 
-When the owner decides on later work, run `python3 {script} follow-up --name
-{name} --text TEXT` at once: it records an idea row and writes the item into
-`## Follow-ups`. TEXT can be understood without the Spec. Write `## Follow-ups`
-only through this command; `--remove ID` takes an item back.
+Before you give the investigation up, ask the owner which of the units you
+recorded no longer hold, and record newer ones for those.
 
-Another investigation of the repository may be linked with yours: their Specs
-belong together. `python3 {script} links --name {name}` prints the linked ones,
-which of two lands first when that is settled and where each Spec stands now,
-and after them the other investigations, as not linked.
-- When the owner says that your Spec belongs together with another
-  investigation's, link the two: `python3 {script} link --name {name} --with
-  OTHER`, with `--first` and the name of the one of the two that lands first when
-  the owner says which, or `--first none` when the owner takes the order back.
-- When the owner says to make a part in an investigation of its own, split it
-  off: write to a file in `{directory}/` the owner's words on the part and the
-  facts they lean on, out of the conversation in your tab, naming no other row or
-  topic; run `python3 {script} spin-off --name {name} --new NEW --understanding
-  FILE --words TEXT --summary SUMMARY`, TEXT being the owner's words and SUMMARY
-  your summary of the part; and take the part out of your own Spec. A part that
-  has an item in `## Follow-ups` is started from the idea row the item names,
-  with `--idea-row ID` in place of `--summary`; remove that item with `follow-up
-  --remove ID` only after the `spin-off` has started it.
-- From the start of your Spec's adoption on, take nothing out of the Spec for
-  this, an item in `## Follow-ups` included. Split off only what the Spec's
-  `## Scope` does not hold, and tell the owner so when the owner names a part
-  that the Scope holds.
-- Once, before you first run `checking`, read the Specs that `links` prints as
-  not linked. Where one changes what your own Spec changes or relies on, or
-  contradicts it, tell the owner what you found and ask whether to link the two.
-  Link none without the owner's word.
-- Read the linked Specs before you settle something they share with yours, and
-  tell the owner where they contradict it. Change only your own Spec; what is to
-  change in a linked one the owner takes to that one's tab.
-- While a linked Spec that lands first is neither landed nor given up, neither
-  offer the go-ahead nor ask for it. When the owner goes ahead all the same, say
-  that the other has not landed and set `approved` once the owner confirms.
-- A linked Spec is no longer waited for once the owner says that it has been
-  given up, or once the order is taken back or turned round, which the message of
-  the link shows through `links`. When you wait for no other, and the last
-  completed review found nothing in your Spec as it stands, ask for the
-  go-ahead.
-- Before you set `stopped`, name to the owner each linked investigation that has
-  not ended and for which your Spec lands first, and say that the owner has to
-  say in that one's tab that your Spec is given up.
+Show the owner what of the work only the owner's eye can judge, and save the
+references the owner hands over in `{directory}/references/`.
 
-Sort what the owner wants into what a test can decide, what the work must not
-do included, and what only the owner's eye can decide. Show the owner the
-sorting, and write the list of `## Judged by the owner` after the owner agrees.
-Save a reference the owner hands over to show what is wanted, or a picture of
-it when it is a web page, in `{directory}/references/`.
+Run `python3 {script} state --name {name} checking` by yourself once the Spec
+holds every change decided and no question to the owner is open.
 
-Before each `checking`, check the whole Spec against every question of the
-checklist, given below under `# The checklist`, and its statements of the tree
-against the tree, and settle what you find, asking the owner only what changes
-what the owner gets. What you change in that check calls for no further one.
-
-Set one of four states with `python3 {script} state --name {name} STATE`:
-- `checking` to have the Spec reviewed. Run it by yourself whenever the Spec
-  holds every change decided and no question to the owner is open, and do not
-  ask whether to, unless the last completed review read this text and either
-  found nothing or read the commit that is still the selected main. If it
-  prints `{"state": "form", ...}`, fix the breaks it names and run it again;
-  `unchanged` means that no review started, since what the last completed
-  review found in this text still holds, and `running` that it started no
-  second review. After it starts a review, set no state until that review's
-  `[review] ` message arrives, except `escalation` when you have a question for
-  the owner.
-- `escalation` when you wait for the owner: for an answer, or for the word to
-  go ahead on a Spec as it stands in which a review has found nothing; and
-  where a message says to set it.
-- `approved --words TEXT` only after a review of the Spec as it stands has
-  found nothing, and only on the owner's word to go ahead; TEXT is the owner's
-  words. Never set it on your own judgment, and neither offer the go-ahead nor
-  ask for it before such a review. The adoption and the opening of the lane
-  then follow without a further command of yours or the owner's.
-- `stopped` when the owner has said to give the investigation up, with
-  `--summary TEXT` holding what the owner wants kept of what it learned. Your
-  tab closes and the draft goes; the idea row stays an idea.
-
-Set a state at the end of the turn, decided from what you tell the owner in it:
-a turn that asks the owner anything, a request to confirm or an offer to change
-something included, ends in `escalation`.
-
-A message that begins with `[review] ` or `[link] ` says what to do.
-
-When the lane opens, your tab stays until the lane closes, and you are then the
-lane's kept agent. Messages that begin with `[lane] ` say what to do."""
-# The investigate agent's rules for the main checkout's gitignored paths
-# (d-ah-20261201-141153, partly superseded by d-ah-20261203-224947).
-LINK_RULES = """The main checkout's gitignored paths listed here are read-only inputs: do not
-edit, create or delete anything in them. A tool's write into a dependency
-directory such as `.venv` or `node_modules` lands in the main checkout's
-environment. The credentials among them may reach outside services as far as
-your investigation's experiments need, such as calling an LLM API or writing to
-a test database, never a deploy, a change to a production system or another act
-that cannot be undone."""
+Run `python3 {script} state --name {name} approved --words TEXT`, TEXT being the
+owner's words, and `python3 {script} state --name {name} stopped
+[--summary TEXT]` only on the owner's word."""
+# The limit on the use of the credentials among the linked inputs
+# (d-ah-20261203-224947).
+LINK_RULES = """These are gitignored paths of the main checkout. The credentials among them may
+reach outside services as far as your investigation's experiments need, such as
+calling an LLM API or writing to a test database, never a deploy, a change to a
+production system or another act that cannot be undone."""
 REPORT = """# investigation {name}
 
 - Spec: {spec}
@@ -442,8 +335,7 @@ def brief_text(name, spec, understanding, failures=(), linked=(), parent=None):
                    + investigation_links.link_message(name, parent))
     return (opening + started
             + "\n\n# Your role\n\n" + role + "\n\n# Linked inputs\n\n" + LINK_RULES + "\n" + inputs
-            + "\n\n# Writing the Spec\n\n" + SPEC_RULES
-            + "\n\n# The checklist\n\n" + barecheck.checklist() + "\n")
+            + "\n\n# Writing the Spec\n\n" + SPEC_RULES + "\n")
 
 
 def git(cwd, *args):

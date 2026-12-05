@@ -31,6 +31,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import signal
 import subprocess
@@ -509,17 +510,74 @@ def own_argv(*arguments: str) -> list:
 
 # ---- the provider table -------------------------------------------------------
 
-def claude_worker_args(model: str, effort: str, *, profile: str = "lane") -> list:
+def claude_worker_args(model: str, effort: str, *, profile: str = "lane", investigation: str | None = None,
+                       checkout: str | None = None) -> list:
     """A Claude pane worker: `--settings`, `--model`, `--effort`. The investigate
     agent keeps every tool (`--permission-mode bypassPermissions`, owner,
-    2026-11-10); a lane worker denies Monitor, Agent and Workflow."""
+    2026-11-10); a lane worker denies Monitor, Agent and Workflow. Its guard on
+    writes is registered for every Claude session (harness/config/hooks.toml),
+    so `investigation` and `checkout` add nothing here."""
     if profile == "investigate":
         return [*flags.claude_args(model, effort, worker=False), "--permission-mode", "bypassPermissions"]
     return flags.claude_args(model, effort)
 
 
-def codex_worker_args(model: str, effort: str, *, profile: str = "lane") -> list:
-    return flags.codex_args(model, effort)
+def codex_worker_args(model: str, effort: str, *, profile: str = "lane", investigation: str | None = None,
+                      checkout: str | None = None) -> list:
+    """A Codex pane worker. The investigate agent of `investigation`, started in
+    the main checkout `checkout`, also gets the guard on writes outside its own
+    directory (docs/specs/stay-in-main.md item 2); no other role does."""
+    args = flags.codex_args(model, effort)
+    if profile != "investigate":
+        return args
+    return guarded_codex_args(args, investigation, checkout)
+
+
+# ---- the guard on a Codex investigate agent's writes -------------------------
+
+SPEC_GUARD = ROOT / "harness/hooks/spec_guard.py"
+# Codex 0.174.0 names a shell call `Bash` and a patch `apply_patch` (codex-ops manual §13).
+SPEC_GUARD_MATCHER = "^(Bash|apply_patch)$"
+SPEC_GUARD_TIMEOUT_S = 5
+
+
+def guarded_codex_args(args: list, investigation: str, checkout: str) -> list:
+    """`args` plus those that register spec_guard.py as a `PreToolUse` hook of
+    that one session and trust that one hook by the hash Codex gives for it.
+
+    Both go in `-c`, so no file of the owner's changes, no other session gets
+    the hook, and every other hook is trusted or skipped as in any session.
+    Raises ChoiceRefused unless `hooks/list`, asked with the arguments as they
+    are launched, lists the guard as enabled and trusted."""
+    # A TOML basic string is a JSON string without ASCII escaping.
+    quote = lambda value: json.dumps(value, ensure_ascii=False)  # noqa: E731
+    command = shlex.join([sys.executable, str(SPEC_GUARD), "--investigation", investigation, "--main", checkout])
+    register = ["-c", f"hooks.PreToolUse=[{{matcher={quote(SPEC_GUARD_MATCHER)},hooks=[{{type=\"command\","
+                      f"command={quote(command)},timeout={SPEC_GUARD_TIMEOUT_S}}}]}}]"]
+
+    def listed(arguments: list) -> dict:
+        try:
+            entry = cx.hooks_list(arguments, checkout)
+        except cx.CodexOpsError as exc:
+            raise ChoiceRefused(f"the write guard of investigation {investigation} cannot be checked: Codex's hook "
+                                f"list cannot be had: {exc}", "guard_unlisted")
+        for hook in entry["hooks"]:
+            if (hook.get("source") == "sessionFlags" and hook.get("eventName") == "preToolUse"
+                    and hook.get("command") == command and hook.get("key") and hook.get("currentHash")):
+                return hook
+        said = "; ".join(map(str, [*(entry.get("errors") or []), *(entry.get("warnings") or [])]))
+        raise ChoiceRefused(f"the write guard of investigation {investigation} is not among the hooks Codex lists "
+                            f"for the launch arguments{f' ({said[:400]})' if said else ''}", "guard_unlisted")
+
+    hook = listed([*args, *register])
+    guarded = [*args, *register, "-c",
+               f"hooks.state={{{quote(hook['key'])}={{trusted_hash={quote(hook['currentHash'])}}}}}"]
+    hook = listed(guarded)
+    if hook.get("enabled") is not True or hook.get("trustStatus") != "trusted":
+        raise ChoiceRefused(f"the write guard of investigation {investigation} is listed by Codex as enabled="
+                            f"{hook.get('enabled')} and {hook.get('trustStatus')}, not enabled and trusted",
+                            "guard_unlisted")
+    return guarded
 
 
 @dataclass
@@ -527,7 +585,8 @@ class Provider:
     """One provider (docs/specs/model-choice.md item 2)."""
     name: str
     executable: str
-    # (model, effort, profile=) -> the model and effort flags and those that start an unattended worker.
+    # (model, effort, profile=, investigation=, checkout=) -> the model and effort flags and those that start an
+    # unattended worker; the last two are the investigate agent's.
     worker_args: Callable[..., list]
     # The first prompt is one command-line line naming the brief file, the last argument.
     first_prompt: str
