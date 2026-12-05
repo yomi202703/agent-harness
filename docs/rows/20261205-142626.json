@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261203-194525",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-0709f521a543f039a0418c2c29989c7d",
+  "summary": "2026-11-29: From docs/specs/farm-rebuild.md: Give deleting merged branches, finished worktrees and abandoned lanes on the owner's word one command the session can run: such deletions were refused by the auto-mode classifier (f-ah-20261109-152407, f-ah-20261110-151923, f-ah-20261110-003436, f-ah-20261110-122425; folded into this investigation's row and carried as a Follow-up, owner, 2026-11-24: 「OK」).\n\n2026-12-03: Have scripts, not the prose of the Authority section of ~/.claude/CLAUDE.md, decide which irreversible acts an agent session may run and when: deleting branches, worktrees and investigation run directories, closing agent tabs, abandoning lanes and killing processes. On 2026-12-03 the main session told the owner that the owner runs such deletions itself, which the Authority section does not say (f-ah-20261203-194317); it then dropped investigation review-until-clean on the owner's earlier 「やっぱそれdropしてideaに戻して。」, and closed the agent's tab, which harness/workers/scripts/cleanup.py had refused as an unfinished worker, by passing --discard-unfinished. Owner, 2026-12-03, on the Authority section: 「その書いてある部分も微妙だな。　だってスクリプトが制御するべきだから。」, then 「はい」 to recording this with this row.",
+  "summary_date": "2026-11-29",
+  "merged_from": [
+    "t-ah-20261129-173811"
+  ]
+}
