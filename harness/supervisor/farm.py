@@ -1503,8 +1503,8 @@ class Farm:
         if not row:
             return False
         record = next((r for r in records.current_rows(Path(root)) if r['id'] == row), None)
-        if record is None or record.get('status') != 'dropped':
-            return False
+        if record is None or record.get('status') != 'dropped' or records.ended_into(record):
+            return False  # A row `merge` or `split` ended is not served as a drop.
         if not self.drop_held(root, row):
             self.piece(f'drop of {row}', self.serve_drop, root, record,
                        on_error=lambda text: self.drop_raised(root, record, text))
@@ -1547,6 +1547,7 @@ class Farm:
                 self.fault_file(path, error)
                 continue
             if (isinstance(record, dict) and record.get('status') == 'dropped'
+                    and not records.ended_into(record)
                     and not self.drop_held(root, record.get('id'))):
                 self.piece(f'drop of {record.get("id")}', self.serve_drop, root, record,
                            on_error=lambda text, r=record, rt=root: self.drop_raised(rt, r, text))

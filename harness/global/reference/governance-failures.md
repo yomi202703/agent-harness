@@ -54,20 +54,33 @@ python3 ~/harness/agent-harness/scripts/todo_v3.py failures --root <repo>
 
 It prints one JSON line per failure, oldest observed first, with its `id`, `observed` date, `premise` and `broke`. Only failures committed on the repository's main are listed; a failure filed from the main checkout reaches main through the PR `new_decision.py` lands for it, and one filed in a lane's worktree through the lane's PR; it is merged after.
 
-The row to merge them into is found in the list of idea rows, one JSON line each, oldest first, with its `id`, `date`, `text` (each paragraph cut to 150 characters), `failures`, and the `investigation` or unclosed `lane` that has taken it up; `--row ID`, once or more, prints those rows with their whole text:
+The row to merge them into is found in the list of idea rows, one JSON line each, oldest first, with its `id`, `date`, `text` (each paragraph cut to 150 characters), `failures`, and the `investigation` or unclosed `lane` that has taken it up:
 
 ```bash
 python3 ~/harness/agent-harness/scripts/todo_v3.py ideas --root <repo> [--row ID ...]
 ```
 
-The ones they want investigated together are gathered into one idea row with the command that already gathers idea rows (`docs/specs/idea-merge.md`):
+`--row ID`, once or more, takes any row and prints, in place of `text`, its `paragraphs`, each whole with its number. For a row that is no idea row it also prints `status`, `reason` and `spec`, and for one `merge` or `split` ended, `now`: the rows that took its place.
+
+Failures go to idea rows with the command that adds to and gathers idea rows (`docs/specs/idea-merge.md`, `docs/specs/idea-flex.md`):
 
 ```bash
 python3 ~/harness/agent-harness/scripts/todo_v3.py merge --root <repo> \
     --row <idea row> [--row ...] --failure <id> [--failure ...] [--summary TEXT]
 ```
 
-A merge takes at least one `--row`: failures are always gathered into idea rows, never into a row of their own. One `--row` with one or more `--failure` needs no `--summary`. The new idea row's `failures` names the given ids in order, followed by those of the merged rows; its `summary` holds only the merged rows' texts and the new summary, never a failure. `--summary` is only what is added: the merged rows' texts are taken by themselves, and a `--summary` that already begins with a `YYYY-MM-DD: ` date is not given a second one. An id not committed on main is refused before any write. So are a `--summary` that contains the whole text of a given row, with or without the date and `From` path that text begins with; a given row that an investigation was started from (a `_dev/explore/*/status.json` of the main checkout names it as `idea_row`, whether or not its agent still runs); and a given row that an unclosed lane holds. Words for a running investigation go to its agent with `investigate.py tell`; dropping the row ends the investigation or the lane. To keep the matter of a dropped row, record its text again with `todo_v3.py idea` and merge its failures, which `todo_v3.py failures` lists again, into that new row. A failure may be named by more than one row; a failure of a row dropped other than by `merge` is listed again, unless a discard record names it.
+A merge takes at least one `--row`: failures are always gathered into idea rows, never into a row of their own. With one `--row` it adds to that row, which keeps its id: the `--summary` as one more dated piece after its text, and the failures after those it names; what the row already holds is not added again, and `--failure` needs no `--summary`. With several it makes one new row and ends the given ones; the new row's `failures` names the given ids in order, followed by those of the merged rows, and its `summary` holds only the merged rows' texts and the new summary, never a failure. `--summary` is only what is added: the rows' texts are taken by themselves, and a `--summary` that already begins with a `YYYY-MM-DD: ` date is not given a second one. An id not committed on main is refused before any write, and so is a `--summary` that contains the whole text of a given row, with or without the date and `From` path that text begins with.
+
+A row that an investigation was started from (a `_dev/explore/*/status.json` of the main checkout names it as `idea_row`, whether or not its agent still runs) can still be added to while each such investigation waits for the owner or is under review; its agent is sent what the row gained. It is not merged with others or split. A row that is being adopted, whose investigation has ended, or that an unclosed lane holds takes no change: record the matter as an idea of its own, or give it to the agent with `investigate.py tell`. Dropping the row ends the investigation or the lane.
+
+A row is split with `split`, in one of two forms. `--parts FILE` (`-` for standard input) makes a new idea row for each object of a JSON list, holding `paragraphs` (numbers `ideas --row` prints) or `text` or both, and optionally `failures`; `--rest` makes one more row of what no part was given, `--leave` leaves it to the ended row. `--merged` puts a merged row back to the rows it was merged from, under their old ids:
+
+```bash
+python3 ~/harness/agent-harness/scripts/todo_v3.py split --root <repo> --row <id> --parts FILE [--rest|--leave]
+python3 ~/harness/agent-harness/scripts/todo_v3.py split --root <repo> --row <id> --merged
+```
+
+A dropped row that never held a Spec is made an idea row again, under its id, with `todo_v3.py reopen --root <repo> --row <id> --reason TEXT`. A failure may be named by more than one row; a failure of a row dropped other than by `merge` or `split` is listed again, unless a discard record names it.
 
 The idea row is then started and adopted like any idea row. `scripts/investigate.py` includes each named failure's id, `premise` and `broke` in the investigate agent's start brief as the failure records the work started from.
 
@@ -80,6 +93,6 @@ python3 ~/harness/agent-harness/scripts/todo_v3.py discard --root <repo> \
     --failure <id> [--failure ...] --reason "<the owner's words>"
 ```
 
-It writes one discard record, `docs/failures/discarded/<clock id>.json`, holding `failures` (the ids in the order given), `reason` and `date`, and commits and lands it as `merge` does, without the owner's merge. An id not committed on main is refused before any write, and `--reason` must not be empty. The failure record itself is kept, unchanged; the discard takes it off the `todo_v3.py failures` list for good, whatever later happens to the rows that name it. There is no way to put a discarded failure back on the list. A discard writes no row: a row that names a discarded failure keeps naming it, `merge --failure` still accepts it, and `scripts/investigate.py` still includes it in the investigate agent's start brief.
+It writes one discard record, `docs/failures/discarded/<clock id>.json`, holding `failures` (the ids in the order given), `reason` and `date`, and commits and lands it as `idea` does, without the owner's merge. An id not committed on main is refused before any write, and `--reason` must not be empty. The failure record itself is kept, unchanged; the discard takes it off the `todo_v3.py failures` list for good, whatever later happens to the rows that name it. There is no way to put a discarded failure back on the list. A discard writes no row: a row that names a discarded failure keeps naming it, `merge --failure` still accepts it, and `scripts/investigate.py` still includes it in the investigate agent's start brief.
 
 The main session and agents discard only failures the owner has said to discard, by id, never by date or any other rule, with the owner's words as the `--reason`.

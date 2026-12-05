@@ -98,8 +98,14 @@ def check(root: Path, name: str) -> None:
     status = status_of(root, name)
     idea_row = status["idea_row"]
     tree = I.worktree_of(status) if status.get("worktree") else None
-    held = {row["id"]: row for row in records.current_rows(tree if tree and tree.is_dir() else root)}
-    if held.get(idea_row, {}).get("status") != "idea":
+    # The idea row's newest state in the main checkout and the adoption's
+    # worktree together (docs/specs/idea-flex.md item 7).
+    rows = records.current_rows(root, *([tree] if tree and tree.is_dir() else []))
+    held = {row["id"]: row for row in rows}
+    row = held.get(idea_row, {})
+    if row.get("status") == "dropped" and row.get("spec") is None:
+        raise AdoptionRefused(V.not_idea(rows, idea_row))
+    if row.get("status") != "idea":
         raise AdoptionRefused(f"{idea_row} is already admitted on investigate/{name}: "
                               f"{held.get(idea_row, {}).get('status')}")
 
@@ -155,7 +161,9 @@ def contract(root: Path, name: str) -> dict:
     worktree = I.worktree_of(status)
     row = next(r for r in V.record_rows(worktree) if r["id"] == status["idea_row"])
     used = {r["lane"] for r in V.lane_records(root)}
-    stem, number = row["id"].rsplit("-", 1)[-1], 1
+    last = row["id"].rsplit("-", 1)[-1]
+    # A random id gives its first 8 digits; one made from the clock, its time.
+    stem, number = last[:8] if len(last) == 32 else last, 1
     while f"{stem}-{number}" in used:
         number += 1
     lane = f"{stem}-{number}"

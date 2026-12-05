@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261205-114731",
+  "premise": "The lane test interrupted-and-concurrent of lane 124249-1 ends within its limit of 500 seconds when every case passes.",
+  "source": "_dev/explore/lane-tests/tests.json, test interrupted-and-concurrent, limit_seconds",
+  "broke": "The farm's run after round 3 on 04b57f48f was stopped at 500 seconds with three of seven cases passed and none failed. Run alone on the same commit in round 4, all seven cases passed in 504 seconds.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-05; actor=lane fixing reviewer; model=claude-opus-5-5; kind=measurement; observed=2026-12-05; git=ca525535c@investigate-idea-flex; run=lane 124249-1 round 4, test_interrupted.py alone"
+}

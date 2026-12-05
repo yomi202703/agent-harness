@@ -10,12 +10,13 @@ which the Supervisor runs) and the farm make the other events happen. Every
 change is made under the investigation's lock.
 
 A *kept message* is one the Supervisor sends to the agent for the investigation:
-the result of a review, a refused adoption, that the lane is open, and, of
-docs/specs/spec-link.md, that the investigation is linked with another and that a
-linked Spec has landed. Each has a file of its own in the investigation's
-directory and a record in `status.json` under `messages`, whose `state` is
-waiting, sending or ended; the watcher sends it. The main session is told only of
-one that did not arrive, and where its file is.
+the result of a review, a refused adoption, that the lane is open, what the idea
+row has gained (docs/specs/idea-flex.md item 2), and, of docs/specs/spec-link.md,
+that the investigation is linked with another and that a linked Spec has landed.
+Each has a file of its own in the investigation's directory and a record in
+`status.json` under `messages`, whose `state` is waiting, sending or ended; the
+watcher sends it. The main session is told only of one that did not arrive, and
+where its file is.
 
 A review reads the Spec, the adopted Specs, the drafts of the other
 investigations and the web, and no code (scripts/investigation_review.py,
@@ -28,7 +29,9 @@ session of the investigation it came from. What is told of it goes there.
 """
 from __future__ import annotations
 
+from collections import Counter
 import copy
+from datetime import datetime
 import fcntl
 import functools
 import hashlib
@@ -235,6 +238,18 @@ def failed_step(root: Path, name: str) -> dict | None:
                  and str(entry.get("name", "")).startswith(("adopt-", "open-"))), None)
 
 
+def row_lanes(root: Path, row: str | None, started_at: str | None) -> list[dict]:
+    """The lanes of a row that count for an investigation started at
+    `started_at`: every one but a lane closed before then."""
+    def closed_before(lane):
+        try:
+            return datetime.fromisoformat(lane["closed_at"]) < datetime.fromisoformat(started_at)
+        except (KeyError, TypeError, ValueError):
+            return False
+
+    return [lane for lane in records.lanes(root) if lane.get("row_id") == row and not closed_before(lane)]
+
+
 def current(root: Path, name: str, status: dict) -> str:
     """The investigation's state now. A review whose process is gone without a
     result has ended and failed; an adoption the Supervisor holds is adopting
@@ -246,7 +261,7 @@ def current(root: Path, name: str, status: dict) -> str:
     if recorded in ("adopted", "ended"):
         return recorded
     held = held_adoption(root, name)
-    lanes = [lane for lane in records.lanes(root) if lane.get("row_id") == status.get("idea_row")]
+    lanes = row_lanes(root, status.get("idea_row"), status.get("started_at"))
     if held is not None:
         opened = held[1].get("lane")
         if opened and any(lane.get("lane") == opened for lane in lanes) and recorded != "adopting":
@@ -458,6 +473,110 @@ def approve(status: dict) -> None:
             each.update(state="ended", ended_by="approved")
 
 
+# ------------------------------------------------------- what the row gained
+
+
+def row_gain(root: Path, status: dict) -> tuple[str, str, list[str]] | None:
+    """What the idea row's newest state has beyond the state the investigation's
+    agent knows: (the newest state's record, the added text, the added failure
+    ids), or None when it has neither."""
+    import todo_v3
+    row = status.get("idea_row")
+    every = records.row_states(root)
+    states = every.get(row)
+    if not states:
+        return None
+    latest = {identity: found[-1][1] for identity, found in every.items()}
+    known = dict(states).get(status.get("row_state"))
+    if known is None:
+        # An investigation that records no state knows the row's newest at its start.
+        try:
+            started = datetime.fromisoformat(status["started_at"]).astimezone().strftime("%Y%m%d-%H%M%S")
+        except (KeyError, TypeError, ValueError):
+            return None
+        earlier = [record for identity, record in states if identity[:15] <= started]
+        known = earlier[-1] if earlier else states[0][1]
+
+    def read(record):
+        record = records.as_read(record, latest)
+        text = todo_v3.idea_text(record)[1] if "summary" in record or "owner_words" in record else ""
+        return todo_v3.paragraphs(text), record.get("failures", [])
+
+    (had, named), (now_has, now_named) = read(known), read(states[-1][1])
+    left = Counter(todo_v3.undated(each) for each in had)
+    added = []
+    for paragraph in now_has:
+        if left[todo_v3.undated(paragraph)]:
+            left[todo_v3.undated(paragraph)] -= 1
+        else:
+            added.append(paragraph)
+    failures = [each for each in now_named if each not in named]
+    if not added and not failures:
+        return None
+    return states[-1][0], "\n\n".join(added), failures
+
+
+def row_message(root: Path, name: str, row: str, text: str, failures: list[str]) -> str:
+    """The `[row] ` message: what the idea row has gained."""
+    import todo_v3
+    try:
+        on_main = {each["id"]: each for each in todo_v3.main_failures(root)} if failures else {}
+    except todo_v3.V3Error:
+        on_main = {}
+    unread = dict(premise="not read from main", broke="not read from main")
+    parts = [f"[row] The idea row {row} has gained what follows. {OLDER_BRIEF}"]
+    if text:
+        parts.append(text)
+    if failures:
+        named = [{**unread, **on_main.get(each, {}), "id": each} for each in failures]
+        parts.append("The failure records it now also names:" + I.failures_text(named).rstrip("\n"))
+    parts.append("The Spec is to take these into account where they bear on it. When the Spec stays as it is and "
+                 f"the owner has said to go ahead, run `{state_command(name)} approved --words TEXT`, TEXT being "
+                 "the owner's words.")
+    return "\n\n".join(parts)
+
+
+def keep_row(root: Path, name: str, directory: Path, status: dict) -> bool:
+    """Keep a message of what the idea row has gained, and record in the same
+    write the state of the row it was made from. The caller holds the
+    investigation's lock. False when the agent is not behind."""
+    gain = row_gain(root, status)
+    if gain is None:
+        return False
+    newest, text, failures = gain
+    add_message(directory, status, "row", row_message(root, name, status["idea_row"], text, failures))
+    status["row_state"] = newest
+    I.write_json(directory / "status.json", status)
+    return True
+
+
+def ask_to_send(root: Path, name: str) -> None:
+    """Hand the request to send the investigation's messages to the Supervisor,
+    saying so when it cannot be written."""
+    try:
+        hand_over_watch(root, name)
+    except I.Refused as error:
+        print(f"investigation: the request to send the message to the agent of {name} was not handed over: "
+              f"{error}. The message waits for the next such request of the investigation, the start of a "
+              "Supervisor, or the same run again.", file=sys.stderr)
+
+
+def row_waits(status: dict) -> bool:
+    return any(each["kind"] == "row" for each in pending_messages(status))
+
+
+def tell_row(root: Path, name: str, directory: Path, *, again: bool) -> None:
+    """After an addition to the idea row: give the agent what the row has
+    gained. With `again`, a run that added nothing, the request to send a
+    message still waiting is handed over once more. The caller holds the
+    investigation's lock."""
+    status = I.read_json(directory / "status.json")
+    if over(root, name, status):
+        return
+    if keep_row(root, name, directory, status) or (again and row_waits(status)):
+        ask_to_send(root, name)
+
+
 def records_stamp(root: Path) -> tuple:
     """What changes when a row or lane record is added: each is a new file of
     its directory and none is rewritten."""
@@ -471,11 +590,11 @@ def records_stamp(root: Path) -> tuple:
 
 
 @functools.lru_cache(maxsize=16)
-def row_over(root: Path, row: str, stamp: tuple) -> bool:
+def row_over(root: Path, row: str, stamp: tuple, started_at: str | None = None) -> bool:
     """Whether the row was dropped or its lane closed, read again only for a new
     `records_stamp`: the watcher asks at each look, for as long as a message
     waits."""
-    lanes = [lane for lane in records.lanes(root) if lane.get("row_id") == row]
+    lanes = row_lanes(root, row, started_at)
     if lanes:
         return all(lane.get("closed_at") for lane in lanes)
     return any(each.get("id") == row and each.get("status") == "dropped" for each in records.current_rows(root))
@@ -489,7 +608,7 @@ def over(root: Path, name: str, status: dict) -> bool:
     row = status.get("idea_row")
     # The stamp is taken before the records are read, so one added meanwhile is
     # read at the next look.
-    return bool(row) and row_over(root, row, records_stamp(root))
+    return bool(row) and row_over(root, row, records_stamp(root), status.get("started_at"))
 
 
 def end_messages(status: dict) -> None:
@@ -524,6 +643,8 @@ def tell_undelivered(root: Path, name: str, directory: Path, identity: int, case
             what = "that its adoption was refused"
         elif message["kind"] == "go-ahead":
             what = "that its go-ahead has ended"
+        elif message["kind"] == "row":
+            what = "what the idea row has gained"
         elif message["kind"] == "link":
             what = f"the message of a link with investigation {message['with']}"
         elif message["kind"] == "landing":
@@ -631,7 +752,9 @@ def refusal(state: str, event: str, name: str) -> str:
 
 def state(args, root: Path) -> dict:
     """One `state` command of the agent or of a main session (rows T1-T31).
-    A refused command changes nothing."""
+    A refused command changes nothing, but that `approved` of an investigation
+    whose idea row has gained something keeps the message of it
+    (docs/specs/idea-flex.md item 2)."""
     name = I.component(args.name)
     directory = I.run_path(root, name)
     event = args.state
@@ -644,6 +767,13 @@ def state(args, root: Path) -> dict:
         # The material of an ended investigation is removed.
         raise I.Refused(f"no investigation {name!r} is open here: it has ended or was never started; "
                         "a new one starts with the owner's /investigate")
+    if event == "approved":
+        # Before the investigation's lock: the queue lock comes first.
+        import todo_v3
+        try:
+            todo_v3.complete_note(root)
+        except todo_v3.V3Error as error:
+            raise I.Refused(str(error)) from error
     with I.accepting_bare(directory):
         status = I.read_json(directory / "status.json")
         now = current(root, name, status)
@@ -685,6 +815,13 @@ def state(args, root: Path) -> dict:
             return handed(request, {"state": "ended"}, agent_state="ended", stopping=True)
         if now != "escalation":
             raise I.Refused(refusal(now, event, name))
+        if event == "approved":
+            behind = keep_row(root, name, directory, status)
+            if behind:
+                ask_to_send(root, name)
+            if behind or row_waits(status):
+                raise I.Refused("`approved` is refused: the agent is first given what its idea row has gained, in "
+                                "a `[row] ` message; `approved` can be set after that with the same words")
         content = review_text(root, name, status)
         breaks = form_breaks(root, name, status, content)
         if breaks:

@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261204-124249",
+  "spec": "docs/specs/idea-flex.md",
+  "status": "done",
+  "depends_on": [],
+  "reason": "Reconciliation 6646882fe23c2a9db8cafd8d1094bbf452cdd49b t-ah-20261204-124249 DONE: Landed lane 124249-1 at judged head 6646882fe23c2a9db8cafd8d1094bbf452cdd49b (lane 124249-1)",
+  "summary": "Make idea rows flexible to work with: split one, undo a merge, and correct or remove old text. Owner, recorded in docs/specs/keep-investigate.md: 「ideaを拾ったりやっぱやめようってしたりをかなり柔軟にできるようにしたいんだよね。」; 2026-12-04: 「そういやideaを柔軟にするlaneもやりたい.」, then, told what cannot be done today and that these three would be the centre, typed /investigate idea-flex. Facts (scripts/todo_v3.py, 2026-12-04): no command splits a row; reopen refuses a merged row and a row that held a Spec; an idea row's text only grows; merge refuses a row that an investigation was started from or an unclosed lane holds, also when only a failure is to be added. Whether the last two, adding to a row that has been taken up and returning adopted work to an idea, belong is settled in the investigation. Stopping an investigation with its idea kept, and reopening a dropped idea, landed on 2026-12-03 (docs/specs/keep-investigate.md item 12).",
+  "summary_date": "2026-12-04",
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude",
+  "note": "Reconciliation 6646882fe23c2a9db8cafd8d1094bbf452cdd49b t-ah-20261204-124249 DONE: Landed lane 124249-1 at judged head 6646882fe23c2a9db8cafd8d1094bbf452cdd49b (lane 124249-1)"
+}

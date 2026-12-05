@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261205-043638",
+  "premise": "In a repository without `.agent-harness.json`, `todo_v3.py merge` commits in the checkout it is given.",
+  "source": "docs/specs/idea-flex.md, Scope item 7, first paragraph",
+  "broke": "With scripts/ at the lane's base commit 5b7be5821, `todo_v3.py merge --row A --row B` on two idea rows of a repository without `.agent-harness.json` exited 1 with `ERROR: repository is not configured: .agent-harness.json` and committed nothing.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-05; actor=lane worker; model=claude-sonnet-5-5; kind=spec; observed=2026-12-05; git=5b7be5821@investigate-idea-flex; run=idea-flex lane 124249-1 base 5b7be5821, unconfigured throwaway repository"
+}

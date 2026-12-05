@@ -496,8 +496,9 @@ def stopping_rows(root):
 
 
 def starting_checks(root):
-    """The refusals of a start that concern the repository and the session;
-    returns the investigate agent's choice."""
+    """The refusals of a start that concern the repository and the session, and
+    the storing of row records an earlier run noted; returns the investigate
+    agent's choice."""
     import repo_policy
     config = root / repo_policy.CONFIG
     if not config.exists() and not config.is_symlink():
@@ -513,6 +514,12 @@ def starting_checks(root):
         providers.require_offered("investigate", choice)
     except providers.ChoiceRefused as exc:
         raise Refused(str(exc))
+    import todo_v3
+    try:
+        # Before a row is read (docs/specs/idea-flex.md item 7).
+        todo_v3.complete_note(root)
+    except todo_v3.V3Error as exc:
+        raise Refused(str(exc)) from exc
     return choice
 
 
@@ -526,15 +533,23 @@ def new_name(root, word):
 
 
 def idea_of(root, identity):
-    """The idea row an investigation starts from."""
-    rows = records.current_rows(root)
-    idea = next((row for row in rows if row.get("id") == identity and row.get("status") == "idea"), None)
-    if idea is None:
-        raise Refused(f"{identity} is not an idea row")
+    """The idea row an investigation starts from, and the name of the state
+    record it was read from: an addition after that one is sent to the agent
+    (docs/specs/idea-flex.md item 2)."""
+    states = records.row_states(root)
+    latest = {row: found[-1][1] for row, found in states.items()}
+    idea = records.as_read(latest[identity], latest) if identity in latest else {}
+    if idea.get("status") != "idea":
+        import todo_v3
+        try:
+            why_not = todo_v3.dropped_refusal(root, identity)
+        except todo_v3.V3Error:
+            why_not = None
+        raise Refused(f"{identity} is not an idea row" + (f": {why_not}" if why_not else ""))
     if identity in (leaving := stopping_rows(root)):
         raise Refused(f"the material of investigation {leaving[identity]} of {identity} is still "
                       "being removed")
-    return idea
+    return idea, states[identity][-1][0]
 
 
 def free_name(root, name):
@@ -559,15 +574,18 @@ def start(args, root):
     name = new_name(root, words[0] if words else "")
     # FILE is outside _dev/explore/NAME/, which does not exist yet.
     understanding = args.understanding.read_text(encoding="utf-8")
-    failures = row_failures(root, idea_of(root, args.idea_row))
+    idea, row_state = idea_of(root, args.idea_row)
+    failures = row_failures(root, idea)
     investigation_links.read(root)
     free_name(root, name)
-    return launch(root, name, args.idea_row, understanding, failures, choice, starting_session())
+    return launch(root, name, args.idea_row, understanding, failures, choice, starting_session(),
+                  row_state=row_state)
 
 
-def launch(root, name, idea_row, understanding, failures, choice, session, parent=None, words=None):
-    """Make the investigation's directory and start its agent. `parent` names
-    the investigation it is split off from, `words` the owner's words then, and
+def launch(root, name, idea_row, understanding, failures, choice, session, parent=None, words=None, row_state=None):
+    """Make the investigation's directory and start its agent. `row_state` names
+    the state record of the idea row the agent starts from, `parent` the
+    investigation it is split off from, `words` the owner's words then, and
     `session` is its main session."""
     import investigation_links
     from _worktree import WorktreeError, declared_links
@@ -586,7 +604,7 @@ def launch(root, name, idea_row, understanding, failures, choice, session, paren
     ledger, report = directory / "herdr/ledger.json", directory / "report.md"
     relative = draft.relative_to(root).as_posix()
     status = {"state": "running", "spec": f"docs/specs/{name}.md", "draft": relative, "started_at": now(),
-              "idea_row": idea_row, **choice, **session, "agent_state": "escalation"}
+              "idea_row": idea_row, "row_state": row_state, **choice, **session, "agent_state": "escalation"}
     if parent is not None:
         status["spin_off"] = {"from": parent, "words": words}
     write_json(directory / "status.json", status)
@@ -652,9 +670,10 @@ def spin_off(args, root):
                 raise Refused(f"{identity} is the idea row of investigation {other}, which has not ended; a part of "
                               "such a row is given with --summary, in words of its own")
 
-    summary, failures = None, []
+    summary, failures, row_state = None, [], None
     if args.idea_row is not None:
-        failures = row_failures(root, idea_of(root, args.idea_row))
+        idea, row_state = idea_of(root, args.idea_row)
+        failures = row_failures(root, idea)
         untaken(args.idea_row)
     else:
         summary = args.summary
@@ -663,7 +682,8 @@ def spin_off(args, root):
         # `idea` records no second row of one text: it gives the one there is.
         for row in records.current_rows(root):
             if row.get("status") == "idea" and todo_v3.idea_text(row)[1] == summary:
-                failures = row_failures(root, idea_of(root, row["id"]))
+                idea, row_state = idea_of(root, row["id"])
+                failures = row_failures(root, idea)
                 untaken(row["id"])
     free_name(root, name)
 
@@ -671,7 +691,8 @@ def spin_off(args, root):
     try:
         if summary is not None:
             with todo_v3.record_checkout(root) as tree:
-                known = {row["id"] for row in records.current_rows(tree)}
+                # `idea` takes a row that only the main checkout stores, too.
+                known = {row["id"] for row in records.current_rows(root, tree)}
                 identity = todo_v3.idea(tree, summary)["id"]
                 landing = todo_v3.land_row(root, tree)
             print(json.dumps(landing, ensure_ascii=False), file=sys.stderr)
@@ -680,7 +701,10 @@ def spin_off(args, root):
             if not any(row.get("id") == identity and row.get("status") == "idea"
                        for row in records.current_rows(root)):
                 raise Refused(f"the main checkout does not hold the row: {landing.get('main_not_followed')}")
-        result = launch(root, name, identity, understanding, failures, choice, who, parent, words)
+            if row_state is None:
+                # Recorded here: the agent starts from the new row's first state.
+                row_state = records.row_states(root)[identity][0][0]
+        result = launch(root, name, identity, understanding, failures, choice, who, parent, words, row_state)
     except Exception as exc:  # A recorded row is named whatever failed after it.
         if summary is None or identity is None:
             raise
