@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-fe7b54b0d7b060407cb151c9a2a19d4a",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Keep the absolute path of the repository's main checkout out of the LANDED item the main follow writes, so that `records.py carry` can land it. The owner, 2026-12-05: 「じゃあそおの記録だけ消すか.」, then, after the same notices came back at once, 「ideaかいて先に対応しようか.」.\n\n`write_landed` in harness/farm/integrate.py (line 1134 on 2026-12-05) writes into each LANDED item's `decision` the command `cd <the main checkout's absolute path> && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id ID --text W`. The path holds the user's home folder, and the publication leak scan of `records.py carry` refuses it (`publication history leak scan failed (scanner exit 1, private-home=True, ignored-additions=0)`), so no stored record of that repository reaches main, the dropped state records of finished rows included, and those rows go on showing as unfinished (f-ah-20261205-100152, f-ah-20261205-113044).\n\nObserved on 2026-12-05: in MSprimary five such items and in TDF three, with their answers, held carry back; on the owner's word the main session deleted those 15 stored files, and carry then landed the rest (MSprimary PR #118, TDF PR #55). The follow that landing started wrote two new LANDED items in MSprimary (`_dev/farm/records/docs/human-input/items/20261205-135530.json` and `20261205-135531.json`, lanes 183311-1 and 235339-1) holding the same path, so the next carry there is refused again. An answer record names its item, and `scripts/check_records.py` refuses an answer whose item is missing, so deleting an item takes its answer with it.\n\nOpen: what the item says in place of the path (a command run from the repository, a `--root` the answer command takes, or no command), and what becomes of the two items above and of any other stored record that already holds the path.",
+  "summary_date": "2026-12-05"
+}
