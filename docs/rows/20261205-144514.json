@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-14fbcd01310494b77c1bcc5d2edac6f7",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Set up the owner's other repositories: choose which of them publish, set each chosen one up with scripts/setup_repo.py, and give a push from a repository set up outside agent-harness a leak scan. Taken out of idea row t-ah-0709f521a543f039a0418c2c29989c7d (investigation lane-only) on the owner's word of 2026-12-05: 「別repoのsetupに関わるものは別ideaにするべきだな。」\n\nFrom that row, paragraph of 2026-11-28 (docs/specs/git-hooks.md): the owner chooses which repositories publish and sets each of those up with scripts/setup_repo.py. Each had a remote, no .agent-harness.json and no local core.hooksPath on 2026-11-27: ~/dotfiles, ~/harness/xlsx-jsf, ~/Projects/ivy (and its worktree ~/harness/wt-ivy-todo-1), ~/Projects/lifeplan, ~/Projects/lab_akatsuki_pipeline, and clones of outside projects (~/.codex/vendor_imports/skills, ~/.codex/.tmp/marketplaces/claude-plugins-official, ~/Documents/Codex/2026-10-23/git-github-com-tsxk1san-car-damage/car-damage-analysis).\n\nFrom that row, paragraph of 2026-11-29: since the global core.hooksPath was removed, no leak scan runs before a push in repositories set up outside agent-harness. (1) The owner's plain git push from such a repository scans nothing. (2) For people who do not have agent-harness, no tool scans every commit to be pushed with harness/leak-check/leak_scan.sh --records-from and then pushes; only MSprimary carries a copy of the scanner. Such a tool would belong in harness/leak-check/, distributed with the scanner.\n\nObserved 2026-12-05: ~/Projects/ivy now holds .agent-harness.json (service github) and the blocked pushurl; MSprimary, TDF, lab_msad_damage and sonylife/demo hold both too. ~/Projects/lab_akatsuki_pipeline, ~/dotfiles and ~/harness/xlsx-jsf still have a remote and no .agent-harness.json; ~/Projects/lifeplan no longer exists.",
+  "summary_date": "2026-12-05"
+}
