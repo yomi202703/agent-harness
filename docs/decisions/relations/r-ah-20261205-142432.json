@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261205-142432",
+  "subject": "d-ah-20261205-142431",
+  "type": "constrained-by",
+  "object": "d-ah-20261108-052025",
+  "description": "The owner's home path stays a finding of the publication scan; the replacement works in front of it.",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=investigation landed-path, owner's words 「違反検知をするんじゃなくて~に置換する仕組みの方が筋が良いよな」 and the choices Writer + carry and Keep the scan; kind=owner-choice"
+}
