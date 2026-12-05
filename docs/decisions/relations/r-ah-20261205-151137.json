@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261205-151137",
+  "subject": "d-ah-20261205-151137",
+  "type": "supersedes",
+  "object": "d-ah-20261203-193205",
+  "description": "Item 2 of docs/specs/main-guard.md: the main list loses the subcommands that can write and the reading forms, and the linked list applies only to a lane's own marked calls in its worktree.",
+  "extent": "partial",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 「git　コマンドで考えるべきものがどんどん増えていくから嫌なんだよなぁ。　てか名前を上げた候補だけ通すようにする、みたいな方式だと私は思っていたんだけど。」 then 「OK」 to the names-only lists and the lane mark; kind=owner-choice"
+}

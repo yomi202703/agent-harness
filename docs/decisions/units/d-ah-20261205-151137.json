@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261205-151137",
+  "question": "Which git subcommands does git-guard let an agent session run in a configured repository, and does it look at a subcommand's options to decide?",
+  "choice": "It goes by who calls, where, and the subcommand's name; it never looks at options. A call that carries the mark of a lane, made in that lane's worktree, may run the subcommands of today's linked-worktree list. Every other marked call, in the main worktree or in any linked worktree, may run only the subcommands that change no ref, index, working tree or configuration in any form: today's reading list and the subcommands that write objects only. `branch`, `worktree`, `tag`, `fetch`, `clone` and `init` leave the main list, and `config`, `remote`, `stash`, `reflog` and `symbolic-ref` leave it with their reading forms.",
+  "rejected": [
+    "allow `branch`, `worktree` and `tag` in their reading forms only - each such form is one more option to analyse, and the owner does not want git options to keep growing into what must be considered",
+    "keep judging by the worktree alone - any session in a linked worktree could commit and push there, as a main session did on 2026-12-05"
+  ],
+  "unknown-then": "Whether an agent session misses a reading use of a removed subcommand, such as `git worktree list` or `git remote -v`, often enough to want it back.",
+  "retrigger": "An agent session needs a subcommand the list no longer holds, or a call is refused that should have run.",
+  "confirmation": "UNKNOWN: the guard's lists change only when the work of investigation lane-only lands; until then the code holds today's lists and no command reads the new ones.",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 「git　コマンドで考えるべきものがどんどん増えていくから嫌なんだよなぁ。　てか名前を上げた候補だけ通すようにする、みたいな方式だと私は思っていたんだけど。」 then 「OK」 to the names-only lists and the lane mark; kind=owner-choice"
+}
