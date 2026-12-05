@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261205-155112",
+  "question": "Does the work that ends the ops skills also remove the parts of the Codex client that the harness does not call?",
+  "choice": "No. The work that ends codex-ops, claude-ops, opencode-ops and explainer moves the Codex client, its manual, its tests and remeasure.py into harness/workers unchanged but for the paths they name, and removes nothing of them. Removing the access levels, resume, the generic prompt-only call, the runs without a choice and the load_user_config switch, with the tests, manual facts and re-measure script that only they need, is a later Spec, written after the move lands.",
+  "rejected": [
+    "Moving and trimming the client in one work - ten reviews in a row found something, most of it from the trimming (the argv each kept call builds, which tests go, which manual facts stay, the Supervisor's handover)."
+  ],
+  "unknown-then": "Whether the later trimming Spec meets the same review load once the move has landed.",
+  "retrigger": "The trimming Spec is opened, or the move is found to need a trimmed client after all.",
+  "confirmation": "`test -f harness/workers/scripts/remeasure.py` after the move lands, until the trimming Spec lands.",
+  "provenance": "date=2026-12-05; actor=owner+investigate agent ops-skills; model=claude-opus-5-5; basis=owner's answer \"A\" in investigation ops-skills to splitting the work after ten reviews in a row found something; kind=design"
+}

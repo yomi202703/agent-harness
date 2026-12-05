@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261205-120334",
+  "relation": true,
   "question": "Do codex-ops, claude-ops and opencode-ops stay skills, and where does what is still used of them live?",
   "choice": "None of the three stays a skill. The Codex client becomes a harness part in harness/workers/scripts/codex_client.py, beside the Claude launch code, keeping only what the harness itself calls (the pane worker's argv, the thread lookup and queue, the hourly update, the read-the-cwd-with-web review run, the Supervisor's prompt-only try on a chosen model, and what those rest on); the access levels, resume and the generic prompt-only call that nothing in the harness calls are removed, with their tests, the re-measure script and the manual text about them. The facts of the client that stay are kept in a manual under harness/workers/. claude-ops and opencode-ops are removed whole, since their only caller, explainer, is removed too. The single place that knows how Codex is called stays single.",
   "rejected": [
