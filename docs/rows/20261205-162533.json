@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-f8fb4ae097c1c10a25185fe293fcc870",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/ops-skills.md: After this work lands on main, delete every folder under skills/ of the agent-harness main checkout that holds no tracked file.",
+  "summary_date": "2026-12-05"
+}
