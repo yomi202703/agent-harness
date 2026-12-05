@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261205-151138",
+  "subject": "d-ah-20261205-151137",
+  "type": "constrained-by",
+  "object": "d-ah-20261205-145730",
+  "description": "A main session commits and pushes nothing in any worktree.",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 「git　コマンドで考えるべきものがどんどん増えていくから嫌なんだよなぁ。　てか名前を上げた候補だけ通すようにする、みたいな方式だと私は思っていたんだけど。」 then 「OK」 to the names-only lists and the lane mark; kind=owner-choice"
+}
