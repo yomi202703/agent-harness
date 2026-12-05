@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261205-171729",
+  "question": "Is it the review's work to notice that a file, test or text an adopted Spec's work made is no longer in the repository, or that main changed in a way no Spec records?",
+  "choice": "No. The review judges the Spec under review against how the adopted Specs have the system behave and does not judge what the repository holds now; whether a made thing is still there, and a change on main outside any Spec, are left to the lanes and their tests.",
+  "rejected": [
+    "keep the review as the place where a gap between adopted Specs and main shows - since the review read only Specs it showed such a gap once, in investigation ops-skills on 2026-12-05, and only as a false finding against the Spec under review; it did not tell that the adopted Spec was stale"
+  ],
+  "unknown-then": "How often a change on main outside any Spec is an accident that only a review would have shown, and how often a Spec under review quietly removes a test that main still holds.",
+  "retrigger": "A lane lands on top of a change on main that no Spec records and that turns out to be an accident, or a test main still held is removed by a Spec that did not name the removal.",
+  "confirmation": "UNKNOWN until the work of investigation spec-drift lands; then the Non-goals of docs/specs/spec-drift.md state that the review does not judge whether a made thing is still in the repository",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 in investigation spec-drift 「aOK」, answering a review's doubt after being shown that of the 29 reviews that read only Specs since docs/specs/bare-specs.md landed, the only one that showed a gap between an adopted Spec and main was the false finding of failure f-ah-20261205-154701; kind=owner-choice"
+}

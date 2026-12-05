@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261205-171729",
+  "subject": "d-ah-20261205-171729",
+  "type": "constrained-by",
+  "object": "d-ah-20261205-170119",
+  "description": "The review reads the adopted Specs as agreements, not as what the repository holds now.",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 in investigation spec-drift 「aOK」, answering a review's doubt after being shown that of the 29 reviews that read only Specs since docs/specs/bare-specs.md landed, the only one that showed a gap between an adopted Spec and main was the false finding of failure f-ah-20261205-154701; kind=owner-choice"
+}
