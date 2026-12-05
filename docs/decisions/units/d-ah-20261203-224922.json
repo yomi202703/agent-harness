@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261203-224922",
+  "relation": true,
   "question": "How is a requirement that only the owner's eye can decide checked?",
   "choice": "The Spec lists only such things under `### Judged by the owner`. The lane stops before its PR opens, the kept agent shows the owner the work beside the references, and it is changed through lane tests or amendments until the owner accepts it with investigate.py accept.",
   "rejected": [

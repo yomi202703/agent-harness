@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261205-110327",
+  "question": "What is the section of a Spec that says how the work is checked called, what form do its items have, and does `## Judged by the owner` stay beside it?",
+  "choice": "It is `## Verification`, and it takes the place of `## Judged by the owner`, which is removed. Each item begins with `Test:` or `Owner:`, the one who checks it. A Spec without an item is refused by the script that checks the form. An `Owner:` item holds only what the owner's eye alone can decide, and the lane stops before its PR opens until the owner accepts the work, as before.",
+  "rejected": [
+    "the name Tests - a person's check stands in the section too",
+    "the name Checks - it is easily taken for the common check every lane runs",
+    "keep `## Judged by the owner` beside it - a person's check would have two places, and the owner took that heading for already deleted"
+  ],
+  "unknown-then": "Whether agents write as an `Owner:` item what a test could decide, now that a Spec needs at least one item.",
+  "retrigger": "An `Owner:` item holds what a test can decide, or an item fits neither kind.",
+  "confirmation": "UNKNOWN until the work of investigation real-env-tests lands; then SPEC_HEADINGS in scripts/todo_v3.py holds Verification and not Judged by the owner",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 in investigation real-env-tests: 「1a 2 ## Judged by the ownerって削除したはずだったけどな」 to the proposal of `## Verification` with `Test:` and `Owner:` items in place of `## Judged by the owner`, after 「ここに人間がチェックするみたいな許容をするべきだ。」; note=the heading had not been deleted: docs/specs/spec-form.md had moved it out of Scope; kind=policy"
+}
