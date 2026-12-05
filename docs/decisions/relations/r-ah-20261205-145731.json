@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261205-145731",
+  "subject": "d-ah-20261205-145730",
+  "type": "supersedes",
+  "object": "d-ah-20261204-235358",
+  "description": "No PR is opened by a session outside a lane, so none is left for the owner's merge; the farm's merge of lane PRs stands.",
+  "extent": "partial",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 「なんで避けたいか、というとmainが雑に作るものは後に大きくバグを生みやすいから、ただもしバグが起きない（並走しているlaneなどと衝突しない）と保証できるのであればやってもいい。みたいな意図です。」 and, after being shown the session PRs and hand acts that later broke main or a lane, 「やっぱ作らない」; kind=owner-choice"
+}

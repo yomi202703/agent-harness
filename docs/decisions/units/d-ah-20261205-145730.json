@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261205-145730",
+  "question": "May a change a main session makes reach main by any route other than a lane: a commit the session makes itself, a branch it pushes, or a PR it opens outside a lane?",
+  "choice": "No. A main session's change to a repository reaches main only through a lane. A main session commits nothing and pushes nothing itself, in the main worktree or in any linked worktree; it opens no PR outside a lane; and no lighter route lets a change of a few lines skip the lane. The records the harness scripts commit and land (new_decision.py, todo_v3.py, records.py carry, land_records.py) and a lane's own PR stay as they are.",
+  "rejected": [
+    "a route for a main session's change that a script lands when the change touches no file an open lane has changed and the common check passes on the current main - the owner's ground for keeping a main session off main is that its hasty changes cause large bugs later, and the owner would allow one only where no such bug or collision with a parallel lane can be guaranteed; of 121 non-lane PRs merged into agent-harness, those that later broke main or an open lane (#47, #128, #62, #71, #120) would have passed such checks, so they guarantee neither",
+    "keep session PRs and add a step that brings local main to the hosted main after the owner merges one - it keeps a route the owner does not want"
+  ],
+  "unknown-then": "Whether routing every change, the smallest included, through an investigation and a lane makes the owner and the sessions put off or batch small fixes that used to land the same day.",
+  "retrigger": "The owner asks for a small change to land without a lane, or a main session's change reaches main by a route other than a lane.",
+  "confirmation": "UNKNOWN: the route a change took is not recorded in a form one command reads until the work of investigation lane-only lands and its guard refuses a main session's commit and push.",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 「なんで避けたいか、というとmainが雑に作るものは後に大きくバグを生みやすいから、ただもしバグが起きない（並走しているlaneなどと衝突しない）と保証できるのであればやってもいい。みたいな意図です。」 and, after being shown the session PRs and hand acts that later broke main or a lane, 「やっぱ作らない」; kind=owner-choice"
+}
