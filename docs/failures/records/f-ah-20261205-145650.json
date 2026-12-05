@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261205-145650",
+  "premise": "The Spec rules written into an investigation's start brief stay the rules that `investigate.py state NAME checking` checks the Spec against until that investigation ends.",
+  "source": "the start brief of investigation aircombat-agent in ~/Projects/aircombat-ai-2026, written at 14:18 on 2026-12-05, section \"Writing the Spec\", which gives `## Judged by the owner` as a heading and no `## Verification`",
+  "broke": "`investigate.py state --name aircombat-agent checking`, run at about 14:57 on 2026-12-05, refused the draft with \"`## Judged by the owner` is not a heading a Spec holds\" and \"## Verification is missing\"; scripts/investigate.py had changed in commit 4e3dc1a09 (real-env-tests, 14:53:58) during the investigation, and the brief was not updated.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-05; actor=investigate agent of aircombat-agent; model=claude-opus-5-5; kind=brief-drift; observed=2026-12-05; git=abcdf1e67; run=investigate.py state --name aircombat-agent checking 2026-12-05"
+}
