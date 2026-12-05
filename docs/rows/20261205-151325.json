@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-4de87c4e8b012087def0ca0cd10ed034",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/lane-only.md: Once the work of lane-only is on main, run scripts/setup_repo.py again on agent-harness and on ivy, so that agent-harness's remote gets the blocked pushurl and both GitHub repositories allow merge commits only, and confirm both with git config --get remote.origin.pushurl and the GitHub API.",
+  "summary_date": "2026-12-05"
+}
