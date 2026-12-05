@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261205-154750",
+  "relation": true,
   "question": "How does `supervisor.py stop` stop the Supervisor when steps it started may run for hours and new ones keep starting?",
   "choice": "By draining: the Supervisor starts no new step and exits by itself once no started step's process still runs; `stop` names the steps it waits for and returns. A waiting step is started by the next Supervisor.",
   "rejected": [

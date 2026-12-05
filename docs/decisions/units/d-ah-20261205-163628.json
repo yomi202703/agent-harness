@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261205-163628",
+  "question": "Does `supervisor.py stop` change, given that the Supervisor's steps run as sessions of their own that a stop leaves running and the next Supervisor takes over?",
+  "choice": "No. `supervisor.py stop` stays as it is: it sends SIGTERM to the `serve` process, which exits at once; running steps go on, and the next Supervisor watches them and starts the waiting ones. Neither a refusal nor a drain is added.",
+  "rejected": [
+    "drain the Supervisor, starting no new step until every running step ends - rounds run as steps for hours, so every restart after a landing would halt the farm's other steps for as long as the longest round, and a stop kills no step anyway",
+    "refuse the stop while a step runs - it rested on the false premise that a stop kills the running steps (f-ah-20261205-162226)"
+  ],
+  "unknown-then": "Whether a step that ends while no Supervisor serves is ever settled differently from one a serving Supervisor watched end.",
+  "retrigger": "A step is lost or left unsettled across a Supervisor restart.",
+  "confirmation": "UNKNOWN: no command was run; the ground is the reading of harness/supervisor/step_launch.py and farm.py take_over on 2026-12-05.",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 「はい」 to removing the stop change after being told a stop kills no step; kind=owner-choice"
+}
