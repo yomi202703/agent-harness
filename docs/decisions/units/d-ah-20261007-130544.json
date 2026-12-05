@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261007-130544",
+  "relation": true,
   "question": "Should the opencode-ops skill (opencode CLI 1.18.35 with the time-limited free model opencode/muse-spark-1.3-contributor-free), written on 2026-10-07 by Muse Spark itself and finished by codex in farm lane opencode-ops-1, land on main while nothing calls it, and on what terms may it be used?",
   "choice": "Land it as an experimental, dormant skill. Nothing calls it yet: herdr-ops and round.py accept only the claude and codex kinds, and wiring opencode in waits for a real need. The model is free for a limited time with no announced end; when it disappears, keep the manual's dated measurements and mark the client deprecated rather than deleting the skill. What \"contributor-free\" means for data sent to the model is recorded in the manual as found or UNKNOWN; until it is known, send it no confidential, client or owner-private material, only toy or public prompts. Two observed operational limits stand: opencode stops on a permission dialog when a run touches a directory outside its cwd, and the free tier once refused with \"free tier can only be used from within OpenCode\".",
   "rejected": [

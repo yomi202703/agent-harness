@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261205-120340",
+  "subject": "d-ah-20261205-120334",
+  "type": "enabled-by",
+  "object": "d-ah-20261112-190524",
+  "description": "the same reading, that a part the harness itself runs is not a skill, moved herdr-ops into harness/workers",
+  "provenance": "date=2026-12-05; actor=owner+investigate agent ops-skills; model=claude-opus-5-5; basis=owner's words 「じゃあごっそり移行してこのops系のskill廃止まで進むか。」, the choice \"harness/workers\", and 「使われないものは消す、で良さそうだけどね。このops系skill３つとも消すでも」; call-site inventory of 2026-12-05; kind=design"
+}

@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261205-120334",
+  "question": "Do codex-ops, claude-ops and opencode-ops stay skills, and where does what is still used of them live?",
+  "choice": "None of the three stays a skill. The Codex client becomes a harness part in harness/workers/scripts/codex_client.py, beside the Claude launch code, keeping only what the harness itself calls (the pane worker's argv, the thread lookup and queue, the hourly update, the read-the-cwd-with-web review run, the Supervisor's prompt-only try on a chosen model, and what those rest on); the access levels, resume and the generic prompt-only call that nothing in the harness calls are removed, with their tests, the re-measure script and the manual text about them. The facts of the client that stay are kept in a manual under harness/workers/. claude-ops and opencode-ops are removed whole, since their only caller, explainer, is removed too. The single place that knows how Codex is called stays single.",
+  "rejected": [
+    "A new harness/codex folder for the Codex client - it would leave the Codex launch code apart from the Claude launch code in harness/workers; the owner chose harness/workers.",
+    "Moving the whole Codex client unchanged - sessions did use run_exec with read-only, workspace-write and resume (latest 2026-11-30, also in MSprimary and TDF), but with the skill gone nothing would point a session at them; the owner chose to drop what is not used."
+  ],
+  "unknown-then": "How often sessions really ran Codex through the removed access levels (the transcripts were searched for names only, not counted as runs); whether a session will want an ad hoc Codex call again, which it then makes with codex exec directly.",
+  "retrigger": "A session or a harness part needs a Codex run with write access, network or resume again; a second harness part needs a Claude or OpenCode prompt-only call.",
+  "confirmation": "`test ! -e skills/codex-ops -a ! -e skills/claude-ops -a ! -e skills/opencode-ops -a -f harness/workers/scripts/codex_client.py -a ! -L harness/workers/scripts/codex_client.py`",
+  "provenance": "date=2026-12-05; actor=owner+investigate agent ops-skills; model=claude-opus-5-5; basis=owner's words 「じゃあごっそり移行してこのops系のskill廃止まで進むか。」, the choice \"harness/workers\", and 「使われないものは消す、で良さそうだけどね。このops系skill３つとも消すでも」; call-site inventory of 2026-12-05; kind=design"
+}

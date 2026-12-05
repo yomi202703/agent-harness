@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261205-120336",
+  "subject": "d-ah-20261205-120334",
+  "type": "supersedes",
+  "object": "d-ah-20260930-041326",
+  "description": "codex-ops is no longer a skill; the one shared Codex client it gathered stays one, now as a harness part",
+  "extent": "partial",
+  "provenance": "date=2026-12-05; actor=owner+investigate agent ops-skills; model=claude-opus-5-5; basis=owner's words 「じゃあごっそり移行してこのops系のskill廃止まで進むか。」, the choice \"harness/workers\", and 「使われないものは消す、で良さそうだけどね。このops系skill３つとも消すでも」; call-site inventory of 2026-12-05; kind=design"
+}
