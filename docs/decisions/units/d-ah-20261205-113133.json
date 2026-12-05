@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261205-113133",
+  "question": "Does a review that found nothing in a Spec still count when another Spec has been adopted or changed since, now that the review also reads the other Specs?",
+  "choice": "Yes. The Spec is adopted as it is without another review, also when the two then contradict each other and neither the review nor the adoption can notice it.",
+  "rejected": [
+    "review the Spec again once another Spec has been adopted since - every adoption, one that has nothing to do with it included, would have each waiting Spec reviewed again at about 2 dollars and 4 minutes, and a new finding can put the adoption off"
+  ],
+  "unknown-then": "How often a Spec is adopted between another one's last review and its adoption and contradicts it.",
+  "retrigger": "A lane stops, or undoes what another lane brought, because of a Spec that was adopted after the last review of its own Spec.",
+  "confirmation": "`grep -n \"reviewed again because\" docs/specs/bare-specs.md` finds the exclusion once the Spec is adopted, and nothing before that",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 in the investigation bare-specs 「a」, shown both choices with the two earlier decisions and their reasons; kind=owner-choice"
+}
