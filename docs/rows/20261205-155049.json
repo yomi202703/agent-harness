@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-b1f6c418d11bf70e15d31f46d4bee8e4",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/ops-skills.md: After this work lands on main, write through an investigation a Spec that removes from harness/workers/scripts/codex_client.py every part the harness does not call (the access levels READ_ONLY, READ_ONLY_NETWORK, WEB_NO_SHELL, WORKSPACE_WRITE and BYPASS, resuming a thread, the public prompt_only(), exec runs and tui_args() without a choice, and the load_user_config switch), together with the tests and the manual facts that only those parts rest on, and harness/workers/scripts/remeasure.py.",
+  "summary_date": "2026-12-05"
+}
