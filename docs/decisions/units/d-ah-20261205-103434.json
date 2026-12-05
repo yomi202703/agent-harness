@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261205-103434",
+  "question": "What happens to a Spec in which a review found nothing while a linked Spec that lands first has not landed?",
+  "choice": "It is not adopted and stays in `escalation`. When the other has landed, its agent checks whether the Spec still agrees with main and then sets `checking` by itself without asking the owner for a go-ahead - a Spec that agrees and is unchanged is adopted at once, and one that was corrected is reviewed again.",
+  "rejected": [
+    "the owner's go-ahead in this one case, as before - the other adoptions no longer ask for it, and the states escalation and checking already give the waiting that the earlier decision lacked"
+  ],
+  "unknown-then": "Whether the agent's own check after a landing finds what the owner would have found before giving the go-ahead.",
+  "retrigger": "A lane opens for a Spec that a linked landing had made wrong.",
+  "confirmation": "`grep -n \"ask for the word to go ahead\" scripts/investigation_links.py` finds nothing once the lane of docs/specs/auto-adopt.md has landed, and the message of a landing before that.",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 in the investigation auto-adopt 「はい」 to the proposal with these details, shown the two earlier decisions and their reasons; kind=owner-choice"
+}

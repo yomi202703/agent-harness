@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261205-103435",
+  "subject": "d-ah-20261205-103434",
+  "type": "supersedes",
+  "object": "d-ah-20261205-000138",
+  "description": "The agent told of a landing no longer asks for the go-ahead when its Spec agrees; it sets checking, which starts the adoption. The rest stays.",
+  "extent": "partial",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 in the investigation auto-adopt 「はい」 to the proposal with these details, shown the two earlier decisions and their reasons; kind=owner-choice"
+}
