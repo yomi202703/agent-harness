@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261205-103821",
+  "subject": "d-ah-20261205-103818",
+  "type": "supersedes",
+  "object": "d-ah-20261129-122617",
+  "description": "The review reads the Specs of running investigations beside the one it reviews; that it gets no findings of earlier reviews and no rulings of the owner stands.",
+  "extent": "partial",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 in the investigation bare-specs 「草案を見せるつまりinvestigateどうしの乖離をなくすのが目的でもある」, and 「OK」 to every running investigation of the repository, to Specs in a lane counting as adopted and to conflicts with a draft standing apart from the findings, told that docs/specs/spec-link.md has the review read no linked Spec; kind=owner-choice"
+}
