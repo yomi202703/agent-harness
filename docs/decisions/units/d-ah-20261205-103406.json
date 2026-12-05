@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261205-103406",
+  "question": "What starts the adoption of an investigated Spec, and how is it held back while the owner still has something to add?",
+  "choice": "The investigation goes to `adopting` by itself when a review finds nothing in the Spec as it stands while the state is `checking`. No word of the owner is asked for, neither before the first review, which the agent starts by itself as before, nor after the last. The state `escalation` is what holds it back: the agent sets it when it has a question or the owner has something to add, during a review too, and a review that ends in `escalation` adopts nothing. When the matter is settled the agent sets `checking` again by itself, which adopts a Spec that is unchanged since a review found nothing in it and otherwise has it reviewed. The state `approved` with the owner's words is removed.",
+  "rejected": [
+    "the owner's word before the first review, after which all follows by itself - the owner saw no need for it, and in the four investigations whose reviews were still on record on 2026-12-05 no first review had found nothing",
+    "the owner's word after the last review, as before - a Spec in which a review had found nothing waited for hours for it while the owner was away",
+    "a hold of its own beside the states - `escalation` already says that the owner is waited for"
+  ],
+  "unknown-then": "How often the owner has something to add only after a review has found nothing; one investigation, idea-flex, was reviewed three more times after such a review, and why was not looked up.",
+  "retrigger": "A lane opens for a Spec to which the owner still wanted to add something, or with a question to the owner open.",
+  "confirmation": "`grep -n \"approved\" scripts/investigation_states.py` finds `approved` only as a state that is no more, once the lane of docs/specs/auto-adopt.md has landed, and as a state before that.",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 「いや、私的には0件というのが起点となってadoptingstatusに自動変化する、ってのを想像していたが」, and in the investigation auto-adopt 「なんで最初の一回は人間が関わる必要があるんだい？」, 「いや、エスカレーション起点じゃないのか？」 and 「はい」 to the proposal with these details; kind=owner-choice"
+}
