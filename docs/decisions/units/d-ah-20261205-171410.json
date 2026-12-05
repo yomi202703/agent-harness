@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261205-171410",
+  "question": "Which subcommands may a lane's own call run, now that names alone are judged?",
+  "choice": "The main list and `add`, `rm`, `mv`, `commit`, `restore`, `reset`, `clean`, `apply`, `am`, `format-patch`, `read-tree`, `update-index`, `merge`, `rebase`, `cherry-pick`, `revert` and `bisect`. `checkout`, `switch` and `stash` leave the lane list. A tool of another repository that runs git outside the lists is refused when a worker runs it and is changed through that repository's own lane.",
+  "rejected": [
+    "keep `checkout`, `switch` and `stash` on the lane list - `git checkout --ignore-other-worktrees -B main` from a lane's worktree moves main outside the lane's PR, and `refs/stash` is shared by every worktree, so one lane's `stash pop` takes another lane's entry"
+  ],
+  "unknown-then": "Whether a lane worker or a repository's tool needs `checkout`, `switch` or `stash` inside a lane's worktree; on 2026-12-05 no repository's common check ran them, and only MSprimary's scripts/setup_dev.py ran a newly refused `git config --get`.",
+  "retrigger": "A lane round stops because its worker or a repository's tool is refused `checkout`, `switch`, `stash` or `config`.",
+  "confirmation": "UNKNOWN: checked by the guard's test once the work of investigation lane-only lands.",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 「mspとかなぁ。結構古いものがあるからなぁ。aでいいと思うよ.」; kind=owner-choice"
+}

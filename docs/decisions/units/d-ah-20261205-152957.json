@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261205-152957",
+  "relation": true,
   "question": "Which git subcommands may a lane's own worker run in its lane's worktree?",
   "choice": "The main list and the subcommands that change only that worktree's index, files and checked-out branch: `add`, `rm`, `mv`, `commit`, `restore`, `reset`, `clean`, `apply`, `am`, `format-patch`, `read-tree`, `update-index`, `checkout`, `switch`, `merge`, `rebase`, `cherry-pick`, `revert`, `bisect` and `stash`. `fetch`, `branch`, `worktree`, `tag`, `clone`, `init`, `push`, `pull`, `remote` and `config` are not on its list, since the farm's scripts push, fetch and make branches.",
   "rejected": [
