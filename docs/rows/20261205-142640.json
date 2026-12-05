@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261201-152257",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-649d77f8189221be785b56b912f86d5a",
+  "summary": "From docs/specs/worktree-env.md: Have a lane's reviewer run the behaviour the lane changed in the lane's worktree with the linked real inputs (data, environment, credentials), by the repository's own ways of starting or running it, and confirm the work actually runs before the lane is ready to land, so that no second investigation on main is needed to find out. Reaching outside services with the linked credentials is allowed as far as that check needs, never a deploy or another act that cannot be undone (d-ah-20261201-140514).",
+  "summary_date": "2026-12-01"
+}
