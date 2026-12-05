@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261205-104344",
+  "subject": "d-ah-20261205-104343",
+  "type": "supersedes",
+  "object": "d-ah-20261203-190206",
+  "description": "Beside the checklist's questions the review doubts the premises in the reviews named here; that it does not ask for every choice left open and does not search for comparable designs stands.",
+  "extent": "partial",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 in the investigation bare-specs 「正直なところ、前提を疑えはあってもいいものだと思っているんだよね。」, 「3最初だけ、というのはリスクがある途中でspecの範囲が広がったり変わったりするため。」, 「1a」 to the first review and each whose aim changed, and 「疑いも指摘では？今表現が違うだけで、別に2つを分けるものなどないと思うけど」; note=measured 2026-12-05 on the text of docs/specs/spec-form.md with the adopted Specs and no code: three first reviews each doubted that a review without the Specs can call a Spec clean and that reviews come to find nothing; kind=owner-choice"
+}
