@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261205-112121",
+  "subject": "d-ah-20261205-112121",
+  "type": "supersedes",
+  "object": "d-ah-20261204-172050",
+  "description": "An agent no longer looks once at the other running Specs before its first review; the review's finding of a contradiction has it ask whether to link. What a link does stands.",
+  "extent": "partial",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 in the investigation bare-specs 「多分spec linkがかなり重要になってくるだろうね.」 and 「OK」 to this proposal, shown the two earlier decisions and their reasons; kind=owner-choice"
+}
