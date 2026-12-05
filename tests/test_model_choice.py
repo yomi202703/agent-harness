@@ -11,6 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from git_fixtures import reached_without_mark, unmarked
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), *(str(ROOT / part) for part in (
     "scripts", "harness/workers/scripts", "harness/farm", "harness/supervisor", "harness/barecheck/scripts", "tests"))]
@@ -109,7 +110,7 @@ def test_start_refuses_a_choice_not_offered_before_it_makes_anything(tmp_path, m
     repo.mkdir()
 
     def git(*args):
-        return subprocess.check_output(["git", *args], cwd=repo, text=True).strip()
+        return subprocess.check_output(["git", *args], cwd=repo, text=True, env=unmarked()).strip()
     git("init", "--initial-branch=main", "--quiet")
     git("config", "user.name", "Test")
     git("config", "user.email", "test@example.invalid")
@@ -131,6 +132,7 @@ def test_start_refuses_a_choice_not_offered_before_it_makes_anything(tmp_path, m
     def call(script, argv, cwd):
         raise investigate.Refused("spawn.py refused: not offered")
     monkeypatch.setattr(investigate, "herdr_call", call)
+    reached_without_mark(monkeypatch)  # investigate.py removes the mark as it starts.
     understanding = tmp_path / "u.md"
     understanding.write_text("x")
     with pytest.raises(investigate.Refused, match="not offered"):
@@ -159,6 +161,7 @@ def test_a_question_of_a_round_stored_without_a_choice_resumes_no_worker(tmp_pat
 
     def unused(*args, **kwargs):
         raise AssertionError("not called here")
+    reached_without_mark(monkeypatch)  # The Farm runs in the Supervisor, whose environment lacks it.
     work = farm.Farm(tmp_path / "registry", None, notify=unused, enroll=unused, submit=unused, fault=unused,
                      precise_start=unused, row_origin=unused)
     work.store = store.Store(work.directory, serve=True)

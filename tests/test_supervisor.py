@@ -17,6 +17,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from harness.supervisor import supervisor as S
+from git_fixtures import MARK, reached_without_mark
 
 
 class Clock:
@@ -29,7 +30,8 @@ class Clock:
 
 
 @pytest.fixture
-def engine(tmp_path):
+def engine(tmp_path, monkeypatch):
+    reached_without_mark(monkeypatch)  # The engine runs in the Supervisor, whose environment lacks it.
     clock = Clock()
     table = {10: dict(pid=10, parent=1, start='runtime-1', name='claude'),
              11: dict(pid=11, parent=10, start='shell-1', name='sh'),
@@ -656,7 +658,8 @@ def test_waiter_consumes_only_its_address_and_duplicate_waiter_exits(engine, tmp
     lock_path = S.addressed_path(engine.directory, key, '.lock')
     lock_path.parent.mkdir(exist_ok=True)
     script = ROOT / 'harness/hooks/supervisor_waiter.py'
-    env = dict(os.environ, AGENT_SUPERVISOR_STATE_DIR=str(engine.directory))
+    # A session starts its waiter, so the waiter has the mark the engine lacks.
+    env = dict(os.environ, AGENT_SUPERVISOR_STATE_DIR=str(engine.directory), **{MARK: '1'})
     with lock_path.open('a') as lock:
         fcntl.lockf(lock, fcntl.LOCK_EX)
         result = subprocess.run([sys.executable, str(script)], input=json.dumps(dict(session_id='one')),

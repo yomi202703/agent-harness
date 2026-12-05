@@ -163,19 +163,25 @@ def hand_written_follow_ups(name: str, status: dict, text: str) -> list[str]:
             for item in items if not item.startswith(recorded)]
 
 
+# The heading an earlier Spec, one without `## Verification`, lists it under.
 JUDGED = "Judged by the owner"
 REFERENCE = re.compile(r"_dev/explore/references/([^\s`'\")\]>,]+)")
 
 
 def judged_list(text: str) -> str | None:
-    """The text of `## Judged by the owner`, or None when it is empty. A Spec
-    without that section holds it under `### Judged by the owner` in `## Scope`."""
+    """The text of the `Owner:` items of `## Verification`, or None when there
+    is none. For an earlier Spec, one without that section: the text of
+    `## Judged by the owner`, or None when it is empty; a Spec without that
+    section either holds it under `### Judged by the owner` in `## Scope`."""
     import todo_v3
     headers = todo_v3.header_positions(text)
     bodies = {}
     for index, (heading, _, body) in enumerate(headers):
         end = headers[index + 1][1] if index + 1 < len(headers) else len(text)
         bodies.setdefault(heading, text[body:end])
+    if "Verification" in bodies:
+        items, _ = todo_v3.verification_items(bodies["Verification"].splitlines())
+        return "\n".join(held for kind, held in items if kind == "Owner") or None
     if JUDGED in bodies:
         return bodies[JUDGED].strip() or None
     scope = bodies.get("Scope", "")
@@ -188,13 +194,15 @@ def judged_list(text: str) -> str | None:
 
 
 def missing_references(directory: Path, text: str) -> list[str]:
-    """Each reference the list names that has no file."""
+    """Each reference that what the Spec leaves to the owner's eye names and
+    that has no file."""
     breaks = []
     for name in dict.fromkeys(REFERENCE.findall(judged_list(text) or "")):
         name = name.rstrip(".:;")
         target = directory / "references" / name
         if not target.resolve().is_relative_to((directory / "references").resolve()) or not target.exists():
-            breaks.append(f"## {JUDGED} names _dev/explore/references/{name}, which has no file in "
+            breaks.append(f"what the Spec leaves to the owner's eye names _dev/explore/references/{name}, "
+                          "which has no file in "
                           f"{directory.name}'s references/")
     return breaks
 

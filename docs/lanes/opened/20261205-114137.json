@@ -1,0 +1,11 @@
+{
+  "lane": "003116-1",
+  "worktree": "~/harness/investigate-real-env-tests",
+  "contract": "contracts/003116-1.toml",
+  "contract_sha256": "327f7e8126315918902374b5ebe6d9a27e49b8e46d3639c8adb480691ff952e6",
+  "base_commit": "85c0cb1a5716ed106323ca0eb462de1f88d85936",
+  "opened_at": "2026-12-05T02:41:37Z",
+  "row_id": "t-ah-20261205-003116",
+  "spec": "docs/specs/real-env-tests.md",
+  "admitted": "5e2b648e9c4b58e6c78eb85bd6d648371599ba24"
+}

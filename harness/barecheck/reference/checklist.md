@@ -7,7 +7,7 @@ rule or a false statement, the case is the passage itself. A preference
 for another design, the lack of a detail that changes no outcome, and
 the absence of what `## Non-goals` excludes or `## Follow-ups` leaves for
 later are not findings; a Scope that contradicts either section is one.
-What stands under `## Judged by the owner` is verified by the owner's look at
+What the `Owner:` items of `## Verification` hold is verified by the owner's look at
 the work, so that it has no measurable criterion is no finding.
 
 ## Characteristics
@@ -59,5 +59,6 @@ the work, so that it has no measurable criterion is no finding.
   suitability, performance efficiency, compatibility, interaction
   capability, reliability, security, maintainability, flexibility and
   safety does the work affect, and how?
-- **Verification** (29148 9.6): What can the repository's common check
-  not show, and which Follow-up shows it?
+- **Verification** (29148 9.6): Which behaviour of the Scope does no
+  item of `## Verification` check, and which Follow-up shows what only
+  use after landing can?

@@ -9,6 +9,7 @@ import time
 
 import pytest
 
+from git_fixtures import configure, reached_without_mark, unmarked
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from harness.supervisor import supervisor as S
@@ -67,7 +68,8 @@ else:
 @contextmanager
 def daemon(directory, config, tmp_path):
     log = (tmp_path / ('resident-' + str(time.time_ns()) + '.log')).open('w')
-    isolated = {k: v for k, v in os.environ.items() if k != 'HERDR_SOCKET_PATH'}
+    # The resident is the Supervisor, whose environment lacks the mark.
+    isolated = {k: v for k, v in unmarked().items() if k != 'HERDR_SOCKET_PATH'}
     isolated['AGENT_HARNESS_INFRA_STATE_DIR'] = str(tmp_path / 'infrastructure')
     process = subprocess.Popen([sys.executable, str(ROOT / 'harness/supervisor/supervisor.py'),
         '--state-dir', str(directory), 'serve', '--config', str(config)], stdout=log, stderr=log, env=isolated)
@@ -194,7 +196,7 @@ def test_live_ipc_show_and_whoami_authenticate_the_kernel_peer(tmp_path, monkeyp
 
 
 def git(root, *args):
-    subprocess.run(['git', '-C', str(root), *args], check=True, capture_output=True, text=True)
+    subprocess.run(['git', '-C', str(root), *args], check=True, capture_output=True, text=True, env=unmarked())
 
 
 def seeded_repo(tmp_path, files):
@@ -203,6 +205,7 @@ def seeded_repo(tmp_path, files):
     git(root, 'init', '-qb', 'main')
     git(root, 'config', 'user.name', 'Fixture')
     git(root, 'config', 'user.email', 'fixture@example.invalid')
+    configure(root)
     for name, text in files.items():
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -226,6 +229,7 @@ print(json.dumps(dict(result=dict(tab=dict(tab_id='tab-new'), root_pane=dict(pan
     monkeypatch.setenv('HERDR_BIN_PATH', str(fake))
     monkeypatch.setenv('AGENT_SUPERVISOR_STATE_DIR', str(directory))
     with daemon(directory, config, tmp_path):
+        reached_without_mark(monkeypatch)  # open_session.py removes the mark as it starts.
         opened = O.open_session(root, 'new-fixture', 'owner role')
         assert opened['opened']
         state = S.rpc(dict(op='audit'), directory)['state']

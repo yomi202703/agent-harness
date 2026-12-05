@@ -2,14 +2,24 @@ from pathlib import Path
 import subprocess
 import sys
 
+import pytest
+
 ROOT = next(parent for parent in Path(__file__).resolve().parents if (parent / "AGENTS.md").is_file())
 sys.path.insert(0, str(ROOT / "harness/farm"))
 import row_material
+from git_fixtures import configure, reached_without_mark, unmarked
+
+
+@pytest.fixture(autouse=True)
+def without_mark(monkeypatch):
+    # row_material.py removes the mark as it starts.
+    reached_without_mark(monkeypatch)
 
 
 def test_retry_prunes_released_files_while_another_log_is_open(tmp_path, monkeypatch):
     repo = tmp_path / "repo"
-    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run(["git", "init", "-q", str(repo)], check=True, env=unmarked())
+    configure(repo)
     row = "ended-row"
     directory = repo / row_material.EXPLORE / "example"
     directory.mkdir(parents=True)

@@ -322,8 +322,8 @@ its place. Every other item, such as a resting worker, a text that failed to
 reach a worker, a round stopped by a gone worker, a tool error or a reboot, a
 refused round, a failed step and `LANDED`, goes to that session as before. Such
 a lane opens its PR only after
-the agent's lane tests pass and, where the Spec lists something under
-`## Judged by the owner`, the owner has accepted the work.
+the agent's lane tests pass and, where the Spec's `## Verification` has `Owner:` items, the owner has
+accepted the work.
 
 A round ends a writer or reviewer as `died` only when its pane or process is
 gone (docs/specs/worker-alive.md). A worker not seen `working` for 10 s of time

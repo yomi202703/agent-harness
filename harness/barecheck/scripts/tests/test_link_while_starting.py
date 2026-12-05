@@ -10,20 +10,22 @@ import pytest
 
 ROOT = next(parent for parent in Path(__file__).resolve().parents if (parent / "AGENTS.md").is_file())
 sys.path[:0] = [str(ROOT / part) for part in ("scripts", "harness/barecheck/scripts", "tests")]
-from git_fixtures import isolate_git
+from git_fixtures import configure, isolate_git, reached_without_mark
 import investigate
 import investigation_links
 import investigation_states
+from git_fixtures import unmarked
 
 
 @pytest.mark.parametrize("fails", [False, True])
 def test_a_link_made_while_the_agent_starts_keeps_its_message(tmp_path, monkeypatch, fails):
     isolate_git(monkeypatch, tmp_path)
-    monkeypatch.delenv("AGENT_HARNESS_GIT_GUARD", raising=False)
+    reached_without_mark(monkeypatch)  # investigate.py removes the mark as it starts.
     repo = tmp_path / "repo"
     other = repo / "_dev/explore/other"
     other.mkdir(parents=True)
-    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run(["git", "init", "-q", str(repo)], check=True, env=unmarked())
+    configure(repo)
     (other / "status.json").write_text(json.dumps(
         {"idea_row": "other-row", "draft": "_dev/explore/other/other.md", "agent_state": "escalation"}))
     monkeypatch.setattr(investigation_states, "hand_over", lambda request: None)

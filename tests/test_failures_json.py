@@ -12,6 +12,7 @@ import sys
 
 import pytest
 
+from git_fixtures import configure, unmarked
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import check_failure_records as form  # noqa: E402
@@ -21,12 +22,12 @@ REL = "docs/failures/failures.jsonl"
 RECORDS = "docs/failures/records"
 
 
-def run(repo, *argv, input=None):
-    return subprocess.run(argv, cwd=repo, input=input, text=True, capture_output=True)
+def run(repo, *argv, input=None, env=None):
+    return subprocess.run(argv, cwd=repo, input=input, text=True, capture_output=True, env=env)
 
 
 def git(repo, *args):
-    p = run(repo, "git", *args)
+    p = run(repo, "git", *args, env=unmarked())
     assert p.returncode == 0, p.stdout + p.stderr
     return p.stdout.strip()
 
@@ -57,11 +58,12 @@ def read(repo):
 def repo(tmp_path):
     path = tmp_path / "repo"
     path.mkdir()
-    git(path, "init", "-q")
+    git(path, "init", "-q", "-b", "main")
     git(path, "config", "user.name", "fixture")
     git(path, "config", "user.email", "fixture@invalid")
     git(path, "config", "commit.gpgsign", "false")
     (path / "README.md").write_text("fixture\n")
+    configure(path)
     write(path, record())
     commit(path)
     return path
@@ -147,7 +149,8 @@ def test_main_and_two_worktrees_allocate_distinct_ids(repo, tmp_path):
     trees = [repo]
     for name in ("lane-one", "lane-two"):
         tree = tmp_path / name
-        git(repo, "worktree", "add", "-qb", name, str(tree))
+        # A configured repository takes a record from a linked worktree only on a lane's branch.
+        git(repo, "worktree", "add", "-qb", f"lane/{name}", str(tree))
         prepare_filer(tree)
         trees.append(tree)
     jobs = [subprocess.Popen([sys.executable, str(ROOT / "scripts/new_decision.py"), "failure", "--prefix", "f-ah-"],

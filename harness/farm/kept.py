@@ -111,6 +111,44 @@ def status_of(main: Path, name: str) -> dict:
         return {}
 
 
+def is_earlier(worktree: Path, name: str) -> bool:
+    """Whether the lane's Spec is an earlier Spec, one without `## Verification`
+    (docs/specs/real-env-tests.md). A Spec that cannot be read counts as one, so
+    that the texts stay as they were."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import todo_v3
+    try:
+        text = (Path(worktree) / "docs/specs" / f"{name}.md").read_text(encoding="utf-8")
+    except OSError:
+        return True
+    return not todo_v3.has_verification(text)
+
+
+def lane_is_earlier(main: Path, data: dict) -> bool:
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import records
+    found = next((r for r in records.lanes(main) if r["lane"] == data["lane"]), None)
+    return True if found is None else is_earlier(Path(found["worktree"]).expanduser(), data["investigation"])
+
+
+# What the request for lane tests says of a Spec with `## Verification`, in
+# both texts that carry it: `what_to_do` below, given the agent, and `stop` of
+# harness/workers/scripts/lane_stage.py, given a main session in its place.
+TESTS_ASK = (
+    "Every `Test:` item of the Spec's `## Verification` is checked by at least one lane test, where the item says, "
+    "and each lane test has such an item as its ground, quoted; a Spec with no `Test:` item gets an empty list with "
+    "that as its reason. A lane test runs in an agent session's environment: the mark `AGENT_HARNESS_GIT_GUARD=1` "
+    "is set and the git guard of the lane's worktree is the first `git` on PATH. A repository a lane test makes for "
+    "a harness script to work in holds `.agent-harness.json` at the top of its main worktree, and the git that sets "
+    "that repository up is run with the mark removed.")
+# What a text that brings lane tests into line with an amendment says of how.
+INTO_LINE = (
+    "bring the lane tests into line: when the lane has a `tests.json` (an empty list included), or the item is the "
+    "request for lane tests, every `Test:` item the amendment adds or changes is checked by a lane test before "
+    "the item is answered, a lane test is corrected when the amendment changes its `Test:` item, and removed when "
+    "the amendment removes that item; otherwise no lane test is made before the request for lane tests comes")
+
+
 def what_to_do(main: Path, data: dict, evidence: dict) -> str:
     """What the agent does for an item of this kind; the delivery holds it, so
     an agent whose brief is older than this work can act on it."""
@@ -121,20 +159,25 @@ def what_to_do(main: Path, data: dict, evidence: dict) -> str:
               "tab before you answer, and set `python3 " + f"{script} state --name {name} escalation` in every turn "
               "that ends with a question about this item open to the owner. The lane stays stopped until the item "
               "is answered.")
+    earlier = lane_is_earlier(main, data)
     amend = (f"When the Spec proves wrong, put the change to the owner and, after the owner agrees, run "
              f"`python3 {script} amend --name {name} --spec FILE --words TEXT`, FILE being the whole changed Spec "
-             "and TEXT the owner's words; bring the lane tests whose ground changed into line before you answer.")
+             "and TEXT the owner's words; "
+             + ("bring the lane tests whose ground changed into line before you answer." if earlier
+                else INTO_LINE + "."))
     kind = evidence.get("kind")
     if kind == LANE_REVIEW:
         text = ("This is the lane review: read the round records in " + ", ".join(evidence.get("round_dirs", []))
                 + ", look for a loop and record your judgment as the answer. " + amend)
     elif kind == CORRECTION:
         text = (f"The lane stopped for the correction of the Spec you asked for. Run `python3 {script} amend --name "
-                f"{name} --spec FILE --words TEXT` again, bring the lane tests into line, then answer.")
+                f"{name} --spec FILE --words TEXT` again, "
+                + ("bring the lane tests into line, then answer." if earlier else INTO_LINE + ", then answer."))
     elif kind == TESTS:
+        ground = ("each resting on a quoted ground (what the Spec leaves to the owner's eye is no ground)" if earlier
+                  else "each resting on a `Test:` item as its ground")
         text = (f"Make the lane tests, or sort their failures. Tests are property-based or end-to-end tests of what "
-                f"the owner's words and the Spec ask for, each resting on a quoted ground (what the Spec leaves "
-                f"to the owner's eye is no ground), in {tests}/, listed in "
+                f"the owner's words and the Spec ask for, {ground}, in {tests}/, listed in "
                 "its tests.json as {\"tests\": [{\"id\", \"ground\", \"expected\", \"command\", "
                 "\"limit_seconds\"}], \"reason\"}; commands run in the lane worktree, which holds a copy of that "
                 "directory at _dev/explore/lane-tests/, and pass with exit status 0; a limit is at most 600 seconds "
@@ -144,15 +187,18 @@ def what_to_do(main: Path, data: dict, evidence: dict) -> str:
                 "failure before you answer: a test whose ground does not ask for what it checks, or that is "
                 "miswritten, you correct or remove; behaviour that contradicts the ground is a real bug, so the test "
                 "stays and its failure goes to the fixing reviewer; where the ground does not settle it, ask the "
-                "owner. Change tests only while the lane is stopped at an item. " + amend)
+                "owner. Change tests only while the lane is stopped at an item. " + ("" if earlier else TESTS_ASK + " ") + amend)
     elif kind == LOOK:
         text = ("Show the owner the work: run it from the lane worktree, show it in your tab or where the owner can "
                 "open it, beside the references, and end what you started before you answer. When the owner accepts "
                 f"it, run `python3 {script} accept --name {name} --words TEXT`, TEXT being the owner's words, then "
-                "answer. When the owner does not, work out what is to change and pass it on before you answer: add "
-                "the lane test that shows it where the Spec already asks for it and a test can decide it, else amend "
-                "the Spec, adding in the owner's words what the work still lacks; what a test can decide of an "
-                "amendment also becomes a lane test. " + amend)
+                "answer. When the owner does not, work out what is to change and pass it on before you answer: "
+                + ("add the lane test that shows it where the Spec already asks for it and a test can decide it, "
+                   "else amend the Spec, adding in the owner's words what the work still lacks; what a test can "
+                   "decide of an amendment also becomes a lane test. " if earlier else
+                   "what the owner finds missing and a test can decide becomes a lane test where a `Test:` item "
+                   "already asks for it; otherwise an amendment adds the `Test:` item first, in the owner's words. ")
+                + amend)
     else:
         text = "A worker of the lane asks the question above; your answer reaches it. " + amend
     return text + common

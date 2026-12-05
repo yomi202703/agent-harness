@@ -1,0 +1,11 @@
+{
+  "id": "t-ah-20261205-003116",
+  "spec": "docs/specs/real-env-tests.md",
+  "status": "open",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Test the harness's scripts in the environment they really run in. The owner, 2026-12-05: 「テストを実際の環境と全く同じではない環境でやるのはどうなんだって感じた」. Facts: the review that docs/specs/spec-form.md put in runs git read-tree against the main checkout, and git-guard refused it in every review started from an agent session once the work had landed (f-ah-20261205-002644). No test before the landing met the guard: tests/conftest.py removes AGENT_HARNESS_GIT_GUARD for every test, because a test run by an agent session writes repositories of its own, which the guard must not judge (docs/specs/main-guard.md item 4); environment() of harness/workers/scripts/lane_tests.py removes it too; and the one real review on each provider that the lane's Execution notes record ran on a fixture repository.",
+  "summary_date": "2026-12-05",
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude"
+}

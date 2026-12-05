@@ -11,6 +11,7 @@ import sys
 
 import pytest
 
+from git_fixtures import configure, reached_without_mark, unmarked
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import repo_policy as P
@@ -28,7 +29,7 @@ def run(root, *args, check=True, env=None, input=None):
 
 
 def git(root, *args, check=True):
-    return run(root, 'git', *args, check=check).stdout.strip()
+    return run(root, 'git', *args, check=check, env=unmarked()).stdout.strip()
 
 
 def write(root, path, content):
@@ -114,7 +115,8 @@ def load_integrate():
     return module
 
 
-def test_lane_branched_before_the_confirmed_tip_may_publish(repo):
+def test_lane_branched_before_the_confirmed_tip_may_publish(repo, monkeypatch):
+    reached_without_mark(monkeypatch)  # integrate.py removes the mark as it starts.
     lane_base = git(repo, 'rev-parse', 'HEAD')
     stage(repo, 'docs/specs/later.md', 'main moved\n')
     commit(repo)
@@ -124,9 +126,10 @@ def test_lane_branched_before_the_confirmed_tip_may_publish(repo):
     load_integrate().publication_ready(repo, P.settings(repo), commit(repo))
 
 
-def test_publication_scan_drops_only_the_pushers_own_identity(repo):
+def test_publication_scan_drops_only_the_pushers_own_identity(repo, monkeypatch):
     # The publication scan drops the pusher's exact identity line and scans
     # every other one.
+    reached_without_mark(monkeypatch)  # The scripts that scan remove the mark as they start.
     git(repo, 'config', 'user.name', 'Pat Doe')
     git(repo, 'config', 'user.email', 'pat.doe.work@gmail.com')  # leak-ok
     stage(repo, 'a.txt', 'plain content\n')
@@ -139,9 +142,10 @@ def test_publication_scan_drops_only_the_pushers_own_identity(repo):
         P.publication_scan(repo, ['HEAD'])
 
 
-def test_collaborator_push_drops_identities_the_remote_already_holds(repo):
+def test_collaborator_push_drops_identities_the_remote_already_holds(repo, monkeypatch):
     # The leak-check hook's baseid filter: a collaborator's push is not refused
     # for the owner's identity already published on the configured remote.
+    reached_without_mark(monkeypatch)  # The scripts that scan remove the mark as they start.
     git(repo, 'config', 'user.name', 'Owner Person')
     git(repo, 'config', 'user.email', 'owner.person.real@gmail.com')  # leak-ok
     stage(repo, 'a.txt', 'plain content\n')
@@ -158,10 +162,11 @@ def test_collaborator_push_drops_identities_the_remote_already_holds(repo):
     P.publication_scan(repo, ['HEAD'])
 
 
-def test_phase0_scan_leaves_out_history_the_remote_already_holds(repo):
+def test_phase0_scan_leaves_out_history_the_remote_already_holds(repo, monkeypatch):
     # Spec publication-accept item 1-3: before confirmation too, history and
     # identities the configured remote's refs hold are not published again;
     # a finding the remote does not hold still fails.
+    reached_without_mark(monkeypatch)  # The scripts that scan remove the mark as they start.
     git(repo, 'config', 'user.email', 'author.person.real@gmail.com')  # leak-ok
     stage(repo, 'a.txt', 'plain content\n')
     held = commit(repo)
@@ -176,9 +181,10 @@ def test_phase0_scan_leaves_out_history_the_remote_already_holds(repo):
         P.publication_scan(repo, ['HEAD'])
 
 
-def test_publication_scan_refuses_an_added_path_the_common_ignore_block_matches(repo, capsys):
+def test_publication_scan_refuses_an_added_path_the_common_ignore_block_matches(repo, capsys, monkeypatch):
     # Spec git-hooks item 3: with the pre-commit hook gone, the publication scan
     # is where a commit that adds a path the common ignore block matches stops.
+    reached_without_mark(monkeypatch)  # The scripts that scan remove the mark as they start.
     confirm(repo)
     git(repo, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
     git(repo, 'switch', '-qc', 'lane/ignored')
@@ -189,9 +195,10 @@ def test_publication_scan_refuses_an_added_path_the_common_ignore_block_matches(
     assert 'adds data/raw/export.csv' in capsys.readouterr().err
 
 
-def test_setup_refuses_a_plain_push_on_every_remote(tmp_path):
+def test_setup_refuses_a_plain_push_on_every_remote(tmp_path, monkeypatch):
     # Spec git-hooks item 4: a plain push of a set-up repository fails through
     # git's own configuration; the push scripts clear the value for one command.
+    reached_without_mark(monkeypatch)  # setup_repo.py removes the mark as it starts.
     import setup_repo
     root = tmp_path / 'repo'
     root.mkdir()
@@ -203,6 +210,7 @@ def test_setup_refuses_a_plain_push_on_every_remote(tmp_path):
     (tmp_path / 'no-hooks').mkdir()
     git(root, 'config', 'core.hooksPath', str(tmp_path / 'no-hooks'))
     write(root, 'README.md', 'fixture\n')
+    configure(root)
     head = commit(root)
     for name in ('origin', 'backup'):
         git(tmp_path, 'init', '-q', '--bare', f'{name}.git')
@@ -211,7 +219,7 @@ def test_setup_refuses_a_plain_push_on_every_remote(tmp_path):
     setup_repo.refuse_plain_push(root)
     for name in ('origin', 'backup'):
         assert git(root, 'config', '--get-all', f'remote.{name}.pushurl') == setup_repo.PUSH_ONLY
-        refused = run(root, 'git', 'push', name, 'HEAD:refs/heads/main', check=False)
+        refused = run(root, 'git', 'push', name, 'HEAD:refs/heads/main', check=False, env=unmarked())
         assert refused.returncode != 0
         assert setup_repo.PUSH_ONLY in refused.stderr
         assert git(tmp_path / f'{name}.git', 'for-each-ref') == ''

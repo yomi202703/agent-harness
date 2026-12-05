@@ -1,0 +1,5 @@
+{
+  "input": "a5a31bc80aeda5ae11f0",
+  "answer": "The failing row id t-ah-fe7b54b0d7b060407cb151c9a2a19d4a is valid on main: main's scripts/records.py ROW_ID accepts t-ah- followed by 32 hex digits, and main already holds rows in that form. The lane's check_records.py predates that change. Take in the current main (origin/main 615afd581) and run acceptance again; do not rename or remove the row.",
+  "closed_at": "2026-12-05T14:32:13.170623+09:00"
+}

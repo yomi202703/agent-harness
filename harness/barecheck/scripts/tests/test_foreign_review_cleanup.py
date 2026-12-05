@@ -4,11 +4,20 @@ import subprocess
 import sys
 import time
 
+import pytest
+
 ROOT = next(parent for parent in Path(__file__).resolve().parents if (parent / "AGENTS.md").is_file())
 sys.path.insert(0, str(ROOT / "harness/farm"))
 import row_material
+from git_fixtures import configure, reached_without_mark, unmarked
 
 NAME = "example"
+
+
+@pytest.fixture(autouse=True)
+def without_mark(monkeypatch):
+    # row_material.py removes the mark as it starts.
+    reached_without_mark(monkeypatch)
 
 
 def test_cleanup_leaves_a_same_named_review_of_another_repository(tmp_path, monkeypatch):
@@ -19,7 +28,8 @@ def test_cleanup_leaves_a_same_named_review_of_another_repository(tmp_path, monk
     repos = {}
     for label, row in (("a", "ended-row"), ("b", "live-row")):
         repo = tmp_path / label
-        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        subprocess.run(["git", "init", "-q", str(repo)], check=True, env=unmarked())
+        configure(repo)
         directory = repo / row_material.EXPLORE / NAME
         directory.mkdir(parents=True)
         repos[label] = (repo, directory, row)

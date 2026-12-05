@@ -14,15 +14,23 @@ import investigate
 import row_material
 from test_supervisor import S, session
 from test_supervisor import engine as engine  # pytest discovers the imported fixture by name.
+from git_fixtures import configure, reached_without_mark, unmarked
+
+
+@pytest.fixture(autouse=True)
+def without_mark(monkeypatch):
+    # investigate.py and row_material.py remove the mark as they start.
+    reached_without_mark(monkeypatch)
 
 
 def commit_all(repo):
     """Make REPO a repository whose HEAD holds its files."""
     repo.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["git", "init", "-q", str(repo)], check=True)
-    subprocess.run(["git", "-C", str(repo), "add", "-A", "--", "."], check=True)
+    subprocess.run(["git", "init", "-q", str(repo)], check=True, env=unmarked())
+    subprocess.run(["git", "-C", str(repo), "add", "-A", "--", "."], check=True, env=unmarked())
     subprocess.run(["git", "-C", str(repo), "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
-                    "commit", "-qm", "Initial", "--allow-empty"], check=True)
+                    "commit", "-qm", "Initial", "--allow-empty"], check=True, env=unmarked())
+    configure(repo)
 
 
 def test_row_cleanup_removes_interrupted_codex_review(tmp_path, monkeypatch):
@@ -132,17 +140,16 @@ def test_row_cleanup_prunes_unused_investigation_files_and_retries_held_codex_sc
     tmp_path, monkeypatch
 ):
     repo = tmp_path / "repo"
-    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run(["git", "init", "-q", str(repo)], check=True, env=unmarked())
+    configure(repo)
     subprocess.run(
         ["git", "-C", str(repo), "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
          "commit", "-qm", "Initial", "--allow-empty"],
-        check=True,
-    )
+        check=True, env=unmarked())
     branch = "investigate/example"
     worktree = tmp_path / "worktree"
     subprocess.run(
-        ["git", "-C", str(repo), "worktree", "add", "-qb", branch, str(worktree)], check=True
-    )
+        ["git", "-C", str(repo), "worktree", "add", "-qb", branch, str(worktree)], check=True, env=unmarked())
 
     row = "test-row"
     investigation = repo / "_dev/explore/example"
@@ -181,8 +188,7 @@ def test_row_cleanup_prunes_unused_investigation_files_and_retries_held_codex_sc
 
     assert not worktree.exists()
     assert subprocess.run(
-        ["git", "-C", str(repo), "show-ref", "--verify", "--quiet", f"refs/heads/{branch}"]
-    ).returncode == 1
+        ["git", "-C", str(repo), "show-ref", "--verify", "--quiet", f"refs/heads/{branch}"], env=unmarked()).returncode == 1
     assert all(path.exists() for path in (status, index, transcript, held_log, held_report))
     assert not unused_scratch.exists()
     assert not any(path.exists() for path in disposable), "cleanup left unused investigation files"
@@ -202,7 +208,8 @@ def test_row_cleanup_retries_tab_closure_for_investigation_with_codex_scratch(
     tmp_path, monkeypatch, hold_scratch_through_first_retry
 ):
     repo = tmp_path / "repo"
-    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run(["git", "init", "-q", str(repo)], check=True, env=unmarked())
+    configure(repo)
     row = "test-row"
     investigation = repo / "_dev/explore/example"
     workers = investigation / "herdr"
@@ -275,10 +282,11 @@ def test_row_cleanup_retries_investigation_until_tab_is_closed_or_absent(
     tmp_path, monkeypatch, capsys, engine, release_scratch_first, pending_result, late_scratch
 ):
     repo = tmp_path / "repo"
-    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run(["git", "init", "-q", str(repo)], check=True, env=unmarked())
+    configure(repo)
 
     def git(*args):
-        return subprocess.run(["git", "-C", str(repo), *args], check=True)
+        return subprocess.run(["git", "-C", str(repo), *args], check=True, env=unmarked())
 
     git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
         "commit", "-qm", "Initial", "--allow-empty")
@@ -395,7 +403,7 @@ def test_row_cleanup_retries_investigation_until_tab_is_closed_or_absent(
     assert responses[-1][completed_result] == [tab]
     assert worker["id"] not in engine.s["work"]
     assert not worktree.exists()
-    assert run(["git", "-C", str(repo), "show-ref", "--verify", "--quiet", branch_ref]).returncode == 1
+    assert run(["git", "-C", str(repo), "show-ref", "--verify", "--quiet", branch_ref], env=unmarked()).returncode == 1
     if not release_scratch_first:
         assert str(scratch) in {item["path"] for item in retried.kept}
         assert all(path.exists() for path in (status, index, scratch))

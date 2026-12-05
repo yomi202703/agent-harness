@@ -1,6 +1,6 @@
 import subprocess
 
-from git_fixtures import git_environment
+from git_fixtures import git_environment, unmarked
 
 
 def test_git_fixture_ignores_per_user_attributes(tmp_path, monkeypatch):
@@ -11,7 +11,7 @@ def test_git_fixture_ignores_per_user_attributes(tmp_path, monkeypatch):
 
     repo = tmp_path / 'repo'
     repo.mkdir()
-    env = git_environment(tmp_path)
+    env = unmarked(git_environment(tmp_path))
     subprocess.run(['git', 'init', '-q'], cwd=repo, env=env, check=True)
     policy = b'{}\n'
     (repo / '.agent-harness.json').write_bytes(policy)

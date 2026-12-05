@@ -125,6 +125,9 @@ def amended_text(root: Path, name: str, worktree: Path, path: str, given: str, c
             why = {"Follow-ups": "its items are idea rows by now",
                    "Constraints": "they are those of scripts/investigation-spec.md"}[heading]
             raise I.Refused(f"amend does not change ## {heading}: {why}")
+    # An earlier Spec, one without `## Verification`, keeps its headings.
+    if not V.has_verification(before) and V.has_verification(text):
+        raise I.Refused(f"{path} gives this Spec a `## Verification`; this Spec keeps its headings")
     # A Spec adopted in the form of the headings keeps it; one adopted before
     # that form only keeps a `## Scope`.
     if not V.spec_form_breaks(before + "\n", name):

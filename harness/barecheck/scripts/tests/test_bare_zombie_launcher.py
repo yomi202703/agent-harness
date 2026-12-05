@@ -5,14 +5,24 @@ import sys
 import time
 
 
+import pytest
+
 ROOT = next(parent for parent in Path(__file__).resolve().parents if (parent / "AGENTS.md").is_file())
 sys.path.insert(0, str(ROOT / "harness/farm"))
 import row_material
+from git_fixtures import configure, reached_without_mark, unmarked
+
+
+@pytest.fixture(autouse=True)
+def without_mark(monkeypatch):
+    # row_material.py removes the mark as it starts.
+    reached_without_mark(monkeypatch)
 
 
 def test_row_cleanup_preserves_scratch_when_the_detached_launcher_is_a_zombie(tmp_path, monkeypatch):
     repo = tmp_path / "repo"
-    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run(["git", "init", "-q", str(repo)], check=True, env=unmarked())
+    configure(repo)
     directory = repo / "_dev/explore/example"
     directory.mkdir(parents=True)
     status = directory / "status.json"

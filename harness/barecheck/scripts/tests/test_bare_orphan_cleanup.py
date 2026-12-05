@@ -10,6 +10,7 @@ ROOT = next(parent for parent in Path(__file__).resolve().parents if (parent / "
 sys.path[:0] = [str(ROOT / part) for part in ("scripts", "harness/farm")]
 import investigate
 import row_material
+from git_fixtures import configure, reached_without_mark, unmarked
 
 # Rendering the reviewed Spec runs Git; only the review launch is replaced.
 REAL_POPEN = subprocess.Popen
@@ -21,19 +22,25 @@ BRANCH = f"investigate/{NAME}"
 PID = 34567
 
 
+@pytest.fixture(autouse=True)
+def without_mark(monkeypatch):
+    # investigate.py and row_material.py remove the mark as they start.
+    reached_without_mark(monkeypatch)
+
+
 @pytest.fixture
 def investigation(tmp_path):
     repo = tmp_path / "repo"
     worktree = tmp_path / "worktree"
-    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run(["git", "init", "-q", str(repo)], check=True, env=unmarked())
+    configure(repo)
     subprocess.run(
         ["git", "-C", str(repo), "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
-         "commit", "--quiet", "--allow-empty", "-m", "Base"], check=True,
-    )
-    subprocess.run(["git", "-C", str(repo), "worktree", "add", "-qb", BRANCH, str(worktree)], check=True)
+         "commit", "--quiet", "--allow-empty", "-m", "Base"], check=True, env=unmarked())
+    subprocess.run(["git", "-C", str(repo), "worktree", "add", "-qb", BRANCH, str(worktree)], check=True, env=unmarked())
     spec = worktree / f"docs/specs/{NAME}.md"
     spec.parent.mkdir(parents=True)
-    spec.write_text("# example\n\n## Aim\n\n## Scope\n\nx\n\n## Judged by the owner\n\n## Preconditions\n\n"
+    spec.write_text("# example\n\n## Aim\n\n## Scope\n\nx\n\n## Verification\n\n- Test: x\n\n## Preconditions\n\n"
                     "## Constraints\n\n## Non-goals\n\n## Follow-ups\n")
     directory = repo / f"_dev/explore/{NAME}"
     directory.mkdir(parents=True)
@@ -173,7 +180,7 @@ def test_cleanup_prunes_unused_material_while_an_orphaned_group_holds_scratch(
 
     first = row_material.Removal(repo, ROW).run()
     assert not worktree.exists(), "cleanup left the unused investigation worktree"
-    branch = subprocess.run(["git", "-C", str(repo), "show-ref", "--verify", "--quiet", f"refs/heads/{BRANCH}"])
+    branch = subprocess.run(["git", "-C", str(repo), "show-ref", "--verify", "--quiet", f"refs/heads/{BRANCH}"], env=unmarked())
     assert branch.returncode == 1
     assert not any(path.exists() for path in [ledger, *unused])
     assert not unused_scratch.exists(), "cleanup left scratch from an earlier review"
