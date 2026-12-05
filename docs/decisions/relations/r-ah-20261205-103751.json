@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261205-103751",
+  "subject": "d-ah-20261205-103751",
+  "type": "supersedes",
+  "object": "d-ah-20261204-142525",
+  "description": "The review no longer reads a copy of the repository's code (item 7 of docs/specs/spec-form.md) or judges statements about the repository (item 9); the rest of that Spec stands.",
+  "extent": "partial",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 in the investigation bare-specs 「私はspec自体が正本で、コードは付属品ではないかと。」, 「より新しく採用されたspecが、ただしいものなのではないかと。だから、むしろbareがみるのはspec, webだけでいいのではないかと感じた.」, 「コードとspecの齟齬自体をみる必要というのは意外と少ないのかもなぁ。」, 「4b あんま記述増やしたくない.」 and 「OK」 to every repository and to leaving out dropped Specs; note=measured 2026-12-05 by reviewing the text of docs/specs/spec-form.md on the tree before it landed (53a06c514), three reviews a form with claude-opus-5-5 high, findings on form and on given reasons not counted: code alone 6, 7 and 7, about 2.6 USD a review at API prices; code and Specs 4, 4 and 6, about 2.5 USD; Specs alone 9, 7 and 8, about 2.0 USD, with 13 to 16 Specs opened or searched by name. No review of any form found the refusal of git read-tree by docs/specs/main-guard.md (f-ah-20261205-002644); kind=owner-choice"
+}
