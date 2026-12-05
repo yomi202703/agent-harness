@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261203-185646",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-b250909be004189fcc50f3f5bbe171a5",
+  "summary": "From docs/specs/formal-spec.md: When those investigations keep showing gaps in state transition tables, have a script refuse such gaps before a review starts.",
+  "summary_date": "2026-12-03"
+}
