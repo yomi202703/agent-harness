@@ -1,0 +1,11 @@
+{
+  "id": "t-ah-20261204-233948",
+  "spec": "docs/specs/automerge.md",
+  "status": "open",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Merge hosted lane PRs without the owner's merge. Owner, 2026-12-04, asked whether an investigate agent should ask for the merge in its tab once the PR is open: 「PRが開いたら、investigateのagentが自分のタブでmergeをお願いする?　ってよりも完全automergeを採用したいんだよな。」 This is the retrigger of d-ah-20261203-224929 (the owner merges every hosted lane PR; yolo removed because the owner saw no need for it). The farm already merges ready local lane PRs by itself. Today nothing tells the owner that a lane's PR is open; the main session does it by hand.",
+  "summary_date": "2026-12-04",
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude"
+}

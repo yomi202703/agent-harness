@@ -93,6 +93,20 @@ def dirty(worktree: Path) -> str:
     return git(worktree, "status", "--porcelain", "--", ".", ":(exclude)_dev/farm/").strip()
 
 
+def merge_head(worktree: Path) -> str:
+    """The commit being merged while a merge is in progress in the worktree,
+    that is, while its Git directory holds MERGE_HEAD; else ""."""
+    done = subprocess.run(["git", "-C", str(worktree), "rev-parse", "--verify", "--quiet", "MERGE_HEAD"],
+                          capture_output=True, text=True, env=environment())
+    return "" if done.returncode else done.stdout.strip()
+
+
+def unmerged(worktree: Path) -> list[str]:
+    """The files still conflicted."""
+    listed = git(worktree, "diff", "--name-only", "--diff-filter=U", "-z")
+    return sorted(set(filter(None, listed.split("\0"))))
+
+
 def restore(worktree: Path) -> None:
     """Put the worktree back to the lane's last commit. Ignored files and the
     farm's records under _dev/farm/ stay."""

@@ -84,8 +84,8 @@ def preflight(repo, contract, entry, head, args):
     current = V3.git(Path(repo), "rev-parse", "--verify", "HEAD").stdout.decode().strip()
     if current != head:
         raise ValueError("the lane's records are built in a checkout whose HEAD is the judged head")
-    # The owner's merge of the PR on the configured service is the landing
-    # approval; no answered request is required.
+    # No answered request is required: the farm merges the finished lane's PR
+    # (docs/specs/automerge.md).
     if not args.outcome or not args.note or not args.note.strip():
         raise ValueError("v3 landing needs a controller --outcome and --note to reconcile")
     if args.outcome == "DONE":

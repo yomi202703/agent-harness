@@ -10,7 +10,8 @@ Once the reviewer's report is read and its tab closed, the row's acceptance
 (the common check) runs on the reviewer's last commit, the judged commit,
 until it ends. A round's open items are each finding the reviewer reported
 unfixed, a verdict other than ok with no finding, each failing acceptance test
-with its output, a main the round was asked to merge and has not, and a
+with its output, a main the round's script started to merge and the judged
+commit lacks, and a
 worktree that is not clean; they go to the next round's reviewer. A finding is
 one line `finding: path:line sentence` and carries no severity. Done (exit 0)
 only when, on the judged commit, the reviewer's verdict is ok, acceptance
@@ -23,11 +24,15 @@ once its item is answered, spawning nobody (lane_stage.py). The lane tests run
 on every ready round, and an amendment of the Spec is an open item until a
 reviewer that started after it has reported.
 
-After exit 0, --rejoin-main COMMIT starts another fixing-reviewer round in
-the same directory. Its generated task asks the reviewer to merge that main
-commit, resolve conflicts and pass earlier overlapping rows' acceptance.
-The rejoin requirement persists through later rounds until the commit is an
-ancestor of the judged head; its acceptance entries join the usual checks.
+--rejoin-main COMMIT gives a new round the selected main. After writing the
+round's record and before its first worker starts, the script merges that main
+into the lane with a merge commit of two parents, unless the lane holds it
+already or the worktree is not clean (docs/specs/automerge.md items 7 to 9).
+A merge without a conflict is committed with a subject beginning `farm:`; one
+with conflicts stays in progress, the first worker's brief asks to resolve and
+commit it, and no later round takes a newer main until it has ended. The
+record's `rejoin` holds the main commit with the state `merging`, `conflicted`
+or `settled`, or with the reason no merge was started.
 
 Required: --lane --worktree --branch --base --row --round-dir.
 V3 dispatch uses the Spec brief and acceptance adapter, validates the bound
@@ -56,8 +61,8 @@ Findings retain review_summary's text in `finding`; `prior` lists R:I references
 stored with a `- [blocking]` or `- [minor]` tag is read as the same finding.
 Ids are <loop round>:<index>
 over the open items. Nothing marks a finding as a repeat of an earlier one;
-the lane review reads the history (owner, 2026-11-10). The owner decides Spec changes, undelegated acts and
-landing.
+the lane review reads the history (owner, 2026-11-10). The owner decides Spec changes and undelegated acts;
+the farm merges a finished lane's PR.
 
 Exit codes: 0 done (no item open); 10 open items;
 12 needs_decision; 2 died,
@@ -111,6 +116,7 @@ import _worker_failure as F
 import _worktree as W
 import _spec as S
 import lane_stage
+import lane_tests  # noqa: E402
 import providers
 import wait_any as A
 
@@ -315,14 +321,6 @@ def linked_specs(args):
 
 def task_text(args, previous, record):
     text = assignment(args) + QUOTATION + linked_specs(args)
-    rejoin = latest_rejoin(previous, record)
-    if rejoin and not joined_main(args.worktree, rejoin["main"], head_of(args.worktree)):
-        text += ("\nRejoin main in this lane worktree: merge commit " + rejoin["main"]
-                 + ", resolve any conflict within the row's requirements, and commit. Then run the usual review and checks. "
-                 "This task authorizes that merge into the lane despite the generic worker no-merge wording; "
-                 "landing on main remains the owner's act. "
-                 "Do not rebase, discard work or change another row's contract.\n"
-                 + json.dumps(rejoin, ensure_ascii=False) + "\n")
     findings = prior_findings(previous)
     if findings:
         text += "\nUnclosed previous round findings (verify on the current branch):\n" + json.dumps(findings, ensure_ascii=False) + "\n"
@@ -364,6 +362,25 @@ def task_text(args, previous, record):
         text += "\n" + amended
     record["amendments_told"] = lane_stage.amendment_count(args)
     return text
+
+
+def merge_ask(main, files):
+    """What is asked of a worker while the script's merge of main is in progress."""
+    named = ("Conflicted files: " + ", ".join(files)) if files else "No file is left conflicted"
+    return (f"The round's script has started the merge of main commit {main} into this lane worktree and it is "
+            f"in progress. {named}. Resolve the conflicts within the row's requirements, stage the files and finish "
+            "the merge with a `git commit` that names no path.")
+
+
+def merge_brief(args):
+    """The part of a brief about a merge of main in progress, or ""."""
+    being = lane_tests.merge_head(args.worktree)
+    if not being:
+        return ""
+    return ("\nMerge of main in progress. " + merge_ask(being, lane_tests.unmerged(args.worktree))
+            + " Finish it before committing anything else. This task authorizes that commit despite the generic "
+            "worker no-merge wording. Run no other merge, and do not rebase or discard work. Ask, as you ask any "
+            "question, about what the Spec does not settle.\n")
 
 
 def tell(failed, text, *options):
@@ -580,7 +597,7 @@ def run(args, previous, record, save, resume=False):
     task = Path(record["paths"]["task"])
     registry = directory / "prior-findings.json"
     told = record.get("amendments_told", 0)
-    task.write_text(task_text(args, previous, record), encoding="utf-8")
+    brief = task_text(args, previous, record)
     first_role = (worker_role(record["stage"]) or ("reviewer" if record["stage"] == "pane_close"
                   else record["stage"])) if resume else roles(record)[0]
     if record["stage"] == "allocated":
@@ -645,6 +662,9 @@ def run(args, previous, record, save, resume=False):
                 judged_base(args.worktree, args.base), "--branch", args.branch]
             if role == "reviewer" and (record["round"] > 1 or prior_findings(previous)):
                 options += ["--prior-findings", registry]
+            # The merge is read at each delivery: it may have ended since the
+            # round's first worker.
+            task.write_text(brief + merge_brief(args), encoding="utf-8")
             try:
                 call("deliver.py", "--target", entry["pane_id"], "--created-file", ledger,
                      "--attempt-id", entry["attempt_id"], "--task-file", task, *options)
@@ -739,7 +759,7 @@ def judged_base(worktree, base):
     Main merged into the lane is main's change, not the lane's; integrate.py
     and todo_v3.py judge landing the same way. Quotations keep the base.
     """
-    joined = W.git(worktree, "merge-base", "HEAD", S.V3.main_ref(Path(worktree)), check=False)
+    joined = W.git(worktree, "merge-base", "HEAD", S.V3.selected_main_ref(Path(worktree)), check=False)
     if joined.returncode:
         return base
     joined = joined.stdout.strip()
@@ -797,27 +817,106 @@ def failure_output(test, output):
     return "".join(selected + summary)
 
 
-def rejoin_conflicts(worktree, main):
-    result = W.git(worktree, "merge-tree", "--write-tree", "--name-only", "-z",
-                   main, "HEAD", check=False)
-    if result.returncode not in (0, 1):
-        raise ValueError(f"merge-tree failed: {result.stderr}")
-    # -z writes tree, conflicted paths, an empty field, then messages.
-    fields = result.stdout.split("\0")
-    paths = []
-    for field in fields[1:]:
-        if not field:
-            break
-        paths.append(field)
-    return sorted(set(paths)) if result.returncode else []
-
-
 def joined_main(worktree, main, head):
     return W.git(worktree, "merge-base", "--is-ancestor", main, head, check=False).returncode == 0
 
 
-def latest_rejoin(previous, record):
-    return next((r["rejoin"] for r in reversed([*previous, record]) if r.get("rejoin")), None)
+def planned_rejoin(worktree, given):
+    """The `rejoin` of a new round of a lane with no merge in progress (rows T33
+    and T34), {} when the round is given no main."""
+    if not given:
+        return {}
+    main = W.git(worktree, "rev-parse", "--verify", given + "^{commit}").stdout.strip()
+    if joined_main(worktree, main, "HEAD"):
+        reason = "the lane has it already"
+    elif not worktree_clean(worktree):
+        reason = "the worktree was not clean"
+    else:
+        return {"main": main, "state": "merging", "conflicts": []}
+    return {"main": main, "state": "settled", "conflicts": [], "reason": reason}
+
+
+def new_rejoin(worktree, last, given):
+    """The `rejoin` a new round's record is first written with: the state is the
+    last round's record read together with the worktree (item 7)."""
+    before = (last or {}).get("rejoin") or {}
+    if before.get("state") == "merging":
+        return {"main": before["main"], "state": "merging", "conflicts": []}  # rows T44 and T45
+    being = lane_tests.merge_head(worktree)
+    if being:  # row T41: no newer main is taken in
+        return {"main": being, "state": "conflicted", "conflicts": lane_tests.unmerged(worktree)}
+    return planned_rejoin(worktree, given)
+
+
+def merge_git(worktree, *args):
+    return subprocess.run(["git", "-C", str(worktree), *args], capture_output=True, text=True,
+                          stdin=subprocess.DEVNULL, env=lane_tests.environment())
+
+
+def take_main(args, record, save, left_merging):
+    """Merge the record's main into the lane before the round's first worker
+    (rows T34 to T39, T44 and T45). A git failure raises with git's message."""
+    worktree = Path(args.worktree)
+    if left_merging:
+        # The last round ended or was killed in `merging`. When the worktree
+        # cannot be put back this raises and the state stays `merging`.
+        lane_tests.restore(worktree)
+        planned = planned_rejoin(args.worktree, args.rejoin_main)
+        if planned:
+            record["rejoin"] = planned
+        else:
+            record.pop("rejoin", None)
+        save()
+    rejoin = record.get("rejoin")
+    if not rejoin or rejoin["state"] != "merging":
+        return
+    main = rejoin["main"]
+    named = f"{main[:12]} into {args.branch}"
+    # Not committed by `git merge` itself: the message it leaves for a
+    # conflicted merge must not begin with `farm:` (item 10).
+    command = ["merge", "--no-ff", "--no-commit", "-m", f"Merge main {named}", main]
+    done = merge_git(worktree, *command)
+    if done.returncode == 0:
+        command = ["commit", "--quiet", "-m", f"farm: merge main {named}"]
+        done = merge_git(worktree, *command)
+        if done.returncode == 0:
+            rejoin["state"] = "settled"
+            return save()
+    elif done.returncode == 1 and command[0] == "merge" and lane_tests.merge_head(worktree):
+        rejoin.update(state="conflicted", conflicts=lane_tests.unmerged(worktree))
+        return save()
+    message = f"git {' '.join(command)} exited {done.returncode}: {(done.stderr or done.stdout).strip()[-500:]}"
+    try:
+        lane_tests.restore(worktree)
+    except ValueError as exc:
+        raise ValueError(f"{message}; the worktree could not be put back: {exc}") from exc
+    rejoin["state"] = "settled"
+    save()
+    raise ValueError(message)
+
+
+def judge_rejoin(args, record, items):
+    """The state of the round's merge as the worktree shows it (rows T40 and
+    T42), and the open item of a judged commit that lacks the main being merged."""
+    rejoin = record.get("rejoin")
+    if not rejoin or rejoin.get("reason"):
+        return
+    being = lane_tests.merge_head(args.worktree)
+    if "state" not in rejoin:
+        # Stored before docs/specs/automerge.md: settled, or conflicted when a
+        # merge is in progress.
+        if not being:
+            return
+        rejoin.update(main=being, conflicts=lane_tests.unmerged(args.worktree))
+    rejoin["state"] = "conflicted" if being else "settled"
+    if joined_main(args.worktree, rejoin["main"], record["judged_commit"]):
+        return
+    if being:
+        finding = merge_ask(rejoin["main"], lane_tests.unmerged(args.worktree))
+    else:
+        finding = (f"The merge of main {rejoin['main']} was ended without a commit. The round's script takes in "
+                   "main at the start of the next round; this item asks nothing of a worker.")
+    items.append({"source": "rejoin", "finding": finding})
 
 
 def acceptance(args, record, save):
@@ -848,9 +947,7 @@ def judge(args, previous, record):
     if record["review_verdict"] != "ok" and not record["findings"]:
         items.append({"source": "verdict", "finding": f"the reviewer's verdict is {record['review_verdict']} "
                       "with no finding reported unfixed"})
-    rejoin = latest_rejoin(previous, record)
-    if rejoin and not joined_main(args.worktree, rejoin["main"], record["judged_commit"]):
-        items.append({"source": "rejoin", "finding": f"merge main {rejoin['main']} into the lane and resolve conflicts"})
+    judge_rejoin(args, record, items)
     output = Path(record["acceptance"]["output"]).read_text(encoding="utf-8") if record["acceptance"].get("output") else ""
     for test in record["acceptance"]["failed"]:
         item = {"source": "acceptance", "test": test,
@@ -1054,8 +1151,8 @@ def drive(args, directory):
         if args.go_on:
             return go_on(args, last, directory / f"round-{last['round']}.json" if last else None)
         record = last if last and last["stage"] != "complete" and last.get("stop_state") != "terminal" else None
-        if args.rejoin_main and (args.resume or record or not previous or last.get("exit_code") != 0):
-            refuse("round_rejoin", "--rejoin-main requires the last round to have exited 0, without --resume")
+        if args.rejoin_main and (args.resume or not previous):
+            refuse("round_rejoin", "--rejoin-main requires a round on record, without --resume")
         if record and record.get("stop_state") not in (None, "needs_decision"):
             # died, infrastructure_hold, or, in a record stored before
             # docs/specs/escalation.md or worker-alive.md, exhausted or
@@ -1114,6 +1211,8 @@ def drive(args, directory):
                 # died, infrastructure_hold, or exhausted in a record stored
                 # before docs/specs/escalation.md: the next round follows.
                 record = None
+        fresh = record is None
+        left_merging = False
         if record is None:
             if args.resume:
                 refuse("round_resume", "there is no unfinished round to recover")
@@ -1126,10 +1225,8 @@ def drive(args, directory):
             number = len(previous) + 1
             path = directory / f"round-{number}.json"
             number_in_loop = args.round_offset + number
-            rejoin = latest_rejoin(previous, {})
-            if args.rejoin_main:
-                main = W.git(args.worktree, "rev-parse", "--verify", args.rejoin_main + "^{commit}").stdout.strip()
-                rejoin = {"main": main, "conflicts": rejoin_conflicts(args.worktree, main)}
+            left_merging = ((last or {}).get("rejoin") or {}).get("state") == "merging"
+            rejoin = new_rejoin(args.worktree, last, args.rejoin_main)
             # The choice is read now, from models.toml as committed on this
             # checkout's local main, and held by the record from here on.
             try:
@@ -1156,6 +1253,8 @@ def drive(args, directory):
             if args.resume and record.get("stop_state") == "needs_decision":
                 resume_ready(record)
             save()
+            if fresh:
+                take_main(args, record, save, left_merging)
             run(args, previous, record, save, resume=args.resume)
         except Refusal as exc:
             stop(record, exc)

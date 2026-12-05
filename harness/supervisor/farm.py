@@ -25,9 +25,18 @@ take no turn, and one left without an exit status, as by a reboot, is started
 again. A Supervisor that starts runs a watcher for each investigation of its
 repositories whose review runs or that has a message not ended.
 
+A finished lane is taken from its round to main (docs/specs/automerge.md item
+3): `check-only` judges it, `landing` has the farm merge its PR, `read-pr` waits
+for a merge the service took and does not show yet (ctx `taken`, the time of the
+landing step's exit), and `follow-main` follows a merge found there. Every new
+round of a lane with a round on record starts after a `selected-main` step, in a
+turn of its own or in that of the step that found a conflict, and is given the
+commit it printed.
+
 Entry fields: repository, lane, row, request, name, argv, cwd, status
 ('waiting', 'started', 'escalated'), turns (the turns of the repository the entry
 belongs to: its own key for the first step of a turn), due, ctx, pid, start, exit,
+exit_at (the time of the exit, as `step_launch.py` wrote it),
 escalation (the id of the ESCALATION item that holds it).
 """
 from __future__ import annotations
@@ -68,6 +77,12 @@ REVIEW = 'lane-review'
 REVIEW_PERIOD = 3
 LANE_START = 'lane-start'
 PR_READ_SECONDS = 60
+MERGE_WAIT_SECONDS = 600  # how long a merge the service took may stay unfinished
+# The item of a merge the service has not finished; its answer judges the lane again.
+MERGE_UNFINISHED = 'merge-unfinished'
+# The steps of a lane that, ending when the lane is closed, are not acted on
+# (but for those `kept_after_close` keeps).
+LANE_STEPS = ('round', 'deliver', 'check-only', 'landing', 'read-pr', 'follow-main', 'selected-main')
 CAP = 1024  # the bytes of a step's output an ESCALATION carries (`_common.STDOUT_CAP`)
 EXIT_CANDIDATE, EXIT_FETCH, EXIT_UNMERGED, EXIT_PREPARATION = 5, 8, 9, 10
 CARRIERS = ('investigate-watch', 'investigate-opened', 'kept-item', 'investigate-stop')
@@ -537,6 +552,13 @@ class Farm:
     def settle(self, key, entry):
         if entry['status'] == 'escalated':
             return
+        if entry['name'] in LANE_STEPS and not kept_after_close(entry):
+            # A lane closed by the time its step ended is ended: no step follows
+            # and no item is written, whatever the exit. None: the read raised,
+            # and the item of that holds the step.
+            if self.piece(f'close record of entry {key}', self.ended_with_lane, entry,
+                          on_error=lambda text: self.entry_raised(key, text)) is not False:
+                return
         code = entry.get('exit')
         if code is None and entry['name'] == 'send-text':
             # A send that ended without an exit status has failed (worker-alive).
@@ -549,6 +571,12 @@ class Farm:
             return
         self.piece(f'exit of entry {key}', self.act, key, entry, code,
                    on_error=lambda text: self.entry_raised(key, text))
+
+    def ended_with_lane(self, entry) -> bool:
+        if not self.lane_closed(entry):
+            return False
+        self.lane_gone(entry)
+        return True
 
     def take_over(self, key, entry):
         if entry.get('exit') is not None or entry.get('pid') is None:
@@ -1073,13 +1101,10 @@ class Farm:
             review = self.review_due(entry)
             if review is not None and review.get('status') == 'pending':
                 return self.hold_for(key, review)
-            nxt = self.round_entry(root, lane, entry['row'], entry['request'], [])
+            nxt = self.next_round(root, lane, entry['row'], entry['request'])
             return self.apply(remove=[key], add=[nxt])
         if code == 0:
-            check = self.make('check-only', ['bash', TOOLS / 'harness/farm/integrate.sh', lane, '--repo', root,
-                                             '--check-only'], root, lane=lane, row=entry['row'],
-                              request=entry['request'], turn='own')
-            return self.apply(remove=[key], add=[check])
+            return self.apply(remove=[key], add=[self.judging_entry(entry, 'own')])
         self.round_stop(key, entry, code, record, path, stdout)
 
     def round_stop(self, key, entry, code, record, path, stdout):
@@ -1120,16 +1145,32 @@ class Farm:
 
     # -- landing
 
-    def landing_entry(self, entry, turn, check_main):
+    def next_round(self, root, lane, row, request):
+        """The entry of a new round that is due: the step that reads the selected
+        main for it, in a turn of its own, or, for a lane with no round on record,
+        the round itself."""
+        if self.history(self.round_dir(root, lane)):
+            return self.main_entry(root, lane, row, request, 'own')
+        return self.round_entry(root, lane, row, request, [])
+
+    def main_entry(self, root, lane, row, request, turn):
+        return self.make('selected-main', [self.python, TOOLS / 'scripts/repo_policy.py', '--root', root,
+                                           'selected-main'], root, lane=lane, row=row, request=request, turn=turn)
+
+    def judging_entry(self, entry, turn):
+        root, lane = entry['repository'], entry['lane']
+        return self.make('check-only', ['bash', TOOLS / 'harness/farm/integrate.sh', lane, '--repo', root,
+                                        '--check-only'], root, lane=lane, row=entry['row'],
+                         request=entry['request'], turn=turn)
+
+    def landing_entry(self, entry, turn):
         root, lane = entry['repository'], entry['lane']
         return self.make('landing', ['bash', TOOLS / 'harness/farm/integrate.sh', lane, '--repo', root], root,
-                         lane=lane, row=entry['row'], request=entry['request'], turn=turn,
-                         ctx=dict(check_main=check_main))
+                         lane=lane, row=entry['row'], request=entry['request'], turn=turn)
 
     def send_back(self, key, entry):
-        step = self.make('selected-main', [self.python, TOOLS / 'scripts/repo_policy.py', '--root', entry['repository'],
-                                           'selected-main'], entry['repository'], lane=entry['lane'], row=entry['row'],
-                         request=entry['request'], turn=entry['turns'][0] if entry['turns'] else None)
+        step = self.main_entry(entry['repository'], entry['lane'], entry['row'], entry['request'],
+                               entry['turns'][0] if entry['turns'] else None)
         return self.apply(remove=[key], add=[step])
 
     def on_selected_main(self, key, entry, code):
@@ -1138,23 +1179,17 @@ class Farm:
         commit = self.stdout_of(key).strip().splitlines()[-1]
         nxt = self.round_entry(entry['repository'], entry['lane'], entry['row'], entry['request'],
                                ['--rejoin-main', commit])
+        if entry['ctx'].get('answered'):
+            nxt['ctx']['answered'] = True
         self.apply(remove=[key], add=[nxt])
 
     def on_check_only(self, key, entry, code):
-        recheck = entry['ctx'].get('recheck')
         if code == EXIT_FETCH:
             return self.fail(key, entry, code, why='The selected main could not be read.')
         if code == 0:
-            if recheck:
-                # The head the PR read found, whatever this --check-only prints (item 7).
-                return self.apply(remove=[key], add=[self.read_pr_entry(entry, entry['ctx']['judged'])])
-            found = re.search(r'passes candidate checks against current main (\S+)', self.stdout_of(key))
-            main = found.group(1) if found else None
-            return self.apply(remove=[key], add=[self.landing_entry(entry, entry['turns'][0], main)])
+            return self.apply(remove=[key], add=[self.landing_entry(entry, entry['turns'][0])])
         if code == EXIT_CANDIDATE:
             return self.send_back(key, entry)
-        # Any other exit, of a first judgment or of one made again after main
-        # moved, is a failed step whose answer runs it again (items 4 and 10).
         self.fail(key, entry, code)
 
     def on_landing(self, key, entry, code):
@@ -1163,10 +1198,9 @@ class Farm:
         if code == EXIT_CANDIDATE:
             return self.send_back(key, entry)
         if code == EXIT_UNMERGED:
-            main = entry['ctx'].get('check_main')
-            if not main:
-                return self.fail(key, entry, code, why='No --check-only line named the commit the lane was judged against.')
-            return self.apply(remove=[key], add=[self.read_pr_entry(entry, main)])
+            # A launch that could not write the exit status wrote no time of it.
+            taken = entry.get('exit_at') or self.clock()
+            return self.apply(remove=[key], add=[self.read_pr_entry(entry, taken)])
         if code == EXIT_FETCH:
             return self.fail(key, entry, code, why='The selected main could not be read.')
         if code == EXIT_PREPARATION:
@@ -1179,12 +1213,12 @@ class Farm:
     def finish_lane(self, key, entry):
         self.apply(remove=[key], delete_requests=[entry['request']] if entry.get('request') else [])
 
-    def read_pr_entry(self, entry, judged):
+    def read_pr_entry(self, entry, taken):
+        """The read of a PR whose merge the service took at `taken`, in no turn."""
         root = entry['repository']
         return self.make('read-pr', [self.python, HERE.parent / 'farm/follow.py', 'read-pr', '--repo', root,
-                                     '--lane', entry['lane'], '--judged', judged], root, lane=entry['lane'],
-                         row=entry['row'], request=entry['request'], due=self.clock() + PR_READ_SECONDS,
-                         ctx=dict(judged=judged))
+                                     '--lane', entry['lane']], root, lane=entry['lane'], row=entry['row'],
+                         request=entry['request'], due=self.clock() + PR_READ_SECONDS, ctx=dict(taken=taken))
 
     def on_read_pr(self, key, entry, code):
         if code != 0:
@@ -1204,12 +1238,22 @@ class Farm:
                 self.notify(origin, root, f"The PR #{read['number']} of lane {lane} was closed without merging; the lane "
                             'stays open until the row is dropped.')
             return
-        if read.get('moved'):
-            step = self.make('check-only', ['bash', TOOLS / 'harness/farm/integrate.sh', lane, '--repo', root,
-                                            '--check-only'], root, lane=lane, row=entry['row'],
-                             request=entry['request'], turn='own', ctx=dict(judged=read['main'], recheck=True))
-            return self.apply(remove=[key], add=[step])
-        self.apply(remove=[key], add=[self.read_pr_entry(entry, entry['ctx']['judged'])])
+        taken = entry['ctx'].get('taken')
+        if taken is None:
+            # A step stored when the owner merged hosted PRs: the lane is judged and merged.
+            return self.apply(remove=[key], add=[self.judging_entry(entry, 'own')])
+        if self.clock() - taken < MERGE_WAIT_SECONDS:
+            return self.apply(remove=[key], add=[self.read_pr_entry(entry, taken)])
+        self.hold_for(key, self.unfinished_item(entry, read['number'], taken))
+
+    def unfinished_item(self, entry, number, taken):
+        """The item of a merge the service took and has not finished."""
+        lane = entry['lane']
+        when = datetime.fromtimestamp(taken).astimezone().isoformat(timespec='seconds')
+        text = (f"The service took the merge of PR #{number} of lane {lane} at {when} and the PR is still open. "
+                'Answering this judges the lane again and asks for its merge again; or drop the row.')
+        return self.escalate(entry['repository'], entry['row'], lane, [MERGE_UNFINISHED, number, taken], text,
+                             dict(kind=MERGE_UNFINISHED, number=number, taken=taken), request=self.request_of(entry))
 
     def on_follow_main(self, key, entry, code):
         if code == 0:
@@ -1675,15 +1719,24 @@ class Farm:
                 if self.dropped(str(root), e.get('row')):
                     return self.apply(remove=[key]) if self.store.get('steps', key) else None
                 if not kept_after_close(e) and self.lane_closed(e):
-                    return self.apply(remove=[key])
+                    return self.lane_gone(e)
             return self.rerun(key, e, item, resume)
+        if entry and kind == MERGE_UNFINISHED:
+            key, e = entry
+            if self.dropped(str(root), e.get('row')):
+                return self.apply(remove=[key]) if self.store.get('steps', key) else None
+            if self.lane_closed(e):
+                return self.lane_gone(e)
+            return self.apply(remove=[key], add=[self.judging_entry(e, 'own')])
+        old_key = entry[0] if entry else None
+        if self.lane_closed(dict(repository=str(root), lane=lane)):
+            self.lane_gone(dict(repository=str(root), lane=lane))
+            # An entry of a landing step that held a round's item stays no longer either.
+            return self.apply(remove=[old_key] if old_key and self.store.get('steps', old_key) else [])
         dropped = row is not None and self.row_status(root, row) == 'dropped'
         if held is None or dropped:
             return
         hkey = held[0]
-        if self.lane_closed(dict(repository=str(root), lane=lane)):
-            return
-        old_key = entry[0] if entry else None
         flags = []
         if kind in LANE_STOPS:
             flags = self.after_lane_stop(root, lane, item, words)
@@ -1701,7 +1754,9 @@ class Farm:
                 return self.deliver(root, lane, row, hkey, item, record, words, old_key)
         elif kind != REVIEW:
             self.brief_answer(root, lane, item, item.get('decision', ''), words)
-        nxt = self.round_entry(root, lane, row, hkey, flags)
+        # `--resume` and `--go-on` take a round up again; without them a new one is due.
+        nxt = (self.round_entry(root, lane, row, hkey, flags) if flags
+               else self.next_round(root, lane, row, hkey))
         # An answer given and its round not started (item 7).
         nxt['ctx']['answered'] = True
         self.apply(remove=[old_key] if old_key else [], add=[nxt])
@@ -1777,11 +1832,11 @@ class Farm:
             # as any other round stop's answer does (item 10).
             self.brief_answer(entry['repository'], entry['lane'], item, item.get('decision', ''),
                               self.words(entry['repository'], item))
-            nxt = self.round_entry(entry['repository'], entry['lane'], entry['row'], entry.get('request'), [])
+            nxt = self.next_round(entry['repository'], entry['lane'], entry['row'], entry.get('request'))
             nxt['ctx']['answered'] = True
             return self.apply(remove=[key], add=[nxt])
         again = dict(entry)
-        for field in ('status', 'exit', 'pid', 'start', 'escalation', 'launched_at'):
+        for field in ('status', 'exit', 'exit_at', 'pid', 'start', 'escalation', 'launched_at'):
             again.pop(field, None)
         again.update(status='waiting', exit=None, pid=None, start=None, turns=[])
         # A step that took a turn takes one of its own; a row_material.py rerun takes none (item 2).

@@ -23,8 +23,8 @@ unfinished state would be lost before anyone read it (f-ah-20261021-151831,
 f-ah-20261024-225024). `--discard-unfinished` closes it anyway after saving
 its last screen under the run's `screens/`.
 
-Worktrees are never touched: a writer's branch has to outlive its tab until the
-owner merges it. The result lists each writer's branch so the delegating agent
+Worktrees are never touched: a writer's branch has to outlive its tab until it
+is merged, a lane's by the farm with the lane's PR, any other by the owner. The result lists each writer's branch so the delegating agent
 can review it, and `reader_wrote` lists status lines that appeared in a
 reader's tree since it was spawned. That is a warning, not a failure: another
 session writing the same tree in the meantime looks identical. An investigate

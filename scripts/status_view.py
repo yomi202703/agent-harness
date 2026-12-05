@@ -324,7 +324,7 @@ def supervisor_steps(reader):
         return []
 
 
-LANDING_STEPS = frozenset({'check-only', 'landing', 'selected-main', 'read-pr', 'follow-main', 'row-material'})
+LANDING_STEPS = frozenset({'check-only', 'landing', 'read-pr', 'follow-main', 'row-material'})
 
 
 def lane_states(reader, root, lanes, inputs):

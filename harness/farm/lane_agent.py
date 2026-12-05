@@ -78,7 +78,9 @@ def lane_now(root: Path, lane: str) -> tuple[str, object]:
         return "answered", None
     running = [e for e in steps if e["name"] in ROUND_STEPS and e["status"] != "escalated"]
     if running:
-        if any(e["status"] == "waiting" and (e.get("ctx") or {}).get("answered") for e in running):
+        # The step that reads main for an answered round counts as answered too.
+        if any((e["status"] == "waiting" or e["name"] == "selected-main") and (e.get("ctx") or {}).get("answered")
+               for e in running):
             return "answered", None
         return "round", None
     stopped = [item for item in pending if evidence_of(item).get("starts_round")]
@@ -174,12 +176,15 @@ def amend(args, root: Path) -> dict:
         # A run whose process is gone without a result has ended.
         if running and alive(running.get("pid")):
             raise I.Refused("a run of the lane tests goes on; run amend again after it")
-        if where == "round":
+        # A merge of main in progress in the lane worktree is not committed over.
+        merging = bool(T.merge_head(worktree))
+        if where == "round" or merging:
             with kept.locked(root, lane) as current:
                 if current["stop"] in ("none", "stopped"):
                     current["stop"] = "wanted"
-            return {"amended": False, "note": "a round of the lane runs; the lane stops when it ends, "
-                                              "and amend is to be run again then"}
+            why = ("a merge of main is in progress in the lane worktree; the lane stops after the round that "
+                   "finishes it" if merging else "a round of the lane runs; the lane stops when it ends")
+            return {"amended": False, "note": why + ", and amend is to be run again then"}
         if where == "answered":
             raise I.Refused("an answer has been given and its round has not started; run amend again after that")
         if where == "pr":

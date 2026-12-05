@@ -2,11 +2,11 @@
 """The Supervisor's reads of a lane's PR and its main follow (docs/specs/farm-rebuild.md item 7).
 
   read-pr --lane LANE [--judged COMMIT]
-      read the lane's PR on its hosting service; a PR found open is compared
-      with the selected main's head on the hosting service (`git ls-remote` of
-      the configured remote and main branch), and the line printed is
-      {"state": ..., "number": N, "main": COMMIT, "moved": BOOL}, where `moved`
-      says the head differs from COMMIT, the commit the lane was last judged against.
+      read the lane's PR on its hosting service; the line printed is
+      {"state": ..., "number": N}. The farm asked for the merge of the PR in its
+      landing step; this read only tells whether the service has finished it.
+      --judged is accepted and ignored: a Supervisor started before
+      docs/specs/automerge.md still passes it.
   follow-main --lane LANE
       `integrate.follow_remote` for the lane, under `integrate.py`'s integration
       lock: local main to the hosted main, the lane's LANDED item, the lane's
@@ -15,9 +15,7 @@
       `row-material: ROW: not removed` on standard output and exit 6.
 
 Each call to the hosting service's API is made once, with the 60-second limit
-`integrate.py` gives it; the `git ls-remote` of the selected main runs with no
-time limit, as `integrate.py` runs its `ls-remote` of a lane branch. A failed
-call is a failed step.
+`integrate.py` gives it. A failed call is a failed step.
 """
 from __future__ import annotations
 
@@ -25,7 +23,6 @@ import argparse
 import importlib.util
 import json
 import os
-import subprocess
 import sys
 from pathlib import Path
 
@@ -42,20 +39,12 @@ def load_integrate():
     return module
 
 
-def read_pr(repo: Path, lane: str, judged: str | None) -> dict:
+def read_pr(repo: Path, lane: str) -> dict:
     integrate = load_integrate()
     config = integrate.repo_policy().settings(repo, required=True)
     journal = json.loads(integrate.pr_journal(repo, lane).read_text())
     pr = integrate.hosting(repo, config).read_pr(journal["number"])
-    result = dict(state=pr["state"], number=journal["number"])
-    if pr["state"] == "open":
-        found = subprocess.run(["git", "-C", str(repo), "ls-remote", "--exit-code", config["remote"],
-                                f"refs/heads/{config['main_branch']}"], capture_output=True, text=True)
-        if found.returncode:
-            raise ValueError(f"git ls-remote exit {found.returncode}: {found.stderr.strip()}")
-        head = found.stdout.split()[0]
-        result.update(main=head, moved=head != judged)
-    return result
+    return dict(state=pr["state"], number=journal["number"])
 
 
 def follow_main(repo: Path, lane: str) -> int:
@@ -83,7 +72,7 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     repo = args.repo.resolve()
     if args.command == "read-pr":
-        print(json.dumps(read_pr(repo, args.lane, args.judged)))
+        print(json.dumps(read_pr(repo, args.lane)))
         return 0
     return follow_main(repo, args.lane)
 

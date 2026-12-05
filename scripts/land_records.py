@@ -17,7 +17,8 @@ their own and land it from there;
 (docs/specs/hands-off.md items 5-7). An `investigate/` or `lane/` branch is
 refused: it lands through the farm's lane PR. A branch whose diff against
 that main touches any path outside the record directories is left for the
-owner's merge, as every other PR is, except the PR
+owner's merge, as every other PR is, except a finished lane's PR, which the farm
+merges (`harness/farm/integrate.py`), and the PR
 `scripts/setup_repo.py` opens of the setup files it writes, which setup merges
 itself through `merge_branch` here (docs/specs/setup.md item 3).
 
@@ -34,7 +35,6 @@ import json
 import os
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -125,16 +125,8 @@ def merge_branch(root: Path, config: dict, branch: str, head: str, title: str, b
                     config["remote"], f"{head}:refs/heads/{branch}"], check=True)
     prs = host.open_prs(branch)
     pr = prs[0] if prs else host.open_pr(branch, title, body)
-    # GitHub may still be computing mergeability right after the push; on
-    # Bitbucket a write is not retried.
-    for delay in ((2, 5, 10, None) if config["service"] == "github" else (None,)):
-        try:
-            host.merge_pr(pr["number"], head)
-            break
-        except integrate.GhError as exc:
-            if delay is None or "405" not in exc.stderr:
-                raise
-            time.sleep(delay)
+    # GitHub may still be computing mergeability right after the push.
+    integrate.merge_retrying(config["service"], lambda: host.merge_pr(pr["number"], head))
     return pr
 
 
