@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261205-144908",
+  "question": "Do docker and colima leave the Brewfile and the required commands with the explainer skill?",
+  "choice": "No. docker and colima stay in harness/config/Brewfile, and docker stays in REQUIRED_COMMANDS of scripts/harnessctl.py, with their comment naming MSprimary's scripts/ci_docker.py, which agent sessions run on this machine, in place of explainer; the setup step colima start stays in README.md and HARNESS.md. Only opencode and drawio leave with explainer and opencode-ops.",
+  "rejected": [
+    "Dropping docker and colima with explainer - the earlier choice; a machine set up from the rewritten Brewfile would have no docker engine for MSprimary's scripts/ci_docker.py."
+  ],
+  "unknown-then": "Whether any repository other than MSprimary runs docker on this machine.",
+  "retrigger": "MSprimary stops running scripts/ci_docker.py, or nothing on this machine runs docker any more.",
+  "confirmation": "`grep -n '^brew \"docker\"' harness/config/Brewfile` and `grep -n '^brew \"colima\"' harness/config/Brewfile` each print a line.",
+  "provenance": "date=2026-12-05; actor=owner+investigate agent ops-skills; model=claude-opus-5-5; basis=review finding that docs/specs/main-guard.md has agent sessions run MSprimary's scripts/ci_docker.py on this machine, and the owner's answer \"じゃあ残してOK\" in investigation ops-skills; kind=design"
+}
