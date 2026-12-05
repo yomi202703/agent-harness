@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-07c6fa23cb0be783f68a1223af45ca4f",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/landed-path.md: Once this work is on main, run scripts/records.py carry in the main checkouts of agent-harness, MSprimary and TDF and confirm that each lands its stored records while the LANDED items holding the home folder stay in the store.",
+  "summary_date": "2026-12-05"
+}
