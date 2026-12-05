@@ -1,0 +1,19 @@
+{
+  "id": "t-ah-9c715bbede75cb26259c376d39f2ce4d",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-11-29: From docs/specs/farm-rebuild.md: Tell the main session once of a sleep, a network return or an API error, which every session meets at once, and let it act for all of them (owner, 2026-11-25: 「どれかがスリープやapierrorなら全セッションでそうだと思う ...mainが一括で対応できる事案」): today the Supervisor reconciles every session on each return (493 times from 2026-11-20 to 2026-11-25, against 704 sleeps in `pmset -g log` from 2026-11-18), and each worker's failure is classified on its own.\n\n2026-12-03: the claude.ai 5-hour usage limit stopped lane workers and a lane's bare outside check, and the Supervisor reported them as died (WORKER_GONE idle) or as 'Claude exited 1: ' with no reason, though the usage limit is met by every session at once and resets at a stated time.\n\n2026-12-03: From docs/specs/model-choice.md: Once this work is on main, read the transcripts or rollouts of the writer, the reviewer and the outside checks of the first lane round started after it. Confirm that every turn of each one's own conversation ran on the model and effort its choice names.\n\n2026-12-03: From docs/specs/model-choice.md: Investigate adding agy (Antigravity CLI) as a third provider of the provider table, for the roles where it can run. This investigation measured agy 1.5.19 on 2026-11-29 and found, among others: - in a herdr pane, agy stops on a folder-trust prompt in every folder and worktree it has not seen, even under a trusted parent, while print mode (`-p`) asks nothing; - in `--input-format stream-json`, a prompt given with `-p` is dropped, and the prompt goes on stdin; - a message longer than about 190 KB is cut without notice (185,000 bytes reached it whole, 200,000 did not); - print mode offers no page-fetch tool, though `init` lists `read_url_content`, so it reads the web only through `search_web`; - a model name with an effort suffix refuses a different `--effort`; - permission rules live in `~/.gemini/antigravity-cli/settings.json`, and a check can run under a HOME of its own holding a `Library` link. The same investigation decides whether agy may be the `investigate` provider. The owner put agy out of this work on 2026-11-29 (「agy流石にキモすぎるな」, 「followupsにするかぁ」), having earlier asked for it as a candidate (「サブスク系claude, サブスク系codex, サブスク系agy」).\n\n2026-12-03: From docs/specs/model-choice.md: Investigate a TUI in which a person changes a role's provider, model and effort, including during a lane round, as the Claude and Codex apps let a person switch models mid-conversation. It decides how such a change reaches a round in flight and how it bears on the two clean outside checks by one choice (owner, 2026-11-29: 「将来的にはtuiも用意し、人間がuiでいじれる感じにしようかなって思っているんだよね。てことは途中で切り替えられるのも想定しておく必要がある」).\n\n2026-12-05: Model providers and their limits: read how the chosen models did, add agy, a TUI to change a role's provider, and meeting a usage limit, sleep, network loss or API error once instead of reporting workers as died.",
+  "summary_date": "2026-11-29",
+  "merged_from": [
+    "t-ah-20261203-002053",
+    "t-ah-20261203-002054",
+    "t-ah-20261203-002055",
+    "t-ah-20261203-094227"
+  ],
+  "failures": [
+    "f-ah-20261203-034258",
+    "f-ah-20261203-084035"
+  ]
+}
