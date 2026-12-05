@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261205-005943",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-f275ddfbe113c9ce3926e08111f5275f",
+  "summary": "From docs/specs/stay-in-main.md: Make an investigate agent that is brought back after a restart of herdr or of the machine run with everything it was launched with: model, effort, permission mode, the settings and environment of its role, and on Codex the guard on writes outside its own directory. herdr resumes a restored agent with a fixed command, claude --resume ID or codex resume ID, and by its published source adds none of the launch arguments; this was read on 2026-12-05 and not tried on this machine. Find out what a resumed agent really runs with, and whether lane workers are affected too.",
+  "summary_date": "2026-12-05"
+}
