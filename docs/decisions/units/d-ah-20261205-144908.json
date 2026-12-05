@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261205-144908",
+  "relation": true,
   "question": "Do docker and colima leave the Brewfile and the required commands with the explainer skill?",
   "choice": "No. docker and colima stay in harness/config/Brewfile, and docker stays in REQUIRED_COMMANDS of scripts/harnessctl.py, with their comment naming MSprimary's scripts/ci_docker.py, which agent sessions run on this machine, in place of explainer; the setup step colima start stays in README.md and HARNESS.md. Only opencode and drawio leave with explainer and opencode-ops.",
   "rejected": [

@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261205-161132",
+  "question": "Do docker and colima stay in agent-harness's Brewfile and required commands once explainer is removed?",
+  "choice": "No. harness/config/Brewfile drops docker and colima with opencode and drawio, REQUIRED_COMMANDS of scripts/harnessctl.py drops docker, and the setup steps of README.md and harness/global/reference/HARNESS.md drop colima start, since the Brewfile and the probe list the commands agent-harness's own code runs and none runs docker once explainer is gone. Nothing is uninstalled from this machine; a repository that runs docker, MSprimary's scripts/ci_docker.py among them, gets it from its own setup.",
+  "rejected": [
+    "Keeping docker and colima for MSprimary's scripts/ci_docker.py - the earlier choice; it would widen the rule that the Brewfile and the probe hold only what agent-harness's own code runs."
+  ],
+  "unknown-then": "Whether MSprimary's own setup installs docker on a fresh machine.",
+  "retrigger": "Code of agent-harness runs docker again, or the rule on what the Brewfile lists is widened.",
+  "confirmation": "`grep -c '^brew \"docker\"' harness/config/Brewfile` prints 0 after the ops-skills work lands.",
+  "provenance": "date=2026-12-05; actor=owner+investigate agent ops-skills; model=claude-opus-5-5; basis=review finding citing the rule of docs/specs/fold-repos.md item 5, and the owner's answer \"外すで\" in investigation ops-skills; kind=design"
+}
