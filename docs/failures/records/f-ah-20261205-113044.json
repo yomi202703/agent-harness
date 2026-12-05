@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261205-113044",
+  "premise": "`scripts/records.py carry`, run in a main checkout, lands the controller's stored records that main does not hold, so a row state written there reaches the repository's main.",
+  "source": "scripts/records.py, module docstring",
+  "broke": "In TDF `carry` printed {\"landed\": false, \"reason\": \"landing failed: publication history leak scan failed (scanner exit 1, private-home=True, ignored-additions=0)\"}, as it did in MSprimary the same day. The dropped states of rows t-ah-20261205-043130 and t-ah-20261117-145028 did not land.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-05; actor=claude-code main session; model=claude-opus-5-5; kind=observation; observed=2026-12-05; git=4719d1679; run=records.py carry --root . in TDF's main checkout, 2026-12-05"
+}
