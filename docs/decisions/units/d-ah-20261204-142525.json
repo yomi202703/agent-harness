@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261204-142525",
+  "relation": true,
   "question": "Which implementation specification did the owner adopt?",
   "choice": "Adopt docs/specs/spec-form.md as the implementation authority; SHA-256 9bda70024f087c9cbedde4cbd7046a5af397e4709ff74724b5e4566d25723125.",
   "rejected": [

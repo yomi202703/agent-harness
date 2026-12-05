@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261129-122617",
+  "relation": true,
   "question": "Does the investigation bare check receive the owner's rulings or earlier checks' findings, so that it stops raising again what the owner has already settled?",
   "choice": "No. The investigation review keeps reading only the current Spec with the Spec writing rules in a fresh session, as docs/specs/bare-check-authority.md set it. A finding the owner has already settled that comes back is handled by the investigate agent each time.",
   "rejected": [
