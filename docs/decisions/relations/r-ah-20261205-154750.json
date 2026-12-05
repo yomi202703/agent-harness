@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261205-154750",
+  "subject": "d-ah-20261205-154750",
+  "type": "supersedes",
+  "object": "d-ah-20261205-152050",
+  "description": "The stop drains instead of refusing while a step runs.",
+  "extent": "whole",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 「aa」 to the review's doubts, choosing the drain for supervisor.py stop; kind=owner-choice"
+}

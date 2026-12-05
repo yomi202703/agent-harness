@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261205-152050",
+  "relation": true,
   "question": "May `supervisor.py stop` stop the Supervisor while a step it started is running?",
   "choice": "No. `supervisor.py stop` refuses while the Supervisor's registry holds a step that has started and not ended, naming each such step, and sends `SIGTERM` only when none is running; whoever runs it, a session included, is held to that.",
   "rejected": [
