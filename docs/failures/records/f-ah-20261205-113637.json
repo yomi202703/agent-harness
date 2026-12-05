@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261205-113637",
+  "premise": "After the owner merges a PR on the hosting service, the Supervisor does what follows the merge, bringing the main checkout's local main to the hosted main included, whether a lane or a session opened the PR.",
+  "source": "UNKNOWN",
+  "broke": "On 2026-12-05 the owner merged the session PRs sonylife #11, MSprimary #117 and lab_msad_damage #3 on Bitbucket, and the reflog of each main checkout shows local main reaching them by a hand-run `pull --ff-only bitbucket main` (10:57:06, 11:21:40, 11:21:54), where lane and record landings show as `merge COMMIT`. `harness/supervisor/farm.py` makes a `follow-main` step only from a lane's `read-pr` step. After the hand-run pulls `_dev/farm/controller/main-followed` still named the commit before them in the three checkouts, and TDF's local main was two commits behind after the merge of session PR #54. The owner said of the hand-run pulls: 「mergeあとの処理ってsupervisorが担当しているはずだったんだけどな」.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-05; actor=main session; model=claude-opus-5-5; kind=observation; observed=2026-12-05; git=ee878f578"
+}
