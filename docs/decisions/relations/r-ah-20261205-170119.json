@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261205-170119",
+  "subject": "d-ah-20261205-170119",
+  "type": "supersedes",
+  "object": "d-ah-20261205-113718",
+  "description": "Item 3 of docs/specs/bare-specs.md no longer has the review read the adopted Specs as together saying what the system does, nor a finding be a break of what an adopted Spec still says; the rest of that Spec stands.",
+  "extent": "partial",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-05 in investigation spec-drift: the review is shown only Specs and the web to cut wasted tool calls and keep its effort on reasoning, the Specs being premises to dig contradictions out of (「bareにspecとwebだけを見せている理由は,無駄なツール実行回数を減らし、思考時間を推論に集中させるためにある。…矛盾などを掘るためにある。」), then 「じゃあB」 after the measurement; note=measured 2026-12-05 with claude-opus-5-5 high on the ops-skills Spec with one added sentence of each kind, three reviews per wording and case, given the 176 adopted Specs and one draft of that day: the finding that the deleted test is still there came in 3 of 6 reviews with the old wording, 0 of 6 with this one and 0 of 6 with no Specs; the direct reversal of the stdin agreement of docs/specs/codex-prompt-stdin.md was named in 3 of 3 with the old wording, 3 of 3 with this one and 0 of 3 with no Specs; failure f-ah-20261205-154701; kind=owner-choice"
+}
