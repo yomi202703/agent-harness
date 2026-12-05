@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261205-145636",
+  "subject": "d-ah-20261205-145635",
+  "type": "constrained-by",
+  "object": "d-ah-20261108-052025",
+  "description": "The scan's home-path finding stays as it is.",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=investigation landed-path, owner's words 「確かに。必要ないかもしれないですね。」 and 「置換という発想自体はleakcheckを改善するのにつながるのでやるべきだと思うが」 (outside this Spec); kind=owner-choice"
+}

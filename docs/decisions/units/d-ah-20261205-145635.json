@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261205-145635",
+  "question": "How does `scripts/records.py carry` stop being refused for the owner's home folder that `integrate.py` `write_landed` writes into each LANDED item's answer command?",
+  "choice": "LANDED items, and the answers and withdrawals of LANDED items, are never committed: carry leaves them in the farm's record store as it leaves items of no lane, and a lane's record commit holds none. A LANDED item is a notice whose answer resumes nothing, so main has no need of it. The text write_landed writes is not changed. Replacing the home folder with `~` where records are written or copied is not part of this work; the owner wants it as a separate improvement of leak-check.",
+  "rejected": [
+    "Replace the home folder with `~` in every record at write and at carry, as an answer to this refusal - three reviews in a row found edge cases (keys, a `.` after the home folder, an overridden HOME, readers that expand `~`) for a problem only LANDED items have today; the owner moved the replacement to leak-check work of its own",
+    "Keep committing LANDED items and only fix write_landed's text - LANDED items do not need to be on main at all"
+  ],
+  "unknown-then": "Whether some reader on another clone needs LANDED items or their answers on main.",
+  "retrigger": "Someone needs a LANDED item or its answer from main, or carry is refused again for a home folder in some other kind of record.",
+  "confirmation": "`grep -n \"LANDED\" scripts/records.py` shows carry_plan leaving LANDED items out.",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=investigation landed-path, owner's words 「確かに。必要ないかもしれないですね。」 and 「置換という発想自体はleakcheckを改善するのにつながるのでやるべきだと思うが」 (outside this Spec); kind=owner-choice"
+}
