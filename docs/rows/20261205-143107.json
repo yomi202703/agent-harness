@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-75fb962afc873588790f9628c8da7725",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-ed100f1508c321f59b7703b54c458e3c",
+  "summary": "From docs/specs/landed-path.md: Once this work is on main, run scripts/records.py carry in the main checkouts of agent-harness, MSprimary and TDF and confirm that each lands its stored records, the LANDED items that held the home folder among them.",
+  "summary_date": "2026-12-05"
+}
