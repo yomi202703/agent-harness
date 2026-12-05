@@ -1,0 +1,5 @@
+{
+  "input": "3860f4ca26c562d42857",
+  "answer": "Rerun. The process holding the round directory was Spotlight's mdworker_shared (pid 19758, indexing), not a lane worker; it holds nothing there now.",
+  "closed_at": "2026-12-03T10:44:02.957216+09:00"
+}

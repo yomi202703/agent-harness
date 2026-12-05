@@ -1,0 +1,5 @@
+{
+  "input": "fc988d4f209768d6bd99",
+  "answer": "Not a loop: each round raised a different point and each was fixed with a RED/GREEN test (1: drop before contract, parts digest across worktrees; 2: dropping an added row). Acceptance passed 33/33 in every round. Round 3's point (Spec item 3 says the review reports cross-Spec defects 'as a contradiction' / 'as a design-gap', while the answer form has no kind field): keep the implementation as it is, with the word at the start of the finding's sentence; that satisfies item 3's intent. Do not add a kind field to the answer form. Record the reading in Execution notes and change nothing else for it. Do not run setup_repo.py on scratch repositories in a way that writes to the main checkout's _dev/farm/repositories; the two scratch entries it added were removed from that file.",
+  "closed_at": "2026-12-02T19:48:45.155204+09:00"
+}

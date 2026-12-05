@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261202-045409",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261202-031538"
+  ],
+  "reason": "Done on 2026-12-02: the main session confirmed the restarted serve (pid 61393) holds a PATH ending in /usr/sbin:/sbin, and row-material steps have run since. Dropped on the owner's 「OK」 of 2026-12-02.",
+  "summary": "Once the owner has restarted the Supervisor, the session confirms that the new `serve` holds a `PATH` ending in `/usr/sbin:/sbin`, that the next row-material step removes material without \"cannot list open files\", and that the next step that closes a lane (a row-material step's `close_lane.py --row-ended` or a landing's `close_lane.py --after-merge`) removes the lane's Claude temporary tree, or keeps it for a reason other than `lsof` not being found.",
+  "summary_date": "2026-12-02"
+}

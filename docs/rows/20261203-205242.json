@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261203-185647",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "keep-investigate (row t-ah-20261203-142818, lane 142818-1) takes its place: its Spec records the owner's 「3a」 that this work takes the place of the two idea rows formal-spec left on property-based tests and end-to-end runs; dropped on the owner's 「やっておいて」 2026-12-03.",
+  "summary": "From docs/specs/formal-spec.md: Have a stage before the lane's first fixing reviewer write property-based tests of the Spec's state transition tables, under time limits on those tests ([M7], [M8]).",
+  "summary_date": "2026-12-03"
+}

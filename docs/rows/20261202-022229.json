@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261202-021614",
+  "spec": null,
+  "status": "dropped",
+  "p": 1,
+  "depends_on": [],
+  "reason": "Recorded with a second half the owner rejected: tidying lanes landed by hand outside the farm would make a bypass a route (owner: 「これってideaにしてはいけないものじゃないの？だって本来あり得ない実装だから」). Replaced by an idea row holding only the owner's ending of outside checks.",
+  "summary": "The owner cannot end a lane's outside checks and land it: round.py makes a round done only after an outside check with no finding, and integrate.py publishes a lane PR only for such a round. On 2026-12-01 farm-rebuild ran 29 rounds, each outside check raising one new point at about $5 a run, and the owner said 「いやこれbareなしpassを例外的に採用した方が良い費用対効果に見合ってない」 and the same for refactor (「refactorに関しても, bareを回さない方針でやりたい」). Both lanes were landed by PRs the main session opened by hand (agent-harness #568, MSprimary #76), and no tool then records their rows' DONE or closes their lanes (f-ah-20261202-021532), so t-ah-20261124-171211 and t-ah-20261130-183311 stay open.",
+  "summary_date": "2026-12-02"
+}

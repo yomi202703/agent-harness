@@ -1,0 +1,63 @@
+{
+  "lane": "012131-1",
+  "closed_at": "2026-12-02T13:47:39Z",
+  "abandoned": [
+    {
+      "hash": "aca3c6a578112af4291753faee2153001135e934",
+      "subject": "Tell the owner what a failed leak scan leaves when an investigation holds added Specs"
+    },
+    {
+      "hash": "5bc6476104fade6f8458bccbca50be9eb0c2a1bc",
+      "subject": "Record the fourth fixing review's reading and change in the Execution notes"
+    },
+    {
+      "hash": "43f869349663bfbd0384a67d27d580df68eb361f",
+      "subject": "Read admit's and contract's output as they print it"
+    },
+    {
+      "hash": "190e59b242d1600438ff89d45994206c190c8225",
+      "subject": "Record the third fixing review's change and a scratch-setup failure"
+    },
+    {
+      "hash": "eae853469e7465c81398ccb54f4bb14fdd6db66f",
+      "subject": "Drop an added Spec's row that main does not hold yet"
+    },
+    {
+      "hash": "76dd6db1fb5f2ebd884ff4d1ab92ef1d740c2743",
+      "subject": "Record the second fixing review's changes in the Execution notes"
+    },
+    {
+      "hash": "bdb82d00e90abd210986c512eb471a43dac889dc",
+      "subject": "End only the dropped row's entry when a drop lands before contract"
+    },
+    {
+      "hash": "ef40f75528b3a4454af6170efca4b44ebc9037fc",
+      "subject": "Render an added Spec for review as its admission renders it"
+    },
+    {
+      "hash": "70778a8ba06bcf37c247ee146daf9a6c05ce328a",
+      "subject": "Record the fixing review's changes in the Execution notes"
+    },
+    {
+      "hash": "8a31cd1ac0e3aa3a51f85aa1e08ee8335397756c",
+      "subject": "Read an investigation as adopt.py check reads it in spec"
+    },
+    {
+      "hash": "d6bc7a15e6b36cee64abe9e3b7f7234894c28a2e",
+      "subject": "Run a today's-form contract step again with the request's entries"
+    },
+    {
+      "hash": "ef66280b0842c1e4130a520cd1e81d232b4e4a35",
+      "subject": "One investigation writes several Specs, adopted together into parallel lanes"
+    },
+    {
+      "hash": "22c0a518b6a7e9d55543dc769f6c98e6dc0f0913",
+      "subject": "farm: open 012131-1"
+    },
+    {
+      "hash": "5f2c4a9cc53a2db60937aa69490d638eb4e6847f",
+      "subject": "Admit docs/specs/multi-spec.md as t-ah-20261127-012131 (idea row adopted)"
+    }
+  ],
+  "row_ended": true
+}

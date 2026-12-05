@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261127-012131",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Owner, 2026-12-02: one investigation holding several Specs sends every Spec's findings to one tab, which the owner cannot keep up with; they chose instead to let the bare check of each running investigation read the other running Specs, and said 「dropしましょうか」 while lane 012131-1 was stopped at round 6.",
+  "summary": "Several Specs from one investigation, adopted together and worked in parallel. Owner, 2026-11-27: 「１つのinvestigateにおいてそのlaneのなかで複数のspecを作れるようにしたい。作った時はそれぞれのspecにbareをかけるか同時に1bareをかけるかとかはまだ考えていない。なんでかというと並列でできることやspecを交えることであっても１つしかspecにできずfollowupにしているみたいなケースが結構あり冗長に感じている。investigateで起動した時はそれだけしかname決まっていないがまとめてadoptして並列で作業するみたいな感じを想定している。これはフロントエンドとバックエントをまとめて作る、みたいなのもできると思う ideaにしておいて」 Facts: scripts/investigate.py gives an investigation one name and one Spec, docs/specs/NAME.md, which its bare check reviews; /adopt admits that Spec as one row and opens one lane; the Spec's ## Follow-ups items are admitted as after rows that become idea rows only when the row is done. The new-repo-shape investigation (row t-ah-20261124-185150, landed 2026-11-26) left 10 such follow-ups; on 2026-11-26 seven of them were taken up as separate yolo investigations, each needing its own /investigate, understanding, bare checks and /adopt.",
+  "summary_date": "2026-11-27"
+}

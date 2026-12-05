@@ -1,0 +1,5 @@
+{
+  "input": "78ad40724c9820824e7d",
+  "answer": "The read failed on a transient network error connecting to api.github.com; gh reaches GitHub now and PR #585 reads as open and mergeable. Run the step again.",
+  "closed_at": "2026-12-02T22:40:16.411089+09:00"
+}

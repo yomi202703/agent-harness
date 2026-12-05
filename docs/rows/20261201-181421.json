@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261201-180409",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "The owner, 2026-12-01: 「あやっぱdropで」, right after it was recorded; no investigation, worktree or branch was made for it.",
+  "summary": "Try the model dennny123/Unlimited-SVG-mlx-8bit for explaining agent-harness. The owner, 2026-12-01: 「https://huggingface.co/dennny123/Unlimited-SVG-mlx-8bit を試してみたい。agentharnessを説明するために使ってみたい。それ用のlaneを立てようか。」 Facts read 2026-12-01 from its Hugging Face model card and API: an MLX 8-bit conversion (3.7 GB) of baidu/Unlimited-SVG, an image-to-SVG model (DeepSeek-OCR architecture, about 0.5B active MoE parameters) that redraws an input image as a structured, editable SVG; it takes an image, not a text description. Usage: pip install mlx-vlm pillow, download infer_mlx.py and sam_chunked_attention.py from the repository, run python infer_mlx.py image.png --out output.svg; the card reports about 125 tok/s and 5.0 GB peak memory on a 16 GB M4. The repository was created 2026-12-01 by an individual uploader (0 downloads, MIT license), and its two Python files patch mlx-vlm's attention, so they are third-party code to read before running. This Mac: Apple M5, 32 GB; mlx_vlm is not installed. The explainer skill (skills/explainer) and its agent-harness deck under _dev/explainer/agent-harness (figures/, pages/, model/, a claim ledger) are where explanation figures live today.",
+  "summary_date": "2026-12-01"
+}

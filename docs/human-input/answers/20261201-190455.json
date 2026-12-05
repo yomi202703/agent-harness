@@ -1,0 +1,5 @@
+{
+  "input": "1b410fdcd7a19c71c31e",
+  "answer": "Main session, 2026-12-01. Round 22 stopped on the publication history leak scan (11 EMAIL hits). That scan runs the scanner of the agent-harness main checkout, which now holds email-version (96158ee85, landed); the same scan of lane head a431bff90 passes with it. Rerun from a431bff90. If landing then finds the lane cannot combine with main, the rejoin round merges current main and resolves the conflicts (a trial merge shows scripts/investigate.py, skills/adopt/SKILL.md and skills/adopt/scripts/script_ownership.json), keeping this Spec's rebuild and main's later changes both.",
+  "closed_at": "2026-12-01T19:04:55.823845+09:00"
+}
