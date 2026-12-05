@@ -1,0 +1,15 @@
+{
+  "id": "d-ah-20261205-142431",
+  "question": "How is the owner's home folder kept out of the farm's stored records, which `scripts/records.py carry` publishes to main: by refusing records that hold it, or by replacing it?",
+  "choice": "By replacing it. `scripts/records.py` `write` and `write_named` write every home-folder path in a record's string values as `~` or `~/REST`, and `carry` applies the same replacement to each file it copies from the farm's record store into its record checkout, so records stored before the change land too. The answer command in LANDED and ESCALATION items spells the main checkout as `~/` outside the quotes, so it runs as written when the path holds a space. The publication leak scan keeps refusing the home path as a second line of defence. On 2026-12-05 the scan had refused carry in MSprimary and TDF because of LANDED items from `integrate.py` `write_landed`, which writes the absolute checkout path, and 43 such items were stored in agent-harness and 2 in MSprimary. No record on main in those repositories held the home path, and the path fields already stored as `~` are read back with `expanduser`.",
+  "rejected": [
+    "Keep detection only and fix each writer that leaks - the owner judged a replacing mechanism the better design; each new writer would otherwise repeat the leak",
+    "Replace only at carry - the local stores would keep absolute paths",
+    "Replace at the writer and rewrite the stored files once - a record file is never rewritten, and carry already copies each one",
+    "Relax the leak scan for records - the owner kept the scan's home-path finding"
+  ],
+  "unknown-then": "Whether some record field, now or later, is read back as a filesystem path without `~` being expanded, which the replacement would break.",
+  "retrigger": "A tool fails to find a path read from a stored record that the replacement turned into `~/...`, or carry is refused again for the home path.",
+  "confirmation": "`grep -n \"def write\" scripts/records.py` shows the writers, and a carry in a repository whose store holds a home path lands without a private-home finding.",
+  "provenance": "date=2026-12-05; actor=owner; model=claude-opus-5-5; basis=investigation landed-path, owner's words 「違反検知をするんじゃなくて~に置換する仕組みの方が筋が良いよな」 and the choices Writer + carry and Keep the scan; kind=owner-choice"
+}
