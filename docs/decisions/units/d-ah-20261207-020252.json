@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-020252",
+  "question": "May a lane's worker run a removal script whenever the script's own conditions allow it, as a session outside a lane may?",
+  "choice": "No. The first Constraints item of the Spec template `scripts/investigation-spec.md` keeps \"The owner decides irreversible operations\", so a lane's worker leaves irreversible operations to the owner and runs no removal script. The Authority section of the global layer, which lets the script that performs an irreversible act decide whether it runs, governs sessions outside a lane.",
+  "rejected": [
+    "rewrite that Constraints item so a worker too may run a removal script whenever the script allows it. The draft of investigation agent-texts keeps the Constraints items in their present words, and the owner chose to leave the template as it is rather than change that draft."
+  ],
+  "unknown-then": "Whether a lane's work ever needs a removal script run from inside the lane.",
+  "retrigger": "A lane cannot finish because its worker may not run a removal script.",
+  "confirmation": "`grep -n \"The owner decides irreversible operations\" scripts/investigation-spec.md`",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 「a」 to leaving the template's Constraints as they are after review 15 found them contradicting the agent-texts draft; kind=owner-choice"
+}
