@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-4efd6ba7007fa86a1ad7b762c6dc796b",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/lane-only.md: Once the work of lane-only is on main, confirm in agent-harness that a real new_decision.py filing, merged on GitHub with its head branch deleted and local main brought to it, leaves no local records/ branch, and report the result to the owner.",
+  "summary_date": "2026-12-07"
+}
