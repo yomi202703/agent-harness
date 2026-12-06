@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261207-020648",
+  "question": "Does the investigate agent set the state that holds back the adoption of its Spec, and what are the two states it works in called?",
+  "choice": "No. The agent's texts no longer tell it to set the state that holds the adoption back; it runs only `discussed`, and `stopped` on the owner's word. A review that finds nothing in the Spec as it stands still starts the adoption by itself, and the investigation still returns to the state of the discussion by itself when a review ends or news comes. The two states are named `discussing` (formerly `escalation`) and `discussed` (formerly `checking`); the state command still takes the old names, and an investigation that holds an old name goes on in the new one.",
+  "rejected": [
+    "a review that finds nothing no longer starts the adoption, and the agent's next `discussed` on the unchanged text adopts the Spec - the owner sees no reason to deny the adoption by itself, since what overturns a Spec comes from what the agent raises",
+    "keep one sentence on setting `escalation` during a review - the owner wants the agent told only what it needs",
+    "keep the names `escalation` and `checking` - the owner proposed the new names and agreed to them"
+  ],
+  "unknown-then": "Whether the owner adds something during a review before the agent has changed the Spec, so that the Spec is adopted without it.",
+  "retrigger": "A Spec is adopted while the owner had said during its review that something was still to be added or to wait.",
+  "confirmation": "UNKNOWN until the work of investigation agent-texts lands; then `STATE_MEANINGS` in scripts/investigation_states.py names `discussing` and `discussed`",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in the investigation agent-texts: 「自動採用がダメな理由がわからない！」, 「根底から覆るような私の意見って、大抵escalationの指摘から生まれるんだよな。指摘がなければ何も生まれない。つまり自動採用を否定する理由はない」, and in the editor note 「そもそもescalationではなくdiscussing, checkingではなくdiscussedとかの方が良いのか？」; kind=policy"
+}
