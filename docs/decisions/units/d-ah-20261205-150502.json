@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261205-150502",
+  "relation": true,
   "question": "What decides whether an agent session may run an irreversible act (deleting branches, worktrees or investigation run directories, closing agent tabs, abandoning lanes, killing processes), and how are the branches and worktrees that no row ties to removed?",
   "choice": "The script that performs the act decides. Each such act is done by one script, which checks its own conditions (the row has ended, the lane is closed, the branch is merged into main with no open PR, the worktree holds no uncommitted change) and runs when they hold, whoever runs it, a session included, with no word of the owner needed; when they do not hold it refuses, and no option lets a session override that refusal. An act for which no script exists (deleting an arbitrary file or branch, killing an arbitrary process, force-pushing) is not run by a session. One command removes the branches and worktrees no row ties to once its conditions hold, and lists the others. The Authority section of the global layer says this in place of naming the irreversible acts the owner decides.",
   "rejected": [

@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261207-010840",
+  "subject": "d-ah-20261207-010839",
+  "type": "supersedes",
+  "object": "d-ah-20261205-150502",
+  "description": "a real run of `row_material.py closed-lanes` stays the owner's, unlike other removal scripts",
+  "extent": "partial",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 「aa」, a to keeping the real run of closed-lanes on the owner's word after review 12 found that it has no lock and checks no process before each removal; kind=owner-choice"
+}
