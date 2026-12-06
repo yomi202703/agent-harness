@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261205-170119",
+  "relation": true,
   "question": "How does the review of an investigation read the adopted Specs it is given, and when is a difference from one of them a finding?",
   "choice": "As what was agreed when each was adopted - what is to hold, and what its work was to do - and not as what the repository holds now, since a change that no Spec records may since have undone or changed what a Spec's work made. It is a finding when the Spec under review breaks what an adopted Spec agreed is to hold without saying that this changes. Where two adopted Specs differ on what is to hold, the one adopted later holds. The review still reads only Specs and the web.",
   "rejected": [
