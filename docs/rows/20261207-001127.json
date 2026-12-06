@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-e54c73244bbb116df7fed09345454e12",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Cut the texts an investigate agent is given (start brief, Spec template, review and news messages, state names and commands) down to what it needs, from the owner's edits in a local editor of 2026-12-07 that took them from about 19,200 to about 2,800 characters, including how the agent treats a review's findings.",
+  "summary_date": "2026-12-07"
+}
