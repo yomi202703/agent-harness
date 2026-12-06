@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261207-014832",
+  "subject": "d-ah-20261207-014828",
+  "type": "supersedes",
+  "object": "d-ah-20261207-000652",
+  "description": "`leftovers` is not made",
+  "extent": "whole",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 「はい」 to dropping leftovers and having the record scripts delete their own records/ branches, after 491 of agent-harness's 499 local branches were found to be landed records/ branches; kind=owner-choice"
+}
