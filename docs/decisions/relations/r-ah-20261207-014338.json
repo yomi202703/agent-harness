@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261207-014338",
+  "subject": "d-ah-20261207-014337",
+  "type": "supersedes",
+  "object": "d-ah-20261207-013306",
+  "description": "The sentence keeps the Spec under review as subject and says that removal from the repository does not excuse a break; the rest stands.",
+  "extent": "partial",
+  "provenance": "date=2026-12-07; actor=agent; model=claude-opus-5-5; basis=review 6 of investigation spec-drift raised both readings; the owner had chosen that a Spec quietly undoing what an adopted Spec agreed stays a finding (d-ah-20261207-010738 retrigger); note=measured 2026-12-07 with claude-opus-5-5 high, no draft given, three reviews per case: the deleted test raised 0 of 3, the reversal of the stdin agreement named in 3 of 3, the revived repository copy named against docs/specs/bare-specs.md in 3 of 3; kind=agent-inference"
+}

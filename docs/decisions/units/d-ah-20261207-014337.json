@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261207-014337",
+  "question": "How does check.md word the finding sentence so that the Spec under review, not its work, is the one that does or does not say a change, and so that the revival of something an adopted Spec agreed on, since removed by a change no Spec records, with other behaviour is still a finding?",
+  "choice": "Two sentences with the Spec under review as subject: \"It is a finding when the Spec under review sets out work that breaks what an adopted Spec agreed and does not say that this changes; that what was agreed on is no longer in the repository does not make it less of one. It is also a finding when the Spec under review and a draft contradict each other and neither says that what the other holds changes.\"",
+  "rejected": [
+    "\"the work of the Spec under review breaks ... without saying\" - the work, which states nothing, could be read as the one that must say the change, also for the draft half of the sentence",
+    "leaving the revival case to the reader - one reading of \"no ground for a finding that something is or is not in the repository\" then lets pass work that gives a removed command other behaviour than an adopted Spec agreed"
+  ],
+  "unknown-then": "None.",
+  "retrigger": "A review lets pass work that brings back, with other behaviour, something an adopted Spec agreed on, because it is no longer in the repository.",
+  "confirmation": "`grep -n \"does not make it less of one\" harness/barecheck/reference/check.md` finds it once the work of investigation spec-drift lands",
+  "provenance": "date=2026-12-07; actor=agent; model=claude-opus-5-5; basis=review 6 of investigation spec-drift raised both readings; the owner had chosen that a Spec quietly undoing what an adopted Spec agreed stays a finding (d-ah-20261207-010738 retrigger); note=measured 2026-12-07 with claude-opus-5-5 high, no draft given, three reviews per case: the deleted test raised 0 of 3, the reversal of the stdin agreement named in 3 of 3, the revived repository copy named against docs/specs/bare-specs.md in 3 of 3; kind=agent-inference"
+}

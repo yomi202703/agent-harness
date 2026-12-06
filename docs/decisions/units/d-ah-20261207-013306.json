@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261207-013306",
+  "relation": true,
   "question": "Is it a break of an adopted Spec when the Spec under review only describes the system otherwise than the adopted Spec agreed, without its own work making that difference?",
   "choice": "No. check.md makes it a finding when the work of the Spec under review breaks what an adopted Spec agreed without saying that this changes; a Spec that describes a behaviour, an option or a file as gone that a change no Spec records removed breaks nothing.",
   "rejected": [
