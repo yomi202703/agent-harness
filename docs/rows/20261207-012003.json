@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-486f0cdd937ccd8f4fd19581a19f236c",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/ops-skills.md: After this work lands on main and integrate.follow_remote has run the install that follows the landing (harnessctl.py --machine mac-main install --replace --retire-legacy), confirm that ~/.claude/skills and ~/.agents/skills hold no link for codex-ops, claude-ops, opencode-ops or explainer, and that each of these runs through harness/workers/scripts/codex_client.py as before: the start of a Codex pane worker with its thread found, the start of a Codex investigate agent, a bare review on Codex, and, on the Supervisor that was already running before the landing and has not been restarted since, its next Codex wake, Codex usage read, hourly update_codex(), try and Codex model-list read.",
+  "summary_date": "2026-12-07"
+}
