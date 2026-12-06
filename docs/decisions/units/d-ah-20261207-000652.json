@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-000652",
+  "question": "Does `row_material.py leftovers` delete branches on the remote, and does it keep an untied branch or worktree by its age or by `lsof`?",
+  "choice": "No to all three. `leftovers` removes local branches and linked worktrees only. A branch or worktree it cannot show to be finished is kept and listed with the reason, in place of rules for each case: no 24-hour age rule and no `lsof` check. Cleaning merged branches off a Bitbucket remote is a separate idea. GitHub deletes a merged PR's head branch through `delete_branch_on_merge`, which `setup_repo.py` still turns on.",
+  "rejected": [
+    "keep the remote deletion, the 24-hour rule and the `lsof` check, and settle each review finding with one more rule. After ten reviews the Spec had grown to 451 lines, and each added rule drew new findings."
+  ],
+  "unknown-then": "Whether a branch or worktree that is in use but merged and clean is ever removed while a session still wants it, now that no age rule or `lsof` check keeps it.",
+  "retrigger": "A session loses a branch or worktree it was still using to `leftovers`.",
+  "confirmation": "UNKNOWN: the command exists only once the work of investigation lane-only lands.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 「OK」 to cutting the Spec down to the rule that what cannot be shown finished is kept and listed, and to moving the remote cleanup into its own idea; kind=owner-choice"
+}

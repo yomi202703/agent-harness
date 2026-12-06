@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261205-161104",
+  "relation": true,
   "question": "Does `row_material.py leftovers` delete merged branches on the remote, given that GitHub can delete a merged PR's head branch by its own `delete_branch_on_merge` setting?",
   "choice": "Yes. `leftovers` keeps reading, fetching and deleting merged remote branches with a lease, for the services that keep them, and `setup_repo.py` also turns on `delete_branch_on_merge` for a GitHub repository, beside allowing merge commits only.",
   "rejected": [
