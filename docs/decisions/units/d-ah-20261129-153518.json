@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261129-153518",
+  "relation": true,
   "question": "What does the investigate agent do when a review's message arrives, and what state is the investigation in then?",
   "choice": "Delivering a review's message sets agent_state to escalation. The brief tells the agent not to change the Spec for the message, but to measure and work out what each point concerns, put to the owner what it found and the change it proposes, and change the Spec once the owner has decided; it then sets checking for the next review. A review running when the agent sets escalation runs on and its message is delivered.",
   "rejected": [
