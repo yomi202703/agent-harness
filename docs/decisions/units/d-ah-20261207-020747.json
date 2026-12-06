@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-020747",
+  "question": "In what form are the commands named that the investigate agent is given?",
+  "choice": "As a short script named do.sh in the investigation's own directory, written when the investigation starts or, for one that lacks it, by the next investigate.py command run for it; `do.sh STATE` runs the state command and `do.sh MODE` any other mode, with the investigation's name filled in. No text the agent is given names a python3 command line any more.",
+  "rejected": [
+    "one script per command - more files for the same shortening"
+  ],
+  "unknown-then": "UNKNOWN",
+  "retrigger": "An agent runs a command that do.sh does not pass on as investigate.py takes it.",
+  "confirmation": "UNKNOWN until the work of investigation agent-texts lands; then `grep -n do.sh scripts/investigate.py` shows where the script is written",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in the editor note 「あとコマンドはshにするべきでは？長すぎる。」 and 「A」 in the investigation agent-texts; kind=policy"
+}
