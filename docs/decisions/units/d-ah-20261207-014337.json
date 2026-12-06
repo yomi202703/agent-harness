@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261207-014337",
+  "relation": true,
   "question": "How does check.md word the finding sentence so that the Spec under review, not its work, is the one that does or does not say a change, and so that the revival of something an adopted Spec agreed on, since removed by a change no Spec records, with other behaviour is still a finding?",
   "choice": "Two sentences with the Spec under review as subject: \"It is a finding when the Spec under review sets out work that breaks what an adopted Spec agreed and does not say that this changes; that what was agreed on is no longer in the repository does not make it less of one. It is also a finding when the Spec under review and a draft contradict each other and neither says that what the other holds changes.\"",
   "rejected": [
