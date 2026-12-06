@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261207-020616",
+  "question": "What does the start brief of the investigate agent hold?",
+  "choice": "The opening the main session or the agent it was split off from writes, the failure records the idea row names, and a role of four sentences: the agent discusses the Spec with the owner and refines it; before it raises something with the owner it finds out what bears on it, locally and on the web, and brings it into the discussion; it runs `follow-up` at once when the owner decides on later work; and it runs `discussed` by itself once, rereading the whole Spec, it finds nothing left to raise and no question to the owner is open. The sections on the states of an investigation, the linked inputs and writing the Spec go, and the brief says nothing of decision units, the review, the Verification section, the go-ahead or `stopped`.",
+  "rejected": [
+    "keep showing the repository's decision units before offering the owner a choice - the owner holds that a discussion needs what bears on a point, found locally and on the web, not decision units alone, and that offering choices is not what the agent is for",
+    "keep the sentence that limits the use of the credentials among the gitignored paths - the owner holds that it is to be kept by a mechanism, which is left as later work",
+    "keep the Spec writing rules in the brief - the template shows the form, and the review judges by the rules"
+  ],
+  "unknown-then": "Whether an agent given four sentences still runs `discussed` when the discussion is over, and still keeps its Spec in the form the review asks for without being told the rules.",
+  "retrigger": "An investigate agent leaves a finished discussion without running `discussed`, or a review raises again and again what the dropped rules said.",
+  "confirmation": "UNKNOWN until the work of investigation agent-texts lands; then `brief_text` in scripts/investigate.py shows what the brief holds",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in the investigation agent-texts and in a local editor of the agent's texts made in the investigation spec-drift: 「specをかく、ってか磨く」, 「議論なんだから、agentは証拠を集めるべきではある。decisionだけでなくコードでもいいし検索でもいいしなんでもいい」, 「local, webじゃね？」, 「基本全部いらない気がする。outputformatは07で見せてるだろ?」; kind=policy"
+}

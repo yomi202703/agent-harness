@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261205-004818",
+  "relation": true,
   "question": "What does the start brief of the investigate agent hold, and what keeps the rules it no longer holds?",
   "choice": "Only what no script can decide: what to ask the owner, not writing an open choice as settled, showing the earlier decisions before a choice and recording the new ones, the limit on credentials, what each section of a Spec holds, and the names of the commands. A rule that a command, a guard, a launch setting or a message already keeps goes out of the brief, and one that can be kept that way is kept that way first and then goes out. What to do after a refusal or a failure is said by the refusal. Each mechanism works whether Claude or Codex runs the agent.",
   "rejected": [

@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261207-020616",
+  "subject": "d-ah-20261207-020616",
+  "type": "supersedes",
+  "object": "d-ah-20261205-004818",
+  "description": "The brief no longer holds showing the earlier decisions before a choice, recording new ones, the limit on credentials or what each section of a Spec holds; that a rule a mechanism keeps goes out of the brief stands.",
+  "extent": "whole",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in the investigation agent-texts and in a local editor of the agent's texts made in the investigation spec-drift: 「specをかく、ってか磨く」, 「議論なんだから、agentは証拠を集めるべきではある。decisionだけでなくコードでもいいし検索でもいいしなんでもいい」, 「local, webじゃね？」, 「基本全部いらない気がする。outputformatは07で見せてるだろ?」; kind=policy"
+}

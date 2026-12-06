@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261207-020618",
+  "subject": "d-ah-20261207-020616",
+  "type": "constrained-by",
+  "object": "d-ah-20261205-004845",
+  "description": "The review stays the one judge by the Spec rules, so they leave the brief and stay in the review's prompt.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in the investigation agent-texts and in a local editor of the agent's texts made in the investigation spec-drift: 「specをかく、ってか磨く」, 「議論なんだから、agentは証拠を集めるべきではある。decisionだけでなくコードでもいいし検索でもいいしなんでもいい」, 「local, webじゃね？」, 「基本全部いらない気がする。outputformatは07で見せてるだろ?」; kind=policy"
+}

@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261205-005924",
+  "relation": true,
   "question": "Where is it decided how a lane's finished work is checked, and by whom is each thing checked?",
   "choice": "In a section of the Spec that every new Spec has and that is never empty, worked out with the owner during the investigation. Each item says what is checked, as behaviour seen in use, and where it is checked: from where the work is started and what of it runs for real. An item is checked by a test or by a person who looks at the work, the latter where a right answer is hard to state. The section holds no test code, file name or command. The kept agent makes the lane tests from it, once, and they are not kept on main.",
   "rejected": [
