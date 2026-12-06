@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-015705",
+  "question": "Does reading adopted Specs as agreements leave two gaps open: a Spec that relies on something removed outside any Spec being gone, and agreements an adopted Spec made by pointing at the repository of its day (\"as today\", \"stay as they are\")?",
+  "choice": "Neither is this work's. A Spec that only relies on something being gone sets out no work that breaks an agreement, so it is no finding; the premise that the unwanted findings were claims that something is still there holds. The review does not work out what an adopted Spec referred to with words pointing at the repository of its day, and a break of such an agreement is left to the lanes and their tests; the Spec says so in its Non-goals.",
+  "rejected": [
+    "giving the review the repository or a record of it to resolve \"as today\" - the review reads only Specs and the web so that its turns go to reasoning, and a file list settles only whether a file exists"
+  ],
+  "unknown-then": "How often a lane breaks an \"as today\" agreement that no test of it catches.",
+  "retrigger": "A lane lands work that breaks an agreement an adopted Spec stated as \"as today\" or \"stay as they are\", and no test catches it; or reviews again ask Specs to say that something removed outside any Spec is removed.",
+  "confirmation": "UNKNOWN: whether reviews still ask for \"is removed\" sentences shows only in reviews after the landing, which no later work watches.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation spec-drift 「Q1はa、Q2もa」 on two doubts of review 7; note=the drift case, a Spec that relies on the deleted test being gone, raised it 0 of 3 with each wording since B4; kind=owner-choice"
+}
