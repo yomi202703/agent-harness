@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-010738",
+  "question": "How does harness/barecheck/reference/check.md tell the review what an adopted Spec is, now that the review reads adopted Specs as agreements?",
+  "choice": "In one point and no classification: each adopted Spec says what was agreed when it was adopted, none says what the repository holds now, so an adopted Spec is no ground for a finding that something is or is not in the repository. A finding is a break of what an adopted Spec agreed without saying that this changes. What a Spec agreed takes in all it says, its Non-goals included.",
+  "rejected": [
+    "the definitions of what is to hold (how the system behaves, a removed behaviour and what its Non-goals exclude included) and of what a work was to do (the files and tests it made, moved or removed) - each definition added drew a review finding on a new boundary (a command option, a removed function with its test, the Aim, Execution notes, whether a Non-goal binds the system or only its work), in two reviews in a row"
+  ],
+  "unknown-then": "Whether a reviewer still names a contradiction with an adopted Spec when a draft that runs beside it holds the same point; with the draft of investigation spec-drift given, the revived repository copy was named against docs/specs/bare-specs.md in 1 of 3 reviews, without it in 3 of 3.",
+  "retrigger": "A review again bases a finding on an adopted Spec's saying that something is in the repository, or lets pass a Spec that quietly undoes what an adopted Spec agreed.",
+  "confirmation": "`grep -n \"no ground for a finding\" harness/barecheck/reference/check.md` finds it once the work of investigation spec-drift lands",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation spec-drift 「切り替えて測定して」; note=measured 2026-12-07 with claude-opus-5-5 high on the ops-skills Spec with one added sentence of each kind, three reviews each: the deleted test raised 0 of 3, the reversal of the stdin agreement of docs/specs/codex-prompt-stdin.md named in 3 of 3, the revived repository copy for the reviewer raised in 3 of 3 and named against docs/specs/bare-specs.md in 1 of 3 with the draft of spec-drift given and in 3 of 3 without it, as the wording with the definitions also was; kind=owner-choice"
+}

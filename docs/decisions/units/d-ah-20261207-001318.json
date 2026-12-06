@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261207-001318",
+  "relation": true,
   "question": "What does the review take an adopted Spec to have agreed is to hold, as against what its work was to do?",
   "choice": "What is to hold is how the system behaves: what it does, reads, writes and refuses. What its work was to do is the files, tests and text it added, moved or removed. harness/barecheck/reference/check.md says both in its item on `adopted`, so that a Spec under review that quietly brings back a behaviour an adopted Spec removed is a finding, and one that does not count on something a Spec's work made being still there is none.",
   "rejected": [
