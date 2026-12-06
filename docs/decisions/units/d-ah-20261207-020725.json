@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-020725",
+  "question": "Which Constraints does the investigate agent see in the Spec it drafts, and which does the adopted Spec hold?",
+  "choice": "The draft an investigation starts from holds only the items on the worker, the lane contract and the merge, on measuring now, and on no illustrative example. The Spec a review reads and the adopted Spec still hold all five items, the one limiting a worker's edits to the Execution notes and the one on what setup_repo.py sets up included, put in place when the Spec is rendered.",
+  "rejected": [
+    "drop the two items from every Spec - the lane's workers read them, not the investigate agent"
+  ],
+  "unknown-then": "UNKNOWN",
+  "retrigger": "A worker of a lane edits the adopted Spec outside its Execution notes, or a review raises a difference from what setup_repo.py sets up.",
+  "confirmation": "UNKNOWN until the work of investigation agent-texts lands; then scripts/investigation-spec.md and render_spec in scripts/investigate.py show the two sets",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in the editor of the agent's texts, which kept three of the five Constraints of the template, and 「はい」 in the investigation agent-texts to keeping all five in the adopted Spec; kind=policy"
+}
