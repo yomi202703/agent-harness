@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261207-000652",
+  "relation": true,
   "question": "Does `row_material.py leftovers` delete branches on the remote, and does it keep an untied branch or worktree by its age or by `lsof`?",
   "choice": "No to all three. `leftovers` removes local branches and linked worktrees only. A branch or worktree it cannot show to be finished is kept and listed with the reason, in place of rules for each case: no 24-hour age rule and no `lsof` check. Cleaning merged branches off a Bitbucket remote is a separate idea. GitHub deletes a merged PR's head branch through `delete_branch_on_merge`, which `setup_repo.py` still turns on.",
   "rejected": [
