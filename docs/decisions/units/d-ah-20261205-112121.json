@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261205-112121",
+  "relation": true,
   "question": "How does an investigate agent come to ask the owner whether to link its Spec with another running one, now that its start brief no longer tells it to look at them before the first review?",
   "choice": "Through the review. When a review finds that the Spec and the draft of an investigation it is not linked with contradict each other, the message about the findings has the agent ask the owner, besides which of the two Specs changes, whether to link the two and which lands first, and names the command for it. The start brief says nothing about it. The owner still says when to link two that touch each other without a contradiction, and the agent links none without the owner's word.",
   "rejected": [

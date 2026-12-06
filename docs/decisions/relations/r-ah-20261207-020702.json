@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261207-020702",
+  "subject": "d-ah-20261207-020702",
+  "type": "supersedes",
+  "object": "d-ah-20261205-112121",
+  "description": "The findings message no longer has the agent ask whether to link; the owner still says when to link and the agent links none without that word.",
+  "extent": "partial",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in the investigation agent-texts, agreeing message by message, and 「誤りだと思う、とかagentが正しいとか誤りだとかはどうでもいい。agentの意見はどうでもいいんだよなぁ。根拠がないと。」, and in the editor notes 「reviewの説明なんていらなくね？」, 「もっと簡潔にできるだろう.」; kind=policy"
+}

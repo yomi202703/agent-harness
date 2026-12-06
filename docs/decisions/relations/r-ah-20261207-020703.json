@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261207-020703",
+  "subject": "d-ah-20261207-020702",
+  "type": "supersedes",
+  "object": "d-ah-20261129-153518",
+  "description": "No text tells the agent how to handle a review's message; that delivering it returns the investigation to the state of the discussion stands.",
+  "extent": "partial",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in the investigation agent-texts, agreeing message by message, and 「誤りだと思う、とかagentが正しいとか誤りだとかはどうでもいい。agentの意見はどうでもいいんだよなぁ。根拠がないと。」, and in the editor notes 「reviewの説明なんていらなくね？」, 「もっと簡潔にできるだろう.」; kind=policy"
+}

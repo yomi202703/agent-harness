@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-020702",
+  "question": "What do the messages sent to the investigate agent about reviews, links and its idea row hold?",
+  "choice": "What happened, and a command only where the agent runs it on another condition than its role gives. The message of a review that found something holds its first line, the list of findings and, when the Spec has changed since, a line saying so, with no steps for settling them; the message at every tenth review in a row goes. The other messages drop their instructions to tell the owner and their explanations of the states and of waiting. The `[link]` message says only that the investigations are linked, to read the other Spec before settling what both share, to change only one's own, and what `links` shows. What a state command prints holds no longer what the state means.",
+  "rejected": [
+    "add to the findings message that a finding the agent thinks wrong is raised with the owner with why - the owner holds that the agent's opinion of whether a finding is right does not matter without what bears on it, which the role already asks for"
+  ],
+  "unknown-then": "Whether an agent given no steps for findings still settles each by changing the Spec, and whether one no longer told to ask about linking misses a contradiction with an unlinked draft.",
+  "retrigger": "An investigate agent changes its Spec for a finding without bringing what bears on it to the owner, or two investigations that contradict each other stay unlinked into their lanes.",
+  "confirmation": "UNKNOWN until the work of investigation agent-texts lands; then `review_message` in scripts/investigation_states.py shows what the messages hold",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in the investigation agent-texts, agreeing message by message, and 「誤りだと思う、とかagentが正しいとか誤りだとかはどうでもいい。agentの意見はどうでもいいんだよなぁ。根拠がないと。」, and in the editor notes 「reviewの説明なんていらなくね？」, 「もっと簡潔にできるだろう.」; kind=policy"
+}
