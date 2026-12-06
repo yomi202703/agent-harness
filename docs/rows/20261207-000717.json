@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-16d46cb4f32511f42ade06f5eab597a7",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/lane-only.md: Make an idea row for removing branches that are merged into main from the Bitbucket remotes of MSprimary, TDF, sonylife and lab_msad_damage. Bitbucket sets no option that deletes them, and on 2026-12-05 those remotes held 113, 47, 13 and 4 such branches. lane-only's leftovers command removes local branches and worktrees only.",
+  "summary_date": "2026-12-07"
+}
