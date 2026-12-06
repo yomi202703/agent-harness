@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-b8b877e418d0b443f91ccadc432b9300",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/ops-skills.md: After this work lands on main and integrate.follow_remote has run the install that Scope item 4 names as following the landing, confirm that ~/.claude/skills and ~/.agents/skills hold no link for codex-ops, claude-ops, opencode-ops or explainer; that the start of a Codex pane worker with its thread found, the start of a Codex investigate agent and a bare review on Codex each run through harness/workers/scripts/codex_client.py as before; and that, on the Supervisor that was already running before the landing and has not been restarted since, its next hourly update_codex() and Codex model-list read run through that file, as does each Codex wake, Codex usage read and try it runs between the landing and this confirmation.",
+  "summary_date": "2026-12-07"
+}
