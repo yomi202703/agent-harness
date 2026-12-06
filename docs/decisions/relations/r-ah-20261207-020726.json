@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261207-020726",
+  "subject": "d-ah-20261207-020725",
+  "type": "constrained-by",
+  "object": "d-ah-20261105-131830",
+  "description": "The worker's limit to the Execution notes stays in the adopted Spec, which the workers read.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in the editor of the agent's texts, which kept three of the five Constraints of the template, and 「はい」 in the investigation agent-texts to keeping all five in the adopted Spec; kind=policy"
+}
