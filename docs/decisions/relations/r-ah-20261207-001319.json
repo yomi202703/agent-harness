@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261207-001319",
+  "subject": "d-ah-20261207-001318",
+  "type": "supersedes",
+  "object": "d-ah-20261205-170119",
+  "description": "The adopted Specs are still read as agreements, not as what the repository holds now; what is to hold and what a work was to do now have the definitions above.",
+  "extent": "partial",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation spec-drift 「はい.」 to keeping the wording with the definitions, after 「d先に実験」; note=measured 2026-12-06 with claude-opus-5-5 high on the ops-skills Spec with one added sentence of each kind, three reviews per wording and case: with the definitions, the deleted test raised 0 of 3, the reversal of the stdin agreement named in 3 of 3, and a quietly revived repository copy for the reviewer named against docs/specs/bare-specs.md in 2 of 3; without them 3 of 3 for the revival, with the old wording 2 of 3; kind=owner-choice"
+}

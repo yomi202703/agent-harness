@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-001318",
+  "question": "What does the review take an adopted Spec to have agreed is to hold, as against what its work was to do?",
+  "choice": "What is to hold is how the system behaves: what it does, reads, writes and refuses. What its work was to do is the files, tests and text it added, moved or removed. harness/barecheck/reference/check.md says both in its item on `adopted`, so that a Spec under review that quietly brings back a behaviour an adopted Spec removed is a finding, and one that does not count on something a Spec's work made being still there is none.",
+  "rejected": [
+    "the reading without these definitions - a review of it read \"what is to hold\" two ways, so that a quietly revived behaviour could pass as a one-time act of an earlier work"
+  ],
+  "unknown-then": "Whether the definitions catch a contradiction subtler than a direct reversal or a revival; three reviews per case were measured, and every revive review also had the draft of investigation spec-drift to point at.",
+  "retrigger": "A review lets pass a Spec that quietly brings back a behaviour an adopted Spec removed, or again raises that something a Spec's work made is still there.",
+  "confirmation": "`grep -n \"which is how the system\" harness/barecheck/reference/check.md` finds the definition once the work of investigation spec-drift lands",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation spec-drift 「はい.」 to keeping the wording with the definitions, after 「d先に実験」; note=measured 2026-12-06 with claude-opus-5-5 high on the ops-skills Spec with one added sentence of each kind, three reviews per wording and case: with the definitions, the deleted test raised 0 of 3, the reversal of the stdin agreement named in 3 of 3, and a quietly revived repository copy for the reviewer named against docs/specs/bare-specs.md in 2 of 3; without them 3 of 3 for the revival, with the old wording 2 of 3; kind=owner-choice"
+}
