@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261207-002243",
+  "relation": true,
   "question": "Does the review take what an adopted Spec's Non-goals exclude as part of what is to hold, so that a Spec under review that quietly does it is a finding?",
   "choice": "Yes. That what an adopted Spec's `## Non-goals` exclude is not done is part of what is to hold; its `## Constraints` and `## Follow-ups` bind only its own work.",
   "rejected": [

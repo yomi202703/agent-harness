@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261207-010739",
+  "subject": "d-ah-20261207-010738",
+  "type": "supersedes",
+  "object": "d-ah-20261207-001318",
+  "description": "The definitions of what is to hold and what a work was to do are dropped for the one point that an adopted Spec is no ground for a finding about what the repository holds.",
+  "extent": "whole",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation spec-drift 「切り替えて測定して」; note=measured 2026-12-07 with claude-opus-5-5 high on the ops-skills Spec with one added sentence of each kind, three reviews each: the deleted test raised 0 of 3, the reversal of the stdin agreement of docs/specs/codex-prompt-stdin.md named in 3 of 3, the revived repository copy for the reviewer raised in 3 of 3 and named against docs/specs/bare-specs.md in 1 of 3 with the draft of spec-drift given and in 3 of 3 without it, as the wording with the definitions also was; kind=owner-choice"
+}
