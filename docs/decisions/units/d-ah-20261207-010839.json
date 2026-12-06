@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-010839",
+  "question": "May an agent session run `row_material.py closed-lanes` for real without the owner's word, now that a removal script's own conditions decide whether it runs?",
+  "choice": "No. A real run of `closed-lanes` stays the owner's: a session makes it only on the owner's word, after the owner has seen its listing, and the Authority section of the global layer says so. Making it safe to run without the owner's look is a separate idea.",
+  "rejected": [
+    "let sessions run it as any removal script, adding a lock against two runs at once and an `lsof` check before each removal now. The owner chose to keep this Spec small."
+  ],
+  "unknown-then": "Whether `closed-lanes`, given a lock and a check before each removal, can tell by itself that a closed lane's run directories and transcripts are no longer in use.",
+  "retrigger": "The owner wants sessions to run `closed-lanes` unreviewed, or its leftovers pile up waiting for the owner's word.",
+  "confirmation": "UNKNOWN: the Authority text is written by the work of investigation lane-only.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 「aa」, a to keeping the real run of closed-lanes on the owner's word after review 12 found that it has no lock and checks no process before each removal; kind=owner-choice"
+}
