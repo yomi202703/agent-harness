@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261207-002244",
+  "subject": "d-ah-20261207-002243",
+  "type": "constrained-by",
+  "object": "d-ah-20261207-001318",
+  "description": "What is to hold is how the system behaves, and what a work was to do is the files and tests it made, moved or removed.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation spec-drift 「Q1はa」, after a review asked whether the Non-goal of docs/specs/bare-specs.md that no script judges whether two Specs contradict each other counts against a Spec that adds such a script; kind=owner-choice"
+}

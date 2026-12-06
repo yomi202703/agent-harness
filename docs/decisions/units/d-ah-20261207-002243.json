@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-002243",
+  "question": "Does the review take what an adopted Spec's Non-goals exclude as part of what is to hold, so that a Spec under review that quietly does it is a finding?",
+  "choice": "Yes. That what an adopted Spec's `## Non-goals` exclude is not done is part of what is to hold; its `## Constraints` and `## Follow-ups` bind only its own work.",
+  "rejected": [
+    "a Non-goal bounds only the work of its own Spec - most Non-goals are the owner's choices of what the system is not to do, and quietly undoing one is what the review is to catch"
+  ],
+  "unknown-then": "How many Non-goals of adopted Specs only bounded a work and will be raised against later Specs that never meant to undo an owner's choice.",
+  "retrigger": "Reviews keep raising Non-goals of adopted Specs that only bounded an earlier work, or let pass a Spec that quietly does what an adopted Non-goal excluded.",
+  "confirmation": "`grep -n \"Non-goals\\` exclude is not done\" harness/barecheck/reference/check.md` finds it once the work of investigation spec-drift lands",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation spec-drift 「Q1はa」, after a review asked whether the Non-goal of docs/specs/bare-specs.md that no script judges whether two Specs contradict each other counts against a Spec that adds such a script; kind=owner-choice"
+}
