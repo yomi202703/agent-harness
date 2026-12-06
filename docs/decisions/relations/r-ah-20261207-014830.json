@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261207-014830",
+  "subject": "d-ah-20261207-014828",
+  "type": "supersedes",
+  "object": "d-ah-20261205-154805",
+  "description": "`leftovers` is not made, so a closed lane's unreachable branch is not removed by it",
+  "extent": "whole",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 「はい」 to dropping leftovers and having the record scripts delete their own records/ branches, after 491 of agent-harness's 499 local branches were found to be landed records/ branches; kind=owner-choice"
+}

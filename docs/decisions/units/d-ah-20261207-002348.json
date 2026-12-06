@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261207-002348",
+  "relation": true,
   "question": "Does `row_material.py leftovers` keep a merged clean worktree that a running process uses?",
   "choice": "Yes. It removes a worktree only when `lsof -w +D` on it exits 1 having written nothing. A worktree that `lsof` shows in use, or that `lsof` cannot judge, is kept and listed, with no further rules for `lsof`'s outcomes.",
   "rejected": [

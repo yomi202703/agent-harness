@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261205-154805",
+  "relation": true,
   "question": "Does `row_material.py leftovers` remove a closed lane's branch and worktree that main cannot reach, since the farm lands a lane as one newly built commit and never merges the lane branch itself?",
   "choice": "Yes, when the lane's row is `done` and its close record does not hold `kept_branch`: such a branch counts as landed and is removed with its clean worktree even though its tip is not reachable from main, commits past the judged head going with it. A closed lane of a row not done keeps being listed.",
   "rejected": [

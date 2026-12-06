@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-014828",
+  "question": "Is there one command that removes the branches and worktrees no row ties to, or do the scripts that make branches delete their own?",
+  "choice": "No such command. A record script deletes the local `records/` branch it made once its record has landed, after its worktree is removed, with `git branch -d`. Lanes' branches and worktrees go at their close as today. The owner removes what is left from before, the merged `records/` branches among them, from the owner's own terminal, and removes a rare leftover the same way.",
+  "rejected": [
+    "keep `row_material.py leftovers` beside the deletion by the record scripts, to be run now and then. Once the record scripts delete their own branches, new leftovers come only from failed deletions, and `leftovers` was the part of the Spec that kept drawing review findings."
+  ],
+  "unknown-then": "How often a lane's or a record's branch is left behind after this work lands.",
+  "retrigger": "Branches no row ties to pile up again in a configured repository.",
+  "confirmation": "UNKNOWN: the deletion exists only once the work of investigation lane-only lands.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 「はい」 to dropping leftovers and having the record scripts delete their own records/ branches, after 491 of agent-harness's 499 local branches were found to be landed records/ branches; kind=owner-choice"
+}

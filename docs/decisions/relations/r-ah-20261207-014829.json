@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261207-014829",
+  "subject": "d-ah-20261207-014828",
+  "type": "supersedes",
+  "object": "d-ah-20261205-150502",
+  "description": "no command removes the branches and worktrees no row ties to; the record scripts delete their own branches",
+  "extent": "partial",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 「はい」 to dropping leftovers and having the record scripts delete their own records/ branches, after 491 of agent-harness's 499 local branches were found to be landed records/ branches; kind=owner-choice"
+}
