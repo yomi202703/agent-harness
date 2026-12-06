@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-013306",
+  "question": "Is it a break of an adopted Spec when the Spec under review only describes the system otherwise than the adopted Spec agreed, without its own work making that difference?",
+  "choice": "No. check.md makes it a finding when the work of the Spec under review breaks what an adopted Spec agreed without saying that this changes; a Spec that describes a behaviour, an option or a file as gone that a change no Spec records removed breaks nothing.",
+  "rejected": [
+    "any statement of the Spec under review that differs from what an adopted Spec agreed - a behaviour removed outside any Spec, such as an option of a command, would then be raised round after round as the deleted test was"
+  ],
+  "unknown-then": "Whether a reviewer can tell from Specs alone a Spec whose work quietly removes an agreed behaviour from one that only describes it as already gone.",
+  "retrigger": "A review lets pass a Spec whose work quietly removes what an adopted Spec agreed, taking it for a description of the present system.",
+  "confirmation": "`grep -n \"when the work of the Spec under review breaks\" harness/barecheck/reference/check.md` finds it once the work of investigation spec-drift lands",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation spec-drift 「OK」 to adding \"the work of\", after a review read \"breaks what an adopted Spec agreed\" two ways for an option of harness/farm/adopt.py that docs/specs/auto-adopt.md item 11 keeps; note=measured 2026-12-07 with claude-opus-5-5 high, no draft given, three reviews per case: the deleted test raised 0 of 3, the reversal of the stdin agreement named in 3 of 3, the revived repository copy named against docs/specs/bare-specs.md in 3 of 3; kind=owner-choice"
+}

@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261207-010738",
+  "relation": true,
   "question": "How does harness/barecheck/reference/check.md tell the review what an adopted Spec is, now that the review reads adopted Specs as agreements?",
   "choice": "In one point and no classification: each adopted Spec says what was agreed when it was adopted, none says what the repository holds now, so an adopted Spec is no ground for a finding that something is or is not in the repository. A finding is a break of what an adopted Spec agreed without saying that this changes. What a Spec agreed takes in all it says, its Non-goals included.",
   "rejected": [
