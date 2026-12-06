@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261207-002348",
+  "subject": "d-ah-20261207-002348",
+  "type": "supersedes",
+  "object": "d-ah-20261207-000652",
+  "description": "`leftovers` again checks with `lsof` that no process holds a worktree before removing it; the remote and the 24-hour parts stand",
+  "extent": "partial",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 「aaa」, a to keeping one lsof line after review 11 found that a record script's temporary worktree could be removed while in use; kind=owner-choice"
+}

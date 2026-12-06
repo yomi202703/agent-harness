@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261207-002348",
+  "question": "Does `row_material.py leftovers` keep a merged clean worktree that a running process uses?",
+  "choice": "Yes. It removes a worktree only when `lsof -w +D` on it exits 1 having written nothing. A worktree that `lsof` shows in use, or that `lsof` cannot judge, is kept and listed, with no further rules for `lsof`'s outcomes.",
+  "rejected": [
+    "remove only closed lanes' worktrees, and only list every other untied worktree. The owner chose the `lsof` line.",
+    "no process check at all. A record script's temporary worktree is merged and clean between its landing and its own removal, so `leftovers` could remove it from under that script."
+  ],
+  "unknown-then": "Whether `lsof -w +D` misses a process that uses a worktree, such as one whose working directory is inside it but that holds no file open.",
+  "retrigger": "`leftovers` removes a worktree that a running process was using.",
+  "confirmation": "UNKNOWN: the command exists only once the work of investigation lane-only lands.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 「aaa」, a to keeping one lsof line after review 11 found that a record script's temporary worktree could be removed while in use; kind=owner-choice"
+}
