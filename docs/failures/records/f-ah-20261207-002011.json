@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261207-002011",
+  "premise": "Bitbucket has no setting that deletes a pull request's source branch once it is merged, so merged branches pile up on Bitbucket remotes unless a command deletes them.",
+  "source": "the follow-up t-ah-16d46cb4f32511f42ade06f5eab597a7 that the lane-only investigate agent wrote from its own understanding, without reading Bitbucket's documentation",
+  "broke": "the eleventh review of lane-only cites Atlassian's documentation of a project-level and repository-level \"Delete source branch by default\" setting under Branching model in Bitbucket Cloud, which deletes a pull request's source branch when it is merged",
+  "decision": "d-ah-20261207-000652",
+  "provenance": "date=2026-12-07; actor=claude; model=claude-opus-5-5; kind=own-report; observed=2026-12-07; run=lane-only review 11; git=c12efe79a"
+}
