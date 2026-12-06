@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261205-103406",
+  "relation": true,
   "question": "What starts the adoption of an investigated Spec, and how is it held back while the owner still has something to add?",
   "choice": "The investigation goes to `adopting` by itself when a review finds nothing in the Spec as it stands while the state is `checking`. No word of the owner is asked for, neither before the first review, which the agent starts by itself as before, nor after the last. The state `escalation` is what holds it back: the agent sets it when it has a question or the owner has something to add, during a review too, and a review that ends in `escalation` adopts nothing. When the matter is settled the agent sets `checking` again by itself, which adopts a Spec that is unchanged since a review found nothing in it and otherwise has it reviewed. The state `approved` with the owner's words is removed.",
   "rejected": [

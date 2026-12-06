@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261207-020649",
+  "subject": "d-ah-20261207-020648",
+  "type": "supersedes",
+  "object": "d-ah-20261129-151125",
+  "description": "The two states are renamed discussing and discussed, the old names still taken.",
+  "extent": "partial",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in the investigation agent-texts: 「自動採用がダメな理由がわからない！」, 「根底から覆るような私の意見って、大抵escalationの指摘から生まれるんだよな。指摘がなければ何も生まれない。つまり自動採用を否定する理由はない」, and in the editor note 「そもそもescalationではなくdiscussing, checkingではなくdiscussedとかの方が良いのか？」; kind=policy"
+}
