@@ -1,0 +1,11 @@
+{
+  "lane": "b60efc1f-1",
+  "worktree": "~/harness/investigate-spec-drift",
+  "contract": "contracts/b60efc1f-1.toml",
+  "contract_sha256": "fb7db68e027809f248c6051ff1408f83925443e0f1a7813ee9af3c22d77cedd7",
+  "base_commit": "67952df3ae82e906592e8f3c61d457af04f21c34",
+  "opened_at": "2026-12-07T08:28:04Z",
+  "row_id": "t-ah-b60efc1fb7e5248e5c0a3c7f68912e31",
+  "spec": "docs/specs/spec-drift.md",
+  "admitted": "130fcbb93c864545c64270d227d7df531a6cf0df"
+}
