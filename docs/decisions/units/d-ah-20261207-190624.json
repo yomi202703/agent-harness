@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-190624",
+  "question": "Does the work of investigation lane-only handle, or say anything of, a lane that is open when it lands, whose worktree's programs from before the landing run git subcommands the new lists refuse?",
+  "choice": "No. The Spec says nothing of such lanes; they are not considered.",
+  "rejected": [
+    "a Non-goal saying that such a lane's programs are refused until its branch takes in main - the owner does not want the case considered at all"
+  ],
+  "unknown-then": "Whether a lane is open in agent-harness when the work lands; none was open on 2026-12-07.",
+  "retrigger": "A lane open at the landing stalls because its worktree's programs are refused.",
+  "confirmation": "UNKNOWN: nothing runs until the work of lane-only lands.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07, told of the review finding on lanes open at the landing: 「2については全く考えない、で良さそうだが.」; kind=owner-choice"
+}
