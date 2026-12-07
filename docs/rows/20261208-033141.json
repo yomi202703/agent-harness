@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-80044e368cb2f51e0f5bed23ab477b76",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-bcf3cf648fb6fd3578896ce0cfdfb1f7",
+  "summary": "From docs/specs/narrow-path.md: Once the work of narrow-path is on main, put one narrow-path item in the Spec of a real investigation of agent-harness, and report to the owner whether, after the review found nothing, the item reached main at the adoption with no agent taking part and the lane then opened from a main holding it.",
+  "summary_date": "2026-12-07"
+}

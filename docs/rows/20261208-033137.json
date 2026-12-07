@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-7de7c7676167b7182348610a7fa1acf1",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-bcf3cf648fb6fd3578896ce0cfdfb1f7",
+  "summary": "From docs/specs/received-by-date.md: After received-by-date lands, the next time the main session places material in some repository's data/, see whether each original went into the received/ date directory of its day of exchange, as the shape tree states, and each text copy into the processed/ date directory of the same date; if not, file that as a failure.",
+  "summary_date": "2026-12-07"
+}

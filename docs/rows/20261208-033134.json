@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-f8fb4ae097c1c10a25185fe293fcc870",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-bcf3cf648fb6fd3578896ce0cfdfb1f7",
+  "summary": "From docs/specs/ops-skills.md: After this work lands on main, delete every folder under skills/ of the agent-harness main checkout that holds no tracked file.",
+  "summary_date": "2026-12-05"
+}
