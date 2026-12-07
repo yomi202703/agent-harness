@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-113646",
+  "question": "Does the work of investigation spec-drift keep which Specs and which parts of the prompt a review is given as they are, when the draft of investigation agent-texts adds the lane constraints to the review's prompt?",
+  "choice": "No. spec-drift changes only `harness/barecheck/reference/check.md`; its Scope no longer says that which Specs and which parts of the prompt a review is given stay as they are, so what agent-texts adds to the prompt does not contradict it.",
+  "rejected": [
+    "keep the clause and have agent-texts say that it changes it - spec-drift has no reason to hold the prompt's other parts fixed; its second Verification test already keeps the work to check.md"
+  ],
+  "unknown-then": "None.",
+  "retrigger": "A review again raises a contradiction between spec-drift and a draft that changes the review's prompt outside check.md.",
+  "confirmation": "UNKNOWN until spec-drift is adopted; then `grep -c \"which parts of\" docs/specs/spec-drift.md` prints 0",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation spec-drift 「はい」 to dropping the clause after review 9 found it contradicting the agent-texts draft's item 8; kind=owner-choice"
+}
