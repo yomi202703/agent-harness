@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261207-182141",
+  "question": "Does the work of investigation lane-only keep the state table of how a lane ends after the removed close options, and the GitHub merge settings of setup_repo.py, or narrow item 6 to the options' removal and move the GitHub settings to separate work?",
+  "choice": "It keeps both as they stand: item 6 with its state table of how a lane ends, and item 8 with the GitHub settings setup_repo.py sets.",
+  "rejected": [
+    "narrow item 6 to removing the options, with their callers doing the same in their own process, and drop the table - the table only describes today's behaviour, but the owner keeps the Spec as it stands",
+    "move the GitHub settings of item 8 to separate work - they serve branch cleanup rather than the lane-only route, but the owner keeps them here"
+  ],
+  "unknown-then": "Whether reviews keep finding points in the state table and the GitHub settings that delay the adoption of lane-only.",
+  "retrigger": "Reviews of lane-only keep raising findings on item 6's table or item 8.",
+  "confirmation": "UNKNOWN: the Spec is under review; nothing runs until its work lands.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07, asked why items 6 and 8 are needed and offered to narrow item 6 and split item 8 out: 「現状維持でいいや.」; kind=owner-choice"
+}
