@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-115129",
+  "question": "Does the Spec of investigation spec-drift say that changes to main outside a Spec are neither recorded nor restricted, now that the lane-only draft restricts every change an agent session makes to reach main only through a lane?",
+  "choice": "No. The Spec's `## Non-goals` is empty; spec-drift changes only check.md and says nothing on how changes reach main. The owner holds two premises a review doubted: the misreading of adopted Specs as what the repository holds recurs often enough to change what every review stands on, and an adopted Spec says what was agreed in its investigation with the owner, also when it was adopted by itself after a clean review.",
+  "rejected": [
+    "keep the Non-goal and have the lane-only draft say that it changes it - spec-drift has no reason to speak of how changes reach main, and a review also read the item as restating Scope item 1"
+  ],
+  "unknown-then": "None.",
+  "retrigger": "A review again raises a contradiction between spec-drift and a draft over how changes reach main, or the owner says an adopted Spec holds something not agreed with the owner.",
+  "confirmation": "UNKNOWN until spec-drift is adopted; then `## Non-goals` of docs/specs/spec-drift.md holds no item",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation spec-drift 「Q1〜Q3すべてOK」 after review 11 in a row; note=measured on main 2026-12-07 with claude-opus-5-5 high, no draft given: the deleted test raised in 1 of 3 reviews; kind=owner-choice"
+}
