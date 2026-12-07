@@ -1,0 +1,21 @@
+{
+  "id": "t-ah-649d77f8189221be785b56b912f86d5a",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-4131ccfc2bb8823a3828ba97f69bfe7c",
+  "summary": "2026-11-24: Experiment workers launching outside tools and child agents: the auto-mode classifier refused running downloaded tools and some headless claude -p arms, and npm installed outside the intended directory.\n\n2026-12-01: From docs/specs/worktree-env.md: Have a lane's reviewer run the behaviour the lane changed in the lane's worktree with the linked real inputs (data, environment, credentials), by the repository's own ways of starting or running it, and confirm the work actually runs before the lane is ready to land, so that no second investigation on main is needed to find out. Reaching outside services with the linked credentials is allowed as far as that check needs, never a deploy or another act that cannot be undone (d-ah-20261201-140514).\n\n2026-12-05: Let workers run real things: a reviewer runs the changed behaviour with the linked real inputs, and experiment workers may launch outside tools and child agents.",
+  "summary_date": "2026-11-24",
+  "merged_from": [
+    "t-ah-20261201-152257",
+    "t-ah-20261129-173613"
+  ],
+  "failures": [
+    "f-ah-20261126-182236",
+    "f-ah-20261129-165757",
+    "f-ah-20261105-160625",
+    "f-ah-20261106-013655",
+    "f-ah-20261106-160932",
+    "f-ah-20261106-201949"
+  ]
+}
