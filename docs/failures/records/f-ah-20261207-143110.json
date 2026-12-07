@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261207-143110",
+  "premise": "Adding /outputs/ to the default worktree link list makes what a lane writes into its outputs/ land in the main checkout's outputs/, so option A put to the owner in investigation received-by-date would work as described.",
+  "source": "the investigate session's question to the owner of 2026-12-07 on review 12's doubt, option A",
+  "broke": "Reading link_untracked in harness/workers/scripts/_worktree.py after the owner chose A: a matched directory pattern with a trailing slash becomes a real directory in the worktree whose existing children are symlinks, so a new file written there stays in the worktree; only a pattern without the slash links the name itself.",
+  "decision": "d-ah-20261207-142542",
+  "provenance": "date=2026-12-07; actor=claude-opus-5-5; model=claude-opus-5-5; kind=own-report; observed=2026-12-07; git=7ca58e77e"
+}
