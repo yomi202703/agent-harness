@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261207-173752",
+  "question": "Who starts the common command that lands an item of a Spec's narrow-path section, and how is the owner's word for it known?",
+  "choice": "The investigate agent runs the command after the owner says in the investigation's tab that the item is to land. The command does not check whose word it was: it reads no transcript and asks for no proof, and the agent is trusted to run it only on the owner's word.",
+  "rejected": [
+    "the owner types the command in the tab and a hook refuses the agent's own call of it - the owner chose to leave it to the agent",
+    "check the owner's word in the session transcript - the owner does not want the transcript used",
+    "the agent runs it on its own judgement without the owner's word - the owner wants to say it"
+  ],
+  "unknown-then": "Whether an investigate agent runs an item's landing without the owner's word, since nothing but the agent stops it.",
+  "retrigger": "A narrow-path item lands that the owner did not say to land.",
+  "confirmation": "UNKNOWN: no command can tell whether the owner said the word before an agent ran the narrow-path command, since no transcript is read.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation narrow-path: 「だから私がいう方が良いだろうが、 ただtranscriptとか使いたくないんだよな。」 then 「まあ任せるでいいかもね.」; kind=owner-choice"
+}
