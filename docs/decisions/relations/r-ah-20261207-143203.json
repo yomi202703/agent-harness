@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261207-143203",
+  "subject": "d-ah-20261207-143201",
+  "type": "supersedes",
+  "object": "d-ah-20261207-142918",
+  "description": "The default list holds /outputs without a trailing slash, not /outputs/, and the common block ignores /outputs the same way.",
+  "extent": "partial",
+  "provenance": "date=2026-12-07; actor=claude-opus-5-5; model=claude-opus-5-5; basis=link_untracked in harness/workers/scripts/_worktree.py read on 2026-12-07 after the owner chose to link outputs/ into worktrees; kind=design"
+}

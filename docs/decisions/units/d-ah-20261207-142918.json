@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261207-142918",
+  "relation": true,
   "question": "Where does what a lane or other worktree produces land, given that outputs/ is drawn in the main checkout and the default list of names linked into a worktree holds /data/, .env, .secrets, .venv and node_modules but not outputs?",
   "choice": "The default list in harness/workers/scripts/_worktree.py gains /outputs/, so a worktree of a repository without its own .worktree-links gets the main checkout's outputs/ linked and what the work produces there lands in the main checkout's outputs/, kept when the worktree is removed.",
   "rejected": [
