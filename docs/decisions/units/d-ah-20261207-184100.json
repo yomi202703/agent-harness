@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261207-184100",
+  "question": "Does the narrow-path command refuse a change that touches files an open lane works on?",
+  "choice": "No. The command does not look at open lanes at all. Its checks before the landing are the repository's configured common check and that the change touches no path under `contracts/`, `docs/specs/` or the record directories; a lane takes a narrow-path change as it takes any change on main, when its next round rejoins main.",
+  "rejected": [
+    "refuse a change touching a path an open lane's contract owns - lane contracts no longer list owned paths since the spec-form work landed, so no such list exists",
+    "refuse a change touching a path an open lane's branch has changed since it parted from main - the owner holds that judging by what a lane touches is wrong in itself, since lanes own no files and take changes on main by rejoining it"
+  ],
+  "unknown-then": "Whether a narrow-path landing often forces a conflict on an open lane's next round.",
+  "retrigger": "A lane round stops on a conflict with a narrow-path landing.",
+  "confirmation": "UNKNOWN: the narrow-path command does not exist until the work of investigation narrow-path lands; no command reads it before then.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation narrow-path, told that lane contracts no longer list owned paths: 「ないでいいんじゃないの？そしてそれを使うこと自体間違いなんじゃないの」; kind=owner-choice"
+}
