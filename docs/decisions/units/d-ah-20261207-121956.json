@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261207-121956",
+  "question": "What may a received/<YYYYMMDD>/ date directory hold besides files, when material was exchanged as a folder with no archive (TDF holds two delivered report folders copied in from a download as folders)?",
+  "choice": "A date directory holds files and directories as they were exchanged, an unpacked archive's folder included; the check reads nothing inside a date directory. Only the level of date directories under received/ and processed/ is checked.",
+  "rejected": [
+    "a directory only beside an archive of the same stem (d-ah-20261207-121732) - a folder exchanged as a folder would have to be repacked or flattened, changing what was exchanged",
+    "packing such a folder into an archive - the kept material would no longer be what was exchanged",
+    "flattening its files into the date directory - names can collide and the grouping that came with them is lost"
+  ],
+  "unknown-then": "Whether people will make sorting folders of their own inside date directories, which the check cannot tell apart from exchanged folders.",
+  "retrigger": "A date directory is found holding folders made here to sort its files.",
+  "confirmation": "UNKNOWN: the check is built by the work of investigation received-by-date, which has not landed when this is recorded.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=the owner's answer of 2026-12-07 in investigation received-by-date to TDF's two delivered report folders without archives; kind=design"
+}
