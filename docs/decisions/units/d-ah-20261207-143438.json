@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261207-143438",
+  "question": "Does anything the investigate agent is given say where to save what the owner hands over, or how an `Owner:` item of `## Verification` names a reference, once the start brief's role is cut to four lines?",
+  "choice": "Nothing does: the role gains no line for it and the form check's message on a missing reference is not changed. The review's Spec writing rules and the form check still name the reference path.",
+  "rejected": [
+    "add a line to the role saying to save what the owner hands over in the investigation's references directory - no adopted Spec or current draft has an `Owner:` item",
+    "have the form check's message name the absolute directory to save into - no adopted Spec or current draft has an `Owner:` item"
+  ],
+  "unknown-then": "Whether an agent that is handed a picture for an `Owner:` item finds where to save it without being told.",
+  "retrigger": "A lane stops for the owner's look on an `Owner:` item whose reference has no file, or the owner hands over a reference that the agent does not keep.",
+  "confirmation": "`grep -c \"references/\" scripts/investigate.py` after the work of investigation agent-texts lands shows the role no longer names the directory",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation agent-texts 「ない」 to adding a line to the role or changing the form check message, after being shown that none of the 206 adopted Specs nor any current draft has an `- Owner:` item and only one investigation has a references directory; kind=owner-choice"
+}
