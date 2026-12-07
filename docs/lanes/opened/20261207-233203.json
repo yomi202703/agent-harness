@@ -1,0 +1,11 @@
+{
+  "lane": "763def87-1",
+  "worktree": "~/harness/investigate-received-by-date",
+  "contract": "contracts/763def87-1.toml",
+  "contract_sha256": "8f4ec3619d30e9ec236ecfbb6ef4c14377acd86d6f2a105dc63892c4ab6acf3b",
+  "base_commit": "2889ad016b4acb2408d251703b35f9c06672e69b",
+  "opened_at": "2026-12-07T14:32:03Z",
+  "row_id": "t-ah-763def87f05b541ca99ae1896210618d",
+  "spec": "docs/specs/received-by-date.md",
+  "admitted": "37c1456143805a5e9efe94a60ec2bfb2a7fe72c1"
+}

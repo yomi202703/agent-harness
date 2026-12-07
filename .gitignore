@@ -3,6 +3,7 @@
 !/.env.example
 /.secrets
 /data/
+/outputs/
 /.venv/
 /node_modules/
 /_dev/explore/

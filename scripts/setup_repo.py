@@ -18,8 +18,11 @@ files have the empty `.secrets/`, which the common block ignores.
 EVIDENCE.jsonl binds to HEAD, or Git's empty tree in an unborn repository.
 Git resolves that tree in every clone without an object or ref being written,
 and it grandfathers no tests. Empty directories stay on disk and no placeholder
-file is added. Every entry of a retired `_dev/plan/` moves, with its whole
-subtree, to the same name under `_dev/archive/plan/`, and the emptied
+file is added. The one file setup writes under `data/` is `data/README.md`, with
+its one line, when it is absent (docs/specs/received-by-date.md item 5); it never
+rewrites an existing one, leaves an existing `data/raw/` as it is, and writes no
+other file there. The check at the end reports what is not as the layout draws.
+Every entry of a retired `_dev/plan/` moves, with its whole subtree, to the same name under `_dev/archive/plan/`, and the emptied
 `_dev/plan/` is removed (docs/specs/plan-retire.md). A new AGENTS.md holds only
 its title line, and CLAUDE.md is created as a symlink to it in the same run;
 TEAM.md starts as the empty name and role table, and CONTRIBUTING.md holds the
@@ -83,8 +86,8 @@ import subprocess
 import sys
 import tempfile
 
-from check_repo_shape import (ARCHIVED_PLAN, COMMON_IGNORE, PLAN, REQUIRED, TEAM_HEADER,
-                               check_root, git)
+from check_repo_shape import (ARCHIVED_PLAN, COMMON_IGNORE, DATA_README, DATA_README_LINE, PLAN,
+                               REQUIRED, TEAM_HEADER, check_root, git)
 from check_test_evidence import empty_tree
 
 HERE = Path(__file__).resolve().parent
@@ -202,6 +205,8 @@ def setup(root: Path) -> None:
                 content = f"{TEAM_HEADER}\n| --- | --- |\n"
             elif entry == "CONTRIBUTING.md":
                 content = CONTRIBUTING
+            elif entry == DATA_README:
+                content = DATA_README_LINE + "\n"
             else:
                 content = ""
             with path.open("x", encoding="utf-8") as output:

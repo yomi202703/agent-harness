@@ -1,0 +1,5 @@
+{
+  "input": "84a800ff9bb996e8a4f9",
+  "answer": "Lane tests made in _dev/explore/received-by-date/lane-tests/: 13 tests in rbd.py and tests.json, one per Test: item of the Spec's Verification, each quoting its item as ground. The harness run passed 13 of 13 on commit 69dc6c84aa32; no failure to sort.",
+  "closed_at": "2026-12-08T00:19:48.044868+09:00"
+}
