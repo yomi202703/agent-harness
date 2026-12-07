@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261207-150920",
+  "question": "Does the work of investigation lane-only take account of particular other repositories, or of the git calls a tool such as `gh` makes, in what the git guard lets an agent session run?",
+  "choice": "No. The Spec names no other repository and gives nothing for one, and the guard judges by who calls, where and the subcommand's name alone. The reading forms of `config`, `remote`, `stash`, `reflog` and `symbolic-ref` and `fetch` stay off the main list, and a tool whose own git call the guard refuses is not taken into account.",
+  "rejected": [
+    "put the reading forms back on the main list so that `gh` without `-R` keeps working - the owner does not want the guard's rules to grow with each tool's git calls",
+    "put `fetch` back on the main list so that sessions can refresh remote-tracking refs in a main checkout, as another repository's procedure has a session do - the work does not take other repositories into account"
+  ],
+  "unknown-then": "How often a session in a configured repository is refused a git call that `gh` or another tool makes, or a `fetch` it wanted, and whether that stalls work.",
+  "retrigger": "Sessions are refused a tool's git calls or `fetch` often enough that work stalls or reports go stale.",
+  "confirmation": "UNKNOWN: the guard keeps today's lists until the work of investigation lane-only lands; no command reads the new ones before then.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07, asked whether to keep `fetch` refused outside a lane and whether to put the reading forms back for `gh`: 「他のrepoのことについての記述は全部消していい。なんも考えない。 なんでこんな細かいghcommandを考えているんだ?」; kind=owner-choice"
+}
