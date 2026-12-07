@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261207-192847",
+  "relation": true,
   "question": "How does a record filing that reported `\"landed\": false` reach main once the main list of the git guard no longer holds `worktree`?",
   "choice": "`scripts/land_records.py` takes the name of the filing's local `records/` branch, adds a worktree of that branch in a temporary directory itself, lands it as it lands a worktree given by `--root`, and removes that worktree, the branch kept until item 6's deletion applies. The session that filed runs it, as it lands such a filing today.",
   "rejected": [
