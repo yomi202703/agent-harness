@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-f4bd3b69e1ea85f7c1bb5e57d10316c6",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/narrow-path.md: Once the work of narrow-path is on main, use the narrow path once in a real investigation of agent-harness: land one narrow-path item with scripts/inv NAME narrow, and report to the owner whether the fix reached main with no agent taking part after the command started and whether the item gained its landed field.",
+  "summary_date": "2026-12-07"
+}
