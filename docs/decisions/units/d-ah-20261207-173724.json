@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261207-173724",
+  "relation": true,
   "question": "Is there a route by which a small fix found in an investigation reaches main without a lane, and if so what carries it there?",
   "choice": "Yes, the narrow path. An investigation's Spec has a `## Narrow path` section, empty unless the investigation finds a part better made as a small fix apart from the lane. For each such item the investigate agent writes a script that only edits files, under that investigation's exploration directory. One common command, the same for every item, runs that script on a fresh checkout of the repository's main, refuses unless the repository's own configured common check passes on the result, the change touches no path an open lane owns and no path under `contracts/`, `docs/specs/` or the record directories, and then opens the PR and merges it by the route the record scripts land by, with no agent taking part from the script's run to the merge. No bound on the size of the change is set; whether a fix is small is judged in the investigation.",
   "rejected": [
