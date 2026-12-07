@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-153438",
+  "question": "Is the wording of the two passages of harness/barecheck/reference/check.md that investigation spec-drift changes measured again before its adoption?",
+  "choice": "No. The wording last measured, wording F, stays as the Spec's text; findings on the Spec are settled in its other sections or answered from the decisions already made, without a new measurement.",
+  "rejected": [
+    "measure a wording of the finding sentence that says what an adopted Spec says instead of an agreement it made - each round of measurement was followed by a review that raised a new edge, and the owner judged the measuring had gone on long enough"
+  ],
+  "unknown-then": "Whether reviews keep asking which parts of an adopted Spec, its Non-goals among them, count as an agreement under wording F.",
+  "retrigger": "After the landing a review raises something that an adopted Spec says is in the repository, or lets pass work that quietly undoes what an adopted Spec agreed.",
+  "confirmation": "UNKNOWN: whether wording F behaves in use as it did in the three measured cases can be seen only after the landing",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation spec-drift 「もうそろそろ測るの止めないか？」, after the agent proposed measuring a wording with \"says\" in place of \"agreement\"; kind=owner-choice"
+}
