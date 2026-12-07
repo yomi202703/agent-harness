@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261208-031026",
+  "subject": "d-ah-20261208-031025",
+  "type": "supersedes",
+  "object": "d-ah-20261207-231441",
+  "description": "The checklist's three questions give way to Conflict and Outside; the rest of that unit stays.",
+  "extent": "partial",
+  "provenance": "date=2026-12-08; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-08 in investigation narrow-path: 「spec内の食い違いを検査するのをやめるか. 結局本質的に寄与する指摘って、現在の仕様（つまり他の採用されたspec）との大きな矛盾、外部に情報から得られる改善点・懸念点くらいな気がするんだよね この2こに変更しようか。」; kind=owner-choice"
+}
