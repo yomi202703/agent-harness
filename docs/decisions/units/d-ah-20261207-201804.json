@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-201804",
+  "question": "Is it tested before landing that the shape check of investigation received-by-date passes in a lane or investigation worktree into which link_untracked links the main checkout's data/?",
+  "choice": "No. The Spec adds no such test and puts it among its Non-goals; whether the check passes in such a worktree is seen in use after landing, as a follow-up of the investigation.",
+  "rejected": [
+    "a lane test making a worktree with link_untracked and running the check on it - the owner ruled that this is confirmed by trying real use first, after reviews raised it three times"
+  ],
+  "unknown-then": "Whether the check, which judges a required entry by what its path leads to, passes such a worktree once data/received and data/processed are required.",
+  "retrigger": "The common check fails in a lane or investigation worktree after landing because of data/ entries linked from the main checkout.",
+  "confirmation": "UNKNOWN: seen only after received-by-date lands, by its follow-up.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=the owner's words of 2026-12-07 in investigation received-by-date: 「確認は実際の運用を試してから,と明記してnongoalにするか」; kind=scope"
+}
