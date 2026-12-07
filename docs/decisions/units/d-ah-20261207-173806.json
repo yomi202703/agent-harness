@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261207-173806",
+  "relation": true,
   "question": "What does an item of a Spec's narrow-path section hold, and what becomes of it once it lands?",
   "choice": "Each item is a `### N<k>` heading, each id used once, followed by exactly three fields in this order, one each: `change` (what is changed into what, one sentence), `reason` (why it may go by the narrow path) and `script` (the script's path under that investigation's exploration directory). The common command takes the investigation's name and the item's id, refuses an item whose fields are missing, extra, out of order, or whose script lies outside that directory, and after the landing appends a `landed` field holding the PR number and the merge commit; the agent never writes `landed`. The item stays in the section after landing, and the Spec's Scope is written with it as done. The reason field is allowed in this section alone, apart from the rule that a Spec gives no reason.",
   "rejected": [

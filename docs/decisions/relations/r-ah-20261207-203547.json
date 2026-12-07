@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261207-203547",
+  "subject": "d-ah-20261207-203545",
+  "type": "supersedes",
+  "object": "d-ah-20261207-202141",
+  "description": "The PR is no longer named in the lane's open record; one PR all or none and the time limits stay.",
+  "extent": "partial",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation narrow-path: 「landingあとのことについては考えない。」 then 「てことはやる必要ないことがspecに書かれているよな」; kind=owner-choice"
+}
