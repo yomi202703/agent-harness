@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-c4fa24ec24ab337a77cd3da32c529218",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "A narrow path for small fixes made first, apart from the large part of a work that needs a lane, after which the Spec only needs to say they were done; split off investigation lane-only, whose Spec makes no route for a small change.",
+  "summary_date": "2026-12-07"
+}
