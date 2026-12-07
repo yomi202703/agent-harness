@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-48f3b957ca99553fbda1429b2dc22301",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/inv-toolkit.md: After the narrow-path lane lands, consider making narrow path (an investigation's small fixes, written as `## Narrow path` items of its Spec and landed before its lane opens, docs/specs/narrow-path.md) a tool of the investigate agent's `inv` skill, which the owner picks by typing it in the agent's tab, instead of a part of every Spec.",
+  "summary_date": "2026-12-08"
+}
