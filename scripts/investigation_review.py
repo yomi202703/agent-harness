@@ -36,7 +36,7 @@ def given(directory: Path, spec: str, content: bytes) -> Given:
     # The investigation's directory is `_dev/explore/NAME` of the main checkout.
     root, name = directory.parents[2], directory.name
     files = specs(root, name)
-    prompt = barecheck.investigation_prompt(spec, content.decode("utf-8"), I.SPEC_RULES, files)
+    prompt = barecheck.investigation_prompt(spec, content.decode("utf-8"), files)
     held = [[f"{place}/{each}", hashlib.sha256(data).hexdigest()]
             for place, entries in files.items() for each, data in entries]
     return Given(prompt, files, hashlib.sha256(json.dumps([prompt, held]).encode()).hexdigest())
