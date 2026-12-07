@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261207-120714",
+  "question": "Do two premises of investigation spec-drift hold, as a review doubted: that what undid an adopted Spec's work is a change no Spec records, and that a review told an adopted Spec is no ground for a finding about the repository still raises breaks of what it agreed?",
+  "choice": "Yes, both. The test of failure f-ah-20261205-154701 was deleted by commit 4e810b0ce under d-ah-20261108-054540, which no Spec records; and with the B4 wording a review named the reversal of an agreement and the revival of a removed copy in 3 of 3 runs each. The Spec also says again in its Non-goals that no later work checks the failure records after the landing against the Aim's sign.",
+  "rejected": [
+    "change which Specs go into `adopted` instead - the change behind the failure is in no Spec, so no choice of Specs would have shown it",
+    "make Verification run a reviewer - the measurement before landing already ran one per case three times, and a test that calls a model gives no repeatable result"
+  ],
+  "unknown-then": "None.",
+  "retrigger": "A review after the landing stops raising a Spec that breaks what an adopted Spec agreed, or a false finding is traced to a Spec the review was not given.",
+  "confirmation": "UNKNOWN until spec-drift is adopted; then `## Non-goals` of docs/specs/spec-drift.md holds the item on checking the failure records",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation spec-drift 「AもBもOK」 on two doubts of review 12 in a row; kind=owner-choice"
+}
