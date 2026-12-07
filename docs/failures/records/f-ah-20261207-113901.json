@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261207-113901",
+  "premise": "The repository shape drawn in the global layer, data/ with raw/ and received/ and nothing said inside them, is enough for client repositories to keep one layout for received material.",
+  "source": "harness/global/CLAUDE.md, Repository shape (data/, data/raw/, data/received/); scripts/check_repo_shape.py REQUIRED",
+  "broke": "Compared on 2026-12-07 across TDF, MSprimary and sonylife/demo: TDF keeps raw/<YYYYMMDD>/ and received/; MSprimary keeps 原典/, 送付/, 前処理後/, 正解データ_20260723/ and 成果物_静的_20261026/; sonylife keeps raw/, received/, inputs/No1..No7, flowchart/ and manuals/. Date forms differ (MSprimary mixes YYYY-MM-DD, YYYYMMDD and YYYYMMDD-HHMMSS, as prefix or suffix), TDF's data/ is a link to the shared drive while the others are local directories, and the shared drive names the same project tdf and TDF.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-07; actor=owner and main session; model=claude-opus-5-5; kind=repo-shape; observed=2026-12-07; git=5c4829951; run=owner question on shared-drive depth 2026-12-07"
+}
