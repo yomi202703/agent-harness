@@ -190,8 +190,23 @@ def sections(text: str) -> dict[str, str]:
 
 
 # The headings of a Spec, in their order (docs/specs/spec-form.md item 1).
-SPEC_HEADINGS = ("Aim", "Scope", "Verification", "Preconditions", "Constraints",
+SPEC_HEADINGS = ("Aim", "Scope", "Verification", "Preconditions", "Narrow path", "Constraints",
                  "Non-goals", "Follow-ups")
+# What `## Narrow path` holds (docs/specs/narrow-path.md item 1): items whose
+# fixes reach main at the Spec's adoption, before its lane opens. Every break
+# of the form says it, as it says the order of the headings.
+NARROW_PATH_FIELDS = ("change", "reason", "script")
+NARROW_ITEM_ID = re.compile(r"N[1-9][0-9]*")
+NARROW_FIELD = re.compile(r"- ([^\s:]+): ")
+NARROW_PATH_HOLDS = (
+    "`## Narrow path` may be empty and otherwise holds items and nothing else but blank lines. An item begins "
+    "with a level-three heading whose text is its id, the letter `N` followed directly by a positive whole number "
+    "in digits without a leading zero, used once in the Spec; after the heading come exactly the fields `change` "
+    "(what the fix changes into what), `reason` (why the fix may reach main without a lane; a Spec gives a reason "
+    "here and nowhere else) and `script` (the path, relative to the top of the main checkout, of the file under "
+    "the investigation's `_dev/explore/NAME/` that makes the fix), in this order, each a line beginning `- `, the "
+    "field's name and `: `, going on over the indented lines after it. Scope is written with each item's change "
+    "as done")
 # What `## Verification` holds (docs/specs/real-env-tests.md item 6). A break of
 # it says all of this, so an agent whose start brief is older can write it.
 VERIFICATION_HOLDS = (
@@ -232,13 +247,95 @@ def heading_lines(text: str) -> list[tuple[int, str]]:
             if re.match(r"#{1,6} ", raw)]
 
 
-def spec_form_breaks(text: str, name: str) -> list[str]:
+def narrow_path_items(lines: list[str], first: int, heading_numbers=None) -> tuple[list[dict], list[str]]:
+    """(the items of `## Narrow path`, the breaks of its form), for `lines`, the
+    lines of the section after its heading, the first of them line `first` of
+    the Spec. `heading_numbers` are the numbers of the Spec's heading lines (all
+    lines that look like one when None). Each item is a dict of `id`, `number`,
+    `line` and the fields of NARROW_PATH_FIELDS, each field's text its lines
+    with the indentation of the continued ones taken off, joined by spaces."""
+    items, breaks, ids = [], [], {}
+    current = None
+    for index, line in enumerate(lines):
+        number = first + index
+        is_heading = (number in heading_numbers if heading_numbers is not None
+                      else bool(re.match(r"#{1,6} ", line)))
+        if not line.strip():
+            continue
+        if is_heading:
+            current = None
+            if not line.startswith("### "):
+                continue  # Not a heading a Spec holds, which the headings' check names.
+            text = line[4:]
+            if not NARROW_ITEM_ID.fullmatch(text):
+                breaks.append(f"`{line}` in ## Narrow path is not the heading of an item, `### N` followed "
+                              f"directly by a positive whole number without a leading zero (line {number})")
+                current = {"skip": True}
+                continue
+            if text in ids:
+                breaks.append(f"`{line}` repeats the id {text} of the item on line {ids[text]} (line {number})")
+            ids.setdefault(text, number)
+            current = {"id": text, "number": int(text[1:]), "line": number, "fields": []}
+            items.append(current)
+            continue
+        if current is not None and current.get("skip"):
+            continue
+        field = NARROW_FIELD.match(line)
+        if field and current is not None:
+            current["fields"].append([field.group(1), number, [line[field.end():].strip()]])
+        elif current is not None and current["fields"] and line[:1] in (" ", "\t"):
+            current["fields"][-1][2].append(line.strip())
+        else:
+            breaks.append(f"`{line}` belongs to no field of an item of ## Narrow path (line {number})")
+    found = []
+    for item in items:
+        names = [name for name, _, _ in item["fields"]]
+        where = f"item {item['id']} (line {item['line']})"
+        for name, number, _ in item["fields"]:
+            if name not in NARROW_PATH_FIELDS:
+                breaks.append(f"`{name}` is not a field of an item of ## Narrow path, in {where} (line {number})")
+        for name in NARROW_PATH_FIELDS:
+            if names.count(name) > 1:
+                again = [number for each, number, _ in item["fields"] if each == name][1]
+                breaks.append(f"the field `{name}` is repeated in {where} (line {again})")
+            elif not names.count(name):
+                breaks.append(f"the field `{name}` is missing from {where}")
+        known = [name for name in dict.fromkeys(names) if name in NARROW_PATH_FIELDS]
+        if known != [name for name in NARROW_PATH_FIELDS if name in known]:
+            breaks.append(f"the fields of {where} are out of order: "
+                          f"{', '.join(f'`{name}`' for name in known)}")
+        values = {name: " ".join(part for part in held if part) for name, _, held in item["fields"]}
+        found.append({"id": item["id"], "number": item["number"], "line": item["line"],
+                      **{name: values.get(name, "") for name in NARROW_PATH_FIELDS}})
+    return found, breaks
+
+
+def narrow_path(text: str) -> list[dict]:
+    """The items of the Spec `text`'s `## Narrow path`, in the increasing order of
+    the number of their ids; V3Error when the section breaks its form."""
+    lines = text.splitlines()
+    headings = heading_lines(text)
+    start = next((number for number, line in headings if line == "## Narrow path"), None)
+    if start is None:
+        return []
+    end = next((n for n, line in headings if n > start and line.startswith("## ")), len(lines) + 1)
+    items, breaks = narrow_path_items(lines[start:end - 1], start + 1, {n for n, _ in headings})
+    if breaks:
+        raise V3Error("; ".join(breaks) + f"; {NARROW_PATH_HOLDS}")
+    return sorted(items, key=lambda item: item["number"])
+
+
+def spec_form_breaks(text: str, name: str, *, narrow_path_required: bool = True) -> list[str]:
     """Each way `text`, the Spec of the file `name`.md, breaks the form: the line
     `# NAME`, then SPEC_HEADINGS as level-two headings, each once and in order,
-    with no other heading and nothing before the first of them; `Scope` holds
-    text, `Verification` holds items and nothing else (`verification_items`),
-    and `Follow-ups` that holds text gives an item to `follow_ups`. Each
-    break names its line where it has one, and the headings in order."""
+    with no other heading, an item's heading in `## Narrow path` aside, and
+    nothing before the first of them; `Scope` holds text, `Verification` holds
+    items and nothing else (`verification_items`), `Narrow path` holds items
+    of its form and nothing else (`narrow_path_items`), and `Follow-ups` that
+    holds text gives an item to `follow_ups`. Each break names its line where
+    it has one, and says the headings in order and the form of a narrow-path
+    item. With `narrow_path_required` false, a missing `## Narrow path` is no
+    break: the form of an adopted Spec that has none (harness/farm/lane_agent.py)."""
     lines, breaks = text.splitlines(), []
     headings = heading_lines(text)
     title = f"# {name}"
@@ -252,8 +349,16 @@ def spec_form_breaks(text: str, name: str) -> list[str]:
     known = {f"## {heading}": heading for heading in SPEC_HEADINGS}
     found: dict[str, int] = {}
     order = []
+    # The lines of the first `## Narrow path`, up to the next level-two heading,
+    # where a level-three heading is an item's (narrow_path_items judges it).
+    narrow_start = next((number for number, line in headings if line == "## Narrow path"), None)
+    narrow_end = (next((n for n, line in headings if n > narrow_start and line.startswith("## ")), len(lines) + 1)
+                  if narrow_start is not None else None)
     for number, line in headings:
         heading = known.get(line)  # Exactly, as `header_positions` reads a section.
+        if heading is None and narrow_start is not None and narrow_start < number < narrow_end \
+                and line.startswith("### "):
+            continue
         if heading is None:
             breaks.append(f"`{line}` is not a heading a Spec holds (line {number})")
         elif heading in found:
@@ -267,7 +372,8 @@ def spec_form_breaks(text: str, name: str) -> list[str]:
             breaks.append(f"## {heading} is out of order (line {number})")
         latest = max(latest, SPEC_HEADINGS.index(heading))
     breaks += [f"## {heading} is missing" + (f"; {VERIFICATION_HOLDS}" if heading == "Verification" else "")
-               for heading in SPEC_HEADINGS if heading not in found]
+               for heading in SPEC_HEADINGS
+               if heading not in found and (narrow_path_required or heading != "Narrow path")]
     first = headings[0][0] if headings else len(lines) + 1
     for number in range(2 if titled else 1, first):
         if lines[number - 1].strip() and not (number == 1 and not titled):
@@ -288,13 +394,17 @@ def spec_form_breaks(text: str, name: str) -> list[str]:
             breaks.append(f"## Verification gives no item (line {found['Verification']}); {VERIFICATION_HOLDS}")
         breaks += [f"`{held[index]}` belongs to no item of ## Verification "
                    f"(line {found['Verification'] + 1 + index}); {VERIFICATION_HOLDS}" for index in strays]
+    if "Narrow path" in found:
+        breaks += narrow_path_items(body("Narrow path").split("\n"), found["Narrow path"] + 1,
+                                    {n for n, _ in heading_lines(text)})[1]
     if ("Follow-ups" in found and body("Follow-ups").strip()
             and not follow_ups("## Follow-ups\n" + body("Follow-ups"))):
         breaks.append(f"## Follow-ups gives no item (line {found['Follow-ups']})")
     if not breaks:
         return []
     order_said = ", ".join(f"`## {heading}`" for heading in SPEC_HEADINGS)
-    return [f"{each}; after `{title}` the headings are, in order, {order_said}" for each in breaks]
+    return [f"{each}; after `{title}` the headings are, in order, {order_said}; {NARROW_PATH_HOLDS}"
+            for each in breaks]
 
 
 def farm_scope():

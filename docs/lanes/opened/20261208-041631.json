@@ -1,0 +1,11 @@
+{
+  "lane": "c4fa24ec-1",
+  "worktree": "~/harness/investigate-narrow-path",
+  "contract": "contracts/c4fa24ec-1.toml",
+  "contract_sha256": "a14dabc794109ed4372d878814f02b1f940884ef61910dd576f639b67b75e0c9",
+  "base_commit": "02c915d8032280784f201674cbf45e059a7038bb",
+  "opened_at": "2026-12-07T19:16:31Z",
+  "row_id": "t-ah-c4fa24ec24ab337a77cd3da32c529218",
+  "spec": "docs/specs/narrow-path.md",
+  "admitted": "c0b1ed04888fc1cf0f5931352158770f3244f232"
+}

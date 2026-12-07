@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261208-043902",
+  "premise": "A Python script started with an environment holding only PATH, LANG, the LC_ variables and HOME sees only those variables in its environment.",
+  "source": "docs/specs/narrow-path.md, ## Verification, first Test item (\"the script's environment held only PATH, LANG, the LC_ variables and a HOME of the step's own\")",
+  "broke": "On this macOS machine, `env -i PATH=/opt/homebrew/bin:/usr/bin /opt/homebrew/bin/python3 -c 'import os; print(dict(os.environ))'` printed `__CF_USER_TEXT_ENCODING` and `LC_CTYPE` beside PATH, and the narrow-path item script run by the lane's step with only PATH, LANG and HOME recorded `__CF_USER_TEXT_ENCODING` in its os.environ, while `env -i PATH=/usr/bin:/bin /usr/bin/env` printed PATH alone.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-08; actor=lane-worker c4fa24ec-1; model=claude-sonnet-5-5; kind=verification; observed=2026-12-08; git=3911f7d95@investigate-narrow-path; run=lane c4fa24ec-1 round 1"
+}

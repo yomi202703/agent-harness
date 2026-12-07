@@ -1,0 +1,5 @@
+{
+  "input": "e102633467e6ef8407be",
+  "answer": "The lane tests are in _dev/explore/narrow-path/lane-tests/: 10 tests, one per Test item of the adopted Spec's Verification, each quoting its item as its ground (limits total 1740 s). The run via scripts/inv narrow-path lane-tests: 10 of 10 lane tests passed. Two asserts I had miswritten were fixed before the run: they expected the local narrow/NAME branch to be gone after a landing, which the Spec does not require (it removes only the step's directories and worktree registration). No failure remains to sort.",
+  "closed_at": "2026-12-08T05:13:37.437940+09:00"
+}
