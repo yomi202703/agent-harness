@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261207-161939",
+  "premise": "When a row ends, row_material.py's removal force-removes the worktree and branch of every closed lane of the row, a merged lane whose branch moved past the PR's judged head included.",
+  "source": "failure record f-ah-20261207-161812, field broke, written by the investigate agent of lane-only from lane_material() alone",
+  "broke": "Reading remove_material() in harness/farm/row_material.py further: before lane_material() runs, a closed lane whose PR merged (local service) or whose PR journal remains with its PR read as merged (integrate.pending_landed_lanes, hosted services), or whose PR cannot be read, is taken out of the removal and left to the close after the merge, so such a lane's worktree and branch are not removed with its row's material.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-07; actor=claude-opus-5-5 (investigate agent lane-only); model=claude-opus-5-5; kind=own-report; observed=2026-12-07; git=bffc2baa3"
+}
