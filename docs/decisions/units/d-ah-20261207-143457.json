@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261207-143457",
+  "question": "How does the Spec of investigation spec-drift read as a whole, after reviews kept raising the passages that earlier settlements had changed one at a time?",
+  "choice": "The whole Spec is rewritten at once so that each thing is said in one place. The finding sentence of check.md reads \"the work the Spec under review sets out breaks an agreement of an adopted Spec that the order above leaves standing, and the Spec does not say that this changes, and when the Spec under review and a draft contradict each other\", referring to the `adopted` item's order instead of restating it and speaking of one adopted Spec. Scope item 3 both names check.md as the only such `.md` file and says that none remains after the work, and the one Test checks it. The Aim's sign is read from the findings of the first ten reviews started after the landing that give findings, as each investigation's bare-history.json keeps them: none rests on an adopted Spec as showing what is in the repository, and findings naming a broken agreement are still among them. The Non-goals leave to the review, beyond item 1's text, a Spec relying on something an adopted Spec removed, an adopted Spec's Execution notes or Preconditions, and a Spec amended after its adoption began.",
+  "rejected": [
+    "keep settling each finding where it points - each such change drew the next review's finding on itself, as the owner pointed out",
+    "\"no adopted Spec listed before it has changed\" (B6) - it restates the order the `adopted` item already gives"
+  ],
+  "unknown-then": "Whether a review still finds something in a Spec whose passages were settled together.",
+  "retrigger": "A review raises a finding on a passage that the rewrite changed, in a way another passage of the Spec answers.",
+  "confirmation": "UNKNOWN until spec-drift lands; then `grep -n \"the order above leaves standing\" harness/barecheck/reference/check.md` finds it",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation spec-drift 「なんで起きているのかわかるか？あなたが部分的にしか修正しないからだよ」; note=wording E measured 2026-12-07 with claude-opus-5-5 high, no draft given, three reviews per case: the deleted test raised 0 of 3, the stdin reversal named 3 of 3, the revived copy named 3 of 3; kind=owner-choice"
+}
