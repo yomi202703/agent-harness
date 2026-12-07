@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261207-202141",
+  "question": "How are a Spec's narrow-path items landed at the adoption, within what time, and where is their landing recorded?",
+  "choice": "All items of the Spec go in one branch and one PR, one commit per item, and land all or none: any failure before the branch leaves the adoption step refuses the adoption with nothing landed. Each item's script runs for at most ten minutes and the common check for at most sixty. The PR that landed them is named in the lane's open record; the Spec's item holds no landed field.",
+  "rejected": [
+    "one PR per item - the items are judged together by one review and land together",
+    "a landed field written into the Spec's item - the adoption step does not write the Spec, and the open record already names what the adoption did"
+  ],
+  "unknown-then": "Whether ten and sixty minutes fit the scripts and common checks of real repositories.",
+  "retrigger": "A narrow-path item or common check is refused for its time while it would have passed.",
+  "confirmation": "UNKNOWN: the narrow-path step of the adoption does not exist until the work of investigation narrow-path lands.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation narrow-path, to the defaults of one PR all or none, the time limits and the open record: 「234はまあいいんじゃね?」; kind=owner-choice"
+}
