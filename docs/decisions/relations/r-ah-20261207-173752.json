@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261207-173752",
+  "subject": "d-ah-20261207-173752",
+  "type": "constrained-by",
+  "object": "d-ah-20261207-170845",
+  "description": "A script cannot tell whether the words it is given are the owner's, so the command checks no word.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation narrow-path: 「だから私がいう方が良いだろうが、 ただtranscriptとか使いたくないんだよな。」 then 「まあ任せるでいいかもね.」; kind=owner-choice"
+}
