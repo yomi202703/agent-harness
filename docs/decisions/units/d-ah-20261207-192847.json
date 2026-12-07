@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-192847",
+  "question": "How does a record filing that reported `\"landed\": false` reach main once the main list of the git guard no longer holds `worktree`?",
+  "choice": "`scripts/land_records.py` takes the name of the filing's local `records/` branch, adds a worktree of that branch in a temporary directory itself, lands it as it lands a worktree given by `--root`, and removes that worktree, the branch kept until item 6's deletion applies. The session that filed runs it, as it lands such a filing today.",
+  "rejected": [
+    "keep the branch and leave its landing to the owner by hand - the owner would have to do git work for each failed filing"
+  ],
+  "unknown-then": "How often a filing reports `\"landed\": false`.",
+  "retrigger": "Filings that reported `\"landed\": false` stay unlanded, or the owner is asked to land them.",
+  "confirmation": "UNKNOWN: comes with the work of investigation lane-only.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 「a」 to letting land_records.py take the branch name and make and remove its own worktree; kind=owner-choice"
+}
