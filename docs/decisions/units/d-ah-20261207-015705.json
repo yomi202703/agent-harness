@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261207-015705",
+  "relation": true,
   "question": "Does reading adopted Specs as agreements leave two gaps open: a Spec that relies on something removed outside any Spec being gone, and agreements an adopted Spec made by pointing at the repository of its day (\"as today\", \"stay as they are\")?",
   "choice": "Neither is this work's. A Spec that only relies on something being gone sets out no work that breaks an agreement, so it is no finding; the premise that the unwanted findings were claims that something is still there holds. The review does not work out what an adopted Spec referred to with words pointing at the repository of its day, and a break of such an agreement is left to the lanes and their tests; the Spec says so in its Non-goals.",
   "rejected": [
