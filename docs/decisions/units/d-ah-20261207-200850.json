@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-200850",
+  "question": "Does every Spec hold a `## Narrow path` section, or only one that has a narrow-path item?",
+  "choice": "Every Spec holds it. `## Narrow path` is one of the fixed headings of the Spec form, between `## Preconditions` and `## Constraints`, and a Spec without it breaks the form; the section may be empty, and is empty unless the investigation finds a fix better made apart from the lane.",
+  "rejected": [
+    "an optional section, written only when it holds an item - the owner chose a fixed heading, so every Spec shows whether it has narrow-path items"
+  ],
+  "unknown-then": "Whether drafts of investigations running when the work lands are refused at `discussed` or at the adoption for lacking the heading, and how often.",
+  "retrigger": "An empty `## Narrow path` is raised by a review as a fault, or drafts written without it are refused often enough that the owner names it.",
+  "confirmation": "UNKNOWN: the heading is not in the Spec form until the work of investigation narrow-path lands.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation narrow-path: 「## Narrow path必須にする. でも空でも許容するようにする.」; kind=owner-choice"
+}
