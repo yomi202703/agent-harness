@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-145817",
+  "question": "Does the sentence of check.md that has the reviewer report \"these two contradictions\" besides the checklist's findings change with spec-drift, now that the first of the two kinds is work that breaks a standing agreement rather than a contradiction between two Specs?",
+  "choice": "Yes. \"these two contradictions\" reads \"the two kinds of finding above\", so the sentence names both kinds as the finding sentence defines them. No other tracked `.md` file outside the Specs and the drafts holds that phrase.",
+  "rejected": [
+    "leave it - a review read it as limiting the first kind to clashes between Spec texts, which would leave unreported work that breaks a standing agreement while the Spec's text agrees with every adopted Spec"
+  ],
+  "unknown-then": "None.",
+  "retrigger": "A review leaves unreported work that breaks a standing agreement because the Spec's text does not contradict the adopted Spec.",
+  "confirmation": "UNKNOWN until spec-drift lands; then `grep -n \"the two kinds of finding above\" harness/barecheck/reference/check.md` finds it",
+  "provenance": "date=2026-12-07; actor=agent; model=claude-opus-5-5; basis=review 32 of investigation spec-drift; note=wording F (wording E with this change) measured 2026-12-07 with claude-opus-5-5 high, no draft given, three reviews per case: the deleted test raised 0 of 3, the stdin reversal named 3 of 3, the revived copy named 3 of 3; kind=agent-inference"
+}
