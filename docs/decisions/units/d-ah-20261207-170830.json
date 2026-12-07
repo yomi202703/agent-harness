@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261207-170830",
+  "question": "Is a narrow path for small fixes, made before or apart from the part of a work that needs a lane, settled in investigation lane-only?",
+  "choice": "No. It is split off into investigation narrow-path, linked with lane-only, lane-only landing first. lane-only's Spec makes no route for a small change and leaves that route to narrow-path.",
+  "rejected": [
+    "settle the narrow path in lane-only - it would widen a Spec that forty reviews have not yet found clean",
+    "no narrow path, as d-ah-20261205-145730 has it - the owner now sees work splitting into a large part that needs a lane and small fixes made first"
+  ],
+  "unknown-then": "What counts as a small fix, who makes it and how it reaches main.",
+  "retrigger": "narrow-path is given up, or its Spec lands.",
+  "confirmation": "`python3 scripts/investigate.py links --name lane-only`",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in the main session 「これ、やっぱ細道がほしいかもなぁ。laneで大規模な修正が必要な部分と、先にチョチョイと修正しておけばもうspecには対応した、としか書かなくていいことみたいなのが明確に分かれている気がした.」, then in lane-only's tab 「aaaa」, a to splitting it off as narrow-path with lane-only landing first; kind=owner-choice"
+}
