@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-112201",
+  "question": "When a landing breaks a part every lane needs (round.py, integrate.py or harness/git-guard/git itself), so that its fix cannot reach main through a lane, how does the fix reach main?",
+  "choice": "The owner makes the fix and commits it from the owner's own terminal, outside every agent session. No other route outside a lane is added for that case.",
+  "rejected": [
+    "a recovery route by which a session lands a fix outside a lane when the farm cannot run - it is a lane-less route for a session, which the owner does not want"
+  ],
+  "unknown-then": "How often a landing breaks the lane machinery, and how long the farm stays stopped until the owner's fix.",
+  "retrigger": "A landing breaks round.py, integrate.py or the guard so that no lane can finish, and the owner asks for another way to repair it.",
+  "confirmation": "UNKNOWN: no command can tell whether a future breakage of the lane machinery was repaired from the owner's terminal.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07, asked whether the owner fixes from the owner's own terminal when the lane machinery breaks: 「a」; kind=owner-choice"
+}
