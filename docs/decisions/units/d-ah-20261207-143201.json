@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261207-143201",
+  "relation": true,
   "question": "How is the main checkout's outputs/ linked into a worktree so that what a lane writes there lands in the main checkout, given that a default-list pattern with a trailing slash makes a real directory in the worktree whose existing children only are links?",
   "choice": "The default list holds `/outputs` without a trailing slash, so the worktree gets `outputs` as one symlink to the main checkout's outputs/; the common ignore block holds `/outputs` without a trailing slash too, so git ignores that symlink in the worktree. `/data/` stays as it is.",
   "rejected": [

@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261207-144910",
+  "subject": "d-ah-20261207-144909",
+  "type": "supersedes",
+  "object": "d-ah-20261207-143201",
+  "description": "No link of outputs is made, so its form and the slash-less block line are withdrawn.",
+  "extent": "whole",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=the owner's words of 2026-12-07 in investigation received-by-date after review 15 raised five findings from the outputs link: 「取り下げて」; kind=design"
+}
