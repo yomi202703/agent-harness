@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261207-181220",
+  "subject": "d-ah-20261207-181220",
+  "type": "supersedes",
+  "object": "d-ah-20261205-151137",
+  "description": "A lane's own call is known from the Supervisor's record of the calling session, not from a mark the call carries.",
+  "extent": "partial",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 「laneの作業者かどうかってsupervisorを見たらすぐわかるもんじゃないの？」 and, to the concern that the Supervisor may be down, 「supervisorが止まることなどないって見たらわかるはずだぞ」 (the Supervisor is the farm's one actor, so no lane worker runs without it); kind=owner-choice"
+}
