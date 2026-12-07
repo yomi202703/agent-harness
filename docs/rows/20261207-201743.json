@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-51b7ec4f7096aa0da944eb197d74d301",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/received-by-date.md: After received-by-date lands, in the first lane or investigation worktree opened in agent-harness, into which the main checkout's data/ is linked, see whether ~/harness/agent-harness/scripts/check_repo_shape.py --root naming that worktree passes, with and without --data; if it does not, file that as a failure.",
+  "summary_date": "2026-12-07"
+}
