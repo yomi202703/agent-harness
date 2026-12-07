@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-bfd4a2276f55aa63efcf827cde49fe27",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/spec-drift.md: Review the prompt the bare review of an investigation is given (harness/barecheck/reference/check.md, harness/barecheck/reference/checklist.md and the Spec writing rules SPEC_RULES of scripts/investigate.py), as the texts an investigate agent is given were reviewed in investigation agent-texts. In investigation spec-drift, 31 reviews gave 151 findings: 32 doubts (the doubting part, which agent-texts removes), 32 that a statement has two readings (checklist Unambiguous), 29 on the Aim and its sign (checklist Able to be validated and the Aim writing rule), 24 on Verification (checklist Verification), 5 on a draft, 5 on a fact stated twice (Stated once), 3 on other writing rules and 21 others; many built an unlikely case for a statement written to settle an earlier finding. The owner, 2026-12-07: 「これbareに渡すプロンプトも調整する必要があるな。」, then 「a」 to a new investigation.",
+  "summary_date": "2026-12-07"
+}
