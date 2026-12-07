@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-124353",
+  "question": "Which agreements does the finding sentence of check.md count after spec-drift, given that reviews read \"what an adopted Spec agreed\" four times in a row as also counting agreements a later adopted Spec replaced?",
+  "choice": "What holds of them: the sentence reads \"the work the Spec under review sets out breaks what holds of what the adopted Specs agreed and the Spec does not say that this changes\". The Aim's sign is also bounded: it is read once ten investigation reviews have started after the landing.",
+  "rejected": [
+    "keep \"what an adopted Spec agreed\" and answer each such finding with check.md's rule that the Spec listed first holds - the reviews are the readers the text is for, and four in a row read it the other way, so a review in use may too"
+  ],
+  "unknown-then": "None.",
+  "retrigger": "A review raises a Spec for breaking an agreement that a later adopted Spec replaced.",
+  "confirmation": "UNKNOWN until spec-drift lands; then `grep -n \"what holds of what the adopted Specs agreed\" harness/barecheck/reference/check.md` finds it",
+  "provenance": "date=2026-12-07; actor=agent; model=claude-opus-5-5; basis=reviews 16 to 19 of investigation spec-drift raised the dropped \"still\" each time; scripts/investigation_review.py specs() lists the adopted Specs last adopted first; note=the phrase \"what holds of what the adopted Specs agreed\" was measured as arm B7 on 2026-12-07 with claude-opus-5-5 high, no draft given: the deleted test raised 0 of 3, the stdin reversal named 3 of 3, the revived copy named 3 of 3; kind=agent-inference"
+}
