@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-cfca4abcc426cdd557acd0e943e56ba8",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/narrow-path.md: Make merge_branch of scripts/land_records.py land through GitHub's asynchronous merge API, so that a repository whose main takes merges only through a merge queue can take records, setup PRs and narrow-path landings.",
+  "summary_date": "2026-12-08"
+}
