@@ -1,0 +1,15 @@
+{
+  "id": "d-ah-20261207-125828",
+  "question": "When and where is a repository's data/ layout checked, given that data/ is gitignored, is linked from the main checkout into every lane's worktree, and changes only when new material from people is placed?",
+  "choice": "The main session, the one that places material in data/, runs scripts/check_repo_shape.py --root on the repository right after writing into its data/; the global shape tree states this. The check applies the data/ layout rules in a main checkout only, never in a linked worktree, so a stray in a main checkout's data/ turns no lane red. Nothing watches data/ and no repository's .agent-harness-check runs the check for data/.",
+  "rejected": [
+    "the layout rules applied in lanes as well - one stray placed in the main checkout's data/ would turn every lane red until tidied, while the farm's integration worktree, which has no data/, still passes",
+    "the Supervisor watching each farm repository's data/ and notifying the owner - data/ changes only when the main session places new material, so the check belongs to that act",
+    "the shape check in every repository's .agent-harness-check - that runs on code changes in lanes, not when material is placed",
+    "a command that places files and runs the check - proposed by the model; the owner chose the one-line rule"
+  ],
+  "unknown-then": "Whether the main session keeps to the rule without a command enforcing it.",
+  "retrigger": "A stray is found in some repository's data/ that a check right after placing would have reported.",
+  "confirmation": "UNKNOWN: the rule is written into the global shape tree by the work of investigation received-by-date, which has not landed when this is recorded.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=the owner's answers of 2026-12-07 in investigation received-by-date: 「dataに変更があった時、でいいんじゃないの？そのrepoに」, 「dataが変わるのって新しい一次情報がきて格納する時、だよね？てことは必ずmainが扱うはずだが」, then the one-line rule; kind=design"
+}
