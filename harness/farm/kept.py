@@ -153,15 +153,16 @@ def what_to_do(main: Path, data: dict, evidence: dict) -> str:
     """What the agent does for an item of this kind; the delivery holds it, so
     an agent whose brief is older than this work can act on it."""
     name = data["investigation"]
-    script = ROOT / "scripts/investigate.py"
+    # The commands of the agent of the investigation (docs/specs/agent-texts.md item 4).
+    do = f"{ROOT / 'scripts/inv'} {name}"
     tests = investigation(main, name) / "lane-tests"
     common = ("\nDecide whether the owner's words and the Spec settle the matter; otherwise ask the owner in your "
-              "tab before you answer, and set `python3 " + f"{script} state --name {name} escalation` in every turn "
+              f"tab before you answer, and set `{do} discussing` in every turn "
               "that ends with a question about this item open to the owner. The lane stays stopped until the item "
               "is answered.")
     earlier = lane_is_earlier(main, data)
     amend = (f"When the Spec proves wrong, put the change to the owner and, after the owner agrees, run "
-             f"`python3 {script} amend --name {name} --spec FILE --words TEXT`, FILE being the whole changed Spec "
+             f"`{do} amend --spec FILE --words TEXT`, FILE being the whole changed Spec "
              "and TEXT the owner's words; "
              + ("bring the lane tests whose ground changed into line before you answer." if earlier
                 else INTO_LINE + "."))
@@ -170,8 +171,8 @@ def what_to_do(main: Path, data: dict, evidence: dict) -> str:
         text = ("This is the lane review: read the round records in " + ", ".join(evidence.get("round_dirs", []))
                 + ", look for a loop and record your judgment as the answer. " + amend)
     elif kind == CORRECTION:
-        text = (f"The lane stopped for the correction of the Spec you asked for. Run `python3 {script} amend --name "
-                f"{name} --spec FILE --words TEXT` again, "
+        text = (f"The lane stopped for the correction of the Spec you asked for. Run `{do} amend --spec FILE "
+                "--words TEXT` again, "
                 + ("bring the lane tests into line, then answer." if earlier else INTO_LINE + ", then answer."))
     elif kind == TESTS:
         ground = ("each resting on a quoted ground (what the Spec leaves to the owner's eye is no ground)" if earlier
@@ -183,7 +184,7 @@ def what_to_do(main: Path, data: dict, evidence: dict) -> str:
                 "directory at _dev/explore/lane-tests/, and pass with exit status 0; a limit is at most 600 seconds "
                 "and all together at most 1800; an empty list needs a reason. A test gives the same result each run "
                 "on one commit, leaves the worktree clean, and does nothing that cannot be undone. Run them with "
-                f"`python3 {script} lane-tests --name {name}`, whose results reach you as a message, and sort each "
+                f"`{do} lane-tests`, whose results reach you as a message, and sort each "
                 "failure before you answer: a test whose ground does not ask for what it checks, or that is "
                 "miswritten, you correct or remove; behaviour that contradicts the ground is a real bug, so the test "
                 "stays and its failure goes to the fixing reviewer; where the ground does not settle it, ask the "
@@ -191,7 +192,7 @@ def what_to_do(main: Path, data: dict, evidence: dict) -> str:
     elif kind == LOOK:
         text = ("Show the owner the work: run it from the lane worktree, show it in your tab or where the owner can "
                 "open it, beside the references, and end what you started before you answer. When the owner accepts "
-                f"it, run `python3 {script} accept --name {name} --words TEXT`, TEXT being the owner's words, then "
+                f"it, run `{do} accept --words TEXT`, TEXT being the owner's words, then "
                 "answer. When the owner does not, work out what is to change and pass it on before you answer: "
                 + ("add the lane test that shows it where the Spec already asks for it and a test can decide it, "
                    "else amend the Spec, adding in the owner's words what the work still lacks; what a test can "
