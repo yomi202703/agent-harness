@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-170916",
+  "question": "Does a record filing through `record_checkout` keep making a local `records/` branch, now that a landed filing's branch is deleted?",
+  "choice": "Yes. The filing makes its local branch as today, so that its commit is kept when the push or the landing fails; only a filing that landed into local main has the branch deleted.",
+  "rejected": [
+    "file without a local branch, pushing the detached commit - a filing whose push fails would leave its commit on no ref, to be lost"
+  ],
+  "unknown-then": "Whether a filing's push fails often enough for the local branch to matter.",
+  "retrigger": "Local `records/` branches of filings that did not land pile up.",
+  "confirmation": "UNKNOWN: the deletion of a landed filing's branch comes with the work of investigation lane-only.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 「aaaa」, a to keeping the local branch; kind=owner-choice"
+}
