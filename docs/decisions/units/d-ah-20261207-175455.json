@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261207-175455",
+  "question": "How does an investigation end whose whole work turns out to be narrow-path items, so that no lane is left to open?",
+  "choice": "By an ending of its own. Once every item of the Spec's narrow-path section has landed and the Spec gives the lane nothing, the investigate agent runs, on the owner's word in the tab, a command that ends the investigation without adopting the Spec: its idea row ends as done, holding the PRs that landed its items in the row's `landed` field, and the investigation ends. The command refuses while an item has not landed or the Spec's Scope holds anything.",
+  "rejected": [
+    "end it by dropping the idea row, as agent-texts ended - the record would not tell work finished by the narrow path from work given up",
+    "adopt a Spec whose Scope is empty and open a lane for nothing - a lane with no work"
+  ],
+  "unknown-then": "Whether the work that ends this way is later found to have needed a lane.",
+  "retrigger": "An investigation ended by the narrow path alone is followed by a fix of what it landed that needed a lane.",
+  "confirmation": "UNKNOWN: the ending command does not exist until the work of investigation narrow-path lands; no command reads it before then.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation narrow-path: 「もしかしたらちょいっと修正だけで全て終わる可能性があるなって.」, then 「専用の終わり方を設けるか。」 to the choice between an ending of its own and dropping the idea row; kind=owner-choice"
+}

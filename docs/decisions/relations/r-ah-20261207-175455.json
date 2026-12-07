@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261207-175455",
+  "subject": "d-ah-20261207-175455",
+  "type": "enabled-by",
+  "object": "d-ah-20261207-173724",
+  "description": "The narrow-path section and its landing command.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation narrow-path: 「もしかしたらちょいっと修正だけで全て終わる可能性があるなって.」, then 「専用の終わり方を設けるか。」 to the choice between an ending of its own and dropping the idea row; kind=owner-choice"
+}
