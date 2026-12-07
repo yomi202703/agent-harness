@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261208-031530",
+  "premise": "The command the narrow-path investigate agent gave the owner to commit, push and open the PR of the review texts was ready to run as written.",
+  "source": "the agent's message to the owner in investigation narrow-path, 2026-12-08",
+  "broke": "The command held the placeholder `Decision: d-ah-20261208-<PR #920 の unit>` in its commit message; the owner ran it, and commit 95bbd04e6 reached main through PR #921 with that placeholder in place of the unit id d-ah-20261208-031025.",
+  "decision": "d-ah-20261208-031025",
+  "provenance": "date=2026-12-08; actor=session; model=claude-opus-5-5; kind=agent-report; observed=2026-12-08; git=841e26c90"
+}
