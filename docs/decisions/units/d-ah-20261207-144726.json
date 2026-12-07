@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261207-144726",
+  "question": "Does the Spec of investigation spec-drift say how its aim is seen to be reached after the landing, and how does it name the files its work rewrites?",
+  "choice": "It does not check the aim after the landing: the Aim states only what the review does, and a Non-goal says nothing checks it after the landing. The Scope names what is rewritten as the two passages of check.md's section \"Investigation review\" that items 1 and 2 give, and says no other tracked `.md` file outside the Specs and the drafts holds either passage.",
+  "rejected": [
+    "keep a sign in the Aim - every sign written over ten reviews drew a case it missed, and the owner does not want the aim checked",
+    "name check.md as the only file describing \"the old version\" - the owner reads the rule as asking for what the work changes, not for an old reading"
+  ],
+  "unknown-then": "None.",
+  "retrigger": "A review after the landing raises again that something an adopted Spec made is still in the repository, and the owner wants to know whether the work reached its aim.",
+  "confirmation": "UNKNOWN until spec-drift is adopted; then `## Aim` of docs/specs/spec-drift.md holds no \"In use\"",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation spec-drift 「うまくいったかを確かめない。　checkmd以外に古い言い方？古いってなんだ？修正対象の、じゃなくて？」 after review 30 in a row; kind=owner-choice"
+}
