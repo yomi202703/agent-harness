@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-3daededbc2dc721316bdb17d0f0fd44a",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-863af8b919ecd600a646cff00876be42",
+  "summary": "From docs/specs/agent-texts.md: Have an investigate agent change its Spec only through the agent runtime's file-edit tool and refuse `discussed` while the Spec has changed since the agent last read it whole, by a mechanism that works whether Claude or Codex runs the agent.",
+  "summary_date": "2026-12-07"
+}

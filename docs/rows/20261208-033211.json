@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-be35dd3a80368a8d06c5e10e694982a8",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-863af8b919ecd600a646cff00876be42",
+  "summary": "From docs/specs/agent-texts.md: Keep an investigate agent, by a mechanism rather than by a sentence in its brief, from using the credentials in the main checkout's gitignored paths for a deploy, a change to a production system or another act that cannot be undone.",
+  "summary_date": "2026-12-07"
+}
