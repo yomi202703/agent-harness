@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261207-124502",
+  "subject": "d-ah-20261207-124502",
+  "type": "supersedes",
+  "object": "d-ah-20261207-020747",
+  "description": "The generated do.sh gives way to one fixed scripts/inv.",
+  "extent": "whole",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in the investigation agent-texts, 「a」 to a fixed script after five reviews kept finding holes in the generated one; kind=policy"
+}

@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261207-020747",
+  "relation": true,
   "question": "In what form are the commands named that the investigate agent is given?",
   "choice": "As a short script named do.sh in the investigation's own directory, written when the investigation starts or, for one that lacks it, by the next investigate.py command run for it; `do.sh STATE` runs the state command and `do.sh MODE` any other mode, with the investigation's name filled in. No text the agent is given names a python3 command line any more.",
   "rejected": [
