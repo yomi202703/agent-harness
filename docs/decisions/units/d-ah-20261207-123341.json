@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261207-123341",
+  "question": "How is an investigation given up before its adoption?",
+  "choice": "Only by the owner dropping its idea row in a main session. The state command no longer takes `stopped`, and refuses it saying so; no text names it. The Supervisor's handling of a stop-investigation request and its row_material.py command are left in place.",
+  "rejected": [
+    "keep `stopped` and refuse it unless the owner's words are given - the owner holds that the command is not needed, since the owner gives an investigation up by dropping its row in the main session",
+    "keep `stopped` and say nothing of it - an agent shown the command could end the investigation on its own judgment"
+  ],
+  "unknown-then": "Whether the owner ever wants to give up an investigation while keeping its idea row for a later one.",
+  "retrigger": "The owner wants an investigation ended with its idea row kept.",
+  "confirmation": "UNKNOWN until the work of investigation agent-texts lands; then `python3 scripts/investigate.py state --help` names no `stopped`",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in the investigation agent-texts: 「いらなくね。やるとしたら,　俺はmainでdropを打つぞ」 and 「はい」 to removing the command; kind=policy"
+}
