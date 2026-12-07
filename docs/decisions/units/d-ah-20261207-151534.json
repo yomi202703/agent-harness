@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-151534",
+  "question": "Does investigation spec-drift go on to its landing although a later work, t-ah-bfd4a2276f55aa63efcf827cde49fe27, reviews the same prompt of the review and may rewrite the section spec-drift changes?",
+  "choice": "Yes. The owner does not weigh it: spec-drift goes on as it is, and the later review of the prompt takes what spec-drift lands as it finds it.",
+  "rejected": [
+    "stop spec-drift and fold it into the review of the prompt - the owner did not take it up"
+  ],
+  "unknown-then": "Whether the review of the prompt rewrites the passages spec-drift lands.",
+  "retrigger": "The review of the prompt rewrites the passages spec-drift landed before any review used them.",
+  "confirmation": "UNKNOWN: whether spec-drift goes on shows only as its adoption and landing, which have not happened yet",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation spec-drift 「いや考えなくていいよ」 on a review's doubt about doing the work ahead of that later review; kind=owner-choice"
+}
