@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261207-231441",
+  "question": "What does the review of an investigation's Spec ask of it, and with which texts?",
+  "choice": "The review asks three questions only, those of the checklist: Correct (does the work, built as written, do what the aim says), Consistent (can every two statements be met together) and Factual (is each statement about an outside tool or service true by its current official documentation). The part of harness/barecheck/reference/check.md under Investigation review keeps two paragraphs: review the current Spec beside the other Specs in the working directory, and check statements about outside tools on the web. The prompt holds no Spec writing rules; SPEC_RULES is removed from scripts/investigate.py, since nothing but the review read it after the investigate agent's texts were cut. The texts are the owner's own edits of the earlier ones.",
+  "rejected": [
+    "keep the full checklist and the zero-finding adoption as they were - counted on 2026-12-07, reviews found something 52, 55 and 20 times in a row in single investigations, with 2 to 15 findings per review rather than falling to zero",
+    "keep Necessary - a Spec gives no reason for its items, so a reviewer cannot tell whether an item is needed; the owner: 「Aim に要らないとかってなんでわかるんだ？いるとかいらないとかではなくない?」",
+    "keep the Spec writing rules in the review prompt - the investigate agent no longer receives them, and Conforming is no longer asked"
+  ],
+  "unknown-then": "Whether Specs whose failure handling or Verification coverage has gaps now get adopted and fail later in a lane. Whether removing the exclusions (Follow-ups are later work, Non-goals settled, a preference for another design is no finding) raises the count: in one side-by-side run on the received-by-date draft, the earlier texts gave 1 finding and the edited ones 6, one run each.",
+  "retrigger": "Reviews again find something ten or more times in a row in one investigation, or a lane fails on a gap that a question about completeness or verification would have raised.",
+  "confirmation": "`grep -c \"^- \" harness/barecheck/reference/checklist.md`",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation bare-prompt, editing the review texts on a local workbench, then 「まあこれ削るだけでかなり十分そうだ」 after Necessary was removed; kind=owner-choice"
+}
