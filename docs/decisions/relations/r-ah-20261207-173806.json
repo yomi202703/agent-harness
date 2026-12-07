@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261207-173806",
+  "subject": "d-ah-20261207-173806",
+  "type": "enabled-by",
+  "object": "d-ah-20261207-173724",
+  "description": "The section and the common command this form belongs to.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation narrow-path: 「書くのは実行する内容と理由とか？」, 「4つでいいがもっと構造的に書かせたい」, 「q4a」, then 「OK」 to the form of three fields and a landed field the command writes; kind=owner-choice"
+}
