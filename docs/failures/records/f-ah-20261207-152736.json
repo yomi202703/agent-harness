@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261207-152736",
+  "premise": "Settling a review's finding by adding to the Spec a condition, an exception or a further mechanism for the case the finding names is an acceptable way for the investigate agent to refine the Spec.",
+  "source": "UNKNOWN",
+  "broke": "In investigation agent-texts, after eleven reviews in which the agent settled findings by adding clauses (two accepted forms of `## Constraints`, a form break, cases for unreadable files, the process an admission runs in, line wrapping), the owner wrote 「例外を継ぎ足すな.って何度言えばわかるんだ。」.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-07; actor=claude-opus-5-5; model=claude-opus-5-5; kind=agent-method; observed=2026-12-07; git=b263bfc72"
+}
