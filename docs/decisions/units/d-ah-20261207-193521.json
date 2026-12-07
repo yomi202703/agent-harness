@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261207-193521",
+  "question": "Must an item of a Spec's narrow-path section serve that Spec's Aim, and is anything added to hold that either way?",
+  "choice": "No limit is set: an item may be any small fix the investigation finds, related to the Spec's Aim or not. No code and no prompt text is added for it, neither to require nor to allow it.",
+  "rejected": [
+    "limit items to the Spec's Aim, so that an unrelated fix needs an investigation of its own - the owner sees no need to limit them",
+    "add a rule saying items need not serve the Aim, so that the review does not raise an unrelated item - the owner wants no code or prompt added for it"
+  ],
+  "unknown-then": "Whether reviews keep raising a narrow-path item unrelated to the Aim as not needed, as one test review on 2026-12-07 did.",
+  "retrigger": "A review's finding that a narrow-path item is not needed by the Aim holds up an adoption the owner wanted.",
+  "confirmation": "UNKNOWN: the narrow-path section does not exist until the work of investigation narrow-path lands, and no command can judge whether an item serves an Aim.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation narrow-path: 「別に何かに限定する必要ってあるの？」 then 「じゃあそれを守るコードもプロンプトも追加しない.」; kind=owner-choice"
+}
