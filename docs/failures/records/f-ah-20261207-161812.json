@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261207-161812",
+  "premise": "A lane whose PR merged and whose branch has since moved past the PR's judged head keeps its worktree and branch once close_lane.py loses --abandon, since its close refuses the commits past that head.",
+  "source": "the investigate agent's report to the owner and the Spec of investigation lane-only, item 6, written from close_lane.py's docstring without reading row_material.py",
+  "broke": "Reading harness/farm/row_material.py after the owner asked why an unsettled point was not escalated: when a row ends (done or dropped), remove() runs lane_material() for every closed lane of the row, which runs `git worktree remove --force` and `git branch -D` on the lane's worktree and branch unless a running process holds the worktree, so such a lane's commits past the judged head are removed with its row's material.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-07; actor=claude-opus-5-5 (investigate agent lane-only); model=claude-opus-5-5; kind=own-report; observed=2026-12-07; git=0f1e9b9bd"
+}
