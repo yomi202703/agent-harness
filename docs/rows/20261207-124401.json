@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-f66d38dc180aee3281de54f80ae3e417",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/agent-texts.md: Remove the state command's `stopped`, with its rows of the investigation state machine, the `stop-investigation` request and `harness/farm/row_material.py stop-investigation`, since an investigation is given up by dropping its idea row.",
+  "summary_date": "2026-12-07"
+}
