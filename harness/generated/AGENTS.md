@@ -14,9 +14,17 @@
 ├── .env.example
 ├── .env                              KEY=value environment variables; gitignored; never committed
 ├── .secrets/                         credential files such as keys, JSON and connection notes; gitignored; never committed
-├── data/                             inputs from outside; gitignored
-│   ├── raw/                          immutable inputs from outside
-│   └── received/                     originals and conversation history
+├── data/                             gitignored; holds README.md, received/ and processed/ only
+│   ├── README.md                     `Originals exchanged with people, received or sent, kept by the day of the exchange in received/YYYYMMDD/.`
+│   ├── received/                     originals exchanged with people; one directory per day of exchange
+│   │   └── <YYYYMMDD>/               the day counted in the local time of the machine where the material is placed; holds:
+│   │                                   - files and folders handed to or from people that day outside an exchange a service holds, as handed over; a file made in the repository is kept as a byte-identical copy, and the made file stays where it was made
+│   │                                   - the notes or transcript of a meeting or call held that day
+│   │                                   - a copy of each exchange a service holds (a mail, a mail thread, a chat, a shared document edited in place, a file in a folder shared with people) whose latest writing or change by either side was that day, taken when it is placed and as it stands then, with every file attached to the exchange beside it, whatever day that file was attached; placing it again after a later change adds a new copy under that later day and leaves the earlier one
+│   │                                   an original whose day of exchange is not known goes under the day it is placed
+│   └── processed/                    text copies of the originals in the received/ directory of the same date
+│       └── <YYYYMMDD>/               no original requires a copy; names and layout inside are free
+├── outputs/                          untracked results that the repository's code and agents make, other than what the main session places in data/ and what another drawn entry holds; gitignored
 ├── contracts/                        one TOML per farm lane
 ├── docs/                             the one governance directory
 │   ├── rows/                         what is next; one record per row
@@ -35,6 +43,10 @@
 │   └── EVIDENCE.jsonl                one line per kept test: its ground and its RED/GREEN evidence
 └── source/                           existing name: src/, scripts/, or module directories
 ```
+
+- An OS file, `.DS_Store` or a name beginning `._`, may stand in `data/`, `received/` and `processed/` beside what they hold. (d-ah-20261207-233150)
+- `data/`, text copies included, is the main checkout's own: only the main session writes files into it. Any other session or lane may read it, directly or through a worktree it is linked into, but writes no file into it, a repository a test makes for itself aside. (d-ah-20261207-233150)
+- Right after writing into a repository's `data/`, the main session runs `~/harness/agent-harness/scripts/check_repo_shape.py --data --root`, naming the repository. It moves each entry the check names that it has itself just placed to where the tree draws it, and nothing else; runs the check again; and tells the owner of each entry that second run names, or that the check could not run or ended in an error. (d-ah-20261207-132555, d-ah-20261207-233150)
 
 Make a new repository, or one set up only in part, ready with `~/harness/agent-harness/scripts/setup_repo.py --root PATH --hosting local|github|bitbucket`; `--bitbucket WORKSPACE/REPO_SLUG` names an existing Bitbucket repository the root has no remote for. (d-ah-20261014-140538)
 

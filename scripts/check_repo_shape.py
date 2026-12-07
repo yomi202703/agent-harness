@@ -52,17 +52,26 @@ holds exactly one table headed `| name | role |`, and the AGENTS.md and
 CLAUDE.md pair is checked here by check_repo_doc_pair.py's rule, in any
 repository (docs/specs/team-repo.md).
 
-The client data rule is the one rule that is not applied unless asked for, with
-`--client`. It was left out entirely at first, because measured across all nine
-trees "required" described none of them; the owner then ruled that it binds
-client engagements only and that the directory is ignored as a whole
-(d-ah-20261001-234831, superseded by d-ah-20261002-001017; its `_data/`-first
-naming superseded by d-ah-20261003-090732). Nothing inside a tree says whether it
-is a client engagement, so the flag says it and the caller owns that.
+What an exchange with people leaves in a repository is kept by the day of the
+exchange (docs/specs/received-by-date.md item 4), in every repository. These
+entries are required, each of the kind the shape tree draws: `data/`,
+`data/README.md` (a file), `data/received/`, `data/processed/` and `outputs/`;
+a linked worktree may lack one that git ignores. In a main checkout, not in a
+linked worktree: each entry of `data/` other than `README.md`, `received/` and
+`processed/` is reported; `data/README.md` must hold exactly DATA_README_LINE
+and a newline; each entry of `received/` or `processed/` must be named by eight
+ASCII digits 0-9, and what such a directory holds is judged by no rule here. An
+OS file (`.DS_Store` or a name beginning `._`) may stand in `data/`, `received/`
+and `processed/`. In any checkout, a tracked file under `data/` other than
+`data/README.md` is reported. Nothing is read from `outputs/`, and no rule of
+this set turns on whether git ignores `data/` or `outputs/`, beyond the
+linked-worktree leave above. The rules apply without a flag. `--data` applies
+these rules and no other, and prints and exits as the check does without it.
 """
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import subprocess
 import sys
@@ -84,17 +93,17 @@ FROZEN = "_dev/archive/"
 # Retired; setup_repo.py moves its entries under ARCHIVED_PLAN (docs/specs/plan-retire.md).
 PLAN = "_dev/plan"
 ARCHIVED_PLAN = "_dev/archive/plan"
-# `data/` first: the drawn shape names it, and the owner withdrew the 2026-07-10
-# `_data/` ruling (d-ah-20261003-090732; d-ah-20261201-140445 supersedes it only
-# on declaring linked names, not on this name, and is itself partly superseded
-# by d-ah-20261203-224947). `_data/` is still accepted while
-# TDF and lab_akatsuki_pipeline move off it on their own queues.
-CLIENT_DATA = ("data", "_data")
-# One tracked file is allowed at the top of it, and only this name. An ignored
-# directory does not survive a clone, so a marker that says what belongs there
-# is how a recipient learns the directory exists at all; lab_akatsuki tracks
-# exactly this file and nothing else.
-DATA_MARKER = "README.md"
+# The entries of the received-by-date layout (docs/specs/received-by-date.md
+# item 4), and the one line `data/README.md` holds, with its newline.
+DATA = "data"
+DATA_README = "data/README.md"
+DATA_README_LINE = ("Originals exchanged with people, received or sent, kept by the "
+                    "day of the exchange in received/YYYYMMDD/.")
+DATA_DRAWN = frozenset(("README.md", "received", "processed"))
+DATA_DATED = ("received", "processed")
+DATA_ENTRIES = ("data/", DATA_README, "data/received/", "data/processed/", "outputs/")
+# Eight ASCII digits, not Unicode digits.
+DATE_NAME = re.compile(r"[0-9]{8}")
 TEAM = "TEAM.md"
 # The one table TEAM.md holds starts with this header row (docs/specs/team-repo.md).
 TEAM_HEADER = "| name | role |"
@@ -106,7 +115,7 @@ TEAM_DELIMITER = re.compile(r"\|\s*:?-+:?\s*\|\s*:?-+:?\s*\|")
 # AGENTS.md as its symlink and checked as the pair, not as an entry.
 REQUIRED = (
     "AGENTS.md", TEAM, "CONTRIBUTING.md", GITIGNORE, ENV_EXAMPLE, ENV, SECRETS,
-    "data/", "data/raw/", "data/received/",
+    *DATA_ENTRIES,
     "contracts/",
     "docs/", "docs/rows/", "docs/lanes/opened/",
     "docs/decisions/", "docs/decisions/README.md",
@@ -183,8 +192,8 @@ def ignores_contents(root: Path, directory: str) -> bool:
     there, so a directory that is wholly ignored except for one deliberately
     tracked marker file reads as not ignored at all -- and that is precisely
     the arrangement that lets an ignored directory survive a clone. Isolated
-    2026-10-01: with `_data/` in .gitignore and nothing tracked, `check-ignore
-    _data` matches; add one tracked `_data/README.md` and the same command
+    2026-10-01: with `data/` in .gitignore and nothing tracked, `check-ignore
+    data` matches; add one tracked `data/README.md` and the same command
     reports no match, while a probe inside still matches.
 
     A probe path is a name git has never seen, so the index cannot speak for
@@ -254,10 +263,10 @@ def linked_worktree(root: Path) -> bool:
             and common.stdout.strip() != own.stdout.strip())
 
 
-def missing_entries(root: Path) -> list[str]:
+def missing_entries(root: Path, entries: tuple[str, ...] = REQUIRED) -> list[str]:
     """Drawn entries absent or the wrong kind, except ignored exploration."""
     out: list[str] = []
-    for entry in REQUIRED:
+    for entry in entries:
         path = root / entry.rstrip("/")
         present = path.is_dir() if entry.endswith("/") else path.is_file()
         if (entry == f"{EXPLORE}/" and not path.exists()
@@ -274,6 +283,14 @@ def missing_entries(root: Path) -> list[str]:
         if not present:
             out.append(entry)
     return out
+
+
+def missing_message(root: Path, missing: list[str]) -> list[str]:
+    """One line per tree, naming the drawn entries it lacks."""
+    if not missing:
+        return []
+    return [f"{root}: missing {len(missing)} drawn shape entr"
+            f"{'y' if len(missing) == 1 else 'ies'}: {', '.join(missing)}"]
 
 
 def explore_violations(root: Path) -> list[str]:
@@ -294,34 +311,51 @@ def explore_violations(root: Path) -> list[str]:
     return out
 
 
-def client_data_violations(root: Path) -> list[str]:
-    """A client engagement keeps its received material in one ignored place.
+def is_os_file(name: str) -> bool:
+    return name == ".DS_Store" or name.startswith("._")
 
-    Measured 2026-10-01 across the three client trees. TDF holds `_data/` with
-    nothing tracked under it; lab_akatsuki_pipeline holds `_data/` with one
-    tracked `README.md` and ignores the rest; MSprimary holds `data/` with 16
-    tracked files beneath it, which is the divergence.
+
+def data_violations(root: Path) -> list[str]:
+    """The layout of `data/` that is not about a required entry being there.
+
+    The tracked-file rule holds in every checkout; the rest read what the
+    checkout's own `data/` holds, which a linked worktree does not own.
     """
-    present = [name for name in CLIENT_DATA if (root / name).is_dir()]
-    if not present:
-        return [f"{root}: a client engagement and no {CLIENT_DATA[0]}/. "
-                "Material received from a client needs one place that git "
-                "never takes, and every reader needs to know which place"]
     out: list[str] = []
-    for name in present:
-        if not ignores_contents(root, name):
+    result = git(root, "ls-files", "-z", "--", f"{DATA}/")
+    if result.returncode != 0:
+        raise RuntimeError(f"git ls-files {DATA}/: {result.stderr.strip() or 'failed'}")
+    stray = sorted(p for p in result.stdout.split("\0") if p and p != DATA_README)
+    if stray:
+        shown = ", ".join(repr(p) for p in stray[:3]) + (
+            f" and {len(stray) - 3} more" if len(stray) > 3 else "")
+        out.append(
+            f"{root}: {len(stray)} tracked file(s) under {DATA}/ ({shown}). "
+            f"Only {DATA_README} may be tracked, as the marker that makes the "
+            "directory survive a clone")
+    if linked_worktree(root):
+        return out
+    data = root / DATA
+    if data.is_dir():
+        for entry in sorted(os.listdir(data)):
+            if entry not in DATA_DRAWN and not is_os_file(entry):
+                out.append(
+                    f"{root}: {DATA}/{entry!s} is not drawn in {DATA}/, which "
+                    "holds README.md, received/ and processed/ only")
+        readme = root / DATA_README
+        if readme.is_file() and readme.read_bytes() != (DATA_README_LINE + "\n").encode():
             out.append(
-                f"{root}: {name}/ is not gitignored, so what a client sent is "
-                "one `git add` away from the remote")
-        stray = [p for p in tracked_under(root, name)
-                 if p != f"{name}/{DATA_MARKER}"]
-        if stray:
-            shown = ", ".join(stray[:3]) + (f" and {len(stray) - 3} more"
-                                            if len(stray) > 3 else "")
-            out.append(
-                f"{root}: {len(stray)} tracked file(s) under {name}/ "
-                f"({shown}). Only {name}/{DATA_MARKER} may be tracked, as the "
-                "marker that makes the directory survive a clone")
+                f"{root}: {DATA_README} does not hold exactly its one line and "
+                "a newline")
+    for name in DATA_DATED:
+        directory = root / DATA / name
+        if not directory.is_dir():
+            continue
+        for entry in sorted(os.listdir(directory)):
+            if not is_os_file(entry) and not DATE_NAME.fullmatch(entry):
+                out.append(
+                    f"{root}: {DATA}/{name}/{entry!s} is not named by eight "
+                    "ASCII digits, the day of the exchange (YYYYMMDD)")
     return out
 
 
@@ -403,7 +437,7 @@ def docs_shape_violations(root: Path) -> list[str]:
             for path in sorted(stray)]
 
 
-def check_root(root: Path, client: bool = False) -> Result:
+def check_root(root: Path, data_only: bool = False) -> Result:
     if not root.is_dir():
         return Result(errors=(f"{root}: not a directory",))
     toplevel = git(root, "rev-parse", "--show-toplevel")
@@ -422,6 +456,11 @@ def check_root(root: Path, client: bool = False) -> Result:
 
     violations: list[str] = []
     try:
+        if data_only:
+            violations.extend(missing_message(root, missing_entries(root, DATA_ENTRIES)))
+            violations.extend(data_violations(root))
+            return Result(tuple(violations))
+
         # Measured 9 of 9 on 2026-10-01. Every other rule here reads it, which
         # is why it keeps its own message rather than joining the list below.
         if not (root / GITIGNORE).is_file():
@@ -435,11 +474,8 @@ def check_root(root: Path, client: bool = False) -> Result:
 
         # Every drawn entry, on disk, whether git tracks it or ignores it
         # (d-ah-20261014-121625). One line per tree, naming what it lacks.
-        missing = [e for e in missing_entries(root) if e != GITIGNORE]
-        if missing:
-            violations.append(
-                f"{root}: missing {len(missing)} drawn shape entr"
-                f"{'y' if len(missing) == 1 else 'ies'}: {', '.join(missing)}")
+        violations.extend(missing_message(
+            root, [e for e in missing_entries(root) if e != GITIGNORE]))
 
         # Measured 9 of 9 once the rule was written as its purpose. It asked
         # for README.md alone at first and fired on the owner's self-analysis
@@ -496,12 +532,9 @@ def check_root(root: Path, client: bool = False) -> Result:
                 f"{root}: {PLAN}/ is retired and still present; "
                 f"`setup_repo.py --root {root} --hosting local|github|bitbucket` moves it to {ARCHIVED_PLAN}/")
 
-        # Client engagements only, and only when asked: a repository that
-        # takes no material from a client needs no place to keep it, and
-        # nothing in a tree says which kind it is (d-ah-20261001-234831, superseded by
-        # d-ah-20261002-001017 and, for the name, d-ah-20261003-090732).
-        if client:
-            violations.extend(client_data_violations(root))
+        # What an exchange with people leaves (docs/specs/received-by-date.md
+        # item 4); its required entries are in the list above.
+        violations.extend(data_violations(root))
 
         # Every present tracked item is checked; legacy prose ledgers and
         # unnamed directories have no grandfather exemption (d-ah-20261007-005440).
@@ -526,8 +559,8 @@ def main(argv: list[str] | None = None) -> int:
                         help=f"the tree to check (default: {ROOT})")
     parser.add_argument("--roots", nargs="+", default=None,
                         help="several trees, each checked and reported by path")
-    parser.add_argument("--client", action="store_true",
-                        help="also apply the client-engagement data rule")
+    parser.add_argument("--data", action="store_true",
+                        help="apply only the rules of data/ and outputs/")
     args = parser.parse_args(argv)
     if args.root and args.roots:
         print("repo-shape: pass --root or --roots, not both", file=sys.stderr)
@@ -538,7 +571,7 @@ def main(argv: list[str] | None = None) -> int:
     violations: list[str] = []
     errors: list[str] = []
     for root in roots:
-        result = check_root(root, client=args.client)
+        result = check_root(root, data_only=args.data)
         violations.extend(result.violations)
         errors.extend(result.errors)
     for error in errors:

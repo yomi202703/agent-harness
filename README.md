@@ -93,7 +93,7 @@ node_modules/
 ```
 
 Only paths the main checkout ignores are linked. A path inside a wholly ignored
-directory is reached only by an entry matching that directory, so `data/raw/`
+directory is reached only by an entry matching that directory, so `data/received/`
 under a wholly ignored `data/` links nothing, unlike Claude Code's
 `.worktreeinclude`.
 

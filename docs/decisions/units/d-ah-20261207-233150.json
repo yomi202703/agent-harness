@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-233150",
+  "question": "Which implementation specification was adopted?",
+  "choice": "Adopt docs/specs/received-by-date.md as the implementation authority; SHA-256 c016507c881d24844747c9eebccb1b099085be65b4d0444136505a7609bf6bb4.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-12-07; actor=agent-harness; model=UNKNOWN; basis=investigation received-by-date, review 57 found nothing; note=received-by-date; kind=spec"
+}
