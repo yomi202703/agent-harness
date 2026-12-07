@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261207-165648",
+  "question": "How does the work of investigation agent-texts reach main, after twenty reviews in a row found something and none found nothing?",
+  "choice": "It skips the remaining reviews, the adoption and the farm lane. Its investigate agent makes the change the agent-texts draft describes in a clone under that investigation's exploration directory, runs the repository's tests and scripts/check.py there, and fixes the seven findings of the twentieth review while writing the code. The owner commits, pushes and opens the pull request from the owner's own prompt, so that no agent commits from the main checkout, and the owner decides the merge. The Spec is not adopted. Once the pull request is merged, the owner drops the idea row, which ends the investigation.",
+  "rejected": [
+    "keep settling findings and running reviews until one finds nothing - the owner found twenty reviews in a row too heavy (「流石にちょっとしんどいな。」)",
+    "have the agent commit and push itself by running git from inside a script - main_commit_guard.py refuses a git commit typed by a session started in the main checkout, and going round it defeats why the owner had it built"
+  ],
+  "unknown-then": "Whether the change made without the lane's round and tests breaks something the lane's tests would have caught; whether the adopted Specs that still describe the old texts mislead later reviews.",
+  "retrigger": "A later review raises that an adopted Spec still describes the investigate agent's old texts, or something this pull request changed breaks an investigation or a lane.",
+  "confirmation": "`git log --oneline main -- scripts/inv`",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation agent-texts, after review 20: 「流石にちょっとしんどいな。」, 「これ例外的にあなたが修正してprまでってできないのかな？」, then 「はい」 to the agent making the change in a clone and the owner committing and opening the pull request; kind=owner-choice"
+}
