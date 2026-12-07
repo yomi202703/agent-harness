@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261207-121825",
+  "question": "Does investigation spec-drift add text for a Spec that only relies on something an adopted Spec removed, or for the Execution notes workers add to adopted Specs, after reviews raised both more than once?",
+  "choice": "No to both. A Spec that relies on something an adopted Spec removed is held unlikely, and the review would notice it if one came; the Execution notes are not set apart in check.md, since item 1 already makes no adopted Spec a ground for what the repository holds and the notes record what a work made. The Spec changes for neither.",
+  "rejected": [
+    "a Non-goal that relying on something without adding, removing or changing it is no finding - the owner holds such a Spec unlikely and the review able to notice it",
+    "add \"apart from its Execution notes\" to item 1's quoted text - not needed for the aim, and it moves the text away from the measured wording"
+  ],
+  "unknown-then": "Whether the Execution notes section of adopted Specs is still needed at all; the owner thinks probably not, and that is not this investigation's.",
+  "retrigger": "A review after the landing lets pass a Spec relying on something an adopted Spec removed, or raises a finding grounded on an adopted Spec's Execution notes.",
+  "confirmation": "UNKNOWN until spec-drift is adopted; then `grep -c \"Execution notes\" harness/barecheck/reference/check.md` prints the same count as on main before the work",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation spec-drift 「そんなことありえないというか、あったとしてもbarecheckが気づくと思うよ」, 「これ必要なの？」, 「まあいらないだろうけどね。」 on two findings of review 13 in a row; kind=owner-choice"
+}
