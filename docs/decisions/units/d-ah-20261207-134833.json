@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261207-134833",
+  "question": "Does the work of investigation received-by-date look at, lay out or plan follow-up work for repositories other than agent-harness, such as running setup and the check on ivy, lab_msad_damage, aircombat-ai-2026 and lab_akatsuki_pipeline after landing?",
+  "choice": "No. The work provides the drawn layout, scripts/setup_repo.py and the check in agent-harness only; it reads no other repository, names none, and holds no follow-up for any. Each repository is brought to the layout by running setup on it, apart from this work.",
+  "rejected": [
+    "a follow-up running setup and the check on four named repositories and changing their code that reads old paths - the owner ruled other repositories out of this work; providing the setup command is enough",
+    "naming the client repositories' own investigations in the Spec - the same ruling"
+  ],
+  "unknown-then": "Whether repositories not covered by any other work will be set up again without a row naming them.",
+  "retrigger": "A repository is found still on the old data/ layout long after landing because no work ran setup on it.",
+  "confirmation": "UNKNOWN: the scope is written into the Spec of investigation received-by-date, which has not landed when this is recorded.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=the owner's words of 2026-12-07 in investigation received-by-date: 「その他repoについては全く見ないでいいんじゃないのか？setupコマンドを用意するだけで」; kind=scope"
+}
