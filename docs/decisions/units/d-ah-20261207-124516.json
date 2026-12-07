@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-124516",
+  "question": "Does the work that cuts the investigate agent's texts remove the state command's `stopped`?",
+  "choice": "No. It names `stopped` in no text, the role, scripts/inv, README.md and the investigate skill included, and leaves the command and the stop-investigation machinery as they are; removing them is later work of its own.",
+  "rejected": [
+    "remove `stopped` from the code in the same work - the Spec would have to carry the whole transition table of the investigation states, about 35 rows, for a command the owner no longer uses"
+  ],
+  "unknown-then": "UNKNOWN",
+  "retrigger": "Someone runs `stopped` although no text names it, or the later work to remove it is taken up.",
+  "confirmation": "UNKNOWN until the work of investigation agent-texts lands; then `grep -c stopped skills/investigate/SKILL.md` prints 0",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in the investigation agent-texts: 「じゃあやっぱstoppedの価値がないよな。」 and 「A」 to removing it from the texts now and from the code later; kind=policy"
+}

@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261207-123341",
+  "relation": true,
   "question": "How is an investigation given up before its adoption?",
   "choice": "Only by the owner dropping its idea row in a main session. The state command no longer takes `stopped`, and refuses it saying so; no text names it. The Supervisor's handling of a stop-investigation request and its row_material.py command are left in place.",
   "rejected": [
