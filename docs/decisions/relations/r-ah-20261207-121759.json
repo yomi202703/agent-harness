@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261207-121759",
+  "subject": "d-ah-20261207-121758",
+  "type": "constrained-by",
+  "object": "d-ah-20261001-220350",
+  "description": "The no-strays rule is decided by one command, so it lives in scripts/check_repo_shape.py.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=the owner's answers of 2026-12-07 in investigation received-by-date; no caller of check_repo_shape.py passed --client on that day; kind=design"
+}
