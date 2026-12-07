@@ -1,7 +1,11 @@
-A finding answers a question under Characteristics with no.
+A finding answers a question under Questions with yes. Nothing else is a
+finding: a gap, an ambiguity or a disagreement within the current Spec is not
+one.
 
-## Characteristics
+## Questions
 
-- Correct: Does the work, built as written, do what the aim says?
-- Consistent: Can every two statements be met together?
-- Factual: Is each statement about an outside tool or service true by its current official documentation?
+- Conflict: Does the work, built as written, break something of substance that
+  the work of an adopted Spec does, which the current Spec does not set out to
+  change?
+- Outside: Does current official documentation or another outside source show
+  a concern about, or an improvement to, what the Spec relies on or sets out?

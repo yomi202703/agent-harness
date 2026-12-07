@@ -15,5 +15,5 @@ A Spec exists to be updated. The Specs in `adopted` record what was agreed
 when each was adopted; later work may have changed it since, and the current
 Spec may change it again.
 
-Use the web to check the Spec's statements about outside tools and services
-against their current official documentation.
+Use the web to find what current official documentation and other outside
+sources say about the tools, services and practices the Spec relies on.
