@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261207-114521",
+  "subject": "d-ah-20261207-114520",
+  "type": "constrained-by",
+  "object": "d-ah-20261205-171729",
+  "description": "what the repository holds and changes outside a Spec stay with the lanes and their tests",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation spec-drift 「全体を確認してください。」 and 「OK」 to the slimmed Spec, after review 10 in a row found 6 findings, none on the two changes to check.md; kind=owner-choice"
+}

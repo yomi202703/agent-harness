@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261207-114520",
+  "question": "What does the Spec of investigation spec-drift hold besides the two changes to check.md, after ten reviews in a row raised its surrounding text?",
+  "choice": "Only what the work needs. The Aim's sign is that no failure record after the landing says what f-ah-20261205-154701 says; Scope holds the two changes and the fact that check.md is the only such `.md`; Verification holds the two tests, the second allowing the tests the work adds and their evidence lines; Non-goals hold one item, that changes to main outside a Spec are neither recorded nor restricted and whether what an adopted Spec's work made is still there is left to the lanes and their tests. The Non-goals on what the review reads, whom it asks, admitted Specs, judging presence and watching the reviews go, and so does the statement that the rest of check.md and the checklist stay.",
+  "rejected": [
+    "keep settling each finding by adding or rewording text - of ten reviews in a row, the later ones raised the text added for the earlier ones (two readings, the same fact stated twice, an edge of the Aim's sign), while the two changes to check.md drew no finding",
+    "keep the Non-goal that the review reads no other file than today - it contradicted the agent-texts draft, which adds the lane constraints to the review's prompt, two reviews in a row"
+  ],
+  "unknown-then": "Whether a review that raises a removed thing as still present after the landing gets written down as a failure record, as f-ah-20261205-154701 was.",
+  "retrigger": "A review after the landing raises as still in the repository something a change no Spec records removed, and no failure record is filed for it.",
+  "confirmation": "UNKNOWN until spec-drift is adopted; then `grep -c \"^- \" ` over the `## Non-goals` section of docs/specs/spec-drift.md counts 1",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation spec-drift 「全体を確認してください。」 and 「OK」 to the slimmed Spec, after review 10 in a row found 6 findings, none on the two changes to check.md; kind=owner-choice"
+}
