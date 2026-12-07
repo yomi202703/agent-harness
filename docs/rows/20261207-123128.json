@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-80b6e9b665e258fb5c1ebc797e97f372",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/received-by-date.md: After received-by-date lands, run scripts/setup_repo.py on ivy, lab_msad_damage, aircombat-ai-2026 and lab_akatsuki_pipeline, then scripts/check_repo_shape.py on each, and declare each repository's own root names in root_entries of its .agent-harness.json or move the strays the check reports (lab_akatsuki_pipeline still holds _data/).",
+  "summary_date": "2026-12-07"
+}
