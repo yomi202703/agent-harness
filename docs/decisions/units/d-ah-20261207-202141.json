@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261207-202141",
+  "relation": true,
   "question": "How are a Spec's narrow-path items landed at the adoption, within what time, and where is their landing recorded?",
   "choice": "All items of the Spec go in one branch and one PR, one commit per item, and land all or none: any failure before the branch leaves the adoption step refuses the adoption with nothing landed. Each item's script runs for at most ten minutes and the common check for at most sixty. The PR that landed them is named in the lane's open record; the Spec's item holds no landed field.",
   "rejected": [

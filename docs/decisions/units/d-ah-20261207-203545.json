@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261207-203545",
+  "question": "Which step of the adoption lands a Spec's narrow-path items, and what does it keep to tell a later run what landed?",
+  "choice": "The step `check` of `harness/farm/adopt.py` lands them after its check of today, so no new step enters the Supervisor's chain and a Supervisor started before the work runs it too. Nothing is kept to tell what landed: no mark in the commits, no record of the branch in status.json, no PR named in the lane's open record, no landed field in the Spec. The branch is `narrow/NAME`, and one that stands on the remote or has a PR refuses the adoption.",
+  "rejected": [
+    "a step `narrow` of its own in the Supervisor's chain, with a refusal at `admit` for a Supervisor without it - landing in `check` needs neither",
+    "a mark per item, a per-run branch name recorded in status.json, and the PR in the lane's open record - each serves only what follows a landing, which the owner chose not to consider"
+  ],
+  "unknown-then": "Whether an adoption refused after its items landed is ever adopted again.",
+  "retrigger": "An adoption is refused after its narrow-path items landed and a later adoption of it stalls on them.",
+  "confirmation": "UNKNOWN: the landing in `check` does not exist until the work of investigation narrow-path lands.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation narrow-path: 「landingあとのことについては考えない。」 then 「てことはやる必要ないことがspecに書かれているよな」; kind=owner-choice"
+}

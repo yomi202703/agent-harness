@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261207-203546",
+  "subject": "d-ah-20261207-203545",
+  "type": "supersedes",
+  "object": "d-ah-20261207-202929",
+  "description": "The per-run branch name, its record in status.json and the refusal at `admit` are dropped; the script's environment stays.",
+  "extent": "partial",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation narrow-path: 「landingあとのことについては考えない。」 then 「てことはやる必要ないことがspecに書かれているよな」; kind=owner-choice"
+}

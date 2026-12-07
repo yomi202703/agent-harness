@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261207-202929",
+  "relation": true,
   "question": "In the adoption's narrow step, what environment does an item's script get, what is the step's branch called, and what stops an adoption from opening a lane without its items when the Supervisor predates the step?",
   "choice": "The script runs with only `PATH`, `LANG`, the `LC_` variables and a `HOME` of the step's own, with no sandbox of files or network. The branch is `narrow/NAME-YYYYMMDD-HHMMSS` from the step's start, recorded in the investigation's status.json before it leaves the step, and only a recorded branch whose marks are not on main refuses a later adoption; branches stay on the remote after a merge. The step `admit` refuses an adoption whose Spec holds an item not on the adoption's branch, saying the Supervisor is to be restarted.",
   "rejected": [
