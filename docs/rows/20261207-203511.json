@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-507ac0bff2df2f26cadf31a46cd17844",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Change what the investigation review (bare) is given so that reviews end, before other investigations go on. The owner, 2026-12-07: 「流石にbareのプロンプトいじるlaneを先に作った方が良さそうだこれ終わらんわ」, after 「ダメだわ。俺がagentにプロンプトを書かせたのが間違いだったわ.」 Facts on 2026-12-07: reviews that found something in a row: ops-skills 52 before it landed, lane-only 25, spec-drift 24, agent-texts 20 and aircombat-agent 20 before the owner took them off the review (d-ah-20261207-165648, d-ah-20261207-012812 in ~/Projects/aircombat-ai-2026). A Spec is adopted only by a review that finds nothing; the state command approved is refused. The review prompt is built by investigation_prompt in harness/barecheck/scripts/bare.py from the Investigation review part of harness/barecheck/reference/check.md (about 1,800 characters), harness/barecheck/reference/checklist.md (about 3,600), SPEC_RULES of scripts/investigate.py (about 4,400), the lists of the adopted and draft Spec files and the numbered Spec; the investigate agent writes under the same SPEC_RULES. The review message tells the agent to settle each finding by changing the Spec.",
+  "summary_date": "2026-12-07"
+}
