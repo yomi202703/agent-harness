@@ -11,5 +11,9 @@ Review the current Spec supplied at the end of this prompt. Your working directo
 the same system, in two directories, and nothing else. List, search and read
 them.
 
+A Spec exists to be updated. The Specs in `adopted` record what was agreed
+when each was adopted; later work may have changed it since, and the current
+Spec may change it again.
+
 Use the web to check the Spec's statements about outside tools and services
 against their current official documentation.
