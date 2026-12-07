@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261207-122419",
+  "premise": "When the owner of an investigation says a point a review raised needs no text, recording that choice in a decision unit settles it, and the Spec needs no change for it.",
+  "source": "UNKNOWN",
+  "broke": "In investigation spec-drift the owner said no text was needed for a Spec relying on something an adopted Spec removed and for the Execution notes of adopted Specs; the investigate agent recorded it only in a decision unit (PR #817), the next review, which reads only the Spec, raised both again, and the owner asked 「いらないと描いたのになんで書かれていないんだ？」.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-07; actor=agent; model=claude-opus-5-5; kind=agent-report; observed=2026-12-07; git=7272ad48e; run=investigation spec-drift review 14"
+}
