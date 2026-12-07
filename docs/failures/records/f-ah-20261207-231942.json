@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261207-231942",
+  "premise": "A command the owner types with the `!` prefix in an agent session's prompt runs as the owner's own act, so the owner can fast-forward local main of ~/harness/agent-harness that way with `git -C ~/harness/agent-harness merge --ff-only origin/main`.",
+  "source": "the investigate agent of MSprimary investigation msp-received-by-date, telling the owner how to bring local main up to origin/main so that reviews use the texts of agent-harness pull request #912",
+  "broke": "git-guard refused the `!` command with \"refused `git merge` in the main worktree of a repository configured by .agent-harness.json: the main worktree's list applied, and it does not list this call\", since a `!` command runs in the session's shell where AGENT_HARNESS_GIT_GUARD is set.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-07; actor=investigate agent msp-received-by-date; model=claude-opus-5-5; kind=git-guard; observed=2026-12-07; git=588abe1cc"
+}
