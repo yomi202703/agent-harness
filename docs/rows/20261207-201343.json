@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-16c3ea7b2f74441b5f2c1d89e4f4f925",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/lane-only.md: Once the work of lane-only is on main, the owner restarts the Supervisor, so that its farm runs the land-records step that lands a record filing which did not land.",
+  "summary_date": "2026-12-07"
+}
