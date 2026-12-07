@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-170901",
+  "question": "What becomes of a lane whose PR merged but whose close after the merge is refused, for commits past the PR's judged head or for uncommitted or untracked files in its worktree, once `close_lane.py --abandon` is gone?",
+  "choice": "It stays with its worktree and branch, and each refused close and each removal of its row's material reports why. No script removes it; what cannot be shown finished is kept.",
+  "rejected": [
+    "another means by which a script or a session removes such a lane - one more exception to the rule that what cannot be shown finished is kept"
+  ],
+  "unknown-then": "How often merged lanes are left with files that refuse their close, so that worktrees pile up; on 2026-12-07 agent-harness had no lane worktree at all.",
+  "retrigger": "Kept merged lanes pile up enough that the owner wants them removed without looking at each.",
+  "confirmation": "UNKNOWN: `close_lane.py --abandon` is removed only when the work of investigation lane-only lands.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 「aaaa」, a to keeping such a lane and reporting it; kind=owner-choice"
+}
