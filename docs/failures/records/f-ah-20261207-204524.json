@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261207-204524",
+  "premise": "Once the owner had answered the one question the investigate agent asked, the narrow-path Spec held no open question and the agent could set the investigation to discussed without the owner seeing the other changes it had made to the Spec since the last review.",
+  "source": "the narrow-path start brief, the rule to run `scripts/inv NAME discussed` when the Spec holds all decided changes and no question is open, as the agent read it",
+  "broke": "The agent set discussed right after the owner's answer, having made the Spec's changes for twelve review findings and having proposed landing in `check` and dropping the open record's `narrow` field without the owner's word on them; the owner replied 「なんで？なんでdiscussedにしたの?」, the third such objection in this investigation.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-07; actor=session; model=claude-opus-5-5; kind=agent-report; observed=2026-12-07; git=b8abb6a0f; run=narrow-path discussed 2026-12-07"
+}
