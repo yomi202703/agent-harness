@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-201303",
+  "question": "Who lands a record filing's local `records/` branch when the filing reported `\"landed\": false`, now that the git guard's main list no longer holds `worktree`?",
+  "choice": "The Supervisor. A filing that did not land hands its branch to the Supervisor as a request, as `supervisor.py`'s `submit` hands one today, and the Supervisor's farm runs a step that lands that branch on a worktree of its own and deletes the branch once local main reaches it; a step that fails is escalated and run again as every farm step is today. No session lands such a branch, and `land_records.py` takes no `--branch` option with a lock and a cleanup of earlier runs.",
+  "rejected": [
+    "`land_records.py --branch` run by the session, with a lock per branch and a cleanup of the worktree an earlier run left - each case the reviews raised added more to the script, where the Supervisor already runs steps one at a time outside the guard and runs a failed step again"
+  ],
+  "unknown-then": "How often a filing reports `\"landed\": false`.",
+  "retrigger": "Branches the Supervisor was handed stay unlanded, or its landing step keeps failing.",
+  "confirmation": "UNKNOWN: comes with the work of investigation lane-only.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 「お前スクリプトどんどん追記して言ってんのかもしかして.」, 「消すとかではなくな.supervisorが全部対応できるはずだからな」 and 「そしてそれってすでにsupervisorに実装されているものをちょっと付け加えるだけじゃないのか？」; kind=owner-choice"
+}
