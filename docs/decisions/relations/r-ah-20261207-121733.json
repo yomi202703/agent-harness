@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261207-121733",
+  "subject": "d-ah-20261207-121732",
+  "type": "supersedes",
+  "object": "d-ah-20261003-090732",
+  "description": "data/ no longer holds inputs only: it drops raw/ and gains processed/, the text copies made here of what was received; what the work produces moves to the drawn outputs/.",
+  "extent": "partial",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=the owner's answers of 2026-12-07 in investigation received-by-date, after a survey of TDF, MSprimary, sonylife/demo and their shared-drive copies; kind=design"
+}
