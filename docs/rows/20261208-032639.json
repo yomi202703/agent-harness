@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-0211b0e09195ae55b3f6deaddb65220a",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "A toolkit of commands the investigate agent and the owner choose to use during an investigation, instead of every one being loaded every time; for example an opt-in auto review that runs the bare check and `discussed` up to the adoption, while by default the agent does not run `discussed` by itself; also Spec split and merge commands. The owner, 2026-12-08: 「investigate中に使いたいコマンド一覧を選んで使えるみたいなskill欲しいかもなって気がした.」 「以前捨てていた理由って冗長さとか、だるいからとかだが、今からはカスタマイズ性が重要かもって.」",
+  "summary_date": "2026-12-08"
+}
