@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261207-122258",
+  "premise": "What a project's shared-drive copy (insurance/<repository directory name>/) holds is within the scope of investigation received-by-date, and so a rule for it can be set in agent-harness's decisions and enforced by scripts/check_repo_shape.py.",
+  "source": "idea row t-ah-763def87f05b541ca99ae1896210618d summary of 2026-12-07 (\"The shared drive keeps each project once ... it can also be pointed at the shared-drive copy insurance/<repo>/ and report the same there\")",
+  "broke": "On 2026-12-07 the investigate agent of received-by-date put the drive copy's contents to the owner as a choice, recorded \"the drive copy holds data/ and outputs/ only\" in d-ah-20261207-121732 and a --shared check in d-ah-20261207-121758, and sent that rule to TDF's investigation, where it contradicted TDF's own earlier choice to keep .env and .secrets/ on the drive. Shown that, the owner said the investigation decides the layout of data/, not of the drive: 「なんでてめーがdriveの構成を決めるんだよ。お前はdataの構成とかだろ」.",
+  "decision": "d-ah-20261207-121732",
+  "provenance": "date=2026-12-07; actor=claude; model=claude-opus-5-5; kind=scope; observed=2026-12-07; git=9dcd9669f; run=investigation received-by-date 2026-12-07"
+}
