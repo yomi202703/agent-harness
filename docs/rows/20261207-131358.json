@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-ce95738466b38e3a8f628430f1a871e2",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/received-by-date.md: After received-by-date lands, the next time material is placed in some repository's data/, see whether the main session ran scripts/check_repo_shape.py --root on that repository right after placing it; if it did not, file that as a failure.",
+  "summary_date": "2026-12-07"
+}
