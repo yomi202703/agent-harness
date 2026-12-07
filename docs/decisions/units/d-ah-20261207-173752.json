@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261207-173752",
+  "relation": true,
   "question": "Who starts the common command that lands an item of a Spec's narrow-path section, and how is the owner's word for it known?",
   "choice": "The investigate agent runs the command after the owner says in the investigation's tab that the item is to land. The command does not check whose word it was: it reads no transcript and asks for no proof, and the agent is trusted to run it only on the owner's word.",
   "rejected": [

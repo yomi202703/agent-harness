@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261207-192954",
+  "subject": "d-ah-20261207-192952",
+  "type": "supersedes",
+  "object": "d-ah-20261207-173724",
+  "description": "The command run by the investigate agent during the investigation is replaced by the Supervisor's landing of all items at the adoption.",
+  "extent": "partial",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation narrow-path: 「adopt後にlaneが必ず開かれる、という設計を前提にするのであれば、adopt後にまとめてautomergeでもいいけどね.」, 「これ、一度ちゃんとbareが機能するかを確認する必要があるね」, 「今測れるでしょそれは」, then, shown that three real reviews found the harm in the two harmful test items and none in the harmless one, 「はい。問題ないとしていいでしょう。」; kind=owner-choice"
+}

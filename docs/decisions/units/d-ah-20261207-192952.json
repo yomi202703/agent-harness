@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-192952",
+  "question": "When do the items of a Spec's narrow-path section land on main, and who starts their landing?",
+  "choice": "At the adoption, together. The items stay in the Spec while it is discussed and reviewed; once a review finds nothing and the adoption starts, the Supervisor runs each item's script, checks the result and merges the items on main before the lane opens, with no agent taking part and no word of the owner per item. The review of the Spec is the judgement of whether each item may land that way.",
+  "rejected": [
+    "land each item during the investigation, run by the investigate agent on the owner's word - it needs the owner's word per item and a lock, a refusal of `checking` and a recovery for every run stopped partway, and no review reads the item before it lands"
+  ],
+  "unknown-then": "Whether the review, which reads no code, misses a narrow-path item that breaks behaviour no adopted Spec describes; on 2026-12-07 it found the harm in both harmful test items given to it and none in the harmless one, one run each.",
+  "retrigger": "A narrow-path item that a review found nothing in breaks main or an open lane after it lands.",
+  "confirmation": "UNKNOWN: the adoption's landing of narrow-path items does not exist until the work of investigation narrow-path lands.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation narrow-path: 「adopt後にlaneが必ず開かれる、という設計を前提にするのであれば、adopt後にまとめてautomergeでもいいけどね.」, 「これ、一度ちゃんとbareが機能するかを確認する必要があるね」, 「今測れるでしょそれは」, then, shown that three real reviews found the harm in the two harmful test items and none in the harmless one, 「はい。問題ないとしていいでしょう。」; kind=owner-choice"
+}
