@@ -1,0 +1,34 @@
+{
+  "id": "t-ah-863af8b919ecd600a646cff00876be42",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-12-07: From docs/specs/agent-texts.md: Keep an investigate agent, by a mechanism rather than by a sentence in its brief, from using the credentials in the main checkout's gitignored paths for a deploy, a change to a production system or another act that cannot be undone.\n\n2026-12-07: From docs/specs/agent-texts.md: Have an investigate agent change its Spec only through the agent runtime's file-edit tool and refuse `discussed` while the Spec has changed since the agent last read it whole, by a mechanism that works whether Claude or Codex runs the agent.\n\n2026-12-07: From docs/specs/agent-texts.md: Remove the state command's `stopped`, with its rows of the investigation state machine, the `stop-investigation` request and `harness/farm/row_material.py stop-investigation`, since an investigation is given up by dropping its idea row.\n\n2026-12-07: When the result of an investigation's review (the bare check) reaches the investigate agent, the agent first finishes one reply to the owner that says what was found, and cannot change the Spec or run discussed before that reply is complete. Today the agent changes the Spec and runs discussed in the same turn the findings arrive, so the owner sees the change only after the next review has already started, and a clean review then adopts the Spec without the owner having spoken.\n\n2026-12-07: From docs/specs/spec-drift.md: Review the prompt the bare review of an investigation is given (harness/barecheck/reference/check.md, harness/barecheck/reference/checklist.md and the Spec writing rules SPEC_RULES of scripts/investigate.py), as the texts an investigate agent is given were reviewed in investigation agent-texts. In investigation spec-drift, 31 reviews gave 151 findings: 32 doubts (the doubting part, which agent-texts removes), 32 that a statement has two readings (checklist Unambiguous), 29 on the Aim and its sign (checklist Able to be validated and the Aim writing rule), 24 on Verification (checklist Verification), 5 on a draft, 5 on a fact stated twice (Stated once), 3 on other writing rules and 21 others; many built an unlikely case for a statement written to settle an earlier finding. The owner, 2026-12-07: 「これbareに渡すプロンプトも調整する必要があるな。」, then 「a」 to a new investigation.\n\n2026-12-08: How the investigate agent handles reviews, states and its Spec, and failures where it or the review went wrong. The owner, 2026-12-08: 「あとideaやfailureをごっそりmergeしておいて」.",
+  "summary_date": "2026-12-07",
+  "merged_from": [
+    "t-ah-be35dd3a80368a8d06c5e10e694982a8",
+    "t-ah-3daededbc2dc721316bdb17d0f0fd44a",
+    "t-ah-f66d38dc180aee3281de54f80ae3e417",
+    "t-ah-b073395ade9668402181627868246a98",
+    "t-ah-bfd4a2276f55aa63efcf827cde49fe27"
+  ],
+  "failures": [
+    "f-ah-20261207-145950",
+    "f-ah-20261207-152736",
+    "f-ah-20261207-140058",
+    "f-ah-20261207-122419",
+    "f-ah-20261207-204524",
+    "f-ah-20261207-204539",
+    "f-ah-20261208-031530",
+    "f-ah-20261202-232137",
+    "f-ah-20261203-135503",
+    "f-ah-20261205-145650",
+    "f-ah-20261205-053344",
+    "f-ah-20261203-135936",
+    "f-ah-20261202-181232",
+    "f-ah-20261205-140643",
+    "f-ah-20261129-164132",
+    "f-ah-20261129-164133"
+  ]
+}

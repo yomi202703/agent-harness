@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-b073395ade9668402181627868246a98",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-863af8b919ecd600a646cff00876be42",
+  "summary": "When the result of an investigation's review (the bare check) reaches the investigate agent, the agent first finishes one reply to the owner that says what was found, and cannot change the Spec or run discussed before that reply is complete. Today the agent changes the Spec and runs discussed in the same turn the findings arrive, so the owner sees the change only after the next review has already started, and a clean review then adopts the Spec without the owner having spoken.",
+  "summary_date": "2026-12-07"
+}
