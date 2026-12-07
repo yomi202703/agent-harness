@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-161629",
+  "question": "When a review reads a Spec whose `## Constraints` holds the template's items followed by the lane's, while the agent's draft holds only the template's, are the line numbers a review gives brought in line with the draft?",
+  "choice": "No. The review reads the Spec as it is adopted, and the line numbers it gives past `## Constraints` stay those of that text.",
+  "rejected": [
+    "have the review read the draft as it is and give the lane's items after the Spec in its prompt - the review would read Constraints other than those adopted, and a finding's sentence already says in words which passage it means"
+  ],
+  "unknown-then": "Whether an agent misplaces a finding whose sentence names only a line number past `## Constraints`.",
+  "retrigger": "An investigate agent changes the wrong passage of its Spec because a review's line number past `## Constraints` did not match its draft.",
+  "confirmation": "UNKNOWN until the work of investigation agent-texts lands; then a review of a new draft gives line numbers counted over the Spec with the lane's Constraints in place",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation agent-texts 「OK」 to accepting the offset, after being shown that a finding's sentence names its passage in words and that older investigations' reviews already drop a Constraints item with no failure recorded; kind=owner-choice"
+}
