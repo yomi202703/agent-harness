@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-140159",
+  "question": "Does the work of investigation received-by-date handle a repository whose data or outputs is a symlink (one repository's data links into a shared drive), and does its Spec describe any repository other than agent-harness?",
+  "choice": "No to both. The common ignore block keeps `/data/` and adds `/outputs/`; the check, setup and worktree linking get no handling of their own for symlinks, and the default worktree link list is unchanged. The Spec names no other repository and nothing about a shared drive; the work provides the drawn layout, setup and the check in agent-harness only.",
+  "rejected": [
+    "`/data` and `/outputs` without a trailing slash, symlink-aware check and setup, and a `/data` default worktree link - the owner ruled symlinks out of this work; they spread one repository's arrangement into four parts of the Spec and most review findings"
+  ],
+  "unknown-then": "Whether a repository whose data is a symlink will need its own ignore line or setup handling, which it then provides itself.",
+  "retrigger": "A repository with a symlinked data/ cannot be set up or checked and asks for agent-harness to handle it.",
+  "confirmation": "UNKNOWN: the Spec of investigation received-by-date carrying this has not landed when this is recorded.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=the owner's words of 2026-12-07 in investigation received-by-date after ten reviews with findings: 「他のrepoに関しての記述を全部廃止するべきだ。今回driveなんてどうでもいい。symlinkなどどうでもいい。」; kind=scope"
+}
