@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261207-180201",
+  "premise": "The main list of git-guard in the lane-only Spec holds what d-ah-20261205-151137 decided, which takes `clone` off it.",
+  "source": "the lane-only Spec, Scope item 1, the main list, as the investigate agent wrote it on 2026-12-05 and reported it to the owner as the decided lists",
+  "broke": "Review 46 of the lane-only Spec found that the main list it gives ends with `clone`, by which a session outside a lane makes a clone the guard does not judge; d-ah-20261205-151137 says `clone` leaves the main list, and no later unit puts it back.",
+  "decision": "d-ah-20261205-151137",
+  "provenance": "date=2026-12-07; actor=investigate agent of lane-only; model=claude-opus-5-5; kind=self-report; observed=2026-12-07; git=cdfc41291; run=lane-only review 46"
+}
