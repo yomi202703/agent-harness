@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261207-201248",
+  "premise": "The decision ids the investigate agent of lane-only reported to the owner were the ids the filings had printed.",
+  "source": "the investigate agent's reports to the owner in lane-only's tab on 2026-12-07, naming d-ah-20261207-182930 and d-ah-20261207-184122",
+  "broke": "Looking up the unit on land_records.py --branch to supersede it, the agent found it filed as d-ah-20261207-192847 and the unit on lanes open at the landing as d-ah-20261207-190624; the ids it had reported name no unit it filed.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-07; actor=investigate agent of lane-only; model=claude-opus-5-5; kind=self-report; observed=2026-12-07; git=e28b6d062; run=lane-only owner reports 2026-12-07"
+}
