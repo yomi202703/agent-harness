@@ -34,7 +34,7 @@ which a review finds nothing is adopted by itself, by the review's end or by
 `discussed`, and the opening of the lane follows.
 `bare` runs one review of the current Spec in a fresh session, outside the
 checkout, which reads the Spec, the adopted Specs, the drafts of the other
-investigations and the web, with the checklist and the Spec writing rules, and
+investigations and the web, with the checklist, and
 no code (docs/specs/bare-specs.md). It appends to `bare-history.json` a
 completed review's findings, `checked` list and a hash over its prompt and
 files, records the result as a message for the agent and publishes the report. What a review is given is
@@ -90,72 +90,6 @@ SPEC_TEMPLATE = Path(__file__).with_name("investigation-spec.md")
 # The Constraints items a Spec takes after the template's: they bind the lane,
 # so a new draft does not hold them.
 LANE_CONSTRAINTS = Path(__file__).with_name("investigation-lane-constraints.md")
-# The rules on what a Spec holds that no command keeps: `scripts/todo_v3.py`
-# checks the form of its headings and `render_spec` puts `## Constraints` in place.
-SPEC_RULES = """A section other than `## Scope` and `## Verification` may be empty.
-`## Aim` says in a few sentences what the work is for and what will show, in
-use, that it got there.
-`## Scope` states the finished behaviour and names the relevant files, not
-steps; their order is the implementing agent's plan unless the order is itself
-a contract of the finished work.
-`## Verification` says how the work is checked, in one or more items and
-nothing else. An item begins a line with `- Test: ` or `- Owner: ` and goes on
-over the indented lines after it. Each item says what is checked, as behaviour
-seen in use, and where it is checked: from where the work is started, and what
-of it runs for real. A `Test:` item is something a test can decide before the
-work lands, what the work must not do included, with the same result each time
-and without an act that cannot be undone. What only use after landing can show
-is a Follow-up. An `Owner:` item is something only the owner's eye can decide,
-and only that. It names a reference by the path `_dev/explore/references/`
-followed by the file's name and says in words what of it is wanted. The lane
-stops for the owner's look when the Spec has such an item.
-`## Preconditions` identifies the completed outside work Scope relies on. It
-records completed human actions and other prerequisites outside the lane, such
-as a choice the owner has made, a permission or input already available, or
-another row's work that has already landed on main.
-`## Constraints` holds the same fixed items in every Spec.
-`## Non-goals` holds exclusions only: what the work does not do.
-`## Follow-ups` holds work the owner decides to do after this Spec lands and
-work that can only happen then, such as running the built thing on a real
-outside service. Use one top-level `- ` item per piece of work and state what
-it is asked to do in your own sentence.
-A Spec says what the finished work is and does, and gives no reason, history
-or source for it: no quoted words of the owner, no measurement, no design that
-was not taken and no record named as the ground of a statement.
-A Spec holds no test case for the work, in `## Verification` or elsewhere: no
-test code, and no test runner, test file, test name or command line that runs a
-test, which the work adds or is judged by. The commands of the work itself may
-be named, as what the work builds in `## Scope` and as where an item of
-`## Verification` starts it. A test the work removes is named as a removal. A
-lane is judged by the repository's common check, by the lane tests made from the
-`Test:` items, and by the owner's acceptance where there are `Owner:` items.
-The Spec names no decision unit or relation to be written and does not say which
-decision it changes.
-A Spec that replaces existing code, text or behaviour states in its Scope that
-the old version is removed, naming it, and names every `.md` file outside
-`docs/specs/` and `_dev/` that describes the old version, to be rewritten or
-removed in the same work. A Spec under `docs/specs/` is never named for
-rewriting: admitted Specs stay as they were adopted.
-Scope respects Constraints and excludes outcomes assigned to Non-goals or
-Follow-ups.
-A Spec whose work keeps a state that a later step or another actor acts
-on (a life cycle, a lock, a queue, a retry, a record whose field moves
-through values) gives each state machine one Markdown table, standing in the
-item of Scope it belongs to without a heading of its own and referred to by
-its row ids, with the columns `row`, `current state`, `event`, `condition`,
-`next state` and `action`. Row ids are `T1`, `T2` and on, each used once in
-the Spec, and the first row's current state is the initial one. In every
-state, each event the table names, and any other event, is covered by a row of
-its own or by a row whose event is `*`, which stands for every event the state
-has no row of its own for. Of the rows of one state and event, the first whose
-condition holds applies, and the last one's condition is `otherwise`, or `—`
-when it is the only one.
-A Spec worked in parallel with others describes its own part only. What several
-parts share is defined in the Spec whose work provides it. Another Spec that
-relies on it states only what its own work needs of it, so that it can be built
-and reviewed without the other Spec.
-State each fact once, in the item or table row it belongs to. Elsewhere, refer
-to it by its item number or row id instead of restating it."""
 ROLE = """You are the agent of investigation {name} that discusses the Spec with the owner and refines it in {spec}.
 
 Before you raise something with the owner, find out what bears on it, locally and on the web, and bring it into the discussion.
@@ -732,7 +666,7 @@ def codex_review_directory(directory):
 
 
 def bare_check(directory, spec, content):
-    """Review this Spec with the writing rules given to the investigate agent,
+    """Review this Spec with the review text and checklist of bare.py,
     beside the adopted Specs and the drafts, on the `bare` choice read when the
     check starts. Every attempt that gets as far as the reviewer gives it the
     same prompt and files; the record of a completed review holds their hash."""

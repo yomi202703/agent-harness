@@ -6,8 +6,8 @@ builds what is sent, `write_specs` fills the reviewer's working directory and
 `check_investigation` runs the review on the `bare` choice it passes.
 scripts/investigation_review.py gathers the Specs both take. The prompt is the
 "Investigation review" part of harness/barecheck/reference/check.md, then the
-checklist of harness/barecheck/reference/checklist.md, the Spec writing rules,
-the lists of the files given and the current Spec with its lines numbered, sent
+checklist of harness/barecheck/reference/checklist.md, the lists of the files
+given and the current Spec with its lines numbered, sent
 in one fresh turn with an answer form of two lists, `findings` and `checked`.
 
 The reviewer's working directory holds Specs and nothing else: `adopted`, the
@@ -90,8 +90,8 @@ def _part(text, heading):
     return text.split(f"\n## {heading}\n", 1)[1].split("\n## ", 1)[0].strip() + "\n"
 
 
-def investigation_prompt(spec, content, rules, files):
-    """The investigation review text, checklist, Spec rules, the lists of FILES
+def investigation_prompt(spec, content, files):
+    """The investigation review text, checklist, the lists of FILES
     (`{directory: [(name, content)]}`, each in the order it is listed) and the
     complete current Spec, its lines numbered from 1."""
     review = _part(CHECK.read_text(encoding="utf-8"), "Investigation review")
@@ -99,7 +99,7 @@ def investigation_prompt(spec, content, rules, files):
     def listed(directory):
         return "".join(f"- {directory}/{name}\n" for name, _ in files[directory]) or "(none)\n"
 
-    return (review + "\n# The checklist\n\n" + checklist() + "\n\n# The Spec writing rules\n\n" + rules
+    return (review + "\n# The checklist\n\n" + checklist()
             + "\n\n# The files of `adopted`, the one adopted last first\n\n" + listed("adopted")
             + "\n# The files of `drafts`\n\n" + listed("drafts")
             + f"\n# The current Spec at {spec}\n\nEach line below begins with its number and a tab; the "
