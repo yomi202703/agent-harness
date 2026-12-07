@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261207-015651",
+  "relation": true,
   "question": "Which agreements of the adopted Specs does the finding sentence of check.md count, when a later adopted Spec has changed what an earlier one agreed?",
   "choice": "Only what an adopted Spec agreed and no adopted Spec listed before it has changed: \"It is a finding when the Spec under review sets out work that breaks what an adopted Spec agreed and no adopted Spec listed before it has changed, and does not say that this changes; ...\"",
   "rejected": [

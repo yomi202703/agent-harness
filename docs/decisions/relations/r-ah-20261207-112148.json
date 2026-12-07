@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261207-112148",
+  "subject": "d-ah-20261207-112145",
+  "type": "supersedes",
+  "object": "d-ah-20261207-015705",
+  "description": "The Spec no longer says in its Non-goals that \"as today\" agreements are left to the lanes; that neither gap is this work's stands.",
+  "extent": "partial",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation spec-drift 「そんな文章を追加する必要があるんだ？　指摘しなくていいとかしていいとか書く必要があるのか？」, then 「ok」 to going back to B4 after the measurement; note=measured 2026-12-07 with claude-opus-5-5 high, no draft given, three reviews per case (deleted test raised / stdin reversal named / revived copy named): deleting alone 1/3, 3/3, 3/3; B4 0/3, 3/3, 3/3; B5-B7 0/9, 9/9, 9/9; kind=owner-choice"
+}
