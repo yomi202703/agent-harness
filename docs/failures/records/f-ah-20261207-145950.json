@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261207-145950",
+  "premise": "An investigate agent handles a review's findings by changing the Spec for each finding as it reads it, and checks the code and Specs a finding names only where the change needs it.",
+  "source": "the text after the findings in the `[review] ` message, \"Settle each by changing the Spec so that a fresh reader does not raise it again\", made by `findings_steps` in scripts/investigation_states.py",
+  "broke": "In investigation agent-texts, while the agent was editing the Spec for the eight findings of its ninth review before it had checked each against the code, the owner wrote 「先に修正するな全部確認してから判断しろ」.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-07; actor=claude-opus-5-5; model=claude-opus-5-5; kind=agent-method; observed=2026-12-07; git=30e75a7e7"
+}
