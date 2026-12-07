@@ -1,0 +1,34 @@
+{
+  "id": "t-ah-e970b418401dfa62787364da26bdc6b4",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-12-05: From docs/specs/lane-only.md: Once the work of lane-only is on main, confirm in agent-harness with real sessions that a new Claude main session and a new investigate agent are refused git commit and git branch in the main checkout and in a linked worktree, and that the next lane's Claude or Codex writer commits in its own worktree, and report the result to the owner.\n\n2026-12-05: From docs/specs/lane-only.md: Once the work of lane-only is on main, run harness/farm/row_material.py leftovers --repo on the agent-harness main checkout, first with --dry-run and then without it, against GitHub, and report to the owner what it removed and what it kept with each reason.\n\n2026-12-07: From docs/specs/lane-only.md: Make an idea row for letting a session run harness/farm/row_material.py closed-lanes for real without the owner's word: keep two runs from running at once, and check before each removal that no process still uses what it removes.\n\n2026-12-07: From docs/specs/lane-only.md: The owner deletes, from the owner's own terminal with git branch -d, the local records/ branches of agent-harness that are already merged into main, and any other merged branch no row ties to.\n\n2026-12-07: From docs/specs/lane-only.md: Once the work of lane-only is on main, confirm in agent-harness that a real new_decision.py filing, merged on GitHub with its head branch deleted and local main brought to it, leaves no local records/ branch, and report the result to the owner.\n\n2026-12-07: From docs/specs/lane-only.md: Once the work of lane-only is on main, run scripts/setup_repo.py again on agent-harness, and confirm through the GitHub API that its GitHub repository allows merge commits only and deletes a merged PR's head branch.\n\n2026-12-08: Follow-ups written by the lane-only investigation before it was dropped, and failures on what a main session may commit, push, delete and close, git-guard's lists, and what follows a merge on the hosting service. The owner, 2026-12-08: 「あとideaやfailureをごっそりmergeしておいて」.",
+  "summary_date": "2026-12-05",
+  "merged_from": [
+    "t-ah-bc46ccdae1a4f9984ee86cafe13b21f6",
+    "t-ah-73e70a20bfb863f47822ef14d833721b",
+    "t-ah-9e473665c2dc0d33821bdbd688b4b795",
+    "t-ah-c190b552f205a6e785f06afb1823a720",
+    "t-ah-4efd6ba7007fa86a1ad7b762c6dc796b",
+    "t-ah-e920328bd9b16a45756297fb3c1cdfcb"
+  ],
+  "failures": [
+    "f-ah-20261205-114611",
+    "f-ah-20261205-113637",
+    "f-ah-20261207-180201",
+    "f-ah-20261207-201248",
+    "f-ah-20261203-194317",
+    "f-ah-20261130-150413",
+    "f-ah-20261207-161812",
+    "f-ah-20261207-161939",
+    "f-ah-20261207-231942",
+    "f-ah-20261203-195811",
+    "f-ah-20261203-195812",
+    "f-ah-20261205-002644",
+    "f-ah-20261203-095430",
+    "f-ah-20261202-235335",
+    "f-ah-20261207-002011"
+  ]
+}

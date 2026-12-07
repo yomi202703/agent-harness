@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-c190b552f205a6e785f06afb1823a720",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-e970b418401dfa62787364da26bdc6b4",
+  "summary": "From docs/specs/lane-only.md: The owner deletes, from the owner's own terminal with git branch -d, the local records/ branches of agent-harness that are already merged into main, and any other merged branch no row ties to.",
+  "summary_date": "2026-12-07"
+}
