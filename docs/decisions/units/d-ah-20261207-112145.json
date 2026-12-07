@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261207-112145",
+  "relation": true,
   "question": "How much does check.md say about the adopted Specs, given that reviews kept asking where more wording on them left an edge open?",
   "choice": "Only two changes to main's text. The `adopted` item reads \"Each says what was agreed when it was adopted. None says what the repository holds now: a change that no Spec records may since have removed or changed what a Spec's work made, so an adopted Spec is no ground for a finding that something is or is not in the repository.\" in place of \"Together they say what the system does.\", and the finding sentence reads \"the work of the Spec under review breaks what an adopted Spec agreed\" in place of \"the Spec under review breaks what an adopted Spec still says\"; the rest of that sentence stays as on main. The Spec's Non-goal on agreements stated as \"as today\" goes with the clause it answered.",
   "rejected": [
