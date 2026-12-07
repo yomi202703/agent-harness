@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261207-124728",
+  "question": "Does the shape check introduced through investigation received-by-date report entries at a repository's root that the shape does not draw, with a `root_entries` declaration in `.agent-harness.json` for a repository's own names?",
+  "choice": "No. The check reads data/ and outputs/ only; nothing else at a repository's root is reported, and no `root_entries` declaration exists. The rest of d-ah-20261207-121758 stands: the data/ rules bind every repository and `--client` is removed.",
+  "rejected": [
+    "the root check with declared root names - the owner ruled the root outside this work, which is about data/",
+    "a shorter list of root names passed without declaration - it keeps the root check the owner ruled out"
+  ],
+  "unknown-then": "Whether files left lying at a repository's root, outside data/, become a problem the owner wants a check for later.",
+  "retrigger": "Material exchanged with people is found left at a repository's root rather than in data/.",
+  "confirmation": "UNKNOWN: the check is built by the work of investigation received-by-date, which has not landed when this is recorded.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=the owner's words of 2026-12-07 in investigation received-by-date, after two reviews raised the list of root names the check passes: 「ここで扱うのってdata/じゃないのか？rootがどうのとかどうでも良くない？」; kind=scope"
+}
