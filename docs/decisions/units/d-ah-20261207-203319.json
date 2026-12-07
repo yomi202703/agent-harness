@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-203319",
+  "question": "Does the narrow-path work handle what follows the landing of a Spec's narrow-path items?",
+  "choice": "No. Once the step's PR is merged the adoption goes on, and nothing after the merge is handled: no failure after the merge is recorded, a landed item is not undone, and the step's branch is not removed from the remote.",
+  "rejected": [
+    "record failures after the merge in the lane's open record and test a second adoption after a landing - the owner chose not to consider what follows the landing"
+  ],
+  "unknown-then": "Whether something after the merge, such as local main failing to follow, leaves an adoption in a state that needs the owner.",
+  "retrigger": "An adoption after a narrow-path landing stalls on something that followed the merge.",
+  "confirmation": "UNKNOWN: the narrow step does not exist until the work of investigation narrow-path lands.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation narrow-path: 「landingあとのことについては考えない。」; kind=owner-choice"
+}
