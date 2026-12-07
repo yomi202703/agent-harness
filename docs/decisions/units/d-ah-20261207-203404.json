@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-203404",
+  "question": "Does the lane-only Spec settle what follows its landing, and each way a step the Supervisor runs or is handed can fail, stop or overlap?",
+  "choice": "No. The Spec says nothing of what follows the landing, such as when the Supervisor is restarted, and leaves every failure, stop or overlap of a step the Supervisor runs or is handed (a hand-over that is not kept, a step killed and run again, two closes of one lane at once) to how the Supervisor detects and handles steps today, stating no row or Non-goal for each.",
+  "rejected": [
+    "a row or Non-goal for each such case, as the reviews asked - the Supervisor already detects and handles them, and each one written drew further findings"
+  ],
+  "unknown-then": "Whether a case the Spec leaves to the Supervisor is one it does not in fact detect.",
+  "retrigger": "A failed, stopped or overlapping step of lane-only's work is not detected or handled by the Supervisor.",
+  "confirmation": "UNKNOWN: nothing runs until the work of lane-only lands.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 「landingのあとのことについては考えない。　あとsa,supervisor側で検知できることが今回の指摘大半だし、すでに実装されていることばかりだと思うが」; kind=owner-choice"
+}
