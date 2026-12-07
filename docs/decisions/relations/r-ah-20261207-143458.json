@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261207-143458",
+  "subject": "d-ah-20261207-143457",
+  "type": "supersedes",
+  "object": "d-ah-20261207-133314",
+  "description": "the finding sentence refers to the order of the `adopted` item instead of restating it",
+  "extent": "whole",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation spec-drift 「なんで起きているのかわかるか？あなたが部分的にしか修正しないからだよ」; note=wording E measured 2026-12-07 with claude-opus-5-5 high, no draft given, three reviews per case: the deleted test raised 0 of 3, the stdin reversal named 3 of 3, the revived copy named 3 of 3; kind=owner-choice"
+}

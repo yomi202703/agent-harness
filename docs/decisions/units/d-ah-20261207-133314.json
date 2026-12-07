@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261207-133314",
+  "relation": true,
   "question": "Which phrase does the finding sentence of check.md use for the agreements a Spec under review must not break, after reviews read \"what holds of what the adopted Specs agreed\" five times as possibly meaning what still holds in the repository, and three times found no single \"other Spec\" for the finding to name?",
   "choice": "\"breaks what an adopted Spec agreed and no adopted Spec listed before it has changed\", which speaks of one adopted Spec, uses no \"holds\", and was measured as arm B6; the Aim's second sign uses the same words.",
   "rejected": [
