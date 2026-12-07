@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261207-202044",
+  "subject": "d-ah-20261207-202043",
+  "type": "supersedes",
+  "object": "d-ah-20261207-175455",
+  "description": "The narrow-only ending is dropped; every adoption opens a lane.",
+  "extent": "whole",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation narrow-path: 「いやどっちもあっていいんじゃないの？scopeないと全体見えなくない？あとverificationって目視確認みたいなのも許されるし」, and earlier 「adopt後にlaneが必ず開かれる、という設計を前提にするのであれば」; kind=owner-choice"
+}

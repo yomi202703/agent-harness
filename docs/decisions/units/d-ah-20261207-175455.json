@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261207-175455",
+  "relation": true,
   "question": "How does an investigation end whose whole work turns out to be narrow-path items, so that no lane is left to open?",
   "choice": "By an ending of its own. Once every item of the Spec's narrow-path section has landed and the Spec gives the lane nothing, the investigate agent runs, on the owner's word in the tab, a command that ends the investigation without adopting the Spec: its idea row ends as done, holding the PRs that landed its items in the row's `landed` field, and the investigation ends. The command refuses while an item has not landed or the Spec's Scope holds anything.",
   "rejected": [

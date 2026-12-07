@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-202043",
+  "question": "Does a Spec whose narrow-path items are its whole work still hold Scope and Verification, and how does its investigation end?",
+  "choice": "Every Spec holds a non-empty `## Scope` and a `## Verification` with items, whatever its narrow-path section holds; Scope gives the whole, with each item as done, and Verification may check what the items made. Every adoption opens a lane after the items land, and that lane checks the Verification; there is no ending of its own for an investigation whose work is only narrow-path items.",
+  "rejected": [
+    "leave Scope and Verification empty when the work is only narrow-path items, and end without a lane - the owner wants Scope to show the whole and Verification, which may be checked by sight, kept"
+  ],
+  "unknown-then": "How often a lane opens whose only work is checking what the narrow-path items made.",
+  "retrigger": "Lanes whose only work is checking narrow-path items become frequent enough that the owner names their cost.",
+  "confirmation": "UNKNOWN: the narrow-path step of the adoption does not exist until the work of investigation narrow-path lands.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation narrow-path: 「いやどっちもあっていいんじゃないの？scopeないと全体見えなくない？あとverificationって目視確認みたいなのも許されるし」, and earlier 「adopt後にlaneが必ず開かれる、という設計を前提にするのであれば」; kind=owner-choice"
+}
