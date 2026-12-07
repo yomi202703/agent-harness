@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261207-231441",
+  "relation": true,
   "question": "What does the review of an investigation's Spec ask of it, and with which texts?",
   "choice": "The review asks three questions only, those of the checklist: Correct (does the work, built as written, do what the aim says), Consistent (can every two statements be met together) and Factual (is each statement about an outside tool or service true by its current official documentation). The part of harness/barecheck/reference/check.md under Investigation review keeps two paragraphs: review the current Spec beside the other Specs in the working directory, and check statements about outside tools on the web. The prompt holds no Spec writing rules; SPEC_RULES is removed from scripts/investigate.py, since nothing but the review read it after the investigate agent's texts were cut. The texts are the owner's own edits of the earlier ones.",
   "rejected": [

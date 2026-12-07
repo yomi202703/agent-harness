@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261208-031025",
+  "question": "What does the review of an investigation's Spec ask of it?",
+  "choice": "Two questions, and nothing else is a finding: Conflict (does the work, built as written, break something of substance that the work of an adopted Spec does, which the current Spec does not set out to change) and Outside (does current official documentation or another outside source show a concern about, or an improvement to, what the Spec relies on or sets out). A gap, an ambiguity or a disagreement within the current Spec is not a finding. The web is used to find what outside sources say about the tools, services and practices the Spec relies on.",
+  "rejected": [
+    "keep Correct, Consistent and Factual - the owner holds that only large conflicts with the adopted Specs and what outside information shows contribute in substance"
+  ],
+  "unknown-then": "Whether a defect within a Spec that the review no longer raises reaches a lane and costs more there.",
+  "retrigger": "A lane fails or is amended for a defect within its Spec that the earlier questions would have raised.",
+  "confirmation": "UNKNOWN: the texts are changed in a clone in the narrow-path investigation's exploration directory and are not on main until the owner lands them.",
+  "provenance": "date=2026-12-08; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-08 in investigation narrow-path: 「spec内の食い違いを検査するのをやめるか. 結局本質的に寄与する指摘って、現在の仕様（つまり他の採用されたspec）との大きな矛盾、外部に情報から得られる改善点・懸念点くらいな気がするんだよね この2こに変更しようか。」; kind=owner-choice"
+}
