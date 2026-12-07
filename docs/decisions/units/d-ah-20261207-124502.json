@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-124502",
+  "question": "In what form are the commands named that the investigate agent is given?",
+  "choice": "As one fixed executable, scripts/inv beside scripts/investigate.py, called by its absolute path with the investigation's name: `inv NAME WORD ARGS` runs the state command when WORD is one of the four state names and the mode WORD otherwise. Nothing is generated per investigation.",
+  "rejected": [
+    "a do.sh generated in each investigation's directory - every review found new holes in when it is written, by whom at once, what a failed write does and which checkout's code it runs"
+  ],
+  "unknown-then": "UNKNOWN",
+  "retrigger": "The command line an agent is given proves too long to be run right, or an agent runs a word that inv does not pass on as investigate.py takes it.",
+  "confirmation": "UNKNOWN until the work of investigation agent-texts lands; then `test -x scripts/inv` succeeds in agent-harness",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in the investigation agent-texts, 「a」 to a fixed script after five reviews kept finding holes in the generated one; kind=policy"
+}
