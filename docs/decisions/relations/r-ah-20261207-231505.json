@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261207-231505",
+  "subject": "d-ah-20261207-231505",
+  "type": "enabled-by",
+  "object": "d-ah-20261207-165648",
+  "description": "The same route the owner chose for investigation agent-texts after twenty reviews in a row.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation bare-prompt: 「agent-textsと同じでclone でやって、2やらない」; kind=owner-choice"
+}

@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261207-231505",
+  "question": "How does the change of investigation bare-prompt, the review texts of d-ah-20261207-231441, reach main, when its own Spec would be reviewed with the texts it replaces?",
+  "choice": "As agent-texts did: it skips the reviews, the adoption and the farm lane. The investigate agent makes the change in a clone in the investigation's exploration directory and runs the repository's scripts/check.py there; the owner commits, pushes and opens the pull request from the owner's own prompt and decides the merge. The Spec is not adopted. No Follow-up is recorded to watch the reviews of later investigations.",
+  "rejected": [
+    "move the draft Spec to discussed and let reviews run until one finds nothing - its reviews would use the earlier texts, under which reviews ran 20 to 55 times without ending",
+    "record a Follow-up counting the reviews of later investigations after landing - the owner declined it: 「2やらない」"
+  ],
+  "unknown-then": "Whether the change made without a lane breaks something the lane's tests would have caught; the clone's scripts/check.py passed every step but the repository shape check, which fails the same way in an untouched clone of main because a clone lacks the gitignored entries.",
+  "retrigger": "Something this pull request changed breaks an investigation's review, or a later review raises that an adopted Spec still describes the earlier review texts.",
+  "confirmation": "`git log --oneline main -- harness/barecheck/reference/checklist.md`",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation bare-prompt: 「agent-textsと同じでclone でやって、2やらない」; kind=owner-choice"
+}
