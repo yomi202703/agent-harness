@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-122502",
+  "question": "Does agent-harness's global layer, through investigation received-by-date, set what a project's shared-drive copy holds and check it?",
+  "choice": "No. The global layer and scripts/check_repo_shape.py set and check the layout of a repository (data/, outputs/ and its root); what a project keeps on a shared drive is that project's own choice, made in its own repository. The sentence of d-ah-20261207-121732 that the drive copy holds data/ and outputs/ only, and the `--shared` check of d-ah-20261207-121758, are withdrawn.",
+  "rejected": [
+    "keeping the drive rule and adding .env and .secrets/ to it - the owner ruled the drive's layout outside this investigation, not short of two names"
+  ],
+  "unknown-then": "Whether each project's own rule for its drive copy will keep the repository's relative paths there.",
+  "retrigger": "Two projects' drive copies drift apart in a way a reader of the drive cannot follow, and the owner asks for one rule across projects.",
+  "confirmation": "UNKNOWN: the check is built by the work of investigation received-by-date, which has not landed when this is recorded; once it has, `--shared` is not among its arguments.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=the owner's words of 2026-12-07 in investigation received-by-date: 「なんでてめーがdriveの構成を決めるんだよ。お前はdataの構成とかだろ」; kind=scope"
+}

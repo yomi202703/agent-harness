@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261207-121758",
+  "relation": true,
   "question": "Which repositories does the shape check apply the data/ layout rules to, how does it find a file left outside a drawn place at a repository's root, and how does a repository say which root names beyond the drawn shape are its own?",
   "choice": "Every rule about data/ (ignored by git, only data/README.md tracked under it, and the layout of d-ah-20261207-121732) applies to every repository; the `--client` flag of scripts/check_repo_shape.py and the separate client-engagement rule, with its acceptance of `_data/`, are removed. Every repository's root is checked: each entry on disk directly under the root is reported unless the shape draws it, it is one of the files the farm's setup writes or a name the common ignore block ignores, or it is listed in a `root_entries` list in the repository's `.agent-harness.json`. Ignored entries on disk are checked too. agent-harness declares its own root names in the same work. The check can also be pointed at a project's shared-drive copy and reports any entry there other than data/ and outputs/, and any breach of the data/ layout.",
   "rejected": [
