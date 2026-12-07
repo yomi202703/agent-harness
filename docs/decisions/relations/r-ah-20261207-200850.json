@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261207-200850",
+  "subject": "d-ah-20261207-200850",
+  "type": "constrained-by",
+  "object": "d-ah-20261207-173724",
+  "description": "The route names the section as one every Spec has, empty unless an item is found.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation narrow-path: 「## Narrow path必須にする. でも空でも許容するようにする.」; kind=owner-choice"
+}
