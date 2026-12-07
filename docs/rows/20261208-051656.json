@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-c4fa24ec24ab337a77cd3da32c529218",
+  "spec": "docs/specs/narrow-path.md",
+  "status": "done",
+  "depends_on": [],
+  "reason": "Reconciliation 2c54983d77c9a0ea4b90f5fff1680bddc858a8ea t-ah-c4fa24ec24ab337a77cd3da32c529218 DONE: Landed lane c4fa24ec-1 at judged head 2c54983d77c9a0ea4b90f5fff1680bddc858a8ea (lane c4fa24ec-1)",
+  "summary": "A narrow path for small fixes made first, apart from the large part of a work that needs a lane, after which the Spec only needs to say they were done; split off investigation lane-only, whose Spec makes no route for a small change.",
+  "summary_date": "2026-12-07",
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude",
+  "note": "Reconciliation 2c54983d77c9a0ea4b90f5fff1680bddc858a8ea t-ah-c4fa24ec24ab337a77cd3da32c529218 DONE: Landed lane c4fa24ec-1 at judged head 2c54983d77c9a0ea4b90f5fff1680bddc858a8ea (lane c4fa24ec-1)"
+}

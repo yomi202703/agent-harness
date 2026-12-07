@@ -100,6 +100,10 @@ def section_of(text: str, heading: str) -> str:
     return V.sections(text).get(heading, "")
 
 
+def has_heading(text: str, heading: str) -> bool:
+    return any(name == heading for name, _, _ in V.header_positions(text))
+
+
 def notes_section(text: str) -> str:
     """`## Execution notes` as the text holds it, or the empty string."""
     headers = V.header_positions(text)
@@ -124,13 +128,20 @@ def amended_text(root: Path, name: str, worktree: Path, path: str, given: str, c
     before = V.without_notes(current)
     if section_of(text, "Follow-ups") != section_of(before, "Follow-ups"):
         raise I.Refused("amend does not change ## Follow-ups: its items are idea rows by now")
+    # The narrow-path items landed at the adoption (docs/specs/narrow-path.md item 1).
+    narrow = has_heading(before, "Narrow path")
+    if (has_heading(text, "Narrow path") != narrow
+            or section_of(text, "Narrow path") != section_of(before, "Narrow path")):
+        raise I.Refused("amend does not change, add or remove ## Narrow path: its items landed at the adoption")
     # An earlier Spec, one without `## Verification`, keeps its headings.
     if not V.has_verification(before) and V.has_verification(text):
         raise I.Refused(f"{path} gives this Spec a `## Verification`; this Spec keeps its headings")
     # A Spec adopted in the form of the headings keeps it; one adopted before
     # that form only keeps a `## Scope`.
-    if not V.spec_form_breaks(before + "\n", name):
-        breaks = V.spec_form_breaks(text, name)
+    # One adopted before `## Narrow path` was part of the form is judged by the
+    # form without it.
+    if not V.spec_form_breaks(before + "\n", name, narrow_path_required=narrow):
+        breaks = V.spec_form_breaks(text, name, narrow_path_required=narrow)
     else:
         breaks = [] if section_of(text, "Scope") else ["## Scope is missing or empty"]
     breaks += S.missing_references(I.run_path(root, name), text)

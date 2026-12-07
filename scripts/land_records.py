@@ -19,9 +19,12 @@ they are given (docs/specs/idea-flex.md item 7);
 refused: it lands through the farm's lane PR. A branch whose diff against
 that main touches any path outside the record directories is left for the
 owner's merge, as every other PR is, except a finished lane's PR, which the farm
-merges (`harness/farm/integrate.py`), and the PR
+merges (`harness/farm/integrate.py`), the PR
 `scripts/setup_repo.py` opens of the setup files it writes, which setup merges
-itself through `merge_branch` here (docs/specs/setup.md item 3).
+itself through `merge_branch` here (docs/specs/setup.md item 3), and the PR of
+an investigation's branch `narrow/NAME`, which `harness/farm/adopt.py check`
+merges through `merge_branch` here, landing the narrow-path items of the Spec
+it adopts (docs/specs/narrow-path.md item 2).
 
   scripts/land_records.py [--root WORKTREE]
 
@@ -108,22 +111,36 @@ def land(root: Path) -> dict:
                 **({"main_not_followed": problems} if problems else {}))
 
 
-def merge_branch(root: Path, config: dict, branch: str, head: str, title: str, body: str) -> dict:
-    """Open or reuse the branch's PR and merge it through the configured route."""
+def merge_branch(root: Path, config: dict, branch: str, head: str, title: str, body: str, *,
+                 before_leaving=None, left=None) -> dict:
+    """Open or reuse the branch's PR and merge it through the configured route.
+
+    `before_leaving`, when given, is called just before the branch leaves the
+    caller: before the push, or on the local service before its PR is opened;
+    what it raises stops the landing there. `left` is called once it has left
+    (docs/specs/narrow-path.md item 2)."""
     integrate = _integrate()
     host = integrate.hosting(root, config)
     if config["service"] == "local":
+        if before_leaving:
+            before_leaving()
         pr = host.open_pr(branch, title, body, head=head)
+        if left:
+            left()
         host.merge_pr(pr["number"], head)
         return host.read_pr(pr["number"])
     # The scan reads what is pushed and the title and body sent to the host;
     # a hit stops the script before the push and before any host call.
     repo_policy.publication_scan(root, [head])
     repo_policy.scan_text(root, f"{title}\n\n{body}")
+    if before_leaving:
+        before_leaving()
     # The remote's `pushurl` is cleared for this one command: a plain push of
     # a repository `setup_repo.py` set up fails (docs/specs/git-hooks.md item 4).
     subprocess.run(["git", "-C", str(root), "-c", f"remote.{config['remote']}.pushurl=", "push", "-q",
                     config["remote"], f"{head}:refs/heads/{branch}"], check=True)
+    if left:
+        left()
     prs = host.open_prs(branch)
     pr = prs[0] if prs else host.open_pr(branch, title, body)
     # GitHub may still be computing mergeability right after the push.

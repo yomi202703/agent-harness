@@ -31,7 +31,7 @@ def investigation(tmp_path, monkeypatch):
     spec = worktree / "docs/specs/example.md"
     spec.parent.mkdir(parents=True)
     spec.write_text("# example\n\n## Aim\n\n## Scope\n\nx\n\n## Verification\n\n- Test: x\n\n## Preconditions\n\n"
-                    "## Constraints\n\n## Non-goals\n\n## Follow-ups\n")
+                    "## Narrow path\n\n## Constraints\n\n## Non-goals\n\n## Follow-ups\n")
     directory = repo / "_dev/explore/example"
     directory.mkdir(parents=True)
     status = directory / "status.json"

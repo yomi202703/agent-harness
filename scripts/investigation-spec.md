@@ -8,6 +8,8 @@
 
 ## Preconditions
 
+## Narrow path
+
 ## Constraints
 
 - The worker completes the work in the lane's worktree within the lane

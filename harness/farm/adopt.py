@@ -9,7 +9,16 @@ commands, one step each, in the repository's main checkout, and `open_lane.py`
 after them:
 
   check        refuse an adoption whose idea row is already admitted (exit 3,
-               the reason on standard output)
+               the reason on standard output); otherwise land the Spec's
+               narrow-path items on main (`narrow_path.py`,
+               docs/specs/narrow-path.md item 2): each item's script run on a
+               copy of the selected main's files, one commit per item on the
+               branch `narrow/NAME`, the common check run on them in a
+               detached worktree, and the branch merged through
+               `merge_branch` of `scripts/land_records.py`, so that the
+               steps after it go on from a main that holds the items; a
+               landing refused, before or after its branch left the step,
+               is exit 3 naming why
   worktree     make the branch `investigate/NAME` and the worktree
                `investigate-NAME` beside the main checkout from the selected
                main, and write the investigation's draft there as
@@ -46,7 +55,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(HERE))
 import investigate as I  # noqa: E402
+import narrow_path  # noqa: E402
 import investigation_states as S  # noqa: E402
 import records  # noqa: E402
 import todo_v3 as V  # noqa: E402
@@ -112,6 +123,12 @@ def check(root: Path, name: str) -> None:
     if row.get("status") != "idea":
         raise AdoptionRefused(f"{idea_row} is already admitted on investigate/{name}: "
                               f"{held.get(idea_row, {}).get('status')}")
+    try:
+        landed = narrow_path.land(root, name, status)
+    except narrow_path.Refused as exc:
+        raise AdoptionRefused(f"the narrow-path items of {name} did not land: {exc}") from exc
+    if landed:
+        print(json.dumps({"narrow_path": landed}, ensure_ascii=False))
 
 
 def make_worktree(root: Path, name: str) -> None:

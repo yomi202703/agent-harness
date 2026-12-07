@@ -12,7 +12,9 @@ made under the investigation's lock.
 
 An investigation whose review finds nothing is adopted by itself: the review's
 end, or `checking` in `escalation` for a Spec the last completed review found
-nothing in, hands the Supervisor the adoption request. The state `escalation`
+nothing in, hands the Supervisor the adoption request. The adoption lands the
+Spec's narrow-path items on main first, before the lane opens
+(docs/specs/narrow-path.md). The state `escalation`
 holds it back, as news the agent has not acted on, a linked Spec that lands
 first or a Spec that breaks the form do.
 
@@ -73,7 +75,7 @@ STATE_MEANINGS = (
      "the review",
      "the review ends, `discussing` is run, news comes for the agent, or the idea row is dropped"),
     ("adopting",
-     "The Supervisor admits the Spec and opens its lane.",
+     "The Supervisor first lands the Spec's narrow-path items on main, then admits the Spec and opens its lane.",
      "the Supervisor",
      "the lane opens, or the adoption is refused"),
     ("adopted",

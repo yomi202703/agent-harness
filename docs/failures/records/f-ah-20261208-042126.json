@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261208-042126",
+  "premise": "The work of investigation lane-only is on main when the lane of narrow-path starts, so the Authority section of harness/global/CLAUDE.md says that a session's change reaches main only through a lane.",
+  "source": "docs/specs/narrow-path.md, ## Preconditions and Scope item 4",
+  "broke": "`python3 scripts/investigate.py links --name narrow-path` printed lane-only as \"given up\" with no Spec; docs/specs/lane-only.md does not exist in the lane's worktree at 97424e10c, and `grep -n \"only through a lane\" harness/global/CLAUDE.md` finds no such sentence in the Authority section.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-08; actor=lane-worker c4fa24ec-1; model=claude-sonnet-5-5; kind=precondition; observed=2026-12-08; git=97424e10c@investigate-narrow-path; run=lane c4fa24ec-1 round 1"
+}

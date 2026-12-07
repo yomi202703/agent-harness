@@ -287,13 +287,13 @@ wait for a lane notification.
 
 ## States of an investigation
 
-An investigation is what `scripts/investigate.py start` or `spin-off` starts: one Spec and one agent in its own tab. A Spec in which a review finds nothing is adopted by itself. The agent runs `scripts/inv NAME discussed` by itself once the discussion is over, and an investigation is given up by dropping its idea row. `scripts/investigation_states.py` holds this explanation.
+An investigation is what `scripts/investigate.py start` or `spin-off` starts: one Spec and one agent in its own tab. A Spec in which a review finds nothing is adopted by itself, and the items of its `## Narrow path` land on main at its adoption, before its lane opens. The agent runs `scripts/inv NAME discussed` by itself once the discussion is over, and an investigation is given up by dropping its idea row. `scripts/investigation_states.py` holds this explanation.
 
 | state | what it means | who acts | what ends it |
 | --- | --- | --- | --- |
 | `discussing` | The Spec is discussed and worked on in the tab, and nothing is adopted. An investigation starts here, and returns here when a review ends without starting the adoption, when the adoption is refused, when `discussing` is run, and when news comes for the agent. | the agent and the owner | `discussed` is run, which starts a review or, for a Spec the last completed review found nothing in as it stands, the adoption, or prints what stands in the way; or the idea row is dropped |
 | `discussed` | A review reads the Spec. When it finds nothing in the Spec as it stands, the adoption starts by itself, unless something else stands in its way, such as a linked Spec that lands first; a message then tells the agent what it is. | the review | the review ends, `discussing` is run, news comes for the agent, or the idea row is dropped |
-| `adopting` | The Supervisor admits the Spec and opens its lane. | the Supervisor | the lane opens, or the adoption is refused |
+| `adopting` | The Supervisor first lands the Spec's narrow-path items on main, then admits the Spec and opens its lane. | the Supervisor | the lane opens, or the adoption is refused |
 | `adopted` | The lane is open. The Spec changes only through `amend`, and the agent is the lane's kept agent. | the lane | the lane closes |
 | `ended` | The lane has closed, or, in one of the states before `adopted`, the investigation was given up or its idea row dropped. | nobody | nothing; a new investigation starts with the owner's `/investigate` |
 
