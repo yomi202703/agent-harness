@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-162855",
+  "question": "How is the adopted docs/specs/ops-skills.md changed while lane 114707-1 works it?",
+  "choice": "Amend docs/specs/ops-skills.md on the owner's words 「Add it to item 6 (Recommended)」; the amended text has SHA-256 b890e8e8392797e281e25b877e6df84083ad00180cc6f5ca803d5e3eb3c196b4.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's agreement.",
+  "retrigger": "The owner changes the adopted purpose or requirements again.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-12-07; actor=owner; model=UNKNOWN; basis=Add it to item 6 (Recommended); note=amendment of investigation ops-skills during lane 114707-1; kind=spec"
+}

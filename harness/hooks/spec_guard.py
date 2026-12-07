@@ -179,7 +179,7 @@ def spec_of(main: Path):
 
 def patch_paths(patch: str) -> list[str]:
     """Each path a patch of Codex's `apply_patch` adds, updates, deletes or
-    moves to, as written. As Codex 0.174.0 reads it (codex-ops manual §13): a
+    moves to, as written. As Codex 0.174.0 reads it (harness/workers/reference/codex-manual.md §13): a
     header stands whatever space is around its line, except inside an update,
     where a line that begins with a space is content."""
     paths, updating = [], False

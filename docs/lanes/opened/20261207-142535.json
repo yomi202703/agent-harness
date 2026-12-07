@@ -1,0 +1,11 @@
+{
+  "lane": "114707-1",
+  "worktree": "~/harness/investigate-ops-skills",
+  "contract": "contracts/114707-1.toml",
+  "contract_sha256": "3fc48fb5ddabe5a612372ea8ba090681f51f0de322d496d284349e3359c6aedb",
+  "base_commit": "10920e8cb9178bedea2b926310d43a8f07edb862",
+  "opened_at": "2026-12-07T05:25:34Z",
+  "row_id": "t-ah-20261205-114707",
+  "spec": "docs/specs/ops-skills.md",
+  "admitted": "2845ceacd6bee4488b38a9724a9f4f276d104016"
+}

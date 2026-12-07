@@ -30,11 +30,9 @@ ROOT = Path(__file__).resolve().parents[1]
 # The owner removed work-report on 2026-11-03, and added and removed fix-pr on 2026-11-10.
 # docs/specs/keep-investigate.md removed adopt: the adoption is a state, which
 # docs/specs/auto-adopt.md has a review that finds nothing start by itself.
-# explainer was added by docs/specs/explainer-skill.md, claude-ops by docs/specs/ops-clients.md.
 # herdr-ops and leak-check became harness parts on 2026-11-12 (docs/specs/skill-to-harness.md).
 SPEC_SKILLS = (
-    "chatgpt-app", "claude-ops", "codex-ops", "explainer",
-    "investigate", "opencode-ops", "xlsx-router",
+    "chatgpt-app", "investigate", "xlsx-router",
 )
 EXCLUDED = {"grill", "grill-run"}
 

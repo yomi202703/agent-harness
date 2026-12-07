@@ -37,15 +37,15 @@ UI_OWNED_SETTINGS_KEYS = frozenset(
 # line here would erase the merged tree rather than add to it.
 HOOKS_SETTINGS_KEY = "hooks"
 ENV_REFERENCE = re.compile(r"\{env:([A-Za-z_][A-Za-z0-9_]*)\}")
-# A claude agent's model tier maps onto codex-ops' one pin, read from its
+# A claude agent's model tier maps onto the Codex client's one pin, read from its
 # client rather than restated here: a copy of the pair drifted to a model the
 # catalogue no longer lists. Both tiers get the same pair because the owner
 # settled one model and one effort for codex exec dispatches
 # (d-ah-20261119-175814; d-ah-20261119-181603; d-ah-20261203-003916 takes the
 # workflow roles off the pin; d-ah-20261203-135445, partly superseded
 # by d-ah-20261203-224914, leaves four).
-sys.path.insert(0, str(ROOT / "skills" / "codex-ops" / "scripts"))
-import client as codex_client  # noqa: E402
+sys.path.insert(0, str(ROOT / "harness" / "workers" / "scripts"))
+import codex_client  # noqa: E402
 
 MODEL_MAP = {
     "sonnet": (codex_client.MODEL, codex_client.EFFORT),

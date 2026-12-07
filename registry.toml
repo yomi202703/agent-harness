@@ -21,24 +21,6 @@ enabled = true
 source = "skills/chatgpt-app"
 enabled = true
 
-[skills.codex-ops]
-source = "skills/codex-ops"
-enabled = true
-
-[skills.opencode-ops]
-source = "skills/opencode-ops"
-enabled = true
-
-[skills.claude-ops]
-source = "skills/claude-ops"
-enabled = true
-
-[skills.explainer]
-source = "skills/explainer"
-enabled = true
-requires = ["codex-ops", "opencode-ops", "claude-ops"]
-
 [skills.investigate]
 source = "skills/investigate"
 enabled = true
-requires = ["codex-ops"]

@@ -221,7 +221,6 @@ uv tool install vulture
 uv tool install deadcode
 uv tool install ruff
 npm install -g knip
-colima start
 skills/xlsx-router/scripts/setup_converter.sh
 python3 scripts/harnessctl.py probe --check-binaries
 ```
@@ -397,7 +396,7 @@ and `com.ivymee.explore-sweep` and removes their plist files from
 
 It also runs the model job at start and then every hour (`models_seconds`, 3600),
 one pass at a time (docs/specs/model-choice.md item 6): it runs `claude update`
-and codex-ops' `update_codex()`, reads what each provider offers, checks every
+and the Codex client's `update_codex()`, reads what each provider offers, checks every
 role's choice of `harness/config/models.toml` on its checkout's local `main`,
 and tries each offered provider, version, model and effort it has not tried. A
 failed command, an unreadable list, a choice not offered and a try whose record

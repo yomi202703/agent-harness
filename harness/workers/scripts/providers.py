@@ -489,8 +489,8 @@ def judge_codex_try(stdout: str, rollout: list, model: str, effort: str) -> dict
 
 
 def try_codex(model: str, effort: str) -> dict:
-    """One `codex exec --json` turn on the choice, under codex-ops' prompt-only
-    call's directories, `-m` and the effort as chosen, standard speed."""
+    """One `codex exec --json` turn on the choice, under the Codex client's
+    prompt-only call's directories, `-m` and the effort as chosen, standard speed."""
     try:
         run, rollout = cx.prompt_chosen(TRY_PROMPT, model=model, effort=effort)
     except cx.CodexOpsError as exc:
@@ -536,7 +536,7 @@ def codex_worker_args(model: str, effort: str, *, profile: str = "lane", investi
 # ---- the guard on a Codex investigate agent's writes -------------------------
 
 SPEC_GUARD = ROOT / "harness/hooks/spec_guard.py"
-# Codex 0.174.0 names a shell call `Bash` and a patch `apply_patch` (codex-ops manual §13).
+# Codex 0.174.0 names a shell call `Bash` and a patch `apply_patch` (harness/workers/reference/codex-manual.md §13).
 SPEC_GUARD_MATCHER = "^(Bash|apply_patch)$"
 SPEC_GUARD_TIMEOUT_S = 5
 
