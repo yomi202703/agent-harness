@@ -1,0 +1,15 @@
+{
+  "id": "d-ah-20261207-173724",
+  "question": "Is there a route by which a small fix found in an investigation reaches main without a lane, and if so what carries it there?",
+  "choice": "Yes, the narrow path. An investigation's Spec has a `## Narrow path` section, empty unless the investigation finds a part better made as a small fix apart from the lane. For each such item the investigate agent writes a script that only edits files, under that investigation's exploration directory. One common command, the same for every item, runs that script on a fresh checkout of the repository's main, refuses unless the repository's own configured common check passes on the result, the change touches no path an open lane owns and no path under `contracts/`, `docs/specs/` or the record directories, and then opens the PR and merges it by the route the record scripts land by, with no agent taking part from the script's run to the merge. No bound on the size of the change is set; whether a fix is small is judged in the investigation.",
+  "rejected": [
+    "a light lane (one writer, the common check, no fixing reviewer or lane tests) - the owner wants the steps other than writing the script to be common and to run without any agent taking part, as records land",
+    "the investigate agent makes the change in a clone and the owner commits and opens the PR, as was done once for agent-texts - every landing would need the owner's hand",
+    "a separate agent started to make only that item - the owner chose a script the investigate agent writes and a common command runs",
+    "execute an item once a review finds nothing on its lines - the section is filled as need arises in the talk with the owner, not gated by a review, and the review reads no code"
+  ],
+  "unknown-then": "Whether a fix judged small in the talk and passing the repository's common check still breaks main or a lane later, as non-lane PRs #47, #62 and #128 did before.",
+  "retrigger": "A narrow-path landing breaks main or an open lane, or a Spec's narrow-path item turns out to need a lane.",
+  "confirmation": "UNKNOWN: the narrow-path command does not exist until the work of investigation narrow-path lands; no command reads it before then.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation narrow-path: 「普通のinvestigatelaneです。そしてその中で,細道を設けます。」, 「それ専用のスクリプトをinvestigateが書き実行されるみたいな。後者でいいかもな。」, 「docsとかみたいにautomergeされる感じの方が良い気がする」, 「使うスクリプト作成以外の部分は毎回共通で良さそう…実行,スクリプト、そしてpr前チェック、mergeまで一貫してagentが何も関わらずに…docsとかと同じpr手法が良い」, 「a」 to the checks with 「そのrepoで設定されているものを使うべき」, 「q3 a」; kind=owner-choice"
+}

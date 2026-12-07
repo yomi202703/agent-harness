@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261205-145730",
+  "relation": true,
   "question": "May a change a main session makes reach main by any route other than a lane: a commit the session makes itself, a branch it pushes, or a PR it opens outside a lane?",
   "choice": "No. A main session's change to a repository reaches main only through a lane. A main session commits nothing and pushes nothing itself, in the main worktree or in any linked worktree; it opens no PR outside a lane; and no lighter route lets a change of a few lines skip the lane. The records the harness scripts commit and land (new_decision.py, todo_v3.py, records.py carry, land_records.py) and a lane's own PR stay as they are.",
   "rejected": [
