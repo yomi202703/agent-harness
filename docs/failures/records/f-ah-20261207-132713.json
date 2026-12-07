@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261207-132713",
+  "premise": "A common pre-commit in agent-harness refuses a commit that adds a path the common ignore block matches, beside the publication scan, so the received-by-date Spec's Scope item 2 and the session's report to the owner could name both.",
+  "source": "received-by-date Spec draft, Scope item 2, and the investigate session's report to the owner of 2026-12-07 after review 4",
+  "broke": "On 2026-12-07, while settling review 5, a search for every reader of harness/global/gitignore.common found only scripts/repo_policy.py's publication_scan (plus setup and the shape check), and that module's docstring says it installs no git hook and judges no commit when it is made.",
+  "decision": "NONE",
+  "provenance": "date=2026-12-07; actor=claude-opus-5-5; model=claude-opus-5-5; kind=own-report; observed=2026-12-07; git=9ffb352ad; run=grep -rn common_ignored scripts harness"
+}
