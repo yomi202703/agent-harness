@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-73e70a20bfb863f47822ef14d833721b",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-e970b418401dfa62787364da26bdc6b4",
+  "summary": "From docs/specs/lane-only.md: Once the work of lane-only is on main, run harness/farm/row_material.py leftovers --repo on the agent-harness main checkout, first with --dry-run and then without it, against GitHub, and report to the owner what it removed and what it kept with each reason.",
+  "summary_date": "2026-12-05"
+}

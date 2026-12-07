@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-9e473665c2dc0d33821bdbd688b4b795",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-e970b418401dfa62787364da26bdc6b4",
+  "summary": "From docs/specs/lane-only.md: Make an idea row for letting a session run harness/farm/row_material.py closed-lanes for real without the owner's word: keep two runs from running at once, and check before each removal that no process still uses what it removes.",
+  "summary_date": "2026-12-07"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-bc46ccdae1a4f9984ee86cafe13b21f6",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-e970b418401dfa62787364da26bdc6b4",
+  "summary": "From docs/specs/lane-only.md: Once the work of lane-only is on main, confirm in agent-harness with real sessions that a new Claude main session and a new investigate agent are refused git commit and git branch in the main checkout and in a linked worktree, and that the next lane's Claude or Codex writer commits in its own worktree, and report the result to the owner.",
+  "summary_date": "2026-12-05"
+}
