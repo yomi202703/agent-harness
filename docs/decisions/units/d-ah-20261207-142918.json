@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-142918",
+  "question": "Where does what a lane or other worktree produces land, given that outputs/ is drawn in the main checkout and the default list of names linked into a worktree holds /data/, .env, .secrets, .venv and node_modules but not outputs?",
+  "choice": "The default list in harness/workers/scripts/_worktree.py gains /outputs/, so a worktree of a repository without its own .worktree-links gets the main checkout's outputs/ linked and what the work produces there lands in the main checkout's outputs/, kept when the worktree is removed.",
+  "rejected": [
+    "leaving outputs/ per worktree - a deliverable built in a lane lands in that worktree's own ignored outputs/ and is lost when the worktree is removed"
+  ],
+  "unknown-then": "Whether two lanes writing into the shared outputs/ at once will collide on a name.",
+  "retrigger": "Two lanes overwrite each other's product in the shared outputs/.",
+  "confirmation": "UNKNOWN: the default list is changed by the work of investigation received-by-date, which has not landed when this is recorded.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=the owner's answer A of 2026-12-07 in investigation received-by-date to review 12's doubt that lane products never reach the main checkout's outputs/; kind=design"
+}

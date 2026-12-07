@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261207-142919",
+  "subject": "d-ah-20261207-142918",
+  "type": "constrained-by",
+  "object": "d-ah-20261207-121732",
+  "description": "outputs/ holds what the work produces, so what lanes produce goes to the one outputs/ of the main checkout.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=the owner's answer A of 2026-12-07 in investigation received-by-date to review 12's doubt that lane products never reach the main checkout's outputs/; kind=design"
+}
