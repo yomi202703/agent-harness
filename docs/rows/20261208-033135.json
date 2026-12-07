@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-ce472df309171b4c29a6d717b1289b74",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-bcf3cf648fb6fd3578896ce0cfdfb1f7",
+  "summary": "From docs/specs/ops-skills.md: After this work lands on main, delete the file ~/.local/state/codex-ops/admitted.json.",
+  "summary_date": "2026-12-05"
+}
