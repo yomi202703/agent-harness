@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261207-114520",
+  "relation": true,
   "question": "What does the Spec of investigation spec-drift hold besides the two changes to check.md, after ten reviews in a row raised its surrounding text?",
   "choice": "Only what the work needs. The Aim's sign is that no failure record after the landing says what f-ah-20261205-154701 says; Scope holds the two changes and the fact that check.md is the only such `.md`; Verification holds the two tests, the second allowing the tests the work adds and their evidence lines; Non-goals hold one item, that changes to main outside a Spec are neither recorded nor restricted and whether what an adopted Spec's work made is still there is left to the lanes and their tests. The Non-goals on what the review reads, whom it asks, admitted Specs, judging presence and watching the reviews go, and so does the statement that the rest of check.md and the checklist stay.",
   "rejected": [

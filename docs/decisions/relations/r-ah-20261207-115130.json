@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261207-115130",
+  "subject": "d-ah-20261207-115129",
+  "type": "supersedes",
+  "object": "d-ah-20261207-114520",
+  "description": "the Non-goal that changes outside a Spec are neither recorded nor restricted goes; the rest stands",
+  "extent": "partial",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation spec-drift 「Q1〜Q3すべてOK」 after review 11 in a row; note=measured on main 2026-12-07 with claude-opus-5-5 high, no draft given: the deleted test raised in 1 of 3 reviews; kind=owner-choice"
+}
