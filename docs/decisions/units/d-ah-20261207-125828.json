@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261207-125828",
+  "relation": true,
   "question": "When and where is a repository's data/ layout checked, given that data/ is gitignored, is linked from the main checkout into every lane's worktree, and changes only when new material from people is placed?",
   "choice": "The main session, the one that places material in data/, runs scripts/check_repo_shape.py --root on the repository right after writing into its data/; the global shape tree states this. The check applies the data/ layout rules in a main checkout only, never in a linked worktree, so a stray in a main checkout's data/ turns no lane red. Nothing watches data/ and no repository's .agent-harness-check runs the check for data/.",
   "rejected": [
