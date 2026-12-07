@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261207-133314",
+  "subject": "d-ah-20261207-133314",
+  "type": "supersedes",
+  "object": "d-ah-20261207-124353",
+  "description": "the finding sentence counts what an adopted Spec agreed and no adopted Spec listed before it has changed, in place of what holds of what the adopted Specs agreed; the bound of the Aim's sign stands",
+  "extent": "partial",
+  "provenance": "date=2026-12-07; actor=agent; model=claude-opus-5-5; basis=reviews of investigation spec-drift raised the B7 phrase's two readings five times and the single \"other Spec\" three times; note=measured 2026-12-07 with claude-opus-5-5 high, no draft given, three reviews per case: B6 the deleted test raised 0 of 3, the stdin reversal named 3 of 3, the revived copy named 3 of 3, as B7; kind=agent-inference"
+}

@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261207-124353",
+  "relation": true,
   "question": "Which agreements does the finding sentence of check.md count after spec-drift, given that reviews read \"what an adopted Spec agreed\" four times in a row as also counting agreements a later adopted Spec replaced?",
   "choice": "What holds of them: the sentence reads \"the work the Spec under review sets out breaks what holds of what the adopted Specs agreed and the Spec does not say that this changes\". The Aim's sign is also bounded: it is read once ten investigation reviews have started after the landing.",
   "rejected": [
