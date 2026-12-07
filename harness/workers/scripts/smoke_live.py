@@ -24,7 +24,7 @@ then closed with `worktrees.py close --discard`, which is part of the stage. `pi
 whole smoke with `pin_failed` rather than failing one run.
 
 spawn.py starts no worker on a CLI default, so a `--model` or `--effort` not
-given is filled in: on Codex from codex-ops' pin, since a smoke is none of the
+given is filled in: on Codex from the Codex client's pin, since a smoke is none of the
 four workflow roles, and on Claude from the `writer` choice of models.toml while
 that names Claude.
 """

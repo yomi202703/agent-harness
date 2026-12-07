@@ -31,7 +31,7 @@ import unicodedata
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as C  # noqa: E402
 import _worker_failure as F  # noqa: E402
-import codex_client  # noqa: E402  scripts/codex_client.py -> ../../codex-ops/scripts/client.py
+import codex_client  # noqa: E402
 import providers  # noqa: E402
 
 # Every provider of the provider table takes its first prompt on its command line.

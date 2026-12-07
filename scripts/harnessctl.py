@@ -38,10 +38,10 @@ MIN_CODEX_VERSION = (0, 144, 4)
 # Commands this repository's own code runs; `probe --check-binaries` reports
 # each one that is not on PATH (docs/specs/fold-repos.md).
 REQUIRED_COMMANDS = (
-    "herdr", "claude", "codex", "git", "gh", "node", "npm", "opencode",
-    "pdftoppm", "drawio", "docker", "python3",
+    "herdr", "claude", "codex", "git", "gh", "node", "npm",
+    "pdftoppm", "python3",
 )
-# Where xlsx_visual.py and build_docs.py look for soffice when it is not on PATH.
+# Where xlsx_visual.py looks for soffice when it is not on PATH.
 SOFFICE_APP = Path("/Applications/LibreOffice.app/Contents/MacOS/soffice")
 ENV_REFERENCE = re.compile(r"\{env:([A-Za-z_][A-Za-z0-9_]*)\}")
 # The mark harness/git-guard/git judges by. Its one declaration is the [env]

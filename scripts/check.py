@@ -88,9 +88,9 @@ def route_commands() -> list[list[str]]:
         # repository's own `tests/` and no skill's suite, so a change
         # committed inside skills/chatgpt-app broke a dependent skill's test
         # and the route reported green. One process per
-        # suite, not one pytest over all of them: codex-ops and chatgpt-app
-        # both hold a `tests/test_client.py` importing `client`, and one
-        # process would resolve the name once.
+        # suite, not one pytest over all of them: skills may hold
+        # tests and modules of the same name, and one process would resolve
+        # a name once.
         *([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
            str(suite.relative_to(ROOT))] for suite in skill_test_suites()),
     ]

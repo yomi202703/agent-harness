@@ -1,7 +1,7 @@
 """Agent argv builders imported by spawn.py. Not a CLI.
 
-Codex argv comes from codex-ops (codex_client.tui_args), with the model and
-effort of the role's choice in place of codex-ops' pin.
+Codex argv comes from the Codex client (codex_client.tui_args), with the model
+and effort of the role's choice in place of the client's pin.
 Claude gets the settings every Claude role carries (docs/specs/model-choice.md
 item 1), the worker settings of docs/specs/escalation.md item 7 for a lane
 worker, and `--model` and `--effort` as chosen.
@@ -10,13 +10,13 @@ from __future__ import annotations
 
 import json
 
-import codex_client  # scripts/codex_client.py -> ../../codex-ops/scripts/client.py
+import codex_client
 
 CodexOpsError = codex_client.CodexOpsError
 
 
 def codex_args(model: str, effort: str) -> list[str]:
-    # codex-ops builds the argv; the role's choice takes the place of its pin
+    # the Codex client builds the argv; the role's choice takes the place of its pin
     # (docs/specs/model-choice.md item 3). Both refusals, and the binary's,
     # are CodexOpsError.
     return codex_client.tui_args(choice={"model": model, "effort": effort})

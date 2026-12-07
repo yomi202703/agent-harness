@@ -2,7 +2,7 @@
 try each role's choice (docs/specs/model-choice.md item 6).
 
 One pass: read `claude --version` and `codex --version`, run `claude update`
-and codex-ops' `update_codex()`, read both versions again, read each
+and the Codex client's `update_codex()`, read both versions again, read each
 provider's list of models and efforts (providers.py `read-list`), check every
 role's choice of `harness/config/models.toml` as committed on the local main of
 this checkout against it, and try each choice that has no record under the

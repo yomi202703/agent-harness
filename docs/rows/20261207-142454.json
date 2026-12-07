@@ -1,0 +1,11 @@
+{
+  "id": "t-ah-20261205-114707",
+  "spec": "docs/specs/ops-skills.md",
+  "status": "open",
+  "depends_on": [],
+  "reason": "",
+  "summary": "End the ops skills (codex-ops, claude-ops, opencode-ops) as skills and move what is still used of them out of skills/ in one go. The owner's words, 2026-12-05: 「じゃあごっそり移行してこのops系のskill廃止まで進むか。」. The harness uses the client of codex-ops to launch, update and call Codex; the clients of claude-ops and opencode-ops are used only by explainer's judge.",
+  "summary_date": "2026-12-05",
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude"
+}

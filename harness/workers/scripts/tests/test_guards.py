@@ -395,7 +395,7 @@ def test_a_later_text_to_a_submitted_launch_is_sent_once_the_launch_is_confirmed
 
 @pytest.mark.parametrize('kind', ['claude', 'codex'])
 def test_a_live_smoke_given_no_model_names_one_to_spawn(monkeypatch, tmp_path, kind):
-    """The default smoke ended at spawn.py's choice_missing; a Codex one runs on codex-ops' pin."""
+    """The default smoke ended at spawn.py's choice_missing; a Codex one runs on the Codex client's pin."""
     monkeypatch.setenv('HERDR_OPS_LIVE', '1')
     monkeypatch.setattr(spawn.flags.codex_client, 'check_version', lambda *a, **k: '1.2.3')
     monkeypatch.setattr(spawn.providers, 'committed_choice', lambda role, root=None: dict(ROLE_CHOICE))

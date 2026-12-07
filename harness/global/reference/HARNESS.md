@@ -102,7 +102,6 @@ uv tool install vulture
 uv tool install deadcode
 uv tool install ruff
 npm install -g knip
-colima start                                           # docker's engine
 skills/xlsx-router/scripts/setup_converter.sh          # builds the xlsx converter
 
 python3 scripts/harnessctl.py probe --check-binaries   # what is missing

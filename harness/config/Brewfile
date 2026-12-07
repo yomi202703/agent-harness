@@ -11,19 +11,12 @@ brew "herdr"
 brew "gh"
 # The xlsx-router converter (node, npm)
 brew "node"
-# skills/opencode-ops, skills/explainer
-brew "opencode"
-# pdftoppm: skills/explainer, skills/xlsx-router/scripts/xlsx_visual.py
+# pdftoppm: skills/xlsx-router/scripts/xlsx_visual.py
 brew "poppler"
 # python3 for every script; uv installs vulture, deadcode and ruff
 brew "python"
 brew "uv"
-# skills/explainer/scripts/workspace.py runs structurizr/structurizr; colima runs the engine
-brew "docker"
-brew "colima"
 
 cask "codex"
-# skills/explainer/scripts/drawio_figs.py
-cask "drawio"
-# soffice: skills/xlsx-router/scripts/xlsx_visual.py, skills/explainer/scripts/build_docs.py
+# soffice: skills/xlsx-router/scripts/xlsx_visual.py
 cask "libreoffice"

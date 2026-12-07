@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261207-144057",
+  "premise": "Scope item 6 of docs/specs/ops-skills.md lists every line of the moved Codex client files that changes, so the moved manual keeps every other line, while Scope item 8 allows no tracked file outside its exclusions to name codex-ops.",
+  "source": "docs/specs/ops-skills.md Scope items 6 and 8",
+  "broke": "Reading the moved harness/workers/reference/codex-manual.md against item 8, line 173 names the skill codex-ops (\"codex-ops and herdr-ops among them\"), a line item 6 does not list; keeping it fails the item 8 search and changing it differs from item 6's list. The line was reworded to name no skill.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-07; actor=worker w-114707-1-r1; model=claude-sonnet-5-5; kind=spec-premise; observed=2026-12-07; git=facb973fb@investigate-ops-skills; run=ops-skills lane 114707-1 round 1"
+}

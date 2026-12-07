@@ -236,7 +236,7 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
         except providers.ChoiceRefused as exc:
             C.emit_error(VERB, exc.code, str(exc), exit_code=2)
         except flags.CodexOpsError as exc:
-            # codex-ops refused the dispatch (an untested binary or no binary).
+            # the Codex client refused the dispatch (an untested binary or no binary).
             # A refusal, not a crash: nothing is created yet.
             C.emit_error(VERB, "codex_refused", str(exc), exit_code=2)
     elif args.kind in providers.PROVIDERS:
