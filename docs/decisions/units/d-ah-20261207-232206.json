@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-232206",
+  "question": "After the review was cut to Correct, Consistent and Factual and SPEC_RULES removed, what of the narrow-path Spec's item on SPEC_RULES, its open review findings and its Constraints?",
+  "choice": "The item that described `## Narrow path` in SPEC_RULES is dropped and no other text takes it up; the investigate agent meets the section through the template's empty heading and the form check's messages. Of the open findings, a local branch stands only with an open PR, and a test that an empty section changes nothing at the adoption is added; the idea row is not held from its check through the merge, written as a Non-goal; a moved main is not given a test. The Constraints keep the template's three items, the other two being put back when the Spec is rendered.",
+  "rejected": [
+    "put the description of the section into the start brief - the owner cut the brief's Spec-writing sections the same day"
+  ],
+  "unknown-then": "Whether an investigate agent writes narrow-path items without being told what the section is for.",
+  "retrigger": "An investigation that has a fix fit for the narrow path leaves the section empty, or writes an item that does not fit it.",
+  "confirmation": "UNKNOWN: the section does not exist until the work of investigation narrow-path lands.",
+  "provenance": "date=2026-12-07; actor=session; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation narrow-path, after commit b08d46ded: 「任せる」; kind=session-default"
+}
