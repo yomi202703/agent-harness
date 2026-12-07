@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-0a4c239632a782ed1fbe8539b4fe8e2b",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/lane-only.md: Once the work of lane-only is on main, run scripts/setup_repo.py again on agent-harness, and confirm that its .git/config gives its origin remote the pushurl setup_repo.py sets so that a plain git push fails, and, through the GitHub API, that its GitHub repository allows merge commits only and deletes a merged PR's head branch.",
+  "summary_date": "2026-12-07"
+}
