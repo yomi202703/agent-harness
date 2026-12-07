@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261207-204259",
+  "question": "Is a narrow-path item's script reviewed, and is a script changed after the review stopped?",
+  "choice": "Neither. The script is a disposable means to the item's `change`; the review judges the item by its `change` and `reason` in the Spec and is not given the script, and a script changed after the review is not stopped. The step refuses only a `script` that names no regular file under the investigation's own exploration directory.",
+  "rejected": [
+    "write the script in the Spec as a code block so the review reads it and its hash pins it - the owner holds the script disposable",
+    "give the review the script files and fold them into its hash - the owner holds the script disposable"
+  ],
+  "unknown-then": "Whether a script ever makes a change other than its item's `change` says.",
+  "retrigger": "A narrow-path landing changes something its item's `change` does not say.",
+  "confirmation": "UNKNOWN: the landing in `check` does not exist until the work of investigation narrow-path lands.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation narrow-path, to the review finding that the review never sees the scripts: 「いや使い捨てのスクリプトであっていいんじゃないの」; kind=owner-choice"
+}
