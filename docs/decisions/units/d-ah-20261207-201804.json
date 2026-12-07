@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261207-201804",
+  "relation": true,
   "question": "Is it tested before landing that the shape check of investigation received-by-date passes in a lane or investigation worktree into which link_untracked links the main checkout's data/?",
   "choice": "No. The Spec adds no such test and puts it among its Non-goals; whether the check passes in such a worktree is seen in use after landing, as a follow-up of the investigation.",
   "rejected": [

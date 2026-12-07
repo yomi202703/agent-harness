@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261207-232045",
+  "question": "Is the shape check of investigation received-by-date measured before landing in a worktree into which the main checkout's data/ is linked?",
+  "choice": "Yes, in the lane's own worktree of agent-harness, which the farm already links the laid-out main checkout's data/ into: the lane's check, with and without --data, passes there. No test makes such a worktree, and no follow-up waits for one after landing.",
+  "rejected": [
+    "leaving it to a follow-up after landing - a review showed the lane's own worktree already has that form, so the measurement can be taken now, as the Constraint requires; the owner said to address it",
+    "a test that makes a worktree with link_untracked - not needed once the lane's own worktree is measured"
+  ],
+  "unknown-then": "Whether the lane's worktree links data/ in the same form as every later lane and investigation worktree.",
+  "retrigger": "A lane or investigation worktree fails the common check after landing because of data/ entries linked from the main checkout.",
+  "confirmation": "UNKNOWN: written into the Spec of investigation received-by-date, which has not landed when this is recorded.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=the owner's words of 2026-12-07 in investigation received-by-date: 「対応して」 to the review finding that the follow-up left for later a measurement the lane can take now; kind=scope"
+}
