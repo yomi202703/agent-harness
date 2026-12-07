@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261207-130034",
+  "question": "Does the bare review of an investigation keep its doubting reviews, the part \"Doubting the premises\" of harness/barecheck/reference/check.md that harness/barecheck/scripts/bare.py adds to some reviews' prompts, and if not, which work removes them?",
+  "choice": "They are not needed. Their removal belongs to investigation agent-texts, which already removes the steps that told the agent how to settle a doubt; the owner takes it to that investigation's tab. spec-drift does not remove them, and its first Verification test builds the prompt for whichever kinds of review the build on the lane's main makes.",
+  "rejected": [
+    "remove them in spec-drift - spec-drift changes only how the review reads adopted Specs; agent-texts already handles what the agent does with review findings",
+    "measure the new check.md wording in doubting reviews first - the doubting reviews go"
+  ],
+  "unknown-then": "Whether reviews without doubts still raise what a doubt raised and was worth raising, such as a Spec whose aim needs a much smaller work.",
+  "retrigger": "After the doubting reviews are gone, a lane carries out a Spec whose premise did not hold and that a doubt would have questioned.",
+  "confirmation": "UNKNOWN until the work of investigation agent-texts lands; then `grep -c \"Doubting the premises\" harness/barecheck/reference/check.md` prints 0",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation spec-drift 「doubtなんて必要ないんだけどな。」, 「あら？agenttextで結構扱っているはずだが」, then 「a」 to adding the removal to agent-texts, after review 20 in a row of spec-drift; kind=owner-choice"
+}
