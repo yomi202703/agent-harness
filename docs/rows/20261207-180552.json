@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-8ccd26115d0985329924ad1929c17437",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/received-by-date.md: After received-by-date lands, run ~/harness/agent-harness/scripts/check_repo_shape.py --data --root on agent-harness's main checkout and see that it prints REPO-SHAPE-OK 1 and exits 0; if it does not, file that as a failure.",
+  "summary_date": "2026-12-07"
+}
