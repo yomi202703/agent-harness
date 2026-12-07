@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-132555",
+  "question": "What does the main session run right after placing material in a repository's data/, given that scripts/check_repo_shape.py --root checks the whole repository shape and on 2026-12-07 exited 1 on agent-harness (a retired plan directory still present), ivy (one docs/ path) and MSprimary (three docs/ paths) for reasons unrelated to data/?",
+  "choice": "scripts/check_repo_shape.py gains a `--data` option that, with --root or --roots, applies only the data/ and outputs/ rules (their required entries, the layout of data/, ignoring and tracking); the main session runs `scripts/check_repo_shape.py --root PATH --data` right after writing into a repository's data/, so its exit status speaks of the placement alone. The full check without the option is unchanged.",
+  "rejected": [
+    "the full check right after placing - unrelated drift in the repository's shape turns every placement red, so its exit status says nothing about the placement and the session learns to ignore it"
+  ],
+  "unknown-then": "Whether repositories whose full shape check fails will be brought back to passing by other work.",
+  "retrigger": "A placement passes the data-only check while the full check reports something the placement itself caused outside data/ and outputs/.",
+  "confirmation": "UNKNOWN: the option is built by the work of investigation received-by-date, which has not landed when this is recorded.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=the owner's answer of 2026-12-07 in investigation received-by-date to review 5's doubt that the whole-repository check gives no signal about a placement; kind=design"
+}

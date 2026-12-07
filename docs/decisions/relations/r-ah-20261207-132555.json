@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261207-132555",
+  "subject": "d-ah-20261207-132555",
+  "type": "supersedes",
+  "object": "d-ah-20261207-125828",
+  "description": "The command run right after placing is the shape check with --data, which reads only the data/ and outputs/ rules, in place of the full check.",
+  "extent": "partial",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=the owner's answer of 2026-12-07 in investigation received-by-date to review 5's doubt that the whole-repository check gives no signal about a placement; kind=design"
+}
