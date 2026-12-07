@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261207-173725",
+  "subject": "d-ah-20261207-173724",
+  "type": "supersedes",
+  "object": "d-ah-20261205-145730",
+  "description": "A small fix an investigation puts in its Spec's narrow-path section reaches main by a common command and the record scripts' PR route, without a lane.",
+  "extent": "partial",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation narrow-path: 「普通のinvestigatelaneです。そしてその中で,細道を設けます。」, 「それ専用のスクリプトをinvestigateが書き実行されるみたいな。後者でいいかもな。」, 「docsとかみたいにautomergeされる感じの方が良い気がする」, 「使うスクリプト作成以外の部分は毎回共通で良さそう…実行,スクリプト、そしてpr前チェック、mergeまで一貫してagentが何も関わらずに…docsとかと同じpr手法が良い」, 「a」 to the checks with 「そのrepoで設定されているものを使うべき」, 「q3 a」; kind=owner-choice"
+}
