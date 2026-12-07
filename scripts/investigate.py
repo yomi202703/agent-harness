@@ -25,19 +25,19 @@ investigations of one repository, and `links --name NAME` prints the linked ones
 with where each Spec stands (scripts/investigation_links.py,
 docs/specs/spec-link.md).
 
-The agent, or a main session, runs `state --name NAME STATE` with `escalation`,
-`checking` or `stopped [--summary TEXT]`. `scripts/investigation_states.py` holds
-what each does and what each of the states `escalation`, `checking`, `adopting`,
-`adopted` and `ended` means (docs/specs/auto-adopt.md): a Spec in which a review
-finds nothing is adopted by itself, by the review's end or by `checking`, and the
-opening of the lane follows; `escalation` holds it back.
+The agent, or a main session, runs `state --name NAME STATE` with `discussing`
+or `discussed` (`scripts/inv NAME discussing|discussed`), which status.json
+records as `escalation` and `checking`. `scripts/investigation_states.py` holds
+what each does and what each of the states `discussing`, `discussed`,
+`adopting`, `adopted` and `ended` means (docs/specs/agent-texts.md): a Spec in
+which a review finds nothing is adopted by itself, by the review's end or by
+`discussed`, and the opening of the lane follows.
 `bare` runs one review of the current Spec in a fresh session, outside the
 checkout, which reads the Spec, the adopted Specs, the drafts of the other
 investigations and the web, with the checklist and the Spec writing rules, and
 no code (docs/specs/bare-specs.md). It appends to `bare-history.json` a
-completed review's findings, `checked` list, a hash over its prompt and files
-and, for a doubting review, the text under `## Aim`, records the result as a
-message for the agent and publishes the report. What a review is given is
+completed review's findings, `checked` list and a hash over its prompt and
+files, records the result as a message for the agent and publishes the report. What a review is given is
 gathered by scripts/investigation_review.py; the review text, answer form and
 runtime calls are in harness/barecheck/scripts/bare.py. `watch`,
 `opened` and `item`, which the Supervisor runs, send the agent its messages
@@ -87,6 +87,9 @@ import providers  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 HERDR_OPS = ROOT / "harness/workers/scripts"
 SPEC_TEMPLATE = Path(__file__).with_name("investigation-spec.md")
+# The Constraints items a Spec takes after the template's: they bind the lane,
+# so a new draft does not hold them.
+LANE_CONSTRAINTS = Path(__file__).with_name("investigation-lane-constraints.md")
 # The rules on what a Spec holds that no command keeps: `scripts/todo_v3.py`
 # checks the form of its headings and `render_spec` puts `## Constraints` in place.
 SPEC_RULES = """A section other than `## Scope` and `## Verification` may be empty.
@@ -110,7 +113,7 @@ stops for the owner's look when the Spec has such an item.
 records completed human actions and other prerequisites outside the lane, such
 as a choice the owner has made, a permission or input already available, or
 another row's work that has already landed on main.
-`## Constraints` holds the template's text.
+`## Constraints` holds the same fixed items in every Spec.
 `## Non-goals` holds exclusions only: what the work does not do.
 `## Follow-ups` holds work the owner decides to do after this Spec lands and
 work that can only happen then, such as running the built thing on a real
@@ -153,55 +156,13 @@ relies on it states only what its own work needs of it, so that it can be built
 and reviewed without the other Spec.
 State each fact once, in the item or table row it belongs to. Elsewhere, refer
 to it by its item number or row id instead of restating it."""
-ROLE = """You are the investigate agent of investigation {name}. You talk with the
-owner in this tab and write the Spec in the prepared file {spec}.
+ROLE = """You are the agent of investigation {name} that discusses the Spec with the owner and refines it in {spec}.
 
-Ask the owner what only the owner can answer, and write no open choice as
-settled.
+Before you raise something with the owner, find out what bears on it, locally and on the web, and bring it into the discussion.
 
-Before you offer the owner a choice, look up the decision units of the
-repository that bear on it (`docs/decisions/units/`, each read with
-`python3 {decisions} show ID`), show the owner each with its reason, and ask
-whether to keep or change it.
+When the owner decides on later work, also while the lane is open, run `{do} follow-up --text TEXT` at once.
 
-Record a choice the owner settles when it changes an earlier decision or its
-reason will be wanted later, with its relations to the earlier units:
-`python3 {decisions} unit`, the body on stdin, holding one line
-`- supersedes: ID whole|partial DESCRIPTION`, `- constrained-by: ID DESCRIPTION`
-or `- enabled-by: ID DESCRIPTION` for each earlier unit it relates to.
-
-When the owner decides on later work, also while the lane is open, run
-`python3 {script} follow-up --name {name} --text TEXT` at once.
-
-Before you give the investigation up, ask the owner which of the units you
-recorded no longer hold, and record newer ones for those.
-
-Work out the items of the Spec's `## Verification` with the owner, and write
-them after the owner agrees. Save the references the owner hands over in
-`{directory}/references/`.
-
-Neither offer the owner the go-ahead nor ask for it: a Spec in which a review
-finds nothing is adopted by itself, and the state `escalation` holds it back.
-
-Run `python3 {script} state --name {name} checking` by yourself whenever the
-Spec holds every change decided and no question to the owner is open, also when
-the last completed review found nothing in this text, since that is what starts
-the adoption then. Do not run it when the last completed review read this text
-and a review started now would be given nothing else than it was, which
-`checking` prints as `unchanged`.
-
-Run `python3 {script} state --name {name} escalation` before anything else when
-you have a question for the owner, or when the owner says in the tab, during a
-review, that something is to be added or to wait.
-
-Run `python3 {script} state --name {name} stopped [--summary TEXT]` only on the
-owner's word."""
-# The limit on the use of the credentials among the linked inputs
-# (d-ah-20261203-224947).
-LINK_RULES = """These are gitignored paths of the main checkout. The credentials among them may
-reach outside services as far as your investigation's experiments need, such as
-calling an LLM API or writing to a test database, never a deploy, a change to a
-production system or another act that cannot be undone."""
+Run `{do} discussed` by yourself when, rereading the whole Spec, you find nothing left to raise and no question to the owner is open."""
 REPORT = """# investigation {name}
 
 - Spec: {spec}
@@ -260,9 +221,20 @@ def spec_path(root, name):
 NEWER_CONSTRAINT = "- The Spec writes no illustrative example"
 
 
+def spec_constraints(older=False):
+    """`## Constraints` as a Spec takes it: the template's items, without
+    NEWER_CONSTRAINT when `older`, followed by those of LANE_CONSTRAINTS."""
+    template = SPEC_TEMPLATE.read_text(encoding="utf-8")
+    start = template.index("## Constraints\n")
+    constraints = template[start:template.index("\n## ", start)].rstrip("\n") + "\n"
+    if older and NEWER_CONSTRAINT in constraints:
+        constraints = constraints[:constraints.index(NEWER_CONSTRAINT)]
+    return constraints + LANE_CONSTRAINTS.read_text(encoding="utf-8").rstrip("\n") + "\n"
+
+
 def render_spec(text, root, path, older=False):
-    """Prepare the Spec as review and admission read it, with the template's
-    Constraints section in place of its own; `older` is for an investigation
+    """Prepare the Spec as review and admission read it, with `## Constraints`
+    of `spec_constraints` in place of its own; `older` is for an investigation
     that has a worktree of its own."""
     from todo_v3 import header_positions, relativize_own_home
     from todo_v3 import git as git_bytes
@@ -275,11 +247,7 @@ def render_spec(text, root, path, older=False):
 
     # Apply the commit gate's path rewrite before the bare check reads the Spec.
     text = relativize_own_home(text, root)
-    template = SPEC_TEMPLATE.read_text(encoding="utf-8")
-    start = template.index("## Constraints\n")
-    constraints = template[start:template.index("\n## ", start)].rstrip("\n") + "\n"
-    if older and NEWER_CONSTRAINT in constraints:
-        constraints = constraints[:constraints.index(NEWER_CONSTRAINT)]
+    constraints = spec_constraints(older)
     headers = header_positions(text)
     for index, (name, start, _) in enumerate(headers):
         if name == "Constraints":
@@ -336,23 +304,14 @@ def row_failures(root, row):
     return [{k: on_main[f][k] for k in ("id", "premise", "broke")} for f in named]
 
 
-def states_text():
-    """What each state of an investigation means, whole (docs/specs/auto-adopt.md
-    item 1), as scripts/investigation_states.py holds it."""
+def brief_text(name, spec, understanding, failures=(), parent=None):
+    """The start brief (docs/specs/agent-texts.md item 1). `parent` names the
+    investigation this one was split off from, whose agent wrote the
+    understanding."""
     import investigation_states
-    return investigation_states.states_explanation()
-
-
-def brief_text(name, spec, understanding, failures=(), linked=(), parent=None):
-    """The start brief. `parent` names the investigation this one was split off
-    from, whose agent wrote the understanding."""
-    role = (ROLE.replace("{script}", str(Path(__file__).resolve()))
-            .replace("{directory}", f"_dev/explore/{name}")
-            .replace("{decisions}", str(Path(__file__).resolve().with_name("new_decision.py")))
-            .replace("{name}", name).replace("{spec}", spec))
+    role = ROLE.replace("{do}", investigation_states.do(name)).replace("{name}", name).replace("{spec}", spec)
     started = ("\n\n# The failure records this work started from\n" + failures_text(failures).rstrip("\n")
                if failures else "")
-    inputs = "".join(f"\n- {path}" for path in linked) or "\n- (nothing was linked)"
     if parent is None:
         opening = "# The main session's understanding\n\n" + understanding.rstrip("\n")
     else:
@@ -363,11 +322,7 @@ def brief_text(name, spec, understanding, failures=(), linked=(), parent=None):
                    "on this part and the facts they lean on.\n\n" + understanding.rstrip("\n")
                    + f"\n\n# The link with investigation {parent}\n\n"
                    + investigation_links.link_message(name, parent))
-    return (opening + started
-            + "\n\n# Your role\n\n" + role
-            + "\n\n# The states of an investigation\n\n" + states_text()
-            + "\n\n# Linked inputs\n\n" + LINK_RULES + "\n" + inputs
-            + "\n\n# Writing the Spec\n\n" + SPEC_RULES + "\n")
+    return opening + started + "\n\n# Your role\n\n" + role + "\n"
 
 
 def git(cwd, *args):
@@ -660,7 +615,7 @@ def launch(root, name, idea_row, understanding, failures, choice, session, paren
         # record it before the launch.
         record(herdr=herdr)
         brief = directory / "brief.md"
-        brief.write_text(brief_text(name, relative, understanding, failures, linked, parent), encoding="utf-8")
+        brief.write_text(brief_text(name, relative, understanding, failures, parent), encoding="utf-8")
         herdr_call("deliver.py", ["--target", name, "--created-file", str(ledger),
                                   "--text-file", str(brief)], root)
         bind_session(str(ledger), herdr["attempt_id"], rebind=False)
@@ -780,8 +735,7 @@ def bare_check(directory, spec, content):
     """Review this Spec with the writing rules given to the investigate agent,
     beside the adopted Specs and the drafts, on the `bare` choice read when the
     check starts. Every attempt that gets as far as the reviewer gives it the
-    same prompt and files; the record of a completed review holds their hash
-    and, for a doubting one, the text under `## Aim`."""
+    same prompt and files; the record of a completed review holds their hash."""
     try:
         choice = providers.committed_choice("bare", ROOT)
         providers.require_offered("bare", choice)
@@ -822,8 +776,7 @@ def bare_check(directory, spec, content):
                 write_json(directory / f"bare-{attempt}.json", answer)
                 write_json(directory / "bare-findings.json", findings)
                 return {"state": "completed", "findings": len(findings), "attempts": attempt,
-                        "choice": choice, "checked": answer["checked"], "given_sha256": given.sha256,
-                        **({} if given.aim is None else {"aim": given.aim})}, findings
+                        "choice": choice, "checked": answer["checked"], "given_sha256": given.sha256}, findings
         except InvestigationEnding:
             raise
         except Exception as exc:
@@ -909,7 +862,7 @@ def bare(args, root):
     record["spec_sha256"] = hashlib.sha256(content).hexdigest()
     checked = record.pop("checked", [])
     # What the history keeps for the next review and `checking`, not the status.
-    compared = {key: record.pop(key) for key in ("given_sha256", "aim") if key in record}
+    compared = {key: record.pop(key) for key in ("given_sha256",) if key in record}
     if record["state"] == "completed":
         # Keep an archive of delivered findings outside the review input; its
         # entries are also what tells which text a completed review read.
@@ -997,7 +950,10 @@ def main(argv=None):
     command("tell").add_argument("--text", required=True)
     command("report")
     p = command("state")
-    p.add_argument("state", choices=("escalation", "checking", "approved", "stopped", "settled"))
+    # `discussing` and `discussed` name the states status.json records as
+    # `escalation` and `checking`, which are still taken (docs/specs/agent-texts.md item 3).
+    p.add_argument("state", choices=("discussing", "discussed", "escalation", "checking", "approved", "stopped",
+                                     "settled"))
     # Taken, so that the refusal of `approved` can say what holds now.
     p.add_argument("--words", metavar="TEXT", help=argparse.SUPPRESS)
     p.add_argument("--summary", metavar="TEXT")
@@ -1046,7 +1002,8 @@ def main(argv=None):
         else:
             result = bare(args, root)
             failed = result["bare"]["state"] == "failed"
-        print(json.dumps(result, ensure_ascii=False))
+        import investigation_states
+        print(json.dumps(investigation_states.shown(result), ensure_ascii=False))
         return int(failed)
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
         print(f"ERROR investigation refused: {exc}", file=sys.stderr)

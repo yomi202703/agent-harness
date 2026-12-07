@@ -240,46 +240,22 @@ def links_command(name: str, script: Path | None = None) -> str:
 
 
 def link_message(name: str, other: str) -> str:
-    """The message of a link, for the agent of NAME. It holds what the agent does
-    with a linked Spec, so one whose start brief is older can act on it."""
-    command = states.state_command(name)
-    return (
-        f"[link] Investigation {name}, yours, and investigation {other} are linked. {states.OLDER_BRIEF}\n"
-        f"`{links_command(name)}` prints each linked investigation, which of two lands first when that is settled, "
-        "where its Spec stands now, and whether it is waited for.\n"
-        "- Read the linked Specs before you settle something they share with yours, and tell the owner where they "
-        "contradict it. Change only your own Spec; what is to change in a linked one the owner takes to that one's "
-        "tab.\n"
-        "- A Spec in which a review finds nothing is not adopted while a linked Spec that lands first is waited for. "
-        "The wait for it ends when it has landed, when the owner says that it has been given up, and when the owner "
-        "takes the order of the two back or turns it round, which `links` shows. `links` shows whether one is "
-        f"waited for. Run `{command} checking` when no wait is left and no question to the owner is open.\n"
-        f"- Before you run `{command} stopped`, name to the owner each linked investigation that has not ended and "
-        "for which your Spec lands first, and say that the owner has to say in that one's tab that your Spec is "
-        "given up."
-    )
+    """The message of a link, for the agent of NAME (docs/specs/agent-texts.md item 5)."""
+    return (f"[link] Investigation {other} is linked with yours.\n"
+            "Read its Spec before you settle something it shares with yours, and change only your own. "
+            f"`{states.do(name)} links` shows the linked investigations, which of two lands first and where each "
+            "Spec stands.")
 
 
 def landing_message(root: Path, name: str, landed: str, merge: str) -> str:
     """The message that tells the agent of NAME that the Spec of the linked
-    investigation LANDED is on main."""
+    investigation LANDED is on main (docs/specs/agent-texts.md item 5)."""
     # `follow_remote` can run from a worktree's copy of this file, which goes
-    # away; the commands are those of the harness's main checkout.
-    script = records.main_checkout(I.ROOT) / "scripts/investigate.py"
-    state = f"python3 {script} state --name {name}"
-    return (
-        f"[link] {Path(root).resolve() / 'docs/specs' / f'{landed}.md'}, the Spec of investigation {landed}, which is "
-        f"linked with yours, has landed in merge {merge}. {states.OLDER_BRIEF}\n"
-        "Check whether your own Spec still agrees with the selected main as it is now, tell the owner the result "
-        "briefly, and do the following.\n"
-        "- Before the adoption of your Spec has begun: when it does not agree, correct it, asking the owner first "
-        "only where the answer changes what the owner gets. In either case run "
-        f"`{state} checking` once no question to the owner is open.\n"
-        "- From the start of the adoption on: when it does not agree, tell the owner what does not and what you "
-        f"would change, and run `python3 {script} amend --name {name} --spec FILE --words TEXT` only on the owner's "
-        "words; when `amend` says that the change takes a Spec of its own, tell the owner so. When it agrees, go on "
-        "as before. This message stops no lane."
-    )
+    # away; the command is that of the harness's main checkout.
+    command = f"{records.main_checkout(I.ROOT) / 'scripts/inv'} {name}"
+    return (f"[link] The Spec of investigation {landed}, linked with yours, has landed in merge {merge}.\n"
+            "Check whether your Spec still agrees with main as it is now. Once its adoption has begun, change it "
+            f"only through `{command} amend --spec FILE --words TEXT`, on the owner's words.")
 
 
 def worker_text(root: Path, name: str) -> str:

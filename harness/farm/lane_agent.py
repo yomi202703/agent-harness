@@ -116,15 +116,14 @@ def with_notes(text: str, notes: str) -> str:
 
 
 def amended_text(root: Path, name: str, worktree: Path, path: str, given: str, current: str) -> str:
-    """The amended Spec as it is committed, without Execution notes; `Refused`
-    when it changes what an amendment may not, or breaks the Spec form."""
+    """The amended Spec as it is committed, without Execution notes and with
+    `## Constraints` put in place as an admission puts it; `Refused` when it
+    changes what an amendment may not, or breaks the Spec form."""
     text = V.relativize_own_home(V.without_notes(given) + "\n", worktree)
+    text = I.render_spec(text, worktree, path, older=V.started_in_a_worktree(root, name))
     before = V.without_notes(current)
-    for heading in ("Follow-ups", "Constraints"):
-        if section_of(text, heading) != section_of(before, heading):
-            why = {"Follow-ups": "its items are idea rows by now",
-                   "Constraints": "they are those of scripts/investigation-spec.md"}[heading]
-            raise I.Refused(f"amend does not change ## {heading}: {why}")
+    if section_of(text, "Follow-ups") != section_of(before, "Follow-ups"):
+        raise I.Refused("amend does not change ## Follow-ups: its items are idea rows by now")
     # An earlier Spec, one without `## Verification`, keeps its headings.
     if not V.has_verification(before) and V.has_verification(text):
         raise I.Refused(f"{path} gives this Spec a `## Verification`; this Spec keeps its headings")
@@ -354,8 +353,7 @@ def opened(args, root: Path) -> dict:
         if data is not None and not recorded:
             text = (f"[lane] Your investigation is adopted and its lane {lane} is open in {worktree}. You are the "
                     "lane's kept agent: your tab stays until the lane closes. Change nothing in that worktree but "
-                    f"the Spec, through `python3 {ROOT / 'scripts/investigate.py'} amend --name {name} --spec FILE "
-                    "--words TEXT`, and what running the work to show it writes there. The lane's items for you "
+                    f"the Spec, through `{ROOT / 'scripts/inv'} {name} amend --spec FILE --words TEXT`, and what running the work to show it writes there. The lane's items for you "
                     "arrive as messages that begin with `[lane] ` and say what to do. The owner can go on talking to "
                     "you here. This message needs no answer.")
             if difference:

@@ -517,17 +517,21 @@ def collect(root, *, now=None):
         reader.errors.extend(probe.errors)
         # `agent_state` is the investigation's state (docs/specs/spec-form.md):
         # not shown, but it says whether the owner is waited for.
-        shown = dict({k: v for k, v in status.items() if k != 'agent_state'}, name=directory.name)
+        # The states status.json records as `escalation` and `checking` are
+        # shown as `discussing` and `discussed` (docs/specs/agent-texts.md item 3).
+        names = {'escalation': 'discussing', 'checking': 'discussed'}
+        shown = dict({k: names.get(v, v) if isinstance(v, str) else v
+                      for k, v in status.items() if k != 'agent_state'}, name=directory.name)
         agent_state = status.get('agent_state')
         if agent_state in ('adopted', 'ended'):
             continue  # its lane is shown with the lanes
         # A review that reads the Spec or an adoption that runs is the system's
-        # to move; the investigation in `escalation`, or one that records no
+        # to move; the investigation in `discussing`, or one that records no
         # state, is the owner's to go on with (docs/specs/auto-adopt.md item 8).
         if agent_state in ('checking', 'reviewing', 'adopting'):
             sections['moving']['investigations'].append(shown)
         else:
-            sections['waiting_owner']['investigations'].append(dict(shown, waits_for=['escalation']))
+            sections['waiting_owner']['investigations'].append(dict(shown, waits_for=['discussing']))
 
     # Farm ledgers can live outside the normal herdr runs root. Scan the
     # checkout's own round tree as well, deduplicating by resolved ledger path.

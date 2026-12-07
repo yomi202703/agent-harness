@@ -1,6 +1,6 @@
 """What one review of an investigation is given (docs/specs/bare-specs.md):
 the adopted Specs and the drafts the reviewer's working directory holds, and
-the prompt, which for a doubting review also asks to doubt the Spec's premises.
+the prompt.
 
 `investigate.py bare` sends it, and `state checking` compares its hash with the
 one of the last completed review. Nothing here writes anything.
@@ -27,7 +27,6 @@ class Given(NamedTuple):
     prompt: str
     files: dict  # {directory: [(file name, content)]}, in the order the prompt lists them.
     sha256: str  # Of the prompt and the files.
-    aim: str | None  # The text under `## Aim` of a doubting review, else None.
 
 
 def given(directory: Path, spec: str, content: bytes) -> Given:
@@ -37,18 +36,10 @@ def given(directory: Path, spec: str, content: bytes) -> Given:
     # The investigation's directory is `_dev/explore/NAME` of the main checkout.
     root, name = directory.parents[2], directory.name
     files = specs(root, name)
-    text = content.decode("utf-8")
-    doubting_reviews = [entry for entry in states.history(directory) if "aim" in entry]
-    aim = section(text, "Aim")
-    if doubting_reviews and doubting_reviews[-1]["aim"] == aim:
-        aim = None
-    earlier = [sentence for entry in doubting_reviews
-               for sentence in states.sentences(entry.get("findings") or [])] if aim is not None else []
-    prompt = barecheck.investigation_prompt(spec, text, I.SPEC_RULES, files,
-                                            doubting=aim is not None, earlier=earlier)
+    prompt = barecheck.investigation_prompt(spec, content.decode("utf-8"), I.SPEC_RULES, files)
     held = [[f"{place}/{each}", hashlib.sha256(data).hexdigest()]
             for place, entries in files.items() for each, data in entries]
-    return Given(prompt, files, hashlib.sha256(json.dumps([prompt, held]).encode()).hexdigest(), aim)
+    return Given(prompt, files, hashlib.sha256(json.dumps([prompt, held]).encode()).hexdigest())
 
 
 def section(text: str, heading: str) -> str:

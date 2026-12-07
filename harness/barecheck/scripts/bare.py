@@ -5,12 +5,10 @@ scripts/investigate.py calls this in its own process: `investigation_prompt`
 builds what is sent, `write_specs` fills the reviewer's working directory and
 `check_investigation` runs the review on the `bare` choice it passes.
 scripts/investigation_review.py gathers the Specs both take. The prompt is the
-"Investigation review" part of harness/barecheck/reference/check.md, for a
-doubting review followed by its "Doubting the premises" part, then the
+"Investigation review" part of harness/barecheck/reference/check.md, then the
 checklist of harness/barecheck/reference/checklist.md, the Spec writing rules,
-the lists of the files given, for a doubting review the findings of the earlier
-doubting ones, and the current Spec with its lines numbered, sent in one fresh
-turn with an answer form of two lists, `findings` and `checked`.
+the lists of the files given and the current Spec with its lines numbered, sent
+in one fresh turn with an answer form of two lists, `findings` and `checked`.
 
 The reviewer's working directory holds Specs and nothing else: `adopted`, the
 Specs adopted before the one under review, and `drafts`, those of the
@@ -92,16 +90,11 @@ def _part(text, heading):
     return text.split(f"\n## {heading}\n", 1)[1].split("\n## ", 1)[0].strip() + "\n"
 
 
-def investigation_prompt(spec, content, rules, files, *, doubting=False, earlier=()):
+def investigation_prompt(spec, content, rules, files):
     """The investigation review text, checklist, Spec rules, the lists of FILES
     (`{directory: [(name, content)]}`, each in the order it is listed) and the
-    complete current Spec, its lines numbered from 1. A doubting review also
-    holds the part that asks for doubts, and EARLIER, the sentences of the
-    findings of the doubting reviews before it."""
-    text = CHECK.read_text(encoding="utf-8")
-    review = _part(text, "Investigation review")
-    if doubting:
-        review += "\n" + _part(text, "Doubting the premises")
+    complete current Spec, its lines numbered from 1."""
+    review = _part(CHECK.read_text(encoding="utf-8"), "Investigation review")
 
     def listed(directory):
         return "".join(f"- {directory}/{name}\n" for name, _ in files[directory]) or "(none)\n"
@@ -109,8 +102,6 @@ def investigation_prompt(spec, content, rules, files, *, doubting=False, earlier
     return (review + "\n# The checklist\n\n" + checklist() + "\n\n# The Spec writing rules\n\n" + rules
             + "\n\n# The files of `adopted`, the one adopted last first\n\n" + listed("adopted")
             + "\n# The files of `drafts`\n\n" + listed("drafts")
-            + ("\n# The findings of the earlier doubting reviews\n\n"
-               + "".join(f"- {sentence}\n" for sentence in earlier) if doubting and earlier else "")
             + f"\n# The current Spec at {spec}\n\nEach line below begins with its number and a tab; the "
             "numbers are not part of the Spec.\n\n"
             + "".join(f"{number}\t{line}\n" for number, line in enumerate(content.splitlines(), 1)))
