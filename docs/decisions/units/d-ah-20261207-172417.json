@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-172417",
+  "question": "Which order does the finding sentence of check.md mean by \"the order above\", given that the `adopted` item it refers to also says the Spec under review is later than all the adopted Specs?",
+  "choice": "Only the order among the adopted Specs: the sentence reads \"breaks an agreement that an adopted Spec made and the order above among the adopted Specs leaves standing\", so that a Spec under review being later than them does not itself leave an agreement not standing.",
+  "rejected": [
+    "restate the order in the sentence, as \"and no adopted Spec listed before it has changed\" - the restated order was replaced by the reference so that the order is said in one place, and restating it brings that back"
+  ],
+  "unknown-then": "Whether a reviewer still reads the narrowed reference as letting the Spec under review overrule an agreement it silently breaks; this wording was not measured, by the owner's choice to stop measuring.",
+  "retrigger": "A review lets pass a Spec under review that silently breaks an agreement of an adopted Spec, taking the Spec under review as later than it.",
+  "confirmation": "UNKNOWN: the wording reaches check.md only when the work of investigation spec-drift lands, and nothing checks reviews after that",
+  "provenance": "date=2026-12-07; actor=agent; model=claude-opus-5-5; basis=the review of investigation spec-drift on 2026-12-07 read \"the order above leaves standing\" two ways, since the `adopted` item ends with \"the Spec under review is later than all of them\"; kind=agent-inference"
+}

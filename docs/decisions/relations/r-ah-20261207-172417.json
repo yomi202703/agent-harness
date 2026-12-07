@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261207-172417",
+  "subject": "d-ah-20261207-172417",
+  "type": "supersedes",
+  "object": "d-ah-20261207-143457",
+  "description": "the reference names only the order among the adopted Specs",
+  "extent": "partial",
+  "provenance": "date=2026-12-07; actor=agent; model=claude-opus-5-5; basis=the review of investigation spec-drift on 2026-12-07 read \"the order above leaves standing\" two ways, since the `adopted` item ends with \"the Spec under review is later than all of them\"; kind=agent-inference"
+}
