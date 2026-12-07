@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-170845",
+  "question": "May an agent session drop a row with `todo_v3.py drop` when the row has an open lane, whose unlanded commits and uncommitted changes the removal of the row's material then discards?",
+  "choice": "Yes, as today. `todo_v3.py drop` takes the session's reason and no owner's word, and the removal of the row's material closes the open lane, abandoning its unlanded commits; the script that performs the act decides.",
+  "rejected": [
+    "leave the drop of a row with an open lane to the owner - a script cannot tell whether the words it is given are the owner's, and the owner keeps the rule that the script decides"
+  ],
+  "unknown-then": "How often a session drops a row whose open lane held work the owner wanted.",
+  "retrigger": "Work the owner wanted is lost to a session's drop.",
+  "confirmation": "`python3 scripts/todo_v3.py drop --help`",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 「aaaa」, a to keeping `todo_v3.py drop` as it is, after a review's doubt that a session's drop discards an open lane's work; kind=owner-choice"
+}

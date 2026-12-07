@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261207-170845",
+  "subject": "d-ah-20261207-170845",
+  "type": "constrained-by",
+  "object": "d-ah-20261205-150502",
+  "description": "The script that performs an irreversible act decides whether it runs.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 「aaaa」, a to keeping `todo_v3.py drop` as it is, after a review's doubt that a session's drop discards an open lane's work; kind=owner-choice"
+}
