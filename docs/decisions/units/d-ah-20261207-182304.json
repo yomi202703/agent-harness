@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261207-182304",
+  "question": "Does the data/ check of investigation received-by-date settle edge cases beyond the layout itself: an unlistable data/, received/ or processed/ or unreadable README, an entry whose path leads nowhere and how a kind is judged through it, whether a date directory name is a real calendar date, a processed/ date directory with no received/ twin, and whether git ignores data/ and outputs/?",
+  "choice": "No. The check requires the drawn entries as the check judges every required entry, reports undrawn entries in data/, a README other than the line, entries in received/ or processed/ other than OS files and directories named eight ASCII digits, and tracked files under data/ other than README.md. The other cases are left out of the Spec.",
+  "rejected": [
+    "rules and tests for unreadable entries, entries leading nowhere, calendar-date validity and processed/ twins - the owner ruled them unnecessary; they arose one by one from reviews and grew the Spec without serving its use",
+    "a rule reporting a data/ or outputs/ git does not ignore - already held by the check's rule that .gitignore begins with the common block"
+  ],
+  "unknown-then": "Whether a real repository will meet one of the dropped cases, such as a misnamed date directory of eight digits.",
+  "retrigger": "A dropped case is met in use and causes a wrong placement or a crash of the check.",
+  "confirmation": "UNKNOWN: written into the Spec of investigation received-by-date, which has not landed when this is recorded.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=the owner's words of 2026-12-07 in investigation received-by-date: 「5の保証なんていらないですよね。すでに証明されているのに.」 and 「はい.削ってください。」 to the proposal to drop those cases; kind=scope"
+}
