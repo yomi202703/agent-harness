@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261207-143916",
+  "subject": "d-ah-20261207-143915",
+  "type": "constrained-by",
+  "object": "d-ah-20261207-020702",
+  "description": "The messages are the texts that decision settled, less this sentence.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation agent-texts 「A」 to removing the sentence, after review 7 named its two readings; kind=owner-choice"
+}

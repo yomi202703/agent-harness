@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261207-143915",
+  "question": "Do the messages an investigate agent is sent keep the sentence \"This message goes before what your start brief says.\", which can be read either as an order or as the message overriding the start brief?",
+  "choice": "No message keeps it. The role's condition that no question to the owner is open when the agent runs `discussed` then holds alongside every message.",
+  "rejected": [
+    "keep it, say that the message holds where it and the brief differ, and add the open-question condition to every line that has the agent run `discussed` - longer messages for agents with an older brief, whose old command names still work"
+  ],
+  "unknown-then": "Whether an agent started before the work lands acts on its older brief where a message differs from it.",
+  "retrigger": "An agent started with an older brief follows that brief against a message and the investigation goes wrong for it.",
+  "confirmation": "`grep -c \"goes before what your start brief\" scripts/investigation_states.py scripts/investigation_links.py` prints 0 for each once the work of investigation agent-texts lands",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07 in investigation agent-texts 「A」 to removing the sentence, after review 7 named its two readings; kind=owner-choice"
+}
