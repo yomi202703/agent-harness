@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261207-204539",
+  "premise": "An edit of the narrow-path draft Spec and the `scripts/inv narrow-path discussed` that followed it in the same shell command would run only after the edit succeeded.",
+  "source": "UNKNOWN",
+  "broke": "The agent ran a Python edit of the draft, a decision filing and `scripts/inv narrow-path discussed` in one Bash command; the edit raised an AssertionError and wrote nothing, the filing was refused, and the investigation was still set to discussed, sending the unedited Spec to review until the agent set it back to discussing.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-07; actor=session; model=claude-opus-5-5; kind=agent-report; observed=2026-12-07; git=d81f33c8b; run=narrow-path discussed 2026-12-07"
+}
