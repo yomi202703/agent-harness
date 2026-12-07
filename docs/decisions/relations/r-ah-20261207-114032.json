@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261207-114032",
+  "subject": "d-ah-20261207-114032",
+  "type": "constrained-by",
+  "object": "d-ah-20261205-145730",
+  "description": "Every change reaches main only through a lane, and the guard's lists hold no exception for a worker's hand-made scratch repository.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07, asked whether a worker's git writes in a scratch configured repository outside its worktree stay refused and measurement runs in a test: 「a」; kind=owner-choice"
+}
