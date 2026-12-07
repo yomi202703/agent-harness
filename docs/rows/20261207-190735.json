@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-910dd2e86f29ba240f4ff5bec41b1b03",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/received-by-date.md: After received-by-date lands, the next time material is placed in the data/ of a repository whose ~/harness/agent-harness/scripts/check_repo_shape.py --data --root run passed before the placement, see whether the main session ran that same command on the repository right after placing it, moved each entry the run named that it had itself just placed to where the shape tree draws it and nothing else, ran the command again, and told the owner of each entry that second run named or that the check could not run or ended in an error; if it did not, file that as a failure.",
+  "summary_date": "2026-12-07"
+}
