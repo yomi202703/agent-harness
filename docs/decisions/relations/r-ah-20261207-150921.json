@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261207-150921",
+  "subject": "d-ah-20261207-150920",
+  "type": "constrained-by",
+  "object": "d-ah-20261205-151137",
+  "description": "The guard judges by the subcommand's name and never by its options; `fetch` and the reading forms left the main list.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07, asked whether to keep `fetch` refused outside a lane and whether to put the reading forms back for `gh`: 「他のrepoのことについての記述は全部消していい。なんも考えない。 なんでこんな細かいghcommandを考えているんだ?」; kind=owner-choice"
+}
