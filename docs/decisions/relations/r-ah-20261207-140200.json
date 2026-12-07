@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261207-140200",
+  "subject": "d-ah-20261207-140159",
+  "type": "constrained-by",
+  "object": "d-ah-20261207-134833",
+  "description": "The Spec describes agent-harness only, so one repository's symlinked data is not handled here.",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=the owner's words of 2026-12-07 in investigation received-by-date after ten reviews with findings: 「他のrepoに関しての記述を全部廃止するべきだ。今回driveなんてどうでもいい。symlinkなどどうでもいい。」; kind=scope"
+}
