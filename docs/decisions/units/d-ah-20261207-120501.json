@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261207-120501",
+  "question": "What becomes of a record whose filing did not end with landed true?",
+  "choice": "It stays committed on its records/ branch, the filer reports it to the owner, and the owner decides what becomes of it. No script lands the branch again by itself, and the filer neither files it again nor lands it itself.",
+  "rejected": [
+    "a record script that lands the same branch again by itself, for failures with a passing cause such as main moving during the landing or the service not answering - the owner keeps the rule that what cannot be shown finished stops and is reported",
+    "filing the record again as a new filing on a new branch - a decision unit filed again takes a new id, and a relation filed meanwhile that names the old id would point at an id that never reaches main"
+  ],
+  "unknown-then": "How often filings fail for a passing cause, and so how often a record waits on the owner.",
+  "retrigger": "Records that did not land wait on the owner often enough that the owner asks for them to be landed again without the owner's word.",
+  "confirmation": "`grep -n \"is reported to the owner\" harness/global/reference/governance-failures.md`",
+  "provenance": "date=2026-12-07; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-07, asked whether a record that did not land stays and is reported or a script lands it again: 「a」; kind=owner-choice"
+}
