@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-4fa73dde9f6bbe10658cd15b110a0ebf",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Run every agent the harness starts headless in a host of the Supervisor's side: a host that only starts each vendor process, keeps it, relays and records its input and output; the Supervisor holding every judgment and one adapter per provider (Claude Code through the Claude Agent SDK, Codex through codex app-server) on t3code's pattern; resume after a restart with everything the agent was started with; the harness's running state in the main checkout's outputs/. Split from leave-herdr on the owner's /inv split agent-host, 2026-12-08.",
+  "summary_date": "2026-12-08"
+}
