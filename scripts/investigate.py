@@ -87,6 +87,7 @@ import investigation_lock  # noqa: E402
 import records  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "harness/workers/scripts"))
 import providers  # noqa: E402
+from one_line_parser import OneLineParser  # noqa: E402
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -425,7 +426,7 @@ def starting_checks(root):
     import repo_policy
     config = root / repo_policy.CONFIG
     if not config.exists() and not config.is_symlink():
-        raise Refused(f"{root} requires {repo_policy.CONFIG}; run scripts/setup_repo.py "
+        raise Refused(f"{root} requires {repo_policy.CONFIG}, so run scripts/setup_repo.py "
                       "with --root and --hosting before starting an investigation")
     if os.environ.get("HERDR_ENV") != "1":
         raise Refused("start must run inside a herdr pane (HERDR_ENV=1), as the harness/workers scripts do")
@@ -593,8 +594,8 @@ def spin_off(args, root):
         for other in investigation_links.names(root):
             held = investigation_links.live(root, other)
             if held is not None and held.get("idea_row") == identity:
-                raise Refused(f"{identity} is the idea row of investigation {other}, which has not ended; a part of "
-                              "such a row is given with --summary, in words of its own")
+                raise Refused(f"{identity} is the idea row of investigation {other}, which has not ended, so give "
+                              "a part of such a row with --summary, in words of its own")
 
     summary, failures, row_state = None, [], None
     if args.idea_row is not None:
@@ -642,10 +643,10 @@ def spin_off(args, root):
         if summary is None or identity is None:
             raise
         if run_path(root, name).is_dir():
-            raise Refused(f"idea row {identity} was recorded; {name} failed to start: {exc}") from exc
-        raise Refused(f"idea row {identity} was recorded and {name} was not started: {exc}. Once the main checkout "
-                      f"holds the row, give the same command with `--idea-row {identity}` in place of "
-                      "`--summary`") from exc
+            raise Refused(f"idea row {identity} was recorded and {name} failed to start: {exc}") from exc
+        raise Refused(f"idea row {identity} was recorded and {name} was not started, so give the same command "
+                      f"with `--idea-row {identity}` in place of `--summary` once the main checkout holds the row: "
+                      f"{exc}") from exc
     return {**result, "idea_row": identity, "message": investigation_links.link_message(parent, name)}
 
 
@@ -883,7 +884,7 @@ def tool(args, root):
     except supervisor.Refused as error:
         raise Refused(f"the Supervisor refused: {error}") from error
     except (OSError, ValueError) as error:
-        raise Refused(f"the Supervisor does not answer ({error}); nothing is recorded") from error
+        raise Refused(f"the Supervisor does not answer ({error}), and nothing is recorded") from error
 
 
 def lane_agent():
@@ -893,7 +894,7 @@ def lane_agent():
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(add_help=False)
+    parser = OneLineParser(add_help=False)
     subs = parser.add_subparsers(dest="mode", required=True)
     p = subs.add_parser("start", add_help=False)
     p.add_argument("--understanding", type=Path, required=True)

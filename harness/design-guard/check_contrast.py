@@ -78,7 +78,7 @@ def main():
 
         missing = {"text", "bg"} - roles.keys()
         if missing:
-            print(f"--palette requires at least text= and bg=; missing {missing}", file=sys.stderr)
+            print(f"--palette requires at least text= and bg=, and misses {missing}", file=sys.stderr)
             sys.exit(1)
 
         all_pass &= report("body text / background", roles["text"], roles["bg"], AA_NORMAL)
@@ -106,9 +106,8 @@ def main():
         pair = [a for a in args if a != "--ui"]
         if len(pair) != 2:
             print(
-                "Usage: check_contrast.py <hex1> <hex2>\n"
-                "       check_contrast.py --ui <hex1> <hex2>\n"
-                "       check_contrast.py --palette text=.. bg=.. primary=.. accent=..",
+                "usage: `check_contrast.py <hex1> <hex2>`, `check_contrast.py --ui <hex1> <hex2>` or "
+                "`check_contrast.py --palette text=.. bg=.. primary=.. accent=..`",
                 file=sys.stderr,
             )
             sys.exit(1)

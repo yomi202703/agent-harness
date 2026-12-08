@@ -25,7 +25,6 @@ empty directory fails because it validates no records.
 
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import re
@@ -33,6 +32,8 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+sys.path.append(str(Path(__file__).resolve().parent))
+from one_line_parser import OneLineParser  # noqa: E402
 
 FIELDS = ("id", "premise", "source", "broke", "decision", "provenance")
 FORBIDDEN_FIELDS = frozenset({"cause", "fix", "severity", "owner", "lesson"})
@@ -560,7 +561,7 @@ def committed_failures(root: Path, revision: str) -> list[dict]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Validate failure records.")
+    parser = OneLineParser(description="Validate failure records.")
     where = parser.add_mutually_exclusive_group()
     where.add_argument("--root", type=Path, default=None,
                        help="a repository; its failures directory is looked up "

@@ -81,8 +81,6 @@ HEREDOC = re.compile(r"<<(-?)\s*(\\?)(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\3")
 PATCHERS = {"apply_patch", "applypatch"}
 MOVE_TO, UPDATE_FILE = "*** Move to: ", "*** Update File: "
 PATCH_MARKERS = ("*** Add File: ", UPDATE_FILE, "*** Delete File: ", MOVE_TO)
-OWNER = ("「そしてspecをmainが書くことを禁止するスクリプトを用意するべきだ。」 "
-         "(owner, 2026-11-07)")
 
 
 def main_checkout(repo: Path = HOOK_REPO) -> Path | None:
@@ -393,9 +391,8 @@ def main() -> int:
         hit = find_violation(payload, outside_own(tree, name), codex=codex)
         if hit is not None:
             print(
-                f"spec-guard: blocked ── this writes {hit}. The investigate agent of {name} changes nothing in the "
-                f"main checkout {tree} outside _dev/explore/{name}/, its draft Spec there included; an experiment "
-                "that changes files of the repository runs in a clone under that directory.",
+                f"spec-guard: blocked, as this writes {hit} outside _dev/explore/{name}/ of the main checkout "
+                f"{tree}, so make the change under that directory, in a clone there for an experiment",
                 file=sys.stderr,
             )
             return 2
@@ -406,11 +403,8 @@ def main() -> int:
     if hit is None:
         return 0
     print(
-        f"spec-guard: blocked ── this writes {hit}, a Spec in the main checkout. A Spec is written only by "
-        "its scripts and agents: the investigate agent `scripts/investigate.py start` launches (the owner's "
-        "/investigate NAME) drafts one under _dev/explore/NAME/, and the adoption and `scripts/todo_v3.py admit` "
-        "write it where it is committed. To keep the topic without a Spec, record an idea row holding your "
-        f"summary of it: `python3 scripts/todo_v3.py idea --summary TEXT`. {OWNER}",
+        f"spec-guard: blocked, as this writes {hit}, a Spec in the main checkout, so record the topic as an "
+        "idea row with `python3 scripts/todo_v3.py idea --summary TEXT`",
         file=sys.stderr,
     )
     return 2

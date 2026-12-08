@@ -35,7 +35,6 @@ finish also names the PR's "number" and "url", and no follow of main runs
 """
 from __future__ import annotations
 
-import argparse
 import importlib.util
 import json
 import os
@@ -47,6 +46,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import records  # noqa: E402
 import repo_policy  # noqa: E402
+from one_line_parser import OneLineParser  # noqa: E402
 
 # Record directories accepted by this route, including stored records that
 # `records.py carry` brings in (docs/specs/hands-off.md item 7).
@@ -176,7 +176,7 @@ def merged(integrate, host, pr, link) -> None:
     except integrate.MergeRefused as exc:
         raise NotMerged(f"{named} was not merged: {exc}", pr) from exc
     except (ValueError, OSError) as exc:
-        raise NotMerged(f"{named}: the merge was not seen to finish; the PR could not be read: {exc}", pr) from exc
+        raise NotMerged(f"{named}: the merge was not seen to finish, as the PR could not be read: {exc}", pr) from exc
     if state == "open":
         raise NotMerged(f"{named} was not merged: the merge has not finished", pr)
     if state != "merged":
@@ -194,7 +194,7 @@ def land_quietly(root: Path) -> dict:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = OneLineParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", type=Path, default=Path.cwd())
     args = parser.parse_args(argv)
     result = land_quietly(args.root.resolve())

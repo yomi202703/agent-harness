@@ -429,20 +429,20 @@ def timed_out(clock, left, port=PORT):
     stage = clock.stage or "claim"
     what = {"nothing": "nothing was sent", "typed": "the composer may hold the prompt",
             "maybe": "the click may have sent the prompt",
-            "sent": "the prompt was sent", "recording": "the prompt was sent; id registration uncertain",
+            "sent": "the prompt was sent", "recording": "the prompt was sent with its id registration uncertain",
             "checked": "the prompt was sent and its id recorded",
-            "stored": "the new reply was stored; its response is unsettled",
-            "issued": "the prompt was sent and its id issued; the reply is unsettled",
+            "stored": "the new reply was stored with its response unsettled",
+            "issued": "the prompt was sent and its id issued with the reply unsettled",
             "settled": "the reply settled"}[left]
     if clock.conversation_id:
-        what += f"; conversation {clock.conversation_id} is known"
+        what += f", and conversation {clock.conversation_id} is known"
     if left == "stored" and clock.conversation_id and not clock.printed_id:
         print_stored_id(clock)
     set_outcome(phase=stage)
     clock.reported_timeout = True
     clock.done()
-    print(f"TIMEOUT after {clock.timeout}s, in the send's {stage} stage; "
-          f"{what}.", file=sys.stderr)
+    print(f"TIMEOUT after {clock.timeout}s, in the send's {stage} stage: "
+          f"{what}", file=sys.stderr)
     return TIMED_OUT_EXIT.get(left, 5)
 
 
@@ -1923,7 +1923,7 @@ def signin(port, wait_s=SIGNIN_WAIT_S):
         except OSError:
             pass    # the wait loop below still watches and quits the instance
         print(f"chatgpt-app: sign in to ChatGPT in the window that opened "
-              f"(port {port}); it is quit once a composer shows",
+              f"(port {port}), which is quit once a composer shows",
               file=sys.stderr)
         deadline = time.time() + wait_s
         while time.time() < deadline and port_alive(port):
@@ -3070,7 +3070,7 @@ def app_get(ws, route, conv):
                 return body, err
             retry.failed(status, retry_after)
             reason = "network failure" if status == "network" else f"HTTP {status}"
-            print(f"chatgpt-app: {reason} on {route}; read retry "
+            print(f"chatgpt-app: {reason} on {route}, read retry "
                   f"{retry.attempt} in {retry.last_wait:.1f}s (within the deadline)",
                   file=sys.stderr)
 
@@ -4789,8 +4789,8 @@ def _snapshot_note(attempt, started, whys, passed):
                else f"did not pass after {attempt} tries")
     kinds = ", ".join(f"{why} x{n}" for why, n in whys.items())
     print(f"chatgpt-app: the check's snapshot {outcome}, "
-          f"{time.monotonic() - started:.0f} s after its first; "
-          f"tries that failed: {kinds}", file=sys.stderr)
+          f"{time.monotonic() - started:.0f} s after its first, with tries that "
+          f"failed: {kinds}", file=sys.stderr)
 
 
 def stored_prompt(ws, conv, message_id=None):
@@ -5170,11 +5170,11 @@ def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
                             fetch_conversation.refused = True
                             return None, err, scan, target.get("id"), False
                         if err and err.startswith(PROOF_UNSAVED):
-                            print(f"chatgpt-app: {err}; fetch again "
+                            print(f"chatgpt-app: {err}, so fetch again "
                                   f"to refresh the snapshot", file=sys.stderr)
                         elif proof_unread(err):
                             # A local file fault, no refusal (35:2).
-                            print(f"chatgpt-app: {err}; report it to the "
+                            print(f"chatgpt-app: {err}, so report it to the "
                                   f"owner",
                                   file=sys.stderr)
                         elif err:
@@ -5582,7 +5582,7 @@ def insert_prompt(ws, prompt, token, refusals=SEND_STEP_REFUSALS, clock=None):
         # Reported even when the step then refused: the paste may have begun.
         done = "replaced" if why is None else "may have partly replaced"
         print(f"chatgpt-app: {done} {len(earlier)} characters of earlier composer "
-              f"text; saved to {saved}", file=sys.stderr)
+              f"text, saved to {saved}", file=sys.stderr)
     if why and clock is not None and kept:
         # Nothing was pasted: whatever the composer holds is left as it is,
         # never taken back as this attempt's, and never wiped by a restart.
@@ -6108,7 +6108,7 @@ def main(argv=None):
             print(f"usage: ask.py {args[0]} "
                   f"{'[--all] [--meta PATH] ' if args[0] == 'read' else ''}"
                   f"CONVERSATION_ID "
-                  f"(the id a send printed; nothing else selects it)",
+                  f"(the id a send printed, which nothing else selects)",
                   file=sys.stderr)
             return 2
         refusal = unissued(args[1])
@@ -6184,8 +6184,8 @@ def main(argv=None):
                     "assistant_turns", "generating")}, handle, ensure_ascii=False)
         print(text)
         if state.get("generating") or state.get("streaming"):
-            print("chatgpt-app: the reply is still being written; this is "
-                  "what had arrived.", file=sys.stderr)
+            print("chatgpt-app: the reply is still being written, and this is "
+                  "what had arrived", file=sys.stderr)
             set_outcome(reason="read_pending")
             return 5
         return 0
@@ -6205,7 +6205,7 @@ def main(argv=None):
         # managed instance rather than giving the owner's app a debug port.
         own = {managed_profile(p) for p in MANAGED_PORTS + (VIEWER_PORT,)}
         if profile and os.path.abspath(os.path.expanduser(profile)) in own:
-            print(f"--profile {profile} is a managed instance's own profile; "
+            print(f"--profile {profile} is a managed instance's own profile, so "
                   f"use `ask.py up --port N` with N one of "
                   f"{', '.join(str(p) for p in MANAGED_PORTS)}",
                   file=sys.stderr)
@@ -6213,7 +6213,7 @@ def main(argv=None):
         if pinned and port in MANAGED_PORTS:
             if profile:
                 print(f"port {port} is managed and runs on its own profile "
-                      f"and home; drop --profile", file=sys.stderr)
+                      f"and home, so drop --profile", file=sys.stderr)
                 return 2
             ok, msg = up_managed(port)
         elif not (pinned or profile):
@@ -6326,7 +6326,7 @@ def main(argv=None):
               file=sys.stderr)
         return 1
     if not args and prompt_file is None:
-        print('usage: ask.py up | signin --port N | status | windows | '
+        print('usage: `ask.py up | signin --port N | status | windows | '
               'instances | '
               'new-window | close-window ID | reply CONV --prompt-file PATH|- | '
               'reply CONV PROMPT | fetch CONV | show CONV | '
@@ -6335,7 +6335,7 @@ def main(argv=None):
               '[--window ID] [--port N] [--timeout N] [--wait N] '
               '[--effort none|medium|high|max|keep] '
               '[--max-instances N] [--no-grow] [--meta PATH] '
-              '[--file PATH]... "prompt" | --prompt-file PATH',
+              '[--file PATH]... "prompt" | --prompt-file PATH`',
               file=sys.stderr)
         return 2
     # Count from main's entry, including prompt loading and window discovery.
@@ -6409,7 +6409,7 @@ def _send_input(clock, args, prompt_file, port, window, pinned, show_after,
     elif reply_id and len(args) != 1:
         # A reply's prompt follows its id (finding 40:4).
         print(f"a reply takes one prompt after its id: `ask.py reply "
-              f"{reply_id} --prompt-file PATH|-` or one PROMPT argument; "
+              f"{reply_id} --prompt-file PATH|-` or one PROMPT argument, and "
               f"nothing was sent", file=sys.stderr)
         set_outcome(reason="prompt_source")
         return 2
@@ -6553,9 +6553,9 @@ def _send(clock, port, window, wait, max_instances, pinned, prompt, timeout,
     stuck = target.get("port", port)
     if clock.attested and stuck in MANAGED_PORTS and not (pinned or window) \
             and not late():
-        print(f"chatgpt-app: port {stuck} hit the attestation challenge; "
-              f"retiring that instance so the next send starts on a fresh "
-              f"one", file=sys.stderr)
+        print(f"chatgpt-app: port {stuck} hit the attestation challenge, "
+              f"so that instance is retired for the next send to start on a "
+              f"fresh one", file=sys.stderr)
         try:
             retire(stuck)
         except (TimeoutError, CDPError):
@@ -6567,8 +6567,8 @@ def _send(clock, port, window, wait, max_instances, pinned, prompt, timeout,
             and stuck in MANAGED_PORTS and not (pinned or window) and not late():
         # Preserve held text left untouched or unsaved. Other failed insertions
         # retain the existing new-chat cleanup through a fresh start.
-        print(f"chatgpt-app: port {stuck}'s composer may hold text; quitting "
-              f"that instance so the next send starts on an empty one",
+        print(f"chatgpt-app: port {stuck}'s composer may hold text, so that "
+              f"instance is quit for the next send to start on an empty one",
               file=sys.stderr)
         try:
             quit_if_free(stuck)
@@ -6947,8 +6947,8 @@ def _run_prompt(ws, target, prompt, port, timeout, meta_path, effort, clock):
     clock.enter("register")
     seen = wait_registered(ws, token=getattr(clock, "issue_token", None))
     if not seen:
-        print("chatgpt-app: the prompt may have been sent; no UI registration "
-              "yet; checking its completion stream within the deadline",
+        print("chatgpt-app: the prompt may have been sent with no UI registration "
+              "yet, so its completion stream is checked within the deadline",
               file=sys.stderr)
 
     # A non-rendered page is not evidence that the click failed. Its own
@@ -6992,7 +6992,7 @@ def finish_prompt(ws, target, conv, timeout, meta_path, model, before, clock,
     publish_id(clock, conv)
     clock.left = _run_prompt.left = "issued"
     clock.enter("reply")
-    print(f"chatgpt-app: issued {conv}; waiting for its reply",
+    print(f"chatgpt-app: issued {conv}, waiting for its reply",
           file=sys.stderr)
 
     def write_meta(settled):
@@ -7165,12 +7165,15 @@ def run():
     clock = getattr(main, "clock", None)
     try:
         with send_output(clock):
-            if diagnostic:
-                print(f"ERROR: {diagnostic}", file=sys.stderr)
-            elif rc and not getattr(main, "outcome", {}).get("error_reported"):
-                print(f"ERROR: {EXIT_MEANING.get(rc, f'command exited {rc}')}", file=sys.stderr)
-            if rc or getattr(main, "outcome", {}).get("reason") == "show":
-                print(f"NEXT: {format_outcome(rc, **outcome_context(rc))}", file=sys.stderr)
+            # What failed and its next step on one line (docs/specs/error-text.md item 2).
+            failed = (diagnostic or EXIT_MEANING.get(rc, f"command exited {rc}")
+                      if diagnostic or rc and not getattr(main, "outcome", {}).get("error_reported") else None)
+            step = (format_outcome(rc, **outcome_context(rc))
+                    if rc or getattr(main, "outcome", {}).get("reason") == "show" else None)
+            if failed:
+                print(f"ERROR: {failed}" + (f", so {step}" if step else ""), file=sys.stderr)
+            elif step:
+                print(f"NEXT: {step}", file=sys.stderr)
     except cdp.SendDeadline:
         # A stalled pipe cannot extend the operation or trigger disk cleanup.
         rc = (TIMED_OUT_EXIT.get(clock.left, 5) if clock else

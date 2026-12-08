@@ -1,0 +1,11 @@
+{
+  "lane": "28893066-1",
+  "worktree": "~/harness/investigate-error-text",
+  "contract": "contracts/28893066-1.toml",
+  "contract_sha256": "bfe9f39e6fa543a7ae23dc4703a67844c5c1436c7d2c21e9dbc9175a305086b7",
+  "base_commit": "c5b35809a612dfccdd7a2fc2975b7fcc5834b878",
+  "opened_at": "2026-12-08T08:58:31Z",
+  "row_id": "t-ah-28893066d6f87ffd69341eafd6b154de",
+  "spec": "docs/specs/error-text.md",
+  "admitted": "780244a3a5c5c1a238db622ef7b07201604cc959"
+}

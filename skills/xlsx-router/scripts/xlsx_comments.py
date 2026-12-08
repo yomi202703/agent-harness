@@ -32,6 +32,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from xlsx_drawings import (  # noqa: E402
     NS, _parse_xml, _read_relationships, _resolve_target, _sheet_map,
 )
+from one_line_parser import OneLineParser  # noqa: E402
 
 def _local(tag: str) -> str:
     """'{ns}local' → 'local'。MS 拡張は名前空間版が変わり得るので局所名で当てる。"""
@@ -188,7 +189,7 @@ def extract(xlsx_path: Path, only_sheet: Optional[str] = None) -> Dict[str, dict
 # ---------- CLI ----------
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__,
+    p = OneLineParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("file")
     p.add_argument("--sheet", help="limit to one sheet")

@@ -49,7 +49,6 @@ A lane it failed to name is a lane it did not check.
 """
 from __future__ import annotations
 
-import argparse
 import importlib.util
 import os
 import shutil
@@ -59,6 +58,8 @@ import tempfile
 from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
+sys.path.append(str(Path(__file__).resolve().parents[2] / "scripts"))
+from one_line_parser import OneLineParser  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 
@@ -271,7 +272,7 @@ def commit_open(worktree: Path, files: dict[str, Path], message: str) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = OneLineParser(description=__doc__)
     parser.add_argument("lane")
     parser.add_argument("--worktree", required=True)
     parser.add_argument("--contract", help="default: contracts/<lane>.toml")
@@ -307,7 +308,7 @@ def main(argv: list[str] | None = None) -> int:
         named = _git(existing, "symbolic-ref", "--short", "HEAD")
         head = _git(existing, "rev-parse", "HEAD")
         if named.returncode != 0 or head.returncode != 0:
-            print(f"open-lane: {existing} has no branch checked out; nothing was written",
+            print(f"open-lane: {existing} has no branch checked out, and nothing was written",
                   file=sys.stderr)
             return 1
         source_branch, admitted = named.stdout.strip(), head.stdout.strip()
@@ -315,14 +316,14 @@ def main(argv: list[str] | None = None) -> int:
     try:
         _load("spec").check_open(repo, contract, tree=existing)
     except (ValueError, OSError) as exc:
-        print(f"open-lane: {exc}; nothing was written", file=sys.stderr)
+        print(f"open-lane: {exc}, and nothing was written", file=sys.stderr)
         return 1
 
     if existing is not None:
         try:
             base_commit = joined_main(repo, admitted)
         except (ValueError, OSError) as exc:
-            print(f"open-lane: {exc}; nothing was written", file=sys.stderr)
+            print(f"open-lane: {exc}, and nothing was written", file=sys.stderr)
             return 1
     else:
         base = _git(repo, "rev-parse", "HEAD")
@@ -347,19 +348,15 @@ def main(argv: list[str] | None = None) -> int:
     if not halts:
         halts.extend(check_base(repo, base_commit, contract.acceptance))
     if halts:
-        print(f"open-lane: refusing {args.lane} ── {len(halts)} check(s) failed:",
-              file=sys.stderr)
-        for line in halts:
-            print(f"  {line}", file=sys.stderr)
-        print("open-lane: nothing was written: no registry entry, no worktree, "
-              "no branch", file=sys.stderr)
+        print(f"open-lane: refusing {args.lane} with no registry entry, worktree or branch written, as "
+              f"{len(halts)} check(s) failed: " + ", ".join(halts), file=sys.stderr)
         return 1
 
     close_mod = _load("close_lane")
     try:
         close_mod.branch_ref(repo)
     except close_mod.CommitError as exc:
-        print(f"open-lane: {exc}; nothing was written", file=sys.stderr)
+        print(f"open-lane: {exc}, and nothing was written", file=sys.stderr)
         return 1
 
     entry = registry_mod.LaneEntry(
@@ -378,8 +375,8 @@ def main(argv: list[str] | None = None) -> int:
                     str(worktree), base_commit)
         what = "cannot create the worktree"
     if made.returncode != 0:
-        print(f"open-lane: {what}: {made.stderr.strip()}; "
-              "nothing was written", file=sys.stderr)
+        print(f"open-lane: {what}, and nothing was written: {made.stderr.strip()}",
+              file=sys.stderr)
         return made.returncode
 
     record = None
@@ -398,7 +395,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"open-lane: refusing {args.lane}: the open record was not "
               f"committed on the lane branch: {exc}", file=sys.stderr)
         if left:
-            print("open-lane: could not take back: " + "; ".join(left),
+            print("open-lane: could not take back: " + ", ".join(left),
                   file=sys.stderr)
         else:
             print("open-lane: nothing was left: no open record, no worktree, "

@@ -5,10 +5,12 @@ This checks declaration completeness and known bypasses, not arbitrary semantic
 clones. tests/test_skill_policy_adapters.py supplies lifecycle behavior evidence.
 """
 from __future__ import annotations
-import argparse
 import ast
 from pathlib import Path
 import tomllib
+import sys  # noqa: E402
+sys.path.append(str(Path(__file__).resolve().parent))
+from one_line_parser import OneLineParser  # noqa: E402
 
 
 POLICY_SOURCES = frozenset(f'scripts/{name}.py' for name in (
@@ -143,7 +145,7 @@ def findings(repo: Path) -> list[str]:
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = OneLineParser(description=__doc__)
     parser.add_argument('--repo', type=Path, default=Path(__file__).resolve().parents[1])
     args = parser.parse_args(argv)
     try:

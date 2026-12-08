@@ -15,7 +15,7 @@ stdout: one JSON object with the counts and a `verdict` of ok or short.
 The cell ratio (sqlite / xlsx non-empty cells) must reach --min-ratio: the
 header rows leave the data and forward-filled merges add to it, so the floor
 is below 1. The drawings rows must be at least the anchor count (a group
-anchor yields several rows). Exit 0 ok, 1 short (ERROR and NEXT on stderr),
+anchor yields several rows). Exit 0 ok, 1 short (one ERROR line on stderr),
 2 when a file is missing.
 """
 from __future__ import annotations
@@ -30,6 +30,7 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 import openpyxl
+from one_line_parser import OneLineParser  # noqa: E402
 
 
 def _xlsx_nonempty_cells_per_sheet(xlsx_path: str) -> dict[str, int]:
@@ -129,7 +130,7 @@ def shortfalls(result: dict, min_ratio: float) -> list[str]:
 
 
 def main(argv=None) -> int:
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = OneLineParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("xlsx")
     p.add_argument("sqlite")
     p.add_argument("--min-ratio", type=float, default=0.9,
@@ -138,19 +139,17 @@ def main(argv=None) -> int:
     missing = [f"{kind} not found: {path}" for kind, path in (("xlsx", args.xlsx), ("sqlite", args.sqlite))
                if not Path(path).exists()]
     if missing:
-        for line in missing:
-            print(f"ERROR: {line}", file=sys.stderr)
-        print("NEXT: pass the workbook and the SQLite path that xlsx_materialize.py printed", file=sys.stderr)
+        print("ERROR: " + ", ".join(missing) + ", so pass the workbook and the SQLite path that "
+              "xlsx_materialize.py printed", file=sys.stderr)
         return 2
     result = verify(args.xlsx, args.sqlite)
     problems = shortfalls(result, args.min_ratio)
     result["verdict"] = "ok" if not problems else "short"
     print(json.dumps(result, ensure_ascii=False, indent=2))
     if problems:
-        for line in problems:
-            print(f"ERROR: {line}", file=sys.stderr)
-        print("NEXT: re-run xlsx_materialize.py (with --header-rows when the header is not the first non-empty row) "
-              "and verify again; do not answer from this SQLite until the verdict is ok", file=sys.stderr)
+        print("ERROR: " + ", ".join(problems) + ", so re-run xlsx_materialize.py (with --header-rows when the "
+              "header is not the first non-empty row) and verify again before answering from this SQLite",
+              file=sys.stderr)
         return 1
     return 0
 

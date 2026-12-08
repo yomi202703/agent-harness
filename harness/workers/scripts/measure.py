@@ -7,12 +7,14 @@ including its newline; removed entries are signalled by truncated=true.
 """
 from __future__ import annotations
 
-import argparse
 import datetime as dt
 import json
 from pathlib import Path
 
 import _common as C
+import sys  # noqa: E402
+sys.path.append(str(Path(__file__).resolve().parents[3] / "scripts"))
+from one_line_parser import OneLineParser  # noqa: E402
 
 
 
@@ -94,7 +96,7 @@ def aggregate(runs: list[list[dict]], distributions: bool = False) -> dict:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = OneLineParser(description=__doc__)
     subs = parser.add_subparsers(dest="command", required=True)
     subs.add_parser("skill")
     one = subs.add_parser("run")

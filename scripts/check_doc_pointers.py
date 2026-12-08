@@ -35,6 +35,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import governance_docs
+from one_line_parser import OneLineParser  # noqa: E402
 
 READ_BULLET_RE = re.compile(r"^- Read ")
 BACKTICKED_RE = re.compile(r"`([^`]+)`")
@@ -168,7 +169,7 @@ def check_docs(
 
 
 def _parser() -> argparse.ArgumentParser:
-    return argparse.ArgumentParser(description=__doc__)
+    return OneLineParser(description=__doc__)
 
 
 def main(argv: list[str] | None = None) -> int:

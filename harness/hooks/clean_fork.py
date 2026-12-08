@@ -65,11 +65,9 @@ SPAWN_TOOLS = ("Agent", "Task")
 REASON = re.compile(r"^[ \t]*parent-context[ \t]*:[ \t]*(\S.*)$", re.M | re.I)
 
 ADVICE = (
-    "If the child needs a file, give it the path and let it read what it "
-    "actually uses; a path stays true after the file changes and a paste does "
-    "not. If the parent context genuinely has to travel with the spawn, keep "
-    "it and add one line saying why, e.g. `parent-context: the child grades "
-    "output the parent already produced and cannot regenerate`."
+    "give the child the path of a file it needs in place of its text, or add "
+    "one line `parent-context: REASON` saying why the parent's material "
+    "travels with the spawn"
 )
 
 
@@ -85,9 +83,8 @@ def stated_reason(prompt: str) -> str | None:
 def refuse(size: int) -> int:
     print(
         f"clean-fork: this spawn prompt is {size:,} characters, past the "
-        f"{BULK_CHARS:,} mark where a prompt stops being task text and starts "
-        "carrying the parent's own material, and it states no reason for "
-        f"carrying it. {ADVICE}",
+        f"{BULK_CHARS:,} mark, and states no reason for carrying the parent's "
+        f"material, so {ADVICE}",
         file=sys.stderr,
     )
     return 2

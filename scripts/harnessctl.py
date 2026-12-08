@@ -29,6 +29,8 @@ from mutation_guard import (
     fingerprints_agree,
     mutation_lock,
 )
+sys.path.append(str(Path(__file__).resolve().parent))
+from one_line_parser import OneLineParser  # noqa: E402
 
 
 GOOD_STATUSES = {"ok-link", "ok-copy", "ok-merge", "ok-disabled", "ok-policy", "not-managed"}
@@ -543,7 +545,7 @@ class HarnessManager:
             if self._surface_status(entry) == "ok-link":
                 continue
             if lexists(entry.dest) and not replace:
-                raise SkillError(f"collision: {entry.dest}; rerun with --replace")
+                raise SkillError(f"collision: {entry.dest}, so rerun with --replace")
 
         claude_hooks, claude_settings, claude_mcp, codex_mcp, managed_mcp = (
             self._mutable_expected()
@@ -587,7 +589,7 @@ class HarnessManager:
                 desired = claude_mcp["mcpServers"][name]
                 if name in servers and servers[name] != desired and not replace:
                     raise SkillError(
-                        f"Claude MCP collision: {name}; rerun with --replace"
+                        f"Claude MCP collision: {name}, so rerun with --replace"
                     )
                 if servers.get(name) != desired:
                     servers[name] = desired
@@ -806,7 +808,7 @@ class HarnessManager:
         )
         if render.returncode:
             raise SkillError(
-                "generated harness is stale; run scripts/render_harness.py"
+                "generated harness is stale, so run scripts/render_harness.py"
             )
         validation = self.skills.validate()
         if validation:
@@ -1345,7 +1347,7 @@ def reconcile_after_pull(manager: HarnessManager, dry_run: bool) -> list[str]:
 
 
 def parser() -> argparse.ArgumentParser:
-    result = argparse.ArgumentParser(description=__doc__)
+    result = OneLineParser(description=__doc__)
     result.add_argument(
         "--repo", type=Path, default=Path(__file__).resolve().parents[1]
     )

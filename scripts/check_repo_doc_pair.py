@@ -26,11 +26,12 @@ measured without this file being copied into any of them.
 """
 from __future__ import annotations
 
-import argparse
 import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+sys.path.append(str(Path(__file__).resolve().parent))
+from one_line_parser import OneLineParser  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 REAL = "AGENTS.md"
@@ -91,7 +92,7 @@ def check_root(root: Path) -> Result:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
+    parser = OneLineParser(
         description=f"{REAL} is the real file and {LINK} is a symlink to it.")
     parser.add_argument("--root", default=None,
                         help=f"the tree to check (default: {ROOT})")

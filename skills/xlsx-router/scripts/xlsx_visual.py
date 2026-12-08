@@ -31,6 +31,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 from typing import List, Optional
+from one_line_parser import OneLineParser  # noqa: E402
 
 
 SOFFICE_CANDIDATES = [
@@ -49,7 +50,7 @@ def find_soffice() -> str:
         elif Path(p).exists():
             return p
     raise RuntimeError(
-        "soffice (LibreOffice) not found. Install LibreOffice or adjust SOFFICE_CANDIDATES."
+        "soffice (LibreOffice) not found, so install LibreOffice"
     )
 
 
@@ -203,7 +204,7 @@ def render(xlsx_path: Path, out_dir: Path, dpi: int = 150,
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = OneLineParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("file")
     p.add_argument("--out-dir", required=True, help="directory to stage PNGs into")
     p.add_argument("--dpi", type=int, default=150)
@@ -214,19 +215,15 @@ def main():
 
     sheets = [s.strip() for s in args.sheets.split(",")] if args.sheets else None
     if not Path(args.file).is_file():
-        print(f"ERROR: workbook not found: {args.file}", file=sys.stderr)
-        print("NEXT: pass the path of an existing .xlsx file", file=sys.stderr)
+        print(f"ERROR: workbook not found, so pass the path of an existing .xlsx file: {args.file}", file=sys.stderr)
         sys.exit(2)
     if shutil.which("pdftoppm") is None:
-        print("ERROR: pdftoppm (poppler) not found on PATH", file=sys.stderr)
-        print("NEXT: brew install poppler, or answer from the HTML and sidecar.json instead of a render", file=sys.stderr)
+        print("ERROR: pdftoppm (poppler) not found on PATH, so run `brew install poppler`", file=sys.stderr)
         sys.exit(2)
     try:
         find_soffice()
     except RuntimeError:
-        print("ERROR: soffice (LibreOffice) not found", file=sys.stderr)
-        print("NEXT: brew install --cask libreoffice, or answer from the HTML and sidecar.json instead of a render",
-              file=sys.stderr)
+        print("ERROR: soffice (LibreOffice) not found, so run `brew install --cask libreoffice`", file=sys.stderr)
         sys.exit(2)
     try:
         manifest = render(
@@ -237,9 +234,8 @@ def main():
             sheets=sheets,
         )
     except (RuntimeError, subprocess.CalledProcessError) as exc:
-        print(f"ERROR: render failed: {exc}", file=sys.stderr)
-        print("NEXT: if soffice is hung, pkill soffice and retry once with --per-sheet --sheets <name>; "
-              "otherwise answer from the HTML and sidecar.json", file=sys.stderr)
+        print(f"ERROR: render failed, so retry once with --per-sheet --sheets <name>, after pkill soffice if "
+              f"soffice is hung: {exc}", file=sys.stderr)
         sys.exit(2)
     print(json.dumps(manifest, ensure_ascii=False, indent=2, default=str))
 

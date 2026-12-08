@@ -76,7 +76,6 @@ Exit 2 when setup is refused, else 1 when the shape keeps a violation, else 0.
 """
 from __future__ import annotations
 
-import argparse
 from datetime import datetime
 import importlib.util
 import json
@@ -89,6 +88,8 @@ import tempfile
 from check_repo_shape import (ARCHIVED_PLAN, COMMON_IGNORE, DATA_README, DATA_README_LINE, PLAN,
                                REQUIRED, TEAM_HEADER, check_root, git)
 from check_test_evidence import empty_tree
+sys.path.append(str(Path(__file__).resolve().parent))
+from one_line_parser import OneLineParser  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 TOOLS = HERE.parent
@@ -278,14 +279,14 @@ def landing_remote(root: Path, service: str, bitbucket: str | None) -> tuple[str
     if found:
         return found, False
     if has_commit(root):
-        raise ValueError(f"{root}: has commits and no {service} remote; "
-                         "publishing existing history to a new remote is not setup's")
+        raise ValueError(f"{root}: has commits and no {service} remote, and setup does not publish existing "
+                         "history to a new remote")
     name = ADDED_REMOTE[service]
     if service == "github":
         url = create_github(root)
     else:
         if not bitbucket:
-            raise ValueError(f"{root}: no Bitbucket remote; name the existing repository "
+            raise ValueError(f"{root}: no Bitbucket remote, so name the existing repository "
                              "with --bitbucket WORKSPACE/REPO_SLUG")
         url = f"git@ssh.bitbucket.org:{bitbucket}.git"
     run(root, "remote", "add", name, url)
@@ -540,7 +541,7 @@ def configure(root: Path, service: str, bitbucket: str | None) -> bool:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = OneLineParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", type=Path, required=True, help="the tree to set up")
     parser.add_argument("--hosting", choices=HOSTINGS, required=True,
                         help="how the repository is kept: local git only, GitHub or Bitbucket")

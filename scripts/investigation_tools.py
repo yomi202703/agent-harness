@@ -313,9 +313,8 @@ def gate(name: str, status: dict, kind: str, value: str) -> None:
     """`spin-off`, `merge` and `send` (item 5); the caller uses the allowance up."""
     if under(status) and not holds(status, kind, value):
         tool = "split" if kind == "split" else kind
-        raise Refused(f"`{kind}` of {value} is refused: the owner has not typed {owner_line(tool, value)} in the tab "
-                      f"of investigation {name}'s agent, or its allowance is used up. The owner types "
-                      f"{owner_line(tool, value)} for it.")
+        raise Refused(f"`{kind}` of {value} is refused, as the owner has not typed {owner_line(tool, value)} in the "
+                      f"tab of investigation {name}'s agent or its allowance is used up")
 
 
 def next_step(name: str, status: dict | None, first: str) -> str:

@@ -18,6 +18,8 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable
+sys.path.append(str(Path(__file__).resolve().parent))
+from one_line_parser import OneLineParser  # noqa: E402
 
 try:
     from mutation_guard import atomic_write_json, fingerprint, lexists
@@ -451,7 +453,7 @@ class Manager:
             conflicts = Manager._postimage_conflicts(actions)
             if conflicts:
                 raise SkillError(
-                    "rollback conflict; targets changed after transaction: "
+                    "rollback conflict, as targets changed after transaction: "
                     + ", ".join(conflicts)
                 )
         for action in reversed(actions):
@@ -500,7 +502,7 @@ class Manager:
             if not (self.targets[target_name] / name).exists()
         ]
         if missing_required:
-            raise SkillError("; ".join(missing_required))
+            raise SkillError(", ".join(missing_required))
         protected_errors: list[str] = []
         for skill in skills:
             for target_name in skill.targets:
@@ -527,7 +529,7 @@ class Manager:
                             "resolve it before install"
                         )
         if protected_errors:
-            raise SkillError("protected runtime state: " + "; ".join(protected_errors))
+            raise SkillError("protected runtime state: " + ", ".join(protected_errors))
         transaction_id, txdir, manifest = self._new_transaction("install")
         if group_id:
             manifest["group_id"] = group_id
@@ -567,18 +569,18 @@ class Manager:
                     if lexists(dest) and not (dest.is_symlink() and context.path_owner(dest.resolve(), directories=True) == skill.name):
                         if skill.name in keep_foreign:
                             raise SkillError(
-                                f"collision: {dest}; it is not this harness's link; "
+                                f"collision: {dest} is not this harness's link, so "
                                 f"move or remove it, then rerun {rerun}"
                             )
                         if not replace:
-                            raise SkillError(f"collision: {dest}; rerun with --replace")
+                            raise SkillError(f"collision: {dest}, so rerun with --replace")
                         # Whatever history says, --replace claims only an entry
                         # whose files the canonical source also holds.
                         runtime_only = runtime_only_files(dest, skill.source)
                         if runtime_only:
                             raise SkillError(
-                                f"collision: {dest}; it holds files the canonical source lacks "
-                                f"({', '.join(runtime_only)}); move or remove them, then rerun {rerun}"
+                                f"collision: {dest} holds files the canonical source lacks "
+                                f"({', '.join(runtime_only)}), so move or remove them, then rerun {rerun}"
                             )
                     messages.append(
                         f"LINK {target_name}/{skill.name} -> {skill.source}"
@@ -650,7 +652,7 @@ class Manager:
         conflicts = self._postimage_conflicts(manifest["actions"])
         if conflicts:
             raise SkillError(
-                "rollback conflict; targets changed after transaction: "
+                "rollback conflict, as targets changed after transaction: "
                 + ", ".join(conflicts)
             )
         for action in reversed(manifest["actions"]):
@@ -775,7 +777,7 @@ class Manager:
             return f"UNCHANGED {name} already matches {from_root}"
         if skill.source.exists() and not replace_canonical:
             raise SkillError(
-                "canonical differs; rerun with --replace-canonical after review"
+                "canonical differs, so rerun with --replace-canonical after review"
             )
         if dry_run:
             return f"ADOPT {from_root}/{name} -> {skill.source}"
@@ -820,7 +822,7 @@ def print_rows(rows: list[dict[str, Any]], json_mode: bool) -> None:
 
 
 def parser() -> argparse.ArgumentParser:
-    result = argparse.ArgumentParser(
+    result = OneLineParser(
         description="Inspect skill sources. Manage installation, native state and audit with harnessctl.py.")
     result.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[1])
     sub = result.add_subparsers(dest="command", required=True)

@@ -27,6 +27,9 @@ import sys
 import uuid
 from typing import NoReturn
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / "scripts"))
+from one_line_parser import hold_one_line  # noqa: E402
+
 HERDR_BIN = os.environ.get("HERDR_BIN_PATH") or "herdr"
 
 
@@ -378,7 +381,13 @@ def error_diagnostic(verb: str, error: dict) -> str:
 
 
 class ArgumentParser(argparse.ArgumentParser):
-    """Usage errors share the JSON and ERROR failure contract."""
+    """Usage errors share the JSON and ERROR failure contract, whose stderr
+    line is the one line of a wrong command line (docs/specs/error-text.md
+    item 7)."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        hold_one_line(self)
 
     def error(self, message):
         verb = Path(self.prog).stem

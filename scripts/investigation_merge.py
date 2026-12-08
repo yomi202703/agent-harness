@@ -42,8 +42,8 @@ def merge(args, root: Path) -> dict:
             raise T.Refused(f"investigation {each!r} does not exist here")
         now = states.current(root, each, status)
         if now not in ("escalation", "checking"):
-            raise T.Refused(f"investigation {each} is {states.SHOWN.get(now, now)}; a merge takes two investigations "
-                            "in discussing or discussed")
+            raise T.Refused(f"investigation {each} is {states.SHOWN.get(now, now)}, and a merge takes two "
+                            "investigations in discussing or discussed")
         found[each] = status
     rows = {found[name].get("idea_row"), found[other].get("idea_row")}
     if len(rows) != 2 or None in rows:

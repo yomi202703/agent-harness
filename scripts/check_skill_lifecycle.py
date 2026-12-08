@@ -13,7 +13,6 @@ No model calls, installation, or configuration writes occur. Exit 0 passes,
 
 from __future__ import annotations
 
-import argparse
 import subprocess
 import sys
 from pathlib import Path
@@ -21,6 +20,8 @@ from pathlib import Path
 from skillctl import Manager, SkillError
 from skill_policy import audit_native
 from check_skill_policy import findings as policy_findings
+sys.path.append(str(Path(__file__).resolve().parent))
+from one_line_parser import OneLineParser  # noqa: E402
 
 
 
@@ -57,7 +58,7 @@ def check(manager: Manager, *, live: bool = False) -> list[str]:
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = OneLineParser(description=__doc__)
     parser.add_argument('--repo', type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument('--home', type=Path, default=Path.home())
     parser.add_argument('--live', action='store_true')

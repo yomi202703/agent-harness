@@ -44,6 +44,7 @@ from pathlib import Path
 import sys
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile, BadZipFile
+from one_line_parser import OneLineParser  # noqa: E402
 
 
 PAYLOAD_LIMIT = 65536
@@ -58,11 +59,6 @@ class Refusal(Exception):
     def __init__(self, message, next_move):
         super().__init__(message)
         self.next_move = next_move
-
-
-class Parser(argparse.ArgumentParser):
-    def error(self, message):
-        self.exit(2, f"ERROR: {message}\nNEXT: run {READER} --help\n")
 
 
 def require(condition, message, next_move=RECONVERT):
@@ -252,7 +248,7 @@ def read_original(args):
         import openpyxl
         from openpyxl.utils import range_boundaries, get_column_letter
     except ImportError:
-        raise Refusal("openpyxl is not installed; the original-range read needs it",
+        raise Refusal("openpyxl is not installed for the original-range read",
                       "install openpyxl for this python3 (python3 -m pip install openpyxl), then rerun") from None
     try:
         wb = openpyxl.load_workbook(args.package, data_only=True)
@@ -290,13 +286,13 @@ def read_original(args):
         text, notes = json.dumps(out, ensure_ascii=False, indent=2, default=str), ""
     else:
         text = "\n".join("\t".join("" if v is None else str(v) for v in row) for row in rows)
-        notes = "".join(f"  {m['range']}\tvalue={m['value']}\n" for m in merges)
+        notes = ", ".join(f"{m['range']} value={m['value']}" for m in merges)
     require(len(text) + len(notes) <= PAYLOAD_LIMIT,
             f"range {span} exceeds the {PAYLOAD_LIMIT}-character read budget",
             "pass a narrower --range covering the gap the package names")
     print(text)
     if notes:
-        print("\n--- merged ranges in output ---\n" + notes, end="", file=sys.stderr)
+        print("merged ranges in output: " + notes, file=sys.stderr)
     return 0
 
 
@@ -311,13 +307,13 @@ def rejected_register(root, incoming, refusal):
     print(json.dumps({"outDir": str(root), "manifest": str(root / "manifest.md"), "rejectedReport": str(kept),
                       "refusal": str(refusal), "needsOriginal": incoming.get("needsOriginal"), **gaps},
                      ensure_ascii=False, indent=2))
-    return (f"the package is unvalidated and the reader will not slice it; relay the gaps and verdict above "
+    return (f"relay the gaps and verdict above of the unvalidated package, which the reader will not slice "
             f"(full converter JSON in {kept}, verdict in {root}/manifest.md), and read named gaps from the original "
             f"with {READER} <workbook> --sheet <name> --range <A1:B2>")
 
 
 def main(argv=None):
-    parser = Parser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = OneLineParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("package", help="artifact directory, or an original workbook for one range")
     parser.add_argument("--sheet", help="exact sheet name from the inventory")
     parser.add_argument("--section", choices=("cells", "metadata"), default="cells")
@@ -414,9 +410,9 @@ def main(argv=None):
                         f"run {READER} {root} --check-coverage without --relationships")
         print(json.dumps(result, ensure_ascii=False, indent=2))
         if args.register and (report["exitCode"] or report["needsOriginal"]):
-            print("ERROR: package has unsupported/unrepresented content or a count mismatch; names and verdict are in the report", file=sys.stderr)
-            print(f"NEXT: read {root}/manifest.md; read the named gaps from the original with {READER} <workbook> --sheet <name> --range <A1:B2>, "
-                  f"answer only from represented content, and {result['coverage']['next']}", file=sys.stderr)
+            print(f"ERROR: package has unsupported or unrepresented content or a count mismatch, which {root}/manifest.md "
+                  f"names, so read the named gaps from the original with `{READER} <workbook> --sheet <name> --range "
+                  f"<A1:B2>`, answer only from represented content, and {result['coverage']['next']}", file=sys.stderr)
             return 1
         if args.register:
             print(f"NEXT: {result['coverage']['next']}", file=sys.stderr)
@@ -425,13 +421,13 @@ def main(argv=None):
         next_move = exc.next_move
         if args.register and isinstance(incoming, dict):
             next_move = rejected_register(root, incoming, exc)
-        print(f"ERROR: {exc}\nNEXT: {next_move}", file=sys.stderr)
+        print(f"ERROR: {exc}, so {next_move}", file=sys.stderr)
     except (OSError, ValueError, KeyError, TypeError, BadZipFile, ET.ParseError) as exc:
         # Do not echo parse payloads: a malformed artifact can contain private data.
-        next_move = f"{RECONVERT}; run {READER} --help for reader arguments"
+        next_move = RECONVERT
         if args.register and isinstance(incoming, dict):
             next_move = rejected_register(root, incoming, type(exc).__name__)
-        print(f"ERROR: package or reader input is invalid ({type(exc).__name__})\nNEXT: {next_move}", file=sys.stderr)
+        print(f"ERROR: package or reader input is invalid ({type(exc).__name__}), so {next_move}", file=sys.stderr)
     return 2
 
 

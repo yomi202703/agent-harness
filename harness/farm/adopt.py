@@ -61,6 +61,7 @@ import narrow_path  # noqa: E402
 import investigation_states as S  # noqa: E402
 import records  # noqa: E402
 import todo_v3 as V  # noqa: E402
+from one_line_parser import OneLineParser  # noqa: E402
 
 EXIT_REFUSED = 3
 
@@ -198,7 +199,7 @@ def contract(root: Path, name: str) -> dict:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = OneLineParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", choices=("check", "worktree", "merge", "admit", "contract"))
     parser.add_argument("--repo", required=True, type=Path)
     parser.add_argument("--investigation", required=True)

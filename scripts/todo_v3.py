@@ -17,7 +17,6 @@ import sys as _supervisor_sys
 from pathlib import Path as _SupervisorPath
 _supervisor_sys.path.insert(0, str(_SupervisorPath(__file__).resolve().parents[1]))
 
-import argparse
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from datetime import datetime
@@ -39,6 +38,7 @@ import tomllib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import records  # noqa: E402
+from one_line_parser import OneLineParser  # noqa: E402
 
 INSTALL_ROOT = Path(__file__).resolve().parents[1]
 ARCHIVE = "docs/archive/TODO.v2.jsonl"
@@ -199,21 +199,21 @@ NARROW_PATH_FIELDS = ("change", "reason", "script")
 NARROW_ITEM_ID = re.compile(r"N[1-9][0-9]*")
 NARROW_FIELD = re.compile(r"- ([^\s:]+): ")
 NARROW_PATH_HOLDS = (
-    "`## Narrow path` may be empty and otherwise holds items and nothing else but blank lines. An item begins "
-    "with a level-three heading whose text is its id, the letter `N` followed directly by a positive whole number "
-    "in digits without a leading zero, used once in the Spec; after the heading come exactly the fields `change` "
-    "(what the fix changes into what), `reason` (why the fix may reach main without a lane; a Spec gives a reason "
-    "here and nowhere else) and `script` (the path, relative to the top of the main checkout, of the file under "
-    "the investigation's `_dev/explore/NAME/` that makes the fix), in this order, each a line beginning `- `, the "
-    "field's name and `: `, going on over the indented lines after it. Scope is written with each item's change "
-    "as done")
+    "`## Narrow path` may be empty and otherwise holds items and nothing else but blank lines, where an item "
+    "begins with a level-three heading whose text is its id, the letter `N` followed directly by a positive whole "
+    "number in digits without a leading zero, used once in the Spec, and after the heading come exactly the fields "
+    "`change` (what the fix changes into what), `reason` (why the fix may reach main without a lane, which a Spec "
+    "gives here and nowhere else) and `script` (the path, relative to the top of the main checkout, of the file "
+    "under the investigation's `_dev/explore/NAME/` that makes the fix), in this order, each a line beginning `- `, "
+    "the field's name and `: `, going on over the indented lines after it, with Scope written with each item's "
+    "change as done")
 # What `## Verification` holds (docs/specs/real-env-tests.md item 6). A break of
 # it says all of this, so an agent whose start brief is older can write it.
 VERIFICATION_HOLDS = (
-    "`## Verification` holds one or more items and nothing else but blank lines. An item begins a line with "
-    "`- Test: ` (what a test can decide before the work lands) or `- Owner: ` (what only the owner's eye can "
-    "decide) followed by its text, and goes on over the indented lines after it. Each item says what is "
-    "checked, as behaviour seen in use, and where it is checked; an `Owner:` item names a reference as "
+    "`## Verification` holds one or more items and nothing else but blank lines, where an item begins a line "
+    "with `- Test: ` (what a test can decide before the work lands) or `- Owner: ` (what only the owner's eye can "
+    "decide) followed by its text, goes on over the indented lines after it and says what is checked, as "
+    "behaviour seen in use, and where it is checked, an `Owner:` item naming a reference as "
     "`_dev/explore/references/` followed by the file's name")
 VERIFICATION_ITEM = re.compile(r"- (Test|Owner): \s*\S")
 
@@ -321,7 +321,7 @@ def narrow_path(text: str) -> list[dict]:
     end = next((n for n, line in headings if n > start and line.startswith("## ")), len(lines) + 1)
     items, breaks = narrow_path_items(lines[start:end - 1], start + 1, {n for n, _ in headings})
     if breaks:
-        raise V3Error("; ".join(breaks) + f"; {NARROW_PATH_HOLDS}")
+        raise V3Error(" and ".join(breaks) + f", and {NARROW_PATH_HOLDS}")
     return sorted(items, key=lambda item: item["number"])
 
 
@@ -391,9 +391,9 @@ def spec_form_breaks(text: str, name: str) -> list[str]:
         held = body("Verification").split("\n")
         items, strays = verification_items(held)
         if not items:
-            breaks.append(f"## Verification gives no item (line {found['Verification']}); {VERIFICATION_HOLDS}")
+            breaks.append(f"## Verification gives no item (line {found['Verification']}), and {VERIFICATION_HOLDS}")
         breaks += [f"`{held[index]}` belongs to no item of ## Verification "
-                   f"(line {found['Verification'] + 1 + index}); {VERIFICATION_HOLDS}" for index in strays]
+                   f"(line {found['Verification'] + 1 + index}), and {VERIFICATION_HOLDS}" for index in strays]
     if "Narrow path" in found:
         breaks += narrow_path_items(body("Narrow path").split("\n"), found["Narrow path"] + 1,
                                     {n for n, _ in heading_lines(text)})[1]
@@ -405,7 +405,7 @@ def spec_form_breaks(text: str, name: str) -> list[str]:
     # `## Narrow path` is held only when wanted (docs/specs/inv-toolkit.md item 9).
     order_said = ", ".join(f"`## {heading}`" + (" (which a Spec may leave out)" if heading == "Narrow path" else "")
                            for heading in SPEC_HEADINGS)
-    return [f"{each}; after `{title}` the headings are, in order, {order_said}; {NARROW_PATH_HOLDS}"
+    return [f"{each}, and after `{title}` the headings are, in order, {order_said}, and {NARROW_PATH_HOLDS}"
             for each in breaks]
 
 
@@ -456,7 +456,7 @@ def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
     seen, specs, paths = {}, {}, set()
     for row in rows:
         if not FIELDS <= set(row) or set(row) - FIELDS - OPTIONAL_FIELDS:
-            raise V3Error(f"{row.get('id', '?')}: expected five required v3 fields and optional session/hold; "
+            raise V3Error(f"{row.get('id', '?')}: expected five required v3 fields and optional session/hold, "
                           f"missing={sorted(FIELDS - set(row))}, "
                           f"extra={sorted(set(row) - FIELDS - OPTIONAL_FIELDS)}")
         identity = row["id"]
@@ -492,7 +492,7 @@ def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
             if row["status"] not in {IDEA, "dropped"} and "landed" not in row:
                 raise V3Error(f"{identity}: only an idea row, a dropped one or a landed one has no Spec")
             if row["spec"] is not None:
-                raise V3Error(f"{identity}: an idea row has no Spec; adoption makes it open")
+                raise V3Error(f"{identity}: an idea row has no Spec until adoption makes it open")
             if not any(text in row and day in row for text, day in IDEA_PAIRS):
                 raise V3Error(f"{identity}: an idea row carries summary and summary_date "
                               "(or, recorded before them, owner_words and owner_date)")
@@ -567,7 +567,7 @@ def main_failures(root: Path) -> list[dict]:
     `scripts/check_failure_records.py` reads them there (six fields each)."""
     reference = main_ref(root)
     if git(root, "rev-parse", "--verify", "--quiet", reference + "^{commit}", check=False).returncode:
-        raise V3Error(f"{reference} does not resolve; failures are read from main")
+        raise V3Error(f"{reference} does not resolve as the main commit that failures are read from")
     return failure_checker().committed_failures(root, reference)
 
 
@@ -623,7 +623,7 @@ def valid_day(value) -> bool:
 def spec_of(row: dict) -> str:
     """The row's Spec path; an idea row has none to implement, brief or accept."""
     if row["spec"] is None:
-        raise V3Error(f"{row['id']} is an idea row with no Spec; it is never handed to a lane")
+        raise V3Error(f"{row['id']} is an idea row with no Spec, which is never handed to a lane")
     return row["spec"]
 
 
@@ -839,7 +839,7 @@ def unfinished_row(rows: list[dict], identity: str) -> dict:
     if row["status"] in TERMINAL:
         if row["status"] == "dropped" and row["spec"] is None:
             raise V3Error(not_idea(rows, identity))
-        raise V3Error(f"{identity} is terminal; returning work needs another spec")
+        raise V3Error(f"{identity} is terminal, so return the work through another Spec")
     return row
 
 
@@ -1040,10 +1040,10 @@ def close_for_readmission(root: Path, lane: str, *, check: bool):
         print(result.stderr, end="", file=sys.stderr)
     if "CLOSE-LANE-OK" not in result.stdout:
         reason = " ".join(result.stderr.split()) or f"close_lane.py exited {result.returncode}"
-        raise V3Error(f"lane {lane} cannot be closed for readmission; "
+        raise V3Error(f"lane {lane} cannot be closed for readmission, with "
                       + ("nothing written" if check else
-                         "the readmission is not written, and the lane's close may be "
-                         "partly done (see close-lane above)") + f": {reason}")
+                         "the readmission not written and the lane's close maybe partly done as "
+                         "close-lane printed above") + f": {reason}")
     print(result.stdout, end="", file=sys.stderr)
 
 
@@ -1127,7 +1127,7 @@ def validate_lane(root: Path, lane: str, rows, specs):
             raise V3Error(f"{name}: only Execution notes are implicitly owned")
         issues = scope.check_scope([name], current["contract"].get("forbidden_paths", []))
         if issues:
-            raise V3Error("; ".join(issues))
+            raise V3Error(", ".join(issues))
 
 
 def amendments(main: Path, lane: str) -> list[str]:
@@ -1372,7 +1372,7 @@ def resolve_input(root: Path, identity: str, answer: str):
             raise V3Error(f"no human input {identity}")
         if item.get("status") == "answered":
             if item.get("answer") != answer:
-                raise V3Error("answered input is retained; a changed request is a new item")
+                raise V3Error("answered input is retained, so record a changed request as a new item")
             return item
         if item.get("status") == "withdrawn":
             raise V3Error(f"human input {identity} was withdrawn")
@@ -1415,8 +1415,7 @@ def drop(root: Path, identity: str, reason: str):
     """
     main = records.main_checkout(Path(root))
     if Path(root).resolve() != main.resolve() and (Path(main) / records.POLICY_FILE).is_file():
-        raise V3Error(f"{root} is not the main checkout {main}; a drop is written there, "
-                      f"where the Supervisor and the removal of the row's material see it: "
+        raise V3Error(f"{root} is not the main checkout {main}, so run the drop there: "
                       f"{drop_command(main, identity)}")
     if not reason.strip():
         raise V3Error("dropping a row requires a reason")
@@ -1627,7 +1626,7 @@ def lanes_by_row(root: Path) -> dict[str, str]:
         if not record.get("closed_at") and isinstance(record.get("row_id"), str):
             found.setdefault(record["row_id"], record["lane"])
     if issues:
-        raise V3Error("; ".join(issues))
+        raise V3Error(", ".join(issues))
     return found
 
 
@@ -1675,28 +1674,24 @@ def taken_by(identity: str, investigations, lane) -> list[str]:
 def refuse_taken_up(root: Path, identities: list[str], what: str = "merged"):
     """Refuse to merge, split or reopen a row an investigation was started
     from, or an unclosed lane holds (docs/specs/idea-flex.md item 9)."""
-    found, states, lanes = [], set(), False
+    # One sentence with one next step, chosen by the rows' state
+    # (docs/specs/error-text.md item 3): a held row's matter becomes an idea
+    # of its own; an investigated row's is added to that row.
+    found, held, investigated = [], False, None
     for identity in identities:
         state, investigations, lane = standing(root, identity)
         if state == IDEA:
             continue
         found += taken_by(identity, investigations, lane)
-        states.add(state)
-        lanes = lanes or bool(lane)
+        if state == "investigated":
+            investigated = investigated or identity
+        else:
+            held = True
     if not found:
         return
-    ends = []
-    if "investigated" in states:
-        ends.append("A further matter is added to a row under investigation with `todo_v3.py merge --row ID "
-                    "--summary TEXT`, or goes to its agent with `investigate.py tell`; `investigate.py state "
-                    "--name NAME stopped` gives an investigation up.")
-    if "held" in states:
-        ends.append("A further matter of a held row is recorded as an idea of its own with `todo_v3.py idea`, "
-                    "or goes to the agent with `investigate.py tell`.")
-        ends.append(("Dropping the row ends the lane." if lanes else
-                     "Dropping the row ends the investigation when it is to be given up.")
-                    + " `todo_v3.py reopen` makes a dropped row that never held a Spec an idea row again.")
-    raise V3Error(f"not {what}: {'; '.join(found)}. {' '.join(ends)}")
+    step = ("record the further matter as an idea of its own with `todo_v3.py idea`" if held else
+            f"add the further matter with `todo_v3.py merge --row {investigated} --summary TEXT`")
+    raise V3Error(f"not {what}: {' and '.join(found)}, so {step}")
 
 
 # --- one run does the whole (item 7) ----------------------------------------
@@ -1884,12 +1879,12 @@ def reopen(root: Path, identity: str, reason: str):
             raise V3Error(not_idea(rows, identity))
         if row["status"] == IDEA:
             refuse_taken_up(root, [identity], "reopened")
-            raise V3Error(f"{identity} is not dropped; it is an idea row, and `todo_v3.py merge --row {identity} "
-                          "--summary TEXT` adds to it")
+            raise V3Error(f"{identity} is an idea row and not dropped, so add to it with "
+                          f"`todo_v3.py merge --row {identity} --summary TEXT`")
         if row["status"] != "dropped":
-            raise V3Error(f"{identity} is not dropped; it is {row['status']}")
+            raise V3Error(f"{identity} is {row['status']} and not dropped")
         if row["spec"] is not None:
-            raise V3Error(f"{identity} held a Spec; returning work needs another spec")
+            raise V3Error(f"{identity} held a Spec, so return the work through another Spec")
         if left := material_left(records.main_checkout(Path(root)), identity):
             raise V3Error(f"the material of {identity} is still being removed: {left}")
         row = dict(row, status=IDEA, reason="")
@@ -1914,7 +1909,7 @@ def refuse_whole_text(summary: str, rows: list[dict]):
         held = without_prefixes(idea_text(r)[1])
         if held and held in summary:
             raise V3Error(f"--summary holds the whole text of {r['id']}, which the row "
-                          "takes by itself; give only the addition")
+                          "takes by itself, so give only the addition")
 
 
 def add(root: Path, identity: str, summary: str | None = None, *, failures: list[str] = (), gone=(),
@@ -1931,9 +1926,8 @@ def add(root: Path, identity: str, summary: str | None = None, *, failures: list
             raise V3Error(not_idea(rows, identity))
         state, investigations, lane = standing(root, identity, held, gone)
         if state == "held":
-            raise V3Error(f"not added: {'; '.join(taken_by(identity, investigations, lane))}. Record the matter "
-                          "as an idea of its own with `todo_v3.py idea`, or give it to the agent with "
-                          "`investigate.py tell`")
+            raise V3Error(f"not added: {' and '.join(taken_by(identity, investigations, lane))}, so record "
+                          "the matter as an idea of its own with `todo_v3.py idea`")
         day, text = idea_text(row)
         new = summary if summary and summary.strip() and not holds_already(text, summary) else None
         left = [f for f in given if f not in row.get("failures", [])]
@@ -1987,7 +1981,7 @@ def merge(root: Path, identities: list[str], summary: str | None = None, *, fail
     order = list(dict.fromkeys(identities))
     given = list(dict.fromkeys(failures))
     if not order:
-        raise V3Error("merge needs at least one --row; failures are gathered into idea rows")
+        raise V3Error("merge needs at least one --row to gather the failures into")
     if summary is not None and not summary.strip():
         raise V3Error("--summary must be nonempty")
     if len(order) == 1:
@@ -2111,8 +2105,8 @@ def parts_rows(row: dict, parts: list[dict], rest: bool, leave: bool) -> list[di
     unnamed = [f for f in failures if not any(f in named for _, _, named in wanted)]
     if (loose or unnamed) and not rest and not leave:
         left = [f"paragraph {n}" for n in loose] + [f"failure {f}" for f in unnamed]
-        raise V3Error(f"given to no part: {', '.join(left)}; --rest makes one more row of them, "
-                      "--leave leaves them to the ended row")
+        raise V3Error(f"given to no part: {', '.join(left)}, so give them to a part, to one more row "
+                      "with --rest or to the ended row with --leave")
     if rest and unnamed and not loose:
         raise V3Error(f"--rest has no paragraph to go with failure {', '.join(unnamed)}")
     if rest and loose:
@@ -2138,7 +2132,7 @@ def unmerged_rows(rows: list[dict], row: dict) -> tuple[list[dict], list[dict]]:
     came from none of them) (item 5)."""
     identity, sources = row["id"], row.get("merged_from")
     if not sources:
-        raise V3Error(f"{identity} has no merged_from; `split --parts` splits it")
+        raise V3Error(f"{identity} has no merged_from, so split it with `split --parts`")
     by_id = {r["id"]: r for r in rows}
     for source in sources:
         if records.ended_into(by_id.get(source, {})) != ("Merged", [identity]):
@@ -2457,7 +2451,7 @@ def admit(root: Path, path: str, *, why: str, model="UNKNOWN", investigation=Non
     registered = next((r for r in record_rows(root) if r.get("spec") == path), None)
     if idea_row is not None:
         if registered:
-            raise V3Error(f"{path} is already {registered['id']}'s Spec; --row adopts a new Spec only")
+            raise V3Error(f"{path} is already {registered['id']}'s Spec, and --row adopts only a new Spec")
         if not investigation:
             raise V3Error("an idea row becomes open only with --investigation NAME")
         target = next((r for r in joined_rows(root) if r["id"] == idea_row), None)
@@ -2473,7 +2467,7 @@ def admit(root: Path, path: str, *, why: str, model="UNKNOWN", investigation=Non
         prepared = render_spec(original, root, path, older=started_in_a_worktree(root, investigation))
         breaks = spec_form_breaks(prepared, Path(path).stem)
         if breaks:
-            raise V3Error(f"{path} breaks the Spec form: " + "; ".join(breaks))
+            raise V3Error(f"{path} breaks the Spec form: " + " and ".join(breaks))
         require_completed_review(root, investigation, prepared)
     # A readmission whose Spec changed since its last admission is a corrected
     # hand-off: it closes the lane that holds the row (section 5.4).
@@ -2508,7 +2502,7 @@ def admit_rows(root: Path, path: str, spec: Spec, original: str, prepared: str, 
             # An open lane's Spec/contract pair is not extended (section 5.4).
             # A done or dropped row is terminal (section 3.7); its Spec stays.
             if revised and existing["status"] in TERMINAL:
-                raise V3Error(f"{existing['id']} is terminal; returning work needs another spec")
+                raise V3Error(f"{existing['id']} is terminal, so return the work through another Spec")
             # The owner's readmission is the word for closing the lane that holds
             # the row: the readmission closes it, then a fresh lane opens from
             # main on the readmitted Spec. The lane is closed, not extended.
@@ -2549,7 +2543,7 @@ def admit_rows(root: Path, path: str, spec: Spec, original: str, prepared: str, 
                         (root / name).unlink(missing_ok=True)
                     if closed:
                         print(f"todo_v3: lane {', '.join(closed)} is closed "
-                              "but the readmission is not written; rerun the same admit to write the Spec",
+                              "but the readmission is not written, so rerun the same admit to write the Spec",
                               file=sys.stderr)
                     raise
             return existing
@@ -2642,7 +2636,7 @@ def admit_rows(root: Path, path: str, spec: Spec, original: str, prepared: str, 
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(add_help=False)
+    parser = OneLineParser(add_help=False)
     subs = parser.add_subparsers(dest="mode", required=True)
     for name in ("validate", "migrate", "ready", "ideas", "contract", "brief", "admit", "drop", "idea", "merge",
                  "failures", "discard", "reconcile", "inputs", "acceptance", "reopen", "split"):
@@ -2762,7 +2756,7 @@ def main(argv=None):
             return code
         return 0
     except (V3Error, OSError, UnicodeError, re.error) as error:
-        print(f"ERROR: {error}\nNEXT: correct the named data or execution condition and rerun; no Design is required.", file=sys.stderr)
+        print(f"ERROR: {error}", file=sys.stderr)
         return 1
 
 

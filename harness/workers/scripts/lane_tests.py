@@ -198,7 +198,7 @@ def run(main: Path, name: str, worktree: Path) -> list[dict]:
     the form (`load`)."""
     tests, _, problems = load(main, name)
     if problems:
-        raise ValueError("; ".join(problems))
+        raise ValueError(", ".join(problems))
     worktree = Path(worktree)
     restore(worktree)
     earlier = earlier_spec(worktree, name)

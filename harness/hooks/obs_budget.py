@@ -59,13 +59,10 @@ BOUNDS: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 
 BASH_ADVICE = (
-    "Add an output bound and re-run: pipe to `head -50` or `tail -50` for a "
-    "slice, `| wc -l` if the count is what you need, `grep -c` for a match "
-    "count, or redirect to a file and read a bounded slice of that."
+    "add an output bound such as `| head -50` and re-run"
 )
 READ_ADVICE = (
-    "Add `limit` (with `offset` if the part you want is further down) and "
-    "re-run. If the whole file is genuinely needed, read it in bounded slices."
+    "add `limit`, with `offset` for a later part, and re-run"
 )
 
 
@@ -123,8 +120,7 @@ def last_usage(chunk: str) -> int:
 def refuse(used: int, what: str, advice: str) -> int:
     print(
         f"obs-budget: context is at {used:,} tokens, past the {CEILING:,} ceiling "
-        "where compaction starts, so an unbounded observation here is what "
-        f"triggers the compaction. {what} {advice}",
+        f"where compaction starts, and {what}, so {advice}",
         file=sys.stderr,
     )
     return 2
@@ -154,12 +150,12 @@ def main() -> int:
         command = tool_input.get("command")
         if not isinstance(command, str) or is_bounded(command):
             return 0
-        return refuse(used, "This command bounds nothing.", BASH_ADVICE)
+        return refuse(used, "this command bounds nothing", BASH_ADVICE)
 
     limit = tool_input.get("limit")
     if isinstance(limit, int) and not isinstance(limit, bool) and limit > 0:
         return 0
-    return refuse(used, "This Read carries no `limit`.", READ_ADVICE)
+    return refuse(used, "this Read carries no `limit`", READ_ADVICE)
 
 
 if __name__ == "__main__":

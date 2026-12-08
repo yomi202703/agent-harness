@@ -18,11 +18,12 @@ owns the per-skill lane rows and the final decision; this command creates neithe
 """
 from __future__ import annotations
 
-import argparse
 import hashlib
 import json
 from pathlib import Path
 import sys
+sys.path.append(str(Path(__file__).resolve().parent))
+from one_line_parser import OneLineParser  # noqa: E402
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -48,7 +49,7 @@ def inventory(root: Path) -> dict:
         skill = root / "skills" / name
         review = skill / "scripts/script_ownership.json"
         if name not in actual:
-            raise ValueError(f"{name}: skill changed or disappeared; review the inventory")
+            raise ValueError(f"{name}: skill changed or disappeared, so review the inventory")
         record = json.loads(review.read_text(encoding="utf-8"))
         if record["skill"] != name:
             raise ValueError(f"{review.relative_to(root)}: wrong skill identity")
@@ -85,27 +86,21 @@ def inventory(root: Path) -> dict:
     }
 
 
-class Parser(argparse.ArgumentParser):
-    def error(self, message):
-        self.exit(2, f"ERROR: {message}\nNEXT: run non_grill_inventory.py --help\n")
-
-
 def main(argv=None):
-    parser = Parser(description=__doc__)
+    parser = OneLineParser(description=__doc__)
     parser.add_argument("--check-complete", action="store_true",
                         help="exit 1 when reviewed checkable prose rules remain")
     args = parser.parse_args(argv)
     try:
         report = inventory(ROOT)
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        print(f"ERROR: inventory is unreadable or stale: {exc}", file=sys.stderr)
-        print("NEXT: review the changed skill and repair its scripts/script_ownership.json; "
-              "retain exact excerpts and code references.", file=sys.stderr)
+        print(f"ERROR: inventory is unreadable or stale, so review the changed skill and repair its "
+              f"scripts/script_ownership.json: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(report, ensure_ascii=False, indent=2))
     if args.check_complete and report["remaining_rule_groups"]:
-        print(f"ERROR: {report['remaining_rule_groups']} checkable prose rule groups remain", file=sys.stderr)
-        print("NEXT: " + report["next"], file=sys.stderr)
+        print(f"ERROR: {report['remaining_rule_groups']} checkable prose rule groups remain, so {report['next']}",
+              file=sys.stderr)
         return 1
     return 0
 

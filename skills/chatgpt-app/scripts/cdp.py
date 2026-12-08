@@ -239,7 +239,7 @@ class RequestBridge:
         now = time.monotonic()
         if now - self.reported_at >= 5:
             self.reported_at = now
-            print(f"chatgpt-app: shared HTTP {kind}; {delay:.1f}s remaining", file=sys.stderr)
+            print(f"chatgpt-app: shared HTTP {kind}, {delay:.1f}s remaining", file=sys.stderr)
 
     def beat(self):
         # A late answer is not a lost controller: while these beats arrive the

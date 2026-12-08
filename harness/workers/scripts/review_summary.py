@@ -75,8 +75,7 @@ def parse_report(body: bytes, prior_findings=()) -> dict:
         line = line.strip()
         label = NO_LINE.match(line)
         if label:
-            raise Malformed(f"line {number}: the report holds no `{label[1]}:` line; fix what you find, "
-                            "and ask about what you cannot fix", number)
+            raise Malformed(f"line {number}: the report holds a `{label[1]}:` line, so remove it", number)
         if not re.match(r"(?:- )?closed:", line):
             continue
         closure = CLOSURE.fullmatch(line)

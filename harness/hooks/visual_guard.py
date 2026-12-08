@@ -38,7 +38,7 @@ def main() -> int:
     except Exception:
         # A guard that cannot load must not pretend the file is clean, but it
         # also must not break the session. Say so and pass.
-        print("visual_guard could not be loaded; the house-style check did not run",
+        print("visual_guard could not be loaded, so the house-style check did not run",
               file=sys.stderr)
         return 2
 
@@ -63,8 +63,8 @@ def main() -> int:
     try:
         if suppress_error is not None:
             print(
-                "suppression file could not be read; nothing was suppressed "
-                f"as a result: {suppress_error}",
+                "suppression file could not be read, so nothing was suppressed: "
+                f"{suppress_error}",
                 file=sys.stderr,
             )
         if dropped:

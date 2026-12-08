@@ -14,8 +14,8 @@ MODES = ("start spin-off link links tell report state follow-up amend accept lan
 STATES = ("discussed", "discussing")
 
 if len(sys.argv) < 3:
-    print(f"usage: {Path(__file__).resolve()} NAME WORD [ARGS]\n"
-          f"WORD is a state name, {' or '.join(STATES)}, or a mode of investigate.py: {MODES}", file=sys.stderr)
+    print(f"usage: {Path(__file__).resolve()} NAME WORD [ARGS], where WORD is a state name, {' or '.join(STATES)}, "
+          f"or a mode of investigate.py: {MODES}", file=sys.stderr)
     raise SystemExit(2)
 name, word, rest = sys.argv[1], sys.argv[2], sys.argv[3:]
 command = ["state", "--name", name, word, *rest] if word in STATES else [word, "--name", name, *rest]

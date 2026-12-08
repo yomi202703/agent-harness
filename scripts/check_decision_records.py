@@ -19,7 +19,6 @@ Contract source (in force over any restatement):
 
 from __future__ import annotations
 
-import argparse
 import importlib.util
 import json
 import re
@@ -27,6 +26,8 @@ import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+sys.path.append(str(Path(__file__).resolve().parent))
+from one_line_parser import OneLineParser  # noqa: E402
 
 _GATE = Path(__file__).resolve().parents[1] / "harness" / "metrics" / "gate_metrics.py"
 
@@ -1275,7 +1276,7 @@ def default_dirs(start: Path | None = None) -> tuple[Path, Path]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = OneLineParser(description=__doc__)
     parser.add_argument(
         "--units",
         type=Path,

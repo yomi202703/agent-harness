@@ -20,6 +20,8 @@ import sys
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.append(str(Path(__file__).resolve().parent))
+from one_line_parser import OneLineParser  # noqa: E402
 try:
     from harness.supervisor.supervisor import rpc
 except ImportError:  # A copy of this script alone has no Supervisor to record the opener with.
@@ -166,7 +168,7 @@ def save_work(worktree: Path, name: str) -> None:
         # If an existing index lock prevented add, leave that lock alone too.
         undo = git(worktree, "reset", "--mixed", "HEAD", check=False)
         detail = f"; could not unstage: {undo.stderr.strip()}" if undo.returncode else ""
-        raise SessionError(f"Autosave failed; work kept: {exc}{detail}") from exc
+        raise SessionError(f"Autosave failed with the work kept: {exc}{detail}") from exc
 
 
 def remove_ignored(worktree: Path) -> None:
@@ -242,7 +244,7 @@ def nonempty(value: str) -> str:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = OneLineParser(description=__doc__)
     verbs = parser.add_subparsers(dest="verb", required=True)
     opening = verbs.add_parser("open", help="open a session on the owner's request")
     opening.add_argument("--name", required=True, type=nonempty)

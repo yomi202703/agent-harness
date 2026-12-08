@@ -48,6 +48,8 @@ ROOT = HERE.parents[2]
 sys.path.insert(0, str(HERE))
 import flags  # noqa: E402
 import codex_client as cx  # noqa: E402
+sys.path.append(str(Path(__file__).resolve().parents[3] / "scripts"))
+from one_line_parser import OneLineParser  # noqa: E402
 
 ROLES = ("investigate", "bare", "writer", "reviewer")
 KEYS = ("provider", "model", "effort")
@@ -106,7 +108,7 @@ def parse_models(text: str) -> dict:
             raise ChoiceRefused(f"{MODELS_PATH}: {name!r} is not a table", "models_unreadable")
         for key in table:
             if key not in KEYS:
-                raise ChoiceRefused(f"{MODELS_PATH}: [{name}] holds the key {key!r}; a role's table holds only "
+                raise ChoiceRefused(f"{MODELS_PATH}: [{name}] holds the key {key!r}, and a role's table holds only "
                                     f"{', '.join(KEYS)}", "models_unreadable")
     return data
 
@@ -202,8 +204,8 @@ def check_offered(role: str, choice: dict, lists: dict) -> None:
                             f"(it offers: {offered or 'nothing'})", "model_not_offered")
     if upgrade:
         until = upgrade.get("retirement_at")
-        raise ChoiceRefused(f"{head}: {entry.name} does not offer {choice['model']} as a choice; its service "
-                            f"recommends migrating to {upgrade.get('model')}"
+        raise ChoiceRefused(f"{head}: {entry.name} does not offer {choice['model']} as a choice, so migrate "
+                            f"to {upgrade.get('model')}, as its service recommends"
                             + (f" (retirement_at {until})" if until else ""), "model_not_offered")
     if not efforts:
         raise ChoiceRefused(f"{head}: {entry.name} lists no effort for {choice['model']}, so it is not offered",
@@ -693,7 +695,7 @@ def check_file(path: Path, lists: dict) -> int:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(prog="providers.py", description=__doc__,
+    parser = OneLineParser(prog="providers.py", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--check", metavar="FILE", help="check a models.toml against what the providers offer now")
     commands = parser.add_subparsers(dest="command")

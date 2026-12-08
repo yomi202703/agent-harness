@@ -90,8 +90,8 @@ STATE_MEANINGS = (
      "nobody",
      "nothing; a new investigation starts with the owner's `/investigate`"),
 )
-APPROVED_REFUSAL = ("`approved` is no state any more. `discussed`, run in `discussing`, adopts a Spec in which a review "
-                    "found nothing; the owner's words are not asked for")
+APPROVED_REFUSAL = ("`approved` is no state any more, so run `discussed` in `discussing`, which adopts a Spec in "
+                    "which a review found nothing")
 # What `discussed` prints in T4 and T11 (docs/specs/agent-texts.md item 6).
 REVIEW_GOES_ON = "A review reads the Spec; its result comes to you as a message."
 # The names shown for the states status.json records (docs/specs/agent-texts.md item 3).
@@ -398,7 +398,7 @@ def notice(root: Path, status: dict, text: str) -> None:
     """Tell the session that started the investigation."""
     who = origin(root, status)
     if not who:
-        print(f"investigation: no session started this one; not told: {text}", file=sys.stderr)
+        print(f"investigation: no session started this one, so this is not told: {text}", file=sys.stderr)
         return
     hand_over(dict(kind="notice", repository=str(root), text=text, **who))
 
@@ -914,14 +914,12 @@ def state(args, root: Path) -> dict:
     event = RECORDED.get(args.state, args.state)
     # Before the investigation's state is looked at.
     if event == "settled":
-        raise I.Refused("`settled` is no state any more. The states are `discussing`, `discussed`, `adopting`, "
-                        "`adopted` and `ended`; the commands are `discussing` and `discussed`.")
+        raise I.Refused("`settled` is no state any more, so run `discussing` or `discussed`")
     if event == "approved":
         raise I.Refused(APPROVED_REFUSAL)
     if not (directory / "status.json").exists():
         # The material of an ended investigation is removed.
-        raise I.Refused(f"no investigation {name!r} is open here: it has ended or was never started; "
-                        "a new one starts with the owner's /investigate")
+        raise I.Refused(f"no investigation {name!r} is open here, as it has ended or was never started")
     if event == "checking":
         # Before the investigation's lock: the queue lock comes first (T1).
         with I.accepting_bare(directory):

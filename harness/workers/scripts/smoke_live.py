@@ -44,6 +44,9 @@ import _worker_failure as P  # noqa: E402
 import _common as C  # noqa: E402
 import codex_client  # noqa: E402
 import providers  # noqa: E402
+from pathlib import Path  # noqa: E402
+sys.path.append(str(Path(__file__).resolve().parents[3] / "scripts"))
+from one_line_parser import OneLineParser  # noqa: E402
 
 VERB = "smoke_live"
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -125,9 +128,9 @@ def make_repo(path: str) -> str:
             if git(path, "status", "--porcelain").strip():
                 problems.append("main tree is dirty")
             if problems:
-                raise ValueError("; ".join(problems))
+                raise ValueError(", ".join(problems))
         except (subprocess.CalledProcessError, OSError, ValueError) as exc:
-            C.emit_error(VERB, "smoke_repo_refused", f"{path}: {exc}; existing path left untouched", exit_code=2)
+            C.emit_error(VERB, "smoke_repo_refused", f"{path}: {exc}, with the existing path left untouched", exit_code=2)
         return path
     os.makedirs(path)
     os.mkdir(os.path.join(path, "data"))
@@ -257,7 +260,7 @@ def write_summary(out: str, summary: dict) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(prog="smoke_live.py", add_help=False)
+    parser = OneLineParser(prog="smoke_live.py", add_help=False)
     parser.add_argument("--out", required=True)
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--kind", default="claude")

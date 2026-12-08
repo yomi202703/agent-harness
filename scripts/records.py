@@ -52,6 +52,8 @@ import sys
 import tempfile
 from datetime import datetime, timedelta
 from pathlib import Path
+sys.path.append(str(Path(__file__).resolve().parent))
+from one_line_parser import OneLineParser  # noqa: E402
 
 # Where the main checkout of a repository configured by `.agent-harness.json`
 # keeps the records and contracts the controller writes, uncommitted and
@@ -305,7 +307,7 @@ def write_named(root: Path, directory: str, name: str, record: dict) -> Path:
     target.mkdir(parents=True, exist_ok=True)
     path = target / f"{name}.json"
     if not _create(path, dump(record)):
-        raise RecordError(f"{path} already exists; a record is never rewritten")
+        raise RecordError(f"{path} already exists, and a record is never rewritten")
     return path
 
 
@@ -451,8 +453,8 @@ def complete_row_note(root: Path) -> None:
                 replace_whole(target(main, rel), entry["content"])
         path.unlink()
     except (OSError, ValueError, KeyError, TypeError) as error:
-        raise RecordError(f"row records are not all stored; note {path}: {error}. Nothing else is done; "
-                          "the next completing run tries again") from error
+        raise RecordError(f"row records are not all stored, with nothing else done until the next completing run "
+                          f"tries again: note {path}: {error}") from error
 
 
 # --- human input --------------------------------------------------------------
@@ -666,7 +668,7 @@ def migrate(root: Path, *, now: datetime | None = None) -> dict[str, int]:
     """
     for directory in ALL_DIRS:
         if (root / directory).is_dir() and any((root / directory).glob("*.json")):
-            raise RecordError(f"{directory} already holds records; the migration writes into empty directories only")
+            raise RecordError(f"{directory} already holds records, and the migration writes into empty directories only")
     plan = migration_plan(root)
     start = now or datetime.now()
     claims = [claim_dir(root, d) for d in CLOCK_DIRS]
@@ -691,7 +693,7 @@ def migrate(root: Path, *, now: datetime | None = None) -> dict[str, int]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = OneLineParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="mode", required=True)
     migration = sub.add_parser("migrate")
     migration.add_argument("--root", type=Path, default=Path.cwd())

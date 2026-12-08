@@ -57,13 +57,8 @@ def main() -> int:
         return 0
 
     rel = written.relative_to(REPO) if written.is_relative_to(REPO) else written
-    print(f"codex render: {rel} changed and harness/generated/ no longer matches it. "
-          f"Run `python3 scripts/render_harness.py` and commit the result with this "
-          f"edit; the generated file is tracked, and `harnessctl audit` reads the "
-          f"symlink rather than the content, so it will not report this.",
-          file=sys.stderr)
-    for line in (p.stdout or p.stderr or "").splitlines()[:8]:
-        print(f"  {line}", file=sys.stderr)
+    print(f"codex render: {rel} changed and harness/generated/ no longer matches it, so run "
+          f"`python3 scripts/render_harness.py` and commit the result with this edit", file=sys.stderr)
     return 2
 
 
