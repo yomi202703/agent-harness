@@ -65,6 +65,8 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+sys.path.append(str(Path(__file__).resolve().parents[2] / "scripts"))
+from one_line_parser import OneLineParser  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 
@@ -402,18 +404,14 @@ def build_candidate(repo: Path, lane: str, main: str, head: str, *, message: str
 
 
 def combine_refused(lane: str, detail: str) -> int:
-    print(f"integrate: {lane} cannot combine with main: {detail}; main is unchanged. "
-          "The script takes main into the lane at the start of its next round, whose "
-          "first worker resolves the conflict; the usual checks run before another "
-          "landing request.", file=sys.stderr)
+    print(f"integrate: {lane} cannot combine with main, which is unchanged, so the lane's next round "
+          f"takes main in for its first worker to resolve the conflict: {detail}", file=sys.stderr)
     return EXIT_CANDIDATE
 
 
 def refuse(lane: str, issues: list[str]) -> int:
-    print(f"integrate: refusing {lane} ── {len(issues)} check(s) failed:",
+    print(f"integrate: refusing {lane}, as {len(issues)} check(s) failed: " + ", ".join(issues),
           file=sys.stderr)
-    for line in issues:
-        print(f"  {line}", file=sys.stderr)
     return EXIT_REFUSED
 
 
@@ -745,7 +743,7 @@ class Bitbucket:
         # Bitbucket's merge takes no expected head: read the PR and merge only
         # when its source commit is the head that was pushed (item 5).
         if not head_matches(self.read_pr(number), head):
-            raise ValueError(f'PR #{number} source commit is not the published head {head[:12]}; not merged')
+            raise ValueError(f'PR #{number} source commit is not the published head {head[:12]}, so it is not merged')
         status, headers, _ = self.exchange('POST', f'pullrequests/{number}/merge', query={'async': 'true'},
                                            body=dict(merge_strategy='merge_commit', close_source_branch=False))
         location = next((value for key, value in headers.items() if key.lower() == 'location'), None)
@@ -868,7 +866,7 @@ class LocalGit:
             save_pr_journal(self.path(number), pr)
             problems = fast_forward_main(repo, pr['merge_commit'])
             if problems:
-                raise ValueError('; '.join(problems))
+                raise ValueError(', '.join(problems))
             pr['state'] = 'merged'
             save_pr_journal(self.path(number), pr)
             git(self.repo, 'update-ref', '-d', self.candidate_ref(number))
@@ -902,7 +900,7 @@ def pr_identity(pr, config, lane, head, number):
         if not pr_placed(pr, config, lane, number) or not head_matches(pr, head):
             raise ValueError('PR repository, lane, base or approved head differs')
         if pr['state'] == 'closed':
-            raise ClosedUnmerged('PR is closed without merge; not landed')
+            raise ClosedUnmerged('PR is closed without merge and not landed')
     except (KeyError, TypeError) as exc:
         raise ValueError('PR identity cannot be established') from exc
 
@@ -1315,7 +1313,7 @@ def delete_merged_branches(repo, config, main):
                 listings.append(([branch], _github_listing(host, branch)))
     except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as exc:
         failed = True
-        print(f"follow: the PRs of the merged branches were not read; nothing is deleted: "
+        print(f"follow: the PRs of the merged branches were not read, so nothing is deleted: "
               f"{str(exc).strip()[:300]}", file=sys.stderr)
     to_delete = []
     for chunk, prs in listings:
@@ -1547,7 +1545,7 @@ def finish_merged(repo, lane, args):
             try:
                 result = merge(repo, config, lane, host, pr, journal)
             except FetchFailed as exc:
-                print(f"{exc}; no verdict for {lane}", file=sys.stderr)
+                print(f"{exc}, so there is no verdict for {lane}", file=sys.stderr)
                 return EXIT_FETCH
             result, link = result if isinstance(result, tuple) else (result, None)
             if result != EXIT_READY:
@@ -1591,7 +1589,7 @@ def choose_outcome(repo, lane, args):
         journal = json.loads(path.read_text())
         pr = pr_read(repo, config, journal['number'])
         if pr['state'] != 'open':
-            print(f"integrate: PR #{journal['number']} for {lane} is no longer open; its record "
+            print(f"integrate: PR #{journal['number']} for {lane} is no longer open, and its record "
                   f"commit already holds its reconciliation", file=sys.stderr)
             return EXIT_REFUSED
         record = json.loads(Path(journal['record']).read_text())
@@ -1617,8 +1615,8 @@ def publication_ready(repo, config, head):
     baseline = policy.git(repo, 'config', '--local', '--get',
                           'agent-harness.publicationBase', check=False).stdout.decode().strip()
     if not baseline or policy.git(repo, 'cat-file', '-e', baseline + '^{commit}', check=False).returncode:
-        raise ValueError('Phase 0 is not confirmed; owner must rewrite/scan/publish history, '
-                         'then run repo_policy.py confirm-publication with all published refs')
+        raise ValueError('Phase 0 is not confirmed, so the owner runs repo_policy.py confirm-publication '
+                         'with all published refs once the history is rewritten, scanned and published')
 
 
 def _shared_pr_record(value):
@@ -1698,8 +1696,8 @@ def run_common_check(tree, commit):
     command = _todo_v3().check_command(tree)
     checked = subprocess.run(command, shell=True, cwd=tree, capture_output=True, text=True)
     if checked.returncode:
-        tail = "\n".join((checked.stdout + checked.stderr).strip().splitlines()[-20:])
-        raise ValueError(f"the check `{command}` fails at {commit[:12]}:\n{tail}")
+        tail = " ".join((checked.stdout + checked.stderr).strip().splitlines()[-20:])
+        raise ValueError(f"the check `{command}` fails at {commit[:12]}: {tail}")
 
 
 def check_merge_candidate(repo, candidate):
@@ -1940,7 +1938,7 @@ def save_ready_pr(path, old, pr, lane, record, pr_head, head, chosen):
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
+    parser = OneLineParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("lane")
     parser.add_argument("--repo", default=".")
@@ -1968,7 +1966,7 @@ def main(argv: list[str] | None = None) -> int:
         # Fetched once, before any verdict, and used for every judgement below.
         main = fetch_main(repo, config)
     except FetchFailed as exc:
-        print(f"{exc}; no verdict for {args.lane}", file=sys.stderr)
+        print(f"{exc}, so there is no verdict for {args.lane}", file=sys.stderr)
         return EXIT_FETCH
     issues, head = gather_issues(repo, args.lane, main=main)
     if issues:

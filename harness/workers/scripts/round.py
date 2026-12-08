@@ -133,9 +133,9 @@ WRITER_ROLES = ["writer", "reviewer"]
 AFTER_WORKERS = ("review_summary", "outside_check", "acceptance_run", "cleanup")
 
 
-class RoundParser(argparse.ArgumentParser):
+class RoundParser(C.ArgumentParser):
     def error(self, message):
-        C.emit_error(VERB, "round_usage", message, exit_code=2)
+        C.emit_error(Path(self.prog.split()[0]).stem, "round_usage", message, exit_code=2)
 
 
 class Refusal(Exception):
@@ -878,7 +878,7 @@ def take_main(args, record, save, left_merging):
     try:
         lane_tests.restore(worktree)
     except ValueError as exc:
-        raise ValueError(f"{message}; the worktree could not be put back: {exc}") from exc
+        raise ValueError(f"{message}, and the worktree could not be put back: {exc}") from exc
     rejoin["state"] = "settled"
     save()
     raise ValueError(message)

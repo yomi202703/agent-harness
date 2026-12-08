@@ -13,7 +13,6 @@ a guard that already has a line, nothing is written.
 """
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import re
@@ -27,6 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import check_test_evidence as evidence  # noqa: E402
+from one_line_parser import OneLineParser  # noqa: E402
 
 
 class Refused(Exception):
@@ -106,7 +106,7 @@ def red_run(root: Path, revision: str, test_file: str, guard: str) -> subprocess
 def record(root: Path, guard: str, red: str, contract: str,
            sources: list[str]) -> dict:
     if not contract.strip():
-        raise Refused("an empty --contract was passed; a kept test needs the contract it guards as its ground")
+        raise Refused("an empty --contract was passed, so give the contract the kept test guards")
     if "::" not in guard:
         raise Refused(f"{guard} is not a node id (<file>::<test>)")
     test_file = guard.split("::", 1)[0]
@@ -124,7 +124,7 @@ def record(root: Path, guard: str, red: str, contract: str,
 
     red_done = red_run(root, red_rev, test_file, guard)
     if red_done.returncode == 0:
-        raise Refused(f"the RED run passed on {red_rev[:12]}; it must fail")
+        raise Refused(f"the RED run passed on {red_rev[:12]}, where it must fail")
     green_done = run_test(root, guard)
     if green_done.returncode != 0:
         raise Refused("the GREEN run did not pass on the current tree: "
@@ -157,7 +157,7 @@ def record(root: Path, guard: str, red: str, contract: str,
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Append a kept test's evidence line.")
+    parser = OneLineParser(description="Append a kept test's evidence line.")
     parser.add_argument("guard", help="the test's node id, <file>::<test>")
     parser.add_argument("--red", required=True, help="the RED revision")
     parser.add_argument("--contract", required=True,
@@ -170,7 +170,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         line = record(root, args.guard, args.red, args.contract, args.source)
     except Refused as exc:
-        print(f"record-evidence: {exc}; nothing written", file=sys.stderr)
+        print(f"record-evidence: {exc}, and nothing was written", file=sys.stderr)
         return 1
     print(f"record-evidence: appended {line['guard']}")
     return 0

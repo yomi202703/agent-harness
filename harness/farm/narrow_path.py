@@ -289,7 +289,7 @@ def land(root: Path, name: str, status: dict) -> dict | None:
         return run_landing(root, name, status, config, items, branch, base, land_records._integrate(), left)
     except Refused as exc:
         if left:
-            raise Refused(f"{exc}; the branch {branch} left the step" + pr_named(root, config, branch)) from exc
+            raise Refused(f"{exc}, and the branch {branch} left the step" + pr_named(root, config, branch)) from exc
         if owned:
             drop_branch(root, branch)
         raise

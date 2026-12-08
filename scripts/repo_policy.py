@@ -31,7 +31,6 @@ another route, nor changes made directly on the server.
 """
 from __future__ import annotations
 
-import argparse
 import json
 import os
 from pathlib import Path
@@ -39,6 +38,8 @@ import re
 import subprocess
 import sys
 import tempfile
+sys.path.append(str(Path(__file__).resolve().parent))
+from one_line_parser import OneLineParser  # noqa: E402
 
 INSTALL = Path(__file__).resolve().parents[1]
 CONFIG = '.agent-harness.json'
@@ -370,7 +371,7 @@ def scan_text(root, text, what='PR title and body'):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = OneLineParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=Path.cwd())
     parser.add_argument('action', choices=['scan-publication', 'confirm-publication', 'selected-main'])
     parser.add_argument('arguments', nargs='*')

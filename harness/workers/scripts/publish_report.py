@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Atomically publish a freeform report for its assigned attempt (G7)."""
-import argparse
 import _reports
+import sys  # noqa: E402
+from pathlib import Path  # noqa: E402
+sys.path.append(str(Path(__file__).resolve().parents[3] / "scripts"))
+from one_line_parser import OneLineParser  # noqa: E402
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = OneLineParser(description=__doc__)
     parser.add_argument("--report", required=True)
     parser.add_argument("--attempt-id", required=True)
     args = parser.parse_args(argv)

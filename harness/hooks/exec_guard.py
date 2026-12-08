@@ -129,8 +129,8 @@ def main() -> int:
         payload = json.loads(raw)
     except ValueError:
         print(
-            "exec-guard: check_failed ── could not parse the PreToolUse payload, "
-            "so the command was not inspected. Denying rather than guessing.",
+            "exec-guard: check_failed, as the PreToolUse payload could not be parsed, "
+            "so the call is denied",
             file=sys.stderr,
         )
         return 2
@@ -141,8 +141,7 @@ def main() -> int:
     tool_input = payload.get("tool_input")
     if not isinstance(tool_input, dict):
         print(
-            "exec-guard: check_failed ── Bash call carried no readable tool_input. "
-            "Denying rather than guessing.",
+            "exec-guard: check_failed, as the bash call carried no readable tool_input, so the call is denied",
             file=sys.stderr,
         )
         return 2
@@ -150,8 +149,7 @@ def main() -> int:
     command = tool_input.get("command")
     if not isinstance(command, str):
         print(
-            "exec-guard: check_failed ── Bash call carried no command string. "
-            "Denying rather than guessing.",
+            "exec-guard: check_failed, as the bash call carried no command string, so the call is denied",
             file=sys.stderr,
         )
         return 2
@@ -162,11 +160,8 @@ def main() -> int:
 
     name, why = hit
     print(
-        f"exec-guard: blocked [{name}] ── this command {why}. "
-        "Concealed-execution shapes are refused before the permission layer. "
-        "If this is genuinely needed, the owner runs it in their own terminal; "
-        "do not try to reword it to get past this check, and tell the owner "
-        "what you were trying to run and why.",
+        f"exec-guard: blocked [{name}], as this command {why}, so tell the "
+        "owner what you were trying to run and why, without rewording it",
         file=sys.stderr,
     )
     return 2

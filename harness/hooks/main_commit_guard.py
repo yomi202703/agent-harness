@@ -48,9 +48,6 @@ ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.*")
 VALUED = {"-C", "-c", "--git-dir", "--work-tree"}
 # The scripts that commit, in the tree this hook runs from.
 SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
-OWNER = "「私が結局避けたいのはmainが直接commitすることなんですよね。」 (owner, 2026-11-16)"
-
-
 def _git_dirs(directory: str) -> tuple[str, str] | None:
     try:
         result = subprocess.run(
@@ -151,14 +148,11 @@ def main() -> int:
     if not runs_commit(command) or not main_session(os.environ.get("CLAUDE_PROJECT_DIR")):
         return 0
     print(
-        "main-commit-guard: blocked ── a main session does not commit itself; a commit is made by "
-        "the script that writes or carries what is committed. In a repository configured by "
-        "`.agent-harness.json`: a decision or failure record, "
-        f"`python3 {SCRIPTS}/new_decision.py unit|relation|failure`, which commits and lands it; "
-        f"the records left in the main checkout, `python3 {SCRIPTS}/records.py carry`; an idea "
-        f"row, `python3 {SCRIPTS}/todo_v3.py idea --summary TEXT`. In any other repository a main "
-        "session commits nothing. Other work is committed in a lane's worktree by "
-        f"the session started there. {OWNER}",
+        "main-commit-guard: blocked, as a main session does not commit itself, so commit nothing in a "
+        "repository `.agent-harness.json` does not configure and, in one it configures, commit through the "
+        f"script that writes what is committed: `python3 {SCRIPTS}/new_decision.py unit|relation|failure` "
+        f"for a record, `python3 {SCRIPTS}/records.py carry` for the records left in the main checkout, "
+        f"or `python3 {SCRIPTS}/todo_v3.py idea --summary TEXT` for an idea row",
         file=sys.stderr,
     )
     return 2

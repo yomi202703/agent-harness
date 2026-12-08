@@ -48,6 +48,7 @@ import zipfile
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 from xml.etree import ElementTree as ET
+from one_line_parser import OneLineParser  # noqa: E402
 
 NS = {
     "r":   "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
@@ -369,7 +370,7 @@ def extract(xlsx_path: Path, only_sheet: Optional[str] = None,
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = OneLineParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("file")
     p.add_argument("--sheet", help="limit to one sheet")
     p.add_argument("--extract-to", help="directory to stage media files into")

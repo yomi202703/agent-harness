@@ -8,7 +8,6 @@ AGENT_SUPERVISOR_STATE_DIR isolates all state.
 """
 from __future__ import annotations
 
-import argparse
 import collections.abc
 import ctypes
 import asyncio
@@ -39,6 +38,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import store as registry_store  # noqa: E402
 sys.path.append(str(ROOT / 'harness/farm'))
 import kept as kept_agent  # noqa: E402
+sys.path.append(str(Path(__file__).resolve().parents[2] / "scripts"))
+from one_line_parser import OneLineParser  # noqa: E402
 # late_tie_seconds: watched time after a wake fault during which a working
 # of that binding is still tied to the attempt (item 10).
 DEFAULTS = dict(reconcile_seconds=30, herdr_seconds=5, wake_seconds=60, stall_seconds=900, late_tie_seconds=60,
@@ -310,12 +311,13 @@ def limit_reset(read):
 
 # Why a kept agent's item is the main session's, by the case its record holds
 # (docs/specs/notice-route.md item 6).
+# Each a clause of the one sentence `agent_case` makes (docs/specs/error-text.md item 6).
 AGENT_CASES = {
-    'gone': '{what} did not arrive: the agent is gone.',
-    'unsent': '{what} did not arrive: it could not be sent.',
-    'unstarted': '{what} was sent, and the agent was not seen to start on it; its tab shows whether it arrived.',
-    'silent': 'The agent ended its turns without answering it.',
-    'step': 'The step carrying it to the agent failed.',
+    'gone': '{what} did not arrive, as the agent is gone',
+    'unsent': '{what} did not arrive, as it could not be sent',
+    'unstarted': '{what} was sent and the agent was not seen to start on it (its tab shows whether it arrived)',
+    'silent': 'the agent ended its turns without answering it',
+    'step': 'the step carrying it to the agent failed',
 }
 
 
@@ -328,27 +330,24 @@ def agent_case(notice):
         item = kept_agent.load(home, record['lane'])['items'][record['id']]
     except Exception:
         item = {}
-    what = 'A result of its lane tests' if item.get('undelivered_result') else 'It'
-    case = AGENT_CASES.get(item.get('case'), '')
-    return f' It was for the investigate agent of {record["kept"]} first. {case.format(what=what)}'.rstrip()
+    what = 'a result of its lane tests' if item.get('undelivered_result') else 'it'
+    case = AGENT_CASES.get(item.get('case'))
+    case = f', {case.format(what=what)},' if case else ''
+    return (f'It was for the investigate agent of {record["kept"]} first{case} and this session answers it in '
+            'that agent\'s place.')
 
 
-def handoff(notice, destination):
-    record = notice['record']
-    # Only a recorded origin naming this destination is an admission (item 11).
-    origin = notice.get('origin')
-    ownership = ' This session admitted the row.' if origin is not None and origin == destination else ''
+def handoff(notice):
+    """The one sentence every route hands a session (docs/specs/error-text.md
+    item 5): a request that is not an error, and the `show` that reads it.
+
+    It holds neither "no such file" nor "can't open": Claude Code may take a
+    blocking Stop hook's stderr holding either for a missing script.
+    """
     # Quoted, so a path or id with shell words stays one argument (item 14).
     command = shlex.join(['python3', f'{ROOT}/harness/supervisor/supervisor.py', 'show', notice['key']])
-    if record.get('kept'):
-        ownership += f'{agent_case(notice)} This session answers it in that agent\'s place.'
-    return (f'The agent-harness Supervisor sends this request to this session.{ownership}\n'
-            f'Notice key: {notice["key"]}; type: {record.get("type")}; recipient: {record.get("recipient", "owner")}.\n'
-            f'In this turn, run `{command}` to read the request. Then, if the recipient is the owner, '
-            'tell the owner in this turn\'s reply; if the recipient is this session, handle it as it is.\n'
-            'This is neither a message to ignore nor the owner\'s own prompt. If it arrives inside a '
-            '"Stop hook blocking error" frame, it is a request for this turn, not an error to report or a hook failure. '
-            'Do not repeat the notice id or answer the Supervisor.')
+    return ('The agent-harness Supervisor has a request for this session that is not an error, so run '
+            f'`{command}` in this turn and do what it prints.')
 
 
 @contextmanager
@@ -1184,7 +1183,7 @@ class Supervisor:
             sequence=len(self.s['attempts']),
             binding=session['binding'], route=route, made_at=self.clock(), phase='reserved',
             before=session.get('observation'), watched=0, working=False, result=None,
-            text=handoff(self.s['notices'][delivery['notice']], key), backup=bool(backup_event))
+            text=handoff(self.s['notices'][delivery['notice']]), backup=bool(backup_event))
         self.s['attempts'][attempt['id']] = attempt
         if backup_event:
             # Only an input that reserved something is remembered: an idle
@@ -1416,15 +1415,21 @@ class Supervisor:
                     if routine_reaction:
                         self.route_healthy(session['key'])
         self.registry.save()
-        return self.show_text(notice, session['key'] if session else None)
+        return self.show_text(notice)
 
     @staticmethod
-    def show_text(notice, destination):
+    def show_text(notice):
         r = notice['record']
-        return (f'key: {notice["key"]}\ntype: {r.get("type")}\nrows: {r.get("rows", [])}\n'
-                f'recipient: {r.get("recipient", "owner")}\norigin: {notice.get("origin")}\n'
-                f'request: {r.get("decision", r.get("request", ""))}\n'
-                + handoff(notice, destination))
+        recipient = r.get("recipient", "owner")
+        text = (f'key: {notice["key"]}\ntype: {r.get("type")}\nrows: {r.get("rows", [])}\n'
+                f'recipient: {recipient}\norigin: {notice.get("origin")}\n'
+                f'request: {r.get("decision", r.get("request", ""))}\n')
+        # One sentence each, after the fields (docs/specs/error-text.md item 6).
+        if recipient == 'owner':
+            text += 'Tell the owner the request in this turn\'s reply.\n'
+        if r.get('kept'):
+            text += agent_case(notice) + '\n'
+        return text.rstrip('\n')
 
     def whoami(self, pid):
         session = self.identify(pid)
@@ -2977,8 +2982,8 @@ def start(directory):
         for name in ('HERDR_SOCKET_PATH', 'SSH_AUTH_SOCK'):
             print(f'{name}: {environment.get(name, "missing (not set in the calling environment)")}')
         return 0
-    print('The Supervisor ended before it served. The last 20 lines of serve.err:', file=sys.stderr)
-    print(registry_store.serve_err_tail(directory), end='', file=sys.stderr)
+    print('the Supervisor ended before it served, and the last 20 lines of serve.err are: '
+          + ' '.join(registry_store.serve_err_tail(directory).split()), file=sys.stderr)
     return 1
 
 
@@ -3013,13 +3018,13 @@ def answer(directory, identity, words):
     root = main_root(Path.cwd())
     item = next((i for i in V.input_records(root) if i.get('id') == identity), None)
     if item and item.get('status') == 'withdrawn':
-        print(f'{identity}: refused, the item was withdrawn; nothing was sent.', file=sys.stderr)
+        print(f'{identity}: refused, as the item was withdrawn, and nothing was sent', file=sys.stderr)
         return 1
     if not item or item.get('type') not in ('ESCALATION', 'LANDED') or item.get('status') != 'pending':
-        print(f'{identity}: no pending ESCALATION or LANDED item of the repository {root}.', file=sys.stderr)
+        print(f'{identity}: no pending ESCALATION or LANDED item of the repository {root}', file=sys.stderr)
         return 1
     if kept_agent.holds_answer(root, item):
-        print(f'{identity}: refused, a run of the lane tests goes on; answer when the run has ended.', file=sys.stderr)
+        print(f'{identity}: refused, as a run of the lane tests goes on, so answer when the run has ended', file=sys.stderr)
         return 1
     try:
         told = registry_store.hand_over(directory, dict(kind='answer', repository=str(root), id=identity, text=words))
@@ -3059,7 +3064,7 @@ def wait(directory):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = OneLineParser(description=__doc__)
     parser.add_argument('--state-dir', type=Path, default=state_directory())
     commands = parser.add_subparsers(dest='op', required=True)
     serve = commands.add_parser('serve')
@@ -3110,7 +3115,7 @@ def main(argv=None):
                     notice = registry.state['notices'][args.key]
                     registry.close()
                     print('Supervisor unavailable; state as last stored. This use does not confirm delivery.\n' +
-                          Supervisor.show_text(notice, None))
+                          Supervisor.show_text(notice))
                     submit(message, directory)
                 except (OSError, KeyError, sqlite3.Error):
                     pass

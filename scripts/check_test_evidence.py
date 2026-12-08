@@ -10,7 +10,6 @@ as the base, so legacy tests cannot bypass evidence.
 """
 from __future__ import annotations
 
-import argparse
 import ast
 import json
 import time
@@ -18,6 +17,8 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+sys.path.append(str(Path(__file__).resolve().parent))
+from one_line_parser import OneLineParser  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -263,7 +264,7 @@ def check_root(root: Path) -> Result:
 
 def main(argv: list[str] | None = None) -> int:
     started = time.time()
-    parser = argparse.ArgumentParser(description="Validate guard evidence ledgers.")
+    parser = OneLineParser(description="Validate guard evidence ledgers.")
     parser.add_argument("--root", default=None, help=f"the tree to check (default: {ROOT})")
     args = parser.parse_args(argv)
     root = (Path(args.root).expanduser() if args.root else ROOT).resolve()

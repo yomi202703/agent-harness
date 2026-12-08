@@ -72,13 +72,11 @@ def load(path: Path) -> Contract:
     if data["on_deviation"] != "stop_and_report":
         raise ContractError(
             f"{path}: on_deviation must be 'stop_and_report', got "
-            f"{data['on_deviation']!r} ── a lane that continues past a deviation "
-            "has no gate")
+            f"{data['on_deviation']!r}")
     raw_acceptance = data["acceptance"]
     if not isinstance(raw_acceptance, list) or not raw_acceptance:
         raise ContractError(
-            f"{path}: acceptance is empty; a contract with nothing to pass "
-            "certifies nothing")
+            f"{path}: acceptance is empty, so give it a command to pass")
     acceptance = []
     for index, item in enumerate(raw_acceptance):
         if not isinstance(item, dict) or "name" not in item or "command" not in item:
@@ -87,7 +85,7 @@ def load(path: Path) -> Contract:
         if not isinstance(command, list) or not all(isinstance(c, str) for c in command):
             raise ContractError(
                 f"{path}: acceptance[{index}].command must be a list of strings, "
-                "not a shell string ── the receipt records argv and has to match")
+                "not a shell string")
         red_at_base = item.get("red_at_base")
         if "red_at_base" in item and (
                 not isinstance(red_at_base, str) or not red_at_base.strip()):

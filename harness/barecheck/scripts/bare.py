@@ -199,7 +199,7 @@ def codex_check(work, prompt, timeout, *, choice):
                           resume=None, timeout=timeout, load_user_config=False,
                           scratch_dir=Path(work).parent, choice=choice)
     except cx.CodexOpsError as exc:
-        raise Failed(f"Codex {exc}. {exc.next}") from exc
+        raise Failed(f"Codex {exc}, so {exc.next}") from exc
     except OSError as exc:
         raise Failed(f"Codex could not start: {exc}") from exc
     if not run.thread_id:

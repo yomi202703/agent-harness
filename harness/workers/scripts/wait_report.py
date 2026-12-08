@@ -15,7 +15,6 @@ longer running; agent_not_found alone does not prove death. For run-level events
 """
 from __future__ import annotations
 
-import argparse
 import os
 import sys
 import time
@@ -24,6 +23,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as C  # noqa: E402
 import _reports as P
 import _worker_failure as F  # noqa: E402
+from pathlib import Path  # noqa: E402
+sys.path.append(str(Path(__file__).resolve().parents[3] / "scripts"))
+from one_line_parser import OneLineParser  # noqa: E402
 
 VERB = "wait_report"
 DEFAULT_HOLD_MS = 3000
@@ -35,7 +37,7 @@ HEARTBEAT_S = 60
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(prog="wait_report.py", add_help=False)
+    parser = OneLineParser(prog="wait_report.py", add_help=False)
     parser.add_argument("--target", required=True)
     parser.add_argument("--report", required=True)
     parser.add_argument("--created-file")

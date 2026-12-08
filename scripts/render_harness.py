@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import platform
@@ -46,6 +45,8 @@ ENV_REFERENCE = re.compile(r"\{env:([A-Za-z_][A-Za-z0-9_]*)\}")
 # by d-ah-20261203-224914, leaves four).
 sys.path.insert(0, str(ROOT / "harness" / "workers" / "scripts"))
 import codex_client  # noqa: E402
+sys.path.append(str(Path(__file__).resolve().parent))
+from one_line_parser import OneLineParser  # noqa: E402
 
 MODEL_MAP = {
     "sonnet": (codex_client.MODEL, codex_client.EFFORT),
@@ -177,7 +178,7 @@ def render_agent(path: Path) -> tuple[str, str]:
     declared_model = metadata.get("model")
     if declared_model not in MODEL_MAP:
         raise ValueError(
-            f"unknown or missing agent model {declared_model!r}: {path}; "
+            f"unknown or missing agent model {declared_model!r}: {path}, "
             f"expected one of {sorted(MODEL_MAP)}"
         )
     codex_model, effort = MODEL_MAP[declared_model]
@@ -315,8 +316,7 @@ def render_settings(context: RenderContext) -> dict[str, Any]:
         raise ValueError(f"the Claude UI owns these settings keys: {sorted(forbidden)}")
     if HOOKS_SETTINGS_KEY in declared:
         raise ValueError(
-            "hooks.toml owns the hooks key; declaring it here would delete the "
-            "merged hook tree, including groups belonging to other projects"
+            "hooks.toml owns the hooks key, so declare no hooks key here"
         )
     # Emptiness is how a key says it must be absent, and merge_settings spells
     # that with falsiness: a falsy declared value pops the key rather than
@@ -331,9 +331,8 @@ def render_settings(context: RenderContext) -> dict[str, Any]:
     ]
     if unsettable:
         raise ValueError(
-            "a falsy scalar cannot be declared, because merge_settings reads it "
-            f"as removal of the key: {sorted(unsettable)}. Express the intent as "
-            "an empty table if the key must be absent, or leave it undeclared."
+            "a falsy scalar cannot be declared, so leave the key undeclared or "
+            f"declare an empty table for a key that must be absent: {sorted(unsettable)}"
         )
     return interpolate(declared, context.values)
 
@@ -441,7 +440,7 @@ def write_values(values: dict[Path, str], *, check: bool = False) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = OneLineParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--runtime-out", type=Path)
     parser.add_argument("--machine")

@@ -24,9 +24,7 @@ TRAILERS = {"echo", "printf", "date", "true", ":"}
 PEEKS = {"tail", "head", "cat", "grep", "wc", "ls", "date", "stat", "ps"}
 DURATION = re.compile(r"(\d+(?:\.\d+)?)([smhd]?)\Z")
 FIX = (
-    "A: start the long job with run_in_background=true; "
-    "B: run ONE `until <done condition>; do sleep 30; done; <print summary>` "
-    "with run_in_background=true. Monitor is only for streaming lines."
+    "start the long job with run_in_background=true"
 )
 
 
@@ -125,15 +123,15 @@ def main() -> int:
             raise ValueError("no readable Bash command")
     except Exception:
         print(
-            "idle-wait-guard: check_failed ── could not read the PreToolUse Bash "
-            "payload. Denying rather than guessing.", file=sys.stderr,
+            "idle-wait-guard: check_failed, as the PreToolUse Bash payload could not "
+            "be read, so the call is denied", file=sys.stderr,
         )
         return 2
 
     hit = find_violation(tool_input["command"], tool_input.get("run_in_background") is True)
     if hit is None:
         return 0
-    print(f"idle-wait-guard: blocked ── {hit}. {FIX}", file=sys.stderr)
+    print(f"idle-wait-guard: blocked by {hit}, so {FIX}", file=sys.stderr)
     return 2
 
 

@@ -18,6 +18,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_decision_records import unit_file  # noqa: E402
+from one_line_parser import OneLineParser  # noqa: E402
 
 
 FILE_CAP = 32_768
@@ -336,7 +337,7 @@ def check_files(
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = OneLineParser(description=__doc__)
     parser.add_argument(
         "--decisions-root",
         type=Path,

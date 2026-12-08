@@ -13,7 +13,6 @@ line opens a question; every other line is a status line like any other.
 """
 from __future__ import annotations
 
-import argparse
 import copy
 from datetime import datetime
 import os
@@ -24,6 +23,10 @@ import _run_state as R
 from _run_state import status_lines
 import _worker_failure as F
 import _reports as P
+import sys  # noqa: E402
+from pathlib import Path  # noqa: E402
+sys.path.append(str(Path(__file__).resolve().parents[3] / "scripts"))
+from one_line_parser import OneLineParser  # noqa: E402
 
 VERB = "wait_any"
 DEFAULT_GRACE_MS = 10000  # design defaults, not measured herdr latency
@@ -285,7 +288,7 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(add_help=False)
+    parser = OneLineParser(add_help=False)
     parser.add_argument("--created-file", required=True)
     parser.add_argument("--timeout-ms", type=int)
     parser.add_argument("--poll-ms", type=int, default=DEFAULT_POLL_MS)

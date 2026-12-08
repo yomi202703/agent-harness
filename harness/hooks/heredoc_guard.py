@@ -83,8 +83,8 @@ def main() -> int:
         payload = json.load(sys.stdin)
     except Exception:
         print(
-            "heredoc-guard: check_failed ── could not parse the PreToolUse payload, "
-            "so the command was not inspected. Denying rather than guessing.",
+            "heredoc-guard: check_failed, as the PreToolUse payload could not be parsed, "
+            "so the call is denied",
             file=sys.stderr,
         )
         return 2
@@ -95,8 +95,7 @@ def main() -> int:
     tool_input = payload.get("tool_input")
     if not isinstance(tool_input, dict):
         print(
-            "heredoc-guard: check_failed ── Bash call carried no readable tool_input. "
-            "Denying rather than guessing.",
+            "heredoc-guard: check_failed, as the bash call carried no readable tool_input, so the call is denied",
             file=sys.stderr,
         )
         return 2
@@ -104,8 +103,7 @@ def main() -> int:
     command = tool_input.get("command")
     if not isinstance(command, str):
         print(
-            "heredoc-guard: check_failed ── Bash call carried no command string. "
-            "Denying rather than guessing.",
+            "heredoc-guard: check_failed, as the bash call carried no command string, so the call is denied",
             file=sys.stderr,
         )
         return 2
@@ -116,11 +114,8 @@ def main() -> int:
 
     delim, why = hit
     print(
-        f"heredoc-guard: blocked ── this command {why}. "
-        f"Quote the delimiter (`<<'{delim}'`) to stop expansion. If the body needs "
-        "a shell variable, do not use a heredoc at all: write the script to a file "
-        "and call it with the values as arguments. Running this as written can "
-        "move an observation target and silently cost a run its verdict.",
+        f"heredoc-guard: blocked, as this command {why}, so quote the delimiter "
+        f"(`<<'{delim}'`) to stop expansion",
         file=sys.stderr,
     )
     return 2

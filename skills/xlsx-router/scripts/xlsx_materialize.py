@@ -21,6 +21,7 @@ import openpyxl
 sys.path.insert(0, str(Path(__file__).parent))
 import xlsx_primitives as _prim  # noqa: E402
 from xlsx_drawings import extract as _extract_drawings  # noqa: E402
+from one_line_parser import OneLineParser  # noqa: E402
 
 
 def _simple_header_and_data(ws):
@@ -74,7 +75,7 @@ def _write_drawings_table(cur, sheet_slug: str, shapes: list) -> int:
 
 
 def main():
-    p = argparse.ArgumentParser(
+    p = OneLineParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     p.add_argument("file")
@@ -93,8 +94,7 @@ def main():
     )
     args = p.parse_args()
     if not Path(args.file).is_file():
-        print(f"ERROR: workbook not found: {args.file}", file=sys.stderr)
-        print("NEXT: pass the path of an existing .xlsx file", file=sys.stderr)
+        print(f"ERROR: workbook not found, so pass the path of an existing .xlsx file: {args.file}", file=sys.stderr)
         sys.exit(2)
 
     out_path = args.out or str(Path(args.file).with_suffix(".sqlite"))
@@ -123,7 +123,7 @@ def main():
             continue
         if merged > 0:
             print(
-                f"[warn] {sn}: {merged} merged ranges — forward-filled header and data",
+                f"[warn] {sn}: {merged} merged ranges, forward-filled into header and data",
                 file=sys.stderr,
             )
 

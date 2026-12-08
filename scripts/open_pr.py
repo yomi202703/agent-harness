@@ -21,7 +21,6 @@ The script places the headings; the session only edits the text under each
 """
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import subprocess
@@ -33,6 +32,7 @@ sys.path.insert(0, str(HERE))
 import repo_policy  # noqa: E402
 import records  # noqa: E402
 from land_records import _integrate, git  # noqa: E402
+from one_line_parser import OneLineParser  # noqa: E402
 
 HEADINGS = ("What", "Check", "Left out")
 
@@ -96,7 +96,7 @@ def merge_pr(root: Path, number: int, head: str) -> dict:
     if pr["state"] != "open" or pr["source_commit"] != head:
         raise ValueError(f"local PR #{number} is not open at reviewed head {head}")
     if pr["base_commit"] != integrate.fetch_main(root, config):
-        raise ValueError(f"main moved after PR #{number} opened. Run open again on {pr['source_branch']}")
+        raise ValueError(f"main moved after PR #{number} opened, so run open again on {pr['source_branch']}")
     candidate = pr["merge_commit"]
     integrate.check_merge_candidate(root, candidate)
     host.merge_pr(number, head, candidate=candidate)
@@ -106,7 +106,7 @@ def merge_pr(root: Path, number: int, head: str) -> dict:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = OneLineParser(description=__doc__.splitlines()[0])
     parser.add_argument("command", choices=("draft", "open", "merge"))
     parser.add_argument("number", nargs="?", type=int)
     parser.add_argument("--head")

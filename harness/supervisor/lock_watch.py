@@ -16,7 +16,6 @@ stop tells nobody.
 
 Usage: lock_watch.py --state-dir DIR --pid PID --start START
 """
-import argparse
 import fcntl
 import json
 import sys
@@ -27,6 +26,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 import store  # noqa: E402
+sys.path.append(str(Path(__file__).resolve().parents[2] / "scripts"))
+from one_line_parser import OneLineParser  # noqa: E402
 
 START = 'python3 ~/harness/agent-harness/harness/supervisor/supervisor.py start'
 
@@ -80,7 +81,7 @@ def send(directory, state, origin, text):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = OneLineParser(description=__doc__)
     parser.add_argument('--state-dir', required=True, type=Path)
     parser.add_argument('--pid', required=True)
     parser.add_argument('--start', required=True)

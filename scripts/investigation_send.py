@@ -143,7 +143,7 @@ def send(args, root: Path) -> dict:
             reached = working_workers(root, lane)
             if not reached:
                 raise T.Refused(f"lane {lane} has no worker whose round waits for it and that herdr shows working "
-                                "now; nothing is sent, and the owner's allowance stays")
+                                "now, so nothing is sent and the owner's allowance stays")
             path = send_file(directory, typed)
             states.hand_over(dict(kind="inv-send", repository=str(root), investigation=name, lane=lane,
                                   file=str(path)))

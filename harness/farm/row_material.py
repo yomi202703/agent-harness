@@ -91,6 +91,7 @@ sys.path.append(str(HERE))
 import investigation_lock  # noqa: E402
 from mutation_guard import atomic_write_json  # noqa: E402
 import records  # noqa: E402
+from one_line_parser import OneLineParser  # noqa: E402
 
 RUNTIME = Path("_dev/farm/controller")
 ROUNDS = Path("_dev/farm/rounds")
@@ -1782,7 +1783,7 @@ class ClosedLanes:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = OneLineParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
     remove = sub.add_parser("remove", help="remove the material of ended rows")
     remove.add_argument("--repo", default=".")

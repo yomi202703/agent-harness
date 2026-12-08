@@ -203,8 +203,7 @@ def load_suppressions(path: pathlib.Path = SUPPRESS_FILE) -> list:
         rule = entry.get("rule", "")
         if not entry.get("reason", "").strip():
             raise ValueError(
-                f"suppression of {rule!r} has an empty reason. A suppression with no "
-                f"reason removes a rule and leaves no record of the removal"
+                f"suppression of {rule!r} has an empty reason, so give its reason"
             )
         if known is None:
             known = house_ids()

@@ -38,7 +38,6 @@ the sweep; anything this cannot read about a run counts as a reason to keep it.
 """
 from __future__ import annotations
 
-import argparse
 import datetime as _dt
 import json
 import os
@@ -51,6 +50,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as C  # noqa: E402
 import _run_state as R  # noqa: E402
 import _worktree as W  # noqa: E402
+sys.path.append(str(Path(__file__).resolve().parents[3] / "scripts"))
+from one_line_parser import OneLineParser  # noqa: E402
 
 VERB = "scratch"
 SWEEP_AGE_S = 7 * 24 * 3600
@@ -414,7 +415,7 @@ def sweep(root: str | Path, now: _dt.datetime | None = None, repos=()) -> dict:
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(prog="scratch.py", description=(__doc__ or "").splitlines()[0])
+    parser = OneLineParser(prog="scratch.py", description=(__doc__ or "").splitlines()[0])
     sub = parser.add_subparsers(dest="mode", required=True)
     lane = sub.add_parser("lane", help="close a closed lane's runs: their worker tabs, then their scratch")
     lane.add_argument("--lane", required=True)

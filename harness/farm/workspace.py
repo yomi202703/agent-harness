@@ -17,6 +17,9 @@ import json
 import os
 import subprocess
 from pathlib import Path
+import sys  # noqa: E402
+sys.path.append(str(Path(__file__).resolve().parents[2] / "scripts"))
+from one_line_parser import OneLineParser  # noqa: E402
 
 LANE_WORKSPACE = "farm-lane-workspace"
 LANE_WORKSPACE_LABEL = "farm lanes"
@@ -69,7 +72,7 @@ def lane_workspace(root: Path) -> str:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = OneLineParser(description=__doc__)
     parser.add_argument("--repo", required=True, type=Path)
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args(argv)

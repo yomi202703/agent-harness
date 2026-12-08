@@ -16,7 +16,6 @@ Prints one line per check and a JSON report with --json. Exit 0 when every
 check passed, 1 otherwise. Facts and their dates go to
 ../reference/codex-manual.md by hand, from this output.
 """
-import argparse
 import json
 import os
 import subprocess
@@ -27,6 +26,8 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import codex_client as cx  # noqa: E402
+sys.path.append(str(Path(__file__).resolve().parents[3] / "scripts"))
+from one_line_parser import OneLineParser  # noqa: E402
 
 RESULTS = []
 
@@ -343,7 +344,7 @@ def live_checks(bin, work):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Re-measure what codex_client.py relies on, on a codex release")
+    ap = OneLineParser(description="Re-measure what codex_client.py relies on, on a codex release")
     ap.add_argument("--live", action="store_true", help="also run checks that spend plan allowance")
     ap.add_argument("--bin", default="codex")
     ap.add_argument("--json", action="store_true", help="print the report as JSON at the end")

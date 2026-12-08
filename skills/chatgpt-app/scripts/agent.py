@@ -89,8 +89,17 @@ Nonzero commands print ERROR and NEXT diagnostics. Runtime exit meanings:
 
 
 class VerificationParser(argparse.ArgumentParser):
+    """One line for a wrong command line (docs/specs/error-text.md item 7)."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if hasattr(self, "suggest_on_error"):
+            self.suggest_on_error = True
+        if hasattr(self, "color"):
+            self.color = False
+
     def error(self, message):
-        self.exit(2, f"ERROR: {message}\nNEXT: run agent.py verify --help\n")
+        self.exit(2, f"{self.prog}: error: {message}\n")
 
 
 def unregistered_tests(tests):
@@ -135,10 +144,8 @@ def verify(argv):
     tests = HERE / "tests"
     unregistered = unregistered_tests(tests)
     if unregistered:
-        print(f"ERROR: tests without an EVIDENCE.jsonl guard line: {', '.join(unregistered)}; "
-              "no checks started", file=sys.stderr)
-        print("NEXT: move each to _dev/explore/, or keep it only with separate owner "
-              "authorization and its line in scripts/tests/EVIDENCE.jsonl", file=sys.stderr)
+        print(f"ERROR: no checks started, as these tests have no EVIDENCE.jsonl guard line, so move each to "
+              f"_dev/explore/: {', '.join(unregistered)}", file=sys.stderr)
         return 2
     if not any(tests.glob("test_*.py")):
         print(f"verify: passed for area {args.area}; no retained guards (d-ah-20261108-061439; rerun per d-ah-20261114-035220)")
@@ -147,14 +154,12 @@ def verify(argv):
     try:
         done = subprocess.run([sys.executable, "-m", "pytest", "-q", "-rs", str(tests)])
     except OSError as exc:
-        print(f"ERROR: could not start retained guards: {exc}", file=sys.stderr)
-        print("NEXT: repair the Python/pytest installation and rerun the same verify command",
-              file=sys.stderr)
+        print(f"ERROR: could not start retained guards, so repair the Python/pytest installation and rerun "
+              f"the same verify command: {exc}", file=sys.stderr)
         return 1
     if done.returncode:
-        print(f"ERROR: retained guards exited {done.returncode}; repair verification incomplete",
+        print(f"ERROR: retained guards exited {done.returncode}, so inspect the failed check before rerunning",
               file=sys.stderr)
-        print("NEXT: inspect the failed check before rerunning", file=sys.stderr)
         return 1
     print(f"verify: passed for area {args.area}")
     return 0
@@ -264,7 +269,7 @@ def launch(argv, reply=False):
                 at += 1
         prefix = []
         if not reply and positionals[:1] == ["reply"]:
-            raise ValueError("the word reply is reserved; send that prompt by --prompt-file")
+            raise ValueError("the word reply is reserved, so send that prompt by --prompt-file")
         if reply:
             if len(positionals) < 2:
                 raise ValueError("reply needs an issued id")
@@ -276,7 +281,7 @@ def launch(argv, reply=False):
                    or next(filter(None, map(ask.file_refusal, files)), None))
         if refusal:
             shutil.rmtree(directory)
-            raise ValueError(f"{refusal}; nothing was sent")
+            raise ValueError(f"{refusal}, and nothing was sent")
         # Each file under its own name, in a directory of its own, so the
         # background send reads what was there when this was called.
         for number, path in enumerate(files):
@@ -328,8 +333,8 @@ def main(argv):
     # read --all does not.
     if command in ("signin", "render-check") or "--show" in argv \
             or command == "read" and "--all" not in argv:
-        print("ERROR: this action belongs to the direct owner CLI", file=sys.stderr)
-        print("NEXT: " + format_outcome(2, reason="owner_only"), file=sys.stderr)
+        print("ERROR: this action belongs to the direct owner CLI, so " + format_outcome(2, reason="owner_only"),
+              file=sys.stderr)
         return 2
     if command == "repair":
         # Explicit read-only repair surface; never sends or bypasses managed isolation.
@@ -370,8 +375,8 @@ def main(argv):
         # Preserve rate-limit evidence even when the foreground OS timer
         # interrupts the reader or its cleanup instead of the polling loop.
         rc = ask.fetch_timeout_code()
-        print(f"ERROR: {ask.EXIT_MEANING[rc]}", file=sys.stderr)
-        print("NEXT: " + format_outcome(rc, **ask.outcome_context(rc)), file=sys.stderr)
+        print(f"ERROR: {ask.EXIT_MEANING[rc]}, so " + format_outcome(rc, **ask.outcome_context(rc)),
+              file=sys.stderr)
         return rc
     return rc
 
@@ -380,7 +385,6 @@ if __name__ == "__main__":
     try:
         sys.exit(main(sys.argv[1:]))
     except (ValueError, IndexError, OSError, ask.cdp.SendDeadline) as exc:
-        print(f"ERROR: {exc or 'foreground inspection reached its 300-second bound'}", file=sys.stderr)
-        print("NEXT: " + format_outcome(2 if isinstance(exc, (ValueError, IndexError)) else 1),
-              file=sys.stderr)
+        print(f"ERROR: {exc or 'foreground inspection reached its 300-second bound'}, so "
+              + format_outcome(2 if isinstance(exc, (ValueError, IndexError)) else 1), file=sys.stderr)
         sys.exit(2 if isinstance(exc, (ValueError, IndexError)) else 1)

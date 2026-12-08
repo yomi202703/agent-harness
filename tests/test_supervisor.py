@@ -454,12 +454,12 @@ def test_routes_waiter_lock_and_handoff_text(engine, tmp_path):
     finally:
         holder.stdin.close()
         holder.wait(timeout=5)
+    # The hand-off text is the one sentence of docs/specs/error-text.md item 5,
+    # which replaced the text of docs/specs/agent-supervisor2.md item 11.
     text = a['text']
-    for word in ('Supervisor', 'This session admitted', n, 'ESCALATION', 'recipient: owner',
-                 'In this turn', 'show', 'If it arrives inside', 'not an error'):
+    assert text == S.handoff(engine.s['notices'][n])
+    for word in ('Supervisor', n, 'in this turn', 'show', 'not an error'):
         assert word in text
-    legacy = dict(engine.s['notices'][n], origin=None)
-    assert 'This session admitted' not in S.handoff(legacy, key)
 
 
 def test_handoff_show_command_keeps_path_and_key_as_single_shell_words(monkeypatch):
@@ -467,7 +467,7 @@ def test_handoff_show_command_keeps_path_and_key_as_single_shell_words(monkeypat
     import re, shlex
     monkeypatch.setattr(S, 'ROOT', Path('/tmp/a b/agent-harness'))
     key = '/tmp/my repo;touch x#abc'
-    text = S.handoff(dict(key=key, record=dict(type='ESCALATION'), origin=None), ('claude', 's'))
+    text = S.handoff(dict(key=key, record=dict(type='ESCALATION'), origin=None))
     command = re.search(r'run `([^`]*)`', text).group(1)
     assert shlex.split(command) == ['python3', '/tmp/a b/agent-harness/harness/supervisor/supervisor.py',
                                     'show', key]

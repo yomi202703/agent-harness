@@ -151,7 +151,6 @@ a repo with its own prefix needs no argument. Both can be given outright with
 
 from __future__ import annotations
 
-import argparse
 import collections
 import errno
 import json
@@ -167,15 +166,24 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import check_decision_records as checker
 import check_failure_records as failure_checker
+from one_line_parser import OneLineParser  # noqa: E402
 
 class BodyRefused(SystemExit):
-    """A run that refuses the body, before anything is written."""
+    """A run that refuses the body, before anything is written: what failed,
+    its next step and what names the failure (docs/specs/error-text.md item 2).
+    A run that advises puts "correct the body and run again" in place of the
+    step (docs/specs/stay-in-main.md item 4)."""
+
+    def __init__(self, what: str, step: str, detail: str = ""):
+        self.what, self.detail = what, f": {detail}" if detail else ""
+        super().__init__(f"{what}, so {step}{self.detail}")
 
 
 # What `unit` and `relation` say of a record that has not reached main
 # (docs/specs/stay-in-main.md item 4).
-NOT_AGAIN = ("do not run this command again for this record or a newer one in its place; tell the owner the "
-             "reason and what the run left, and wait for what the owner says.")
+NOT_AGAIN = ('unless this run ends with a result that says "landed": true, run this command neither again for '
+             "this record nor for a newer one in its place, tell the owner the reason and what the run left, and "
+             "wait for what the owner says")
 
 # Kind: the directory it lives in, the letter its ids start with, and the
 # kind that shares its namespace.
@@ -367,10 +375,8 @@ def refuse_unresolved_ends(directory: Path, body: str) -> None:
         value = record.fields.get(end)
         if value in (None, "", checker.UNKNOWN) or value in known:
             continue
-        raise BodyRefused(
-            f"relation {end} '{value}' names no unit under {units_dir}; no id was taken and "
-            "nothing was written. File the relation again once the unit is in this tree "
-            "(from the main checkout, once it has followed the landing of the unit).")
+        raise BodyRefused(f"relation {end} '{value}' names no unit under {units_dir} yet and nothing was written",
+                          "file the relation again once the unit is in this tree")
 
 
 def allocate(directory: Path, prefix: str, body: str, kind: str, now: datetime) -> Path:
@@ -385,10 +391,8 @@ def allocate(directory: Path, prefix: str, body: str, kind: str, now: datetime) 
         text = compose(record_id, body)
         problems = validate(kind, record_id, text)
         if problems:
-            raise BodyRefused(
-                "record is not valid; no id was taken and nothing was written:\n"
-                + "\n".join(f"  {line}" for line in problems)
-            )
+            raise BodyRefused("record is not valid and nothing was written", "correct the body and run again",
+                              ", ".join(problems))
         text = markdown_to_json_text(text, record_id)
         path = directory / f"{record_id}.json"
         if claims is not None:
@@ -416,7 +420,7 @@ def allocate(directory: Path, prefix: str, body: str, kind: str, now: datetime) 
         return path
     raise SystemExit(
         f"no free id within {MAX_STEPS}s of {now:%Y-%m-%d %H:%M:%S}: "
-        + "; ".join(last_error)
+        + ", ".join(last_error)
     )
 
 
@@ -436,7 +440,8 @@ def allocate_store(directory: Path, prefix: str, body: str, now: datetime) -> tu
         if set(parsed) != set(failure_checker.FIELDS):
             problems.append("failure body must hold only the five original fields without id")
         if problems:
-            raise SystemExit("record is not valid; no id was taken and nothing was written:\n" + "\n".join(problems))
+            raise SystemExit("record is not valid and nothing was written, so correct the body and run again: "
+                             + ", ".join(problems))
         if (directory / failure_checker.RECORDS_DIR / f"{record_id}.json").exists():
             continue
         claims = claim_dir(directory)
@@ -530,8 +535,8 @@ def allocate_unit(directory: Path, prefix: str, body: str, now: datetime, create
             problems += [f"line {line.number}: {problem}"
                          for problem in validate("relation", relation_id, composed)]
     if problems:
-        raise BodyRefused("record is not valid; no id was taken and nothing was written:\n"
-                          + "\n".join(f"  {problem}" for problem in problems))
+        raise BodyRefused("record is not valid and nothing was written", "correct the body and run again",
+                          ", ".join(problems))
     unit = allocate(directory, prefix, unit_body, "unit", now)
     created.append(unit)
     relations = directory.parent / KINDS["relation"][0]
@@ -638,7 +643,7 @@ def migrate(root: Path) -> list[Path]:
         for source in checker._iter_record_files(directory):
             target = source.with_suffix(".json")
             if target.exists():
-                raise SystemExit(f"{target} already exists beside {source.name}; nothing was written")
+                raise SystemExit(f"{target} already exists beside {source.name}, so nothing was written")
             pending.append((source, target, markdown_to_json_text(
                 source.read_text(encoding="utf-8"), source.stem)))
     if not pending:
@@ -653,8 +658,8 @@ def migrate(root: Path) -> list[Path]:
             (Path(tmp) / source.parent.name / target.name).write_text(text, encoding="utf-8")
         issues = checker.validate_tree(*copies, staged_only=False, git_dirs=directories)
     if issues:
-        raise SystemExit("the migrated ledger would fail check; nothing was written:\n"
-                         + "\n".join(f"  {issue.format()}" for issue in issues))
+        raise SystemExit("the migrated ledger would fail check, so nothing was written: "
+                         + ", ".join(issue.format() for issue in issues))
     written: list[Path] = []
     for source, target, text in pending:
         handle = os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
@@ -765,7 +770,7 @@ def show(root: Path, unit_id: str) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = OneLineParser(description=__doc__)
     parser.add_argument("kind", choices=sorted([*KINDS, "show", "check", "migrate"]),
                         help="what to write, or show, check or migrate")
     parser.add_argument("unit_id", nargs="?", default=None, help="show only: the unit to look up")
@@ -799,9 +804,8 @@ def main(argv: list[str] | None = None) -> int:
             refuse_ignored_directory(here)
     if root is None:
         raise SystemExit(
-            "no decisions root at or above the working directory "
-            f"(looked for units/ under {', '.join(LEDGER_DIRS)}); "
-            "pass --root"
+            f"no decisions root with units/ under {', '.join(LEDGER_DIRS)} at or above the working "
+            "directory, so pass --root"
         )
     if args.kind != "show" and args.unit_id is not None:
         raise SystemExit(f"{args.kind} takes no unit id")
@@ -835,13 +839,13 @@ def main(argv: list[str] | None = None) -> int:
         prefix = infer_prefix(root / KINDS[sibling][0], letter)
     if prefix is None:
         raise SystemExit(
-            f"{directory} holds no record to read a namespace prefix from; "
-            f"pass --prefix (for example --prefix {letter}-ah-)"
+            f"{directory} holds no record to read a namespace prefix from, so pass --prefix, "
+            f"as in --prefix {letter}-ah-"
         )
     if not ID_RE.match(f"{prefix}20260101-001"):
         raise SystemExit(
-            f"prefix {prefix!r} is not a namespace prefix; "
-            "expected something like d-ah- (letters, a dash, letters, a dash)"
+            f"prefix {prefix!r} is not a namespace prefix, so give letters, a dash, letters and a dash, "
+            "as in d-ah-"
         )
 
     checkout = toplevel(root)
@@ -852,19 +856,17 @@ def main(argv: list[str] | None = None) -> int:
     except BodyRefused as refused:
         if not advises:
             raise
-        raise SystemExit(f"{refused.code}\nNothing was written: correct the body and run again.") from None
+        raise SystemExit(f"{refused.what}, so correct the body and run again{refused.detail}") from None
 
 
 def file_record(args, root: Path, directory: Path, prefix: str, checkout: Path | None, advises: bool) -> int:
     """Read the body, write the record and, where it can, commit and land it."""
     body = sys.stdin.read()
     if not body.strip():
-        raise BodyRefused("no record body on stdin; see --help")
+        raise BodyRefused("no record body on stdin and nothing was written", "give the record body on stdin")
     if "- id:" in body:
-        raise BodyRefused(
-            "the body carries an 'id' field; the id is allocated here, "
-            "so write the body without one"
-        )
+        raise BodyRefused("the body carries an 'id' field, which this command allocates, and nothing was written",
+                          "write the body without it")
     if args.kind == "failure":
         observed = args.observed or f"{datetime.now():%Y-%m-%d}"
         body = with_captured(body, observed, git_locator(Path.cwd()), args.run)
@@ -881,10 +883,9 @@ def file_record(args, root: Path, directory: Path, prefix: str, checkout: Path |
             lines, changed, record_id = write_record(args.kind, directory, prefix, body)
             print("\n".join(lines), flush=True)
             if advises and (branch := other_branch(checkout)):
-                print(f"{args.kind} {record_id} is written and not committed, as HEAD of the main checkout "
-                      f"{checkout} is {branch}, not main. The run wrote:\n"
-                      + "".join(f"  {path}\n" for path in changed)
-                      + NOT_AGAIN.capitalize(), file=sys.stderr)
+                print(f"{args.kind} {record_id} is written in {', '.join(str(path) for path in changed)} and not "
+                      f"committed, as HEAD of the main checkout {checkout} is {branch}, and {NOT_AGAIN}",
+                      file=sys.stderr)
             return 0
         # A worktree of its own at the checkout's HEAD: the records are written,
         # committed and landed there (docs/specs/hands-off.md item 5).
@@ -895,8 +896,8 @@ def file_record(args, root: Path, directory: Path, prefix: str, checkout: Path |
         lines, changed, record_id = write_record(args.kind, target, prefix, body)
         if advises:
             # Before the commit, so a run killed while it lands has said it.
-            print(f"{args.kind} {record_id} is being committed and landed. Unless this run ends with a result "
-                  f'that says "landed": true, {NOT_AGAIN}', file=sys.stderr, flush=True)
+            print(f"{args.kind} {record_id} is being committed and landed, and {NOT_AGAIN}",
+                  file=sys.stderr, flush=True)
         todo_v3.commit_paths(tree, [path.relative_to(tree).as_posix() for path in changed],
                              f"Record {args.kind} {record_id}")
         landing = todo_v3.land_row(checkout, tree, args.kind)
@@ -994,21 +995,14 @@ def refuse_outside_filing_places(root: Path | None) -> None:
         ledger = (main / Path(root).resolve().relative_to(subject)
                   if root is not None and Path(root).resolve().is_relative_to(subject) else "<its decisions root>")
         raise SystemExit(
-            f"{subject} is a linked worktree that is not a lane's, and a record written there has no route to main. "
-            f"File from the repository's main checkout, {main}: run this command there, or from a working "
-            f"directory outside every lane's worktree with --root {ledger}. "
-            f"That checkout's HEAD must be on {repo_policy.main_ref(main)} or detached; with its HEAD on another "
-            "branch file nothing, do not switch that checkout, and tell the owner the premise. "
-            "A lane's writer files in its own lane's worktree, with HEAD on its lane/ branch (switch back to it "
-            "with `git switch lane/LANE` if you left it). "
-            "A worker on a brief with no Spec records nothing and states the premise in its report.")
+            f"{subject} is a linked worktree that is not a lane's, so file the record from the repository's main "
+            f"checkout {main}, its HEAD on {repo_policy.main_ref(main)} or detached, with --root {ledger}")
     if root is not None and holder != here:
         lane = here if here is not None and lane_worktree(here) else holder if holder is not None and lane_worktree(holder) else None
         if lane is not None:
             raise SystemExit(
-                f"{lane} is a lane's worktree: it takes a record only from a run inside it whose decisions root is "
-                "inside it, with no --root outside it. A session outside that lane files from its repository's "
-                "main checkout, without a --root in a lane's worktree.")
+                f"{lane} is a lane's worktree, which takes a record only from a run inside it whose decisions root "
+                "is inside it, so file from inside it without a --root outside it")
 
 
 def refuse_ignored_directory(tree: Path) -> None:
@@ -1022,8 +1016,8 @@ def refuse_ignored_directory(tree: Path) -> None:
     if done.returncode != 0:
         raise SystemExit(done.stderr.strip() or f"git check-ignore failed on {here}")
     raise SystemExit(
-        f"git ignores the working directory {here} in {tree}; no id was taken and nothing was written. "
-        "Run this command from the tree itself, or name the decisions root with --root.")
+        f"git ignores the working directory {here} in {tree} and nothing was written, so run this command "
+        "from the tree itself")
 
 
 def toplevel(root: Path) -> Path | None:

@@ -1,0 +1,5 @@
+{
+  "input": "7d290f250e19415f88a6",
+  "answer": "The lane tests are made in _dev/explore/error-text/lane-tests/: five tests, one for each Test: item of the Spec's Verification, each quoting its item as its ground; all 5 passed at 34c830af5b6e, so there is no failure to sort.",
+  "closed_at": "2026-12-08T18:55:59.261105+09:00"
+}

@@ -7,7 +7,6 @@ which stays a waiter's to write. Saved writer identity is copied from the ledger
 """
 from __future__ import annotations
 
-import argparse
 import glob
 import os
 
@@ -15,6 +14,10 @@ import _common as C
 import _reports as P
 import _run_state as R
 import wait_any as A
+import sys  # noqa: E402
+from pathlib import Path  # noqa: E402
+sys.path.append(str(Path(__file__).resolve().parents[3] / "scripts"))
+from one_line_parser import OneLineParser  # noqa: E402
 
 VERB = "pending"
 
@@ -44,7 +47,7 @@ def worker_row(entry, state, cleaned=False):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(add_help=False)
+    parser = OneLineParser(add_help=False)
     parser.add_argument("--root")
     parser.add_argument("--created-file", action="append", default=[])
     args = parser.parse_args(argv)

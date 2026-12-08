@@ -11,7 +11,6 @@ Git only; no herdr call, so it runs outside a herdr pane too.
 """
 from __future__ import annotations
 
-import argparse
 import os
 import sys
 from pathlib import Path
@@ -19,6 +18,8 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as C  # noqa: E402
 import _worktree as W  # noqa: E402
+sys.path.append(str(Path(__file__).resolve().parents[3] / "scripts"))
+from one_line_parser import OneLineParser  # noqa: E402
 
 VERB = "worktrees"
 
@@ -50,7 +51,7 @@ def describe(root: Path, branch: str, into: str, paths: dict[str, str]) -> dict:
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(prog="worktrees.py", add_help=False)
+    parser = OneLineParser(prog="worktrees.py", add_help=False)
     sub = parser.add_subparsers(dest="verb", required=True)
     p_list = sub.add_parser("list", add_help=False)
     p_list.add_argument("--repo", default=".")

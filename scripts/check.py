@@ -3,13 +3,14 @@
 
 from __future__ import annotations
 
-import argparse
 from concurrent.futures import ThreadPoolExecutor
 import os
 import subprocess
 import sys
 import time
 from pathlib import Path
+sys.path.append(str(Path(__file__).resolve().parent))
+from one_line_parser import OneLineParser  # noqa: E402
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -71,6 +72,10 @@ def route_commands() -> list[list[str]]:
         # because this tree is one of the nine and passes, and a checker in no
         # route is a checker nobody runs.
         [sys.executable, "scripts/check_repo_shape.py"],
+        # docs/specs/error-text.md item 4: every error text is one sentence on
+        # one line, and every argparse parser answers a wrong command line
+        # with one line.
+        [sys.executable, "scripts/check_error_text.py"],
         # pytest, not unittest discover: discover ran only the TestCase classes,
         # so every pytest-style test under tests/ was on no route (2026-11-08).
         # One pytest per file, so the files run in parallel: one pytest over
@@ -104,7 +109,7 @@ def run(command: list[str]) -> tuple[list[str], int, str, float]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = OneLineParser(description=__doc__)
     parser.add_argument("--list", action="store_true", help="list registered commands without running them")
     parser.add_argument("--jobs", type=int, default=min(8, os.cpu_count() or 1),
                         help="commands run at once; every command runs and every failure is shown")

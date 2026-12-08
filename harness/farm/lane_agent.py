@@ -135,7 +135,7 @@ def amended_text(root: Path, name: str, worktree: Path, path: str, given: str, c
         raise I.Refused("amend does not change, add or remove ## Narrow path: its items landed at the adoption")
     # An earlier Spec, one without `## Verification`, keeps its headings.
     if not V.has_verification(before) and V.has_verification(text):
-        raise I.Refused(f"{path} gives this Spec a `## Verification`; this Spec keeps its headings")
+        raise I.Refused(f"{path} gives this Spec a `## Verification`, so keep its headings")
     # A Spec adopted in the form of the headings keeps it; one adopted before
     # that form only keeps a `## Scope`.
     if not V.spec_form_breaks(before + "\n", name):
@@ -144,7 +144,7 @@ def amended_text(root: Path, name: str, worktree: Path, path: str, given: str, c
         breaks = [] if section_of(text, "Scope") else ["## Scope is missing or empty"]
     breaks += S.missing_references(I.run_path(root, name), text)
     if breaks:
-        raise I.Refused(f"{path} breaks the Spec form: " + "; ".join(breaks))
+        raise I.Refused(f"{path} breaks the Spec form: " + " and ".join(breaks))
     return text
 
 
@@ -186,7 +186,7 @@ def amend(args, root: Path) -> dict:
         running = kept.load(root, lane).get("testing")
         # A run whose process is gone without a result has ended.
         if running and alive(running.get("pid")):
-            raise I.Refused("a run of the lane tests goes on; run amend again after it")
+            raise I.Refused("a run of the lane tests goes on, so run amend again after it")
         # A merge of main in progress in the lane worktree is not committed over.
         merging = bool(T.merge_head(worktree))
         if where == "round" or merging:
@@ -197,12 +197,12 @@ def amend(args, root: Path) -> dict:
                    "finishes it" if merging else "a round of the lane runs; the lane stops when it ends")
             return {"amended": False, "note": why + ", and amend is to be run again then"}
         if where == "answered":
-            raise I.Refused("an answer has been given and its round has not started; run amend again after that")
+            raise I.Refused("an answer has been given and its round has not started, so run amend again after that")
         if where == "pr":
-            raise I.Refused("the lane's PR is open and no round runs; this change takes a Spec of its own "
+            raise I.Refused("the lane's PR is open and no round runs, so give this change a Spec of its own "
                             "under a new name")
         if where == "waiting":
-            raise I.Refused(f"the lane waits for {detail}; run amend again after that")
+            raise I.Refused(f"the lane waits for {detail}, so run amend again after that")
         target = worktree / path
         head = lane_git(worktree, "show", f"HEAD:{path}")
         file_text = target.read_text(encoding="utf-8")
@@ -279,7 +279,7 @@ def lane_tests(args, root: Path) -> dict:
     lane = data["lane"]
     _, _, problems = T.load(root, name)
     if problems:
-        raise I.Refused("tests.json breaks the form: " + "; ".join(problems))
+        raise I.Refused("tests.json breaks the form: " + ", ".join(problems))
     with V.queue_lock(root):
         running = kept.load(root, lane).get("testing")
         if running and alive(running.get("pid")):

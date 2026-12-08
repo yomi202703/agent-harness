@@ -43,6 +43,8 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+sys.path.append(str(Path(__file__).resolve().parents[2] / "scripts"))
+from one_line_parser import OneLineParser  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 EXIT_BUSY = 4
@@ -237,7 +239,7 @@ def report(lane: str | None, problems: list[str]) -> None:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = OneLineParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", choices=("read-pr", "follow-main", "check"))
     parser.add_argument("--repo", required=True, type=Path)
     parser.add_argument("--lane")

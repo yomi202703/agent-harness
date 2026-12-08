@@ -23,6 +23,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _reports as P  # noqa: E402
 import _run_state as R  # noqa: E402
 import review_summary as V  # noqa: E402
+sys.path.append(str(Path(__file__).resolve().parents[3] / "scripts"))
+from one_line_parser import OneLineParser  # noqa: E402
 
 KEY = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*")
 STATUS_LABELS = {"question": "needs-decision", "blocked": "blocked"}
@@ -93,28 +95,30 @@ def owned(report: str, attempt_id: str) -> None:
         if not isinstance(request, dict) or request.get("attempt_id") != attempt_id or P.identity(request) != request:
             raise ValueError
     except (OSError, ValueError, TypeError):
-        raise Refused(f"{report} does not belong to attempt {attempt_id}") from None
+        raise Refused(f"{report} does not belong to attempt {attempt_id}, so give the --report and "
+                      "--attempt-id your brief names") from None
 
 
 def publish(report: str, attempt_id: str) -> str:
     owned(report, attempt_id)
     source = Path(report + ".tmp")
     if not source.is_file():
-        raise Refused(f"write the report to {source} first")
+        raise Refused(f"{source} does not exist, so write the report there first")
     if role_of(report, attempt_id) == "reviewer":
         _, registry = round_files(report)
         try:
             prior = V.load_prior(registry) if registry.exists() else []
             V.parse_report(source.read_bytes()[:V.MAX_BYTES + 1], prior_findings=prior)
         except V.Malformed as exc:
-            raise Refused(f"the round cannot read this report: {exc}. Edit {source} and run `report` "
-                          "again; nothing was published") from None
+            raise Refused(f"the round cannot read the report in {source}, so edit what this names and run "
+                          f"`report` again: {exc}") from None
         except (OSError, ValueError, TypeError) as exc:
-            raise Refused(f"the round's earlier items cannot be read ({registry}): {exc}") from None
+            raise Refused(f"the round's earlier items in {registry} cannot be read, so ask about it with "
+                          f"`question`: {exc}") from None
     try:
         P.publish(report, attempt_id, str(source))
     except (OSError, ValueError, TypeError, KeyError) as exc:
-        raise Refused(f"report publication refused: {exc}") from None
+        raise Refused(f"the report in {source} cannot be published, so change what this names: {exc}") from None
     return (f"Published {report}. End your response now: the report is completed only after the controller "
             "observes your final response.")
 
@@ -122,10 +126,11 @@ def publish(report: str, attempt_id: str) -> str:
 def append_status(report: str, attempt_id: str, action: str, key: str, text: str) -> str:
     owned(report, attempt_id)
     if not KEY.fullmatch(key):
-        raise Refused(f"--key {key!r} starts with a letter or digit and holds letters, digits, `_`, `.` and `-`")
+        raise Refused(f"--key {key!r} is not a key, so give one that starts with a letter or digit and holds "
+                      "only letters, digits, `_`, `.` and `-`")
     text = " ".join(text.split())
     if not text:
-        raise Refused(f"{action} needs its text")
+        raise Refused(f"{action} has no TEXT, so give the text of the {action} after --key KEY")
     status = report + ".status"
     line = f"{STATUS_LABELS[action]}: [key={key}] {text}\n".encode("utf-8")
     fd = os.open(status, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
@@ -146,7 +151,7 @@ def append_status(report: str, attempt_id: str, action: str, key: str, text: str
 
 
 def parser(report: str | None, attempt_id: str | None) -> argparse.ArgumentParser:
-    main = argparse.ArgumentParser(prog="send_back.py", description=__doc__, epilog=guide(report, attempt_id),
+    main = OneLineParser(prog="send_back.py", description=__doc__, epilog=guide(report, attempt_id),
                                    formatter_class=argparse.RawDescriptionHelpFormatter)
     main.add_argument("--report", required=True, help="the report path your brief names")
     main.add_argument("--attempt-id", required=True, help="the attempt id your brief names")
@@ -161,7 +166,7 @@ def parser(report: str | None, attempt_id: str | None) -> argparse.ArgumentParse
 
 def main(argv: list[str] | None = None) -> None:
     argv = sys.argv[1:] if argv is None else argv
-    given = argparse.ArgumentParser(add_help=False)
+    given = OneLineParser(add_help=False)
     given.add_argument("--report")
     given.add_argument("--attempt-id")
     known, _ = given.parse_known_args(argv)

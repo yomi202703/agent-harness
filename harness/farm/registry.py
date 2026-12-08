@@ -122,7 +122,7 @@ def find(path: Path, lane: str) -> LaneEntry:
     for entry in read(path):
         if entry.lane == lane:
             return entry
-    raise RegistryError(f"lane {lane!r} is not in {path}; open it before integrating")
+    raise RegistryError(f"lane {lane!r} is not in {path}, so open it before integrating")
 
 
 def append(path: Path, entry: LaneEntry) -> Path:
@@ -131,8 +131,7 @@ def append(path: Path, entry: LaneEntry) -> Path:
     existing = read(path) if records.has_dir(path, records.LANES_OPENED) else []
     if any(e.lane == entry.lane for e in existing):
         raise RegistryError(
-            f"lane {entry.lane!r} is already registered; a second registration "
-            "would replace the anchor its contract is checked against")
+            f"lane {entry.lane!r} is already registered")
     row = {k: v for k, v in asdict(entry).items() if (v or k in FIELDS) and k != "closed_at"}
     return records.write(path, records.LANES_OPENED, row)
 

@@ -79,7 +79,6 @@ observation that matters here.
 """
 from __future__ import annotations
 
-import argparse
 import importlib.util
 import json
 import os
@@ -91,6 +90,8 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+sys.path.append(str(Path(__file__).resolve().parents[2] / "scripts"))
+from one_line_parser import OneLineParser  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 RECEIPT_ROOT = "_dev/farm/"
@@ -693,7 +694,7 @@ def end_kept(repo: Path, lane: str) -> str | None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
+    parser = OneLineParser(
         description="Close a lane: record that it is finished, and take its "
                     "worktree away.")
     parser.add_argument("lane")
@@ -762,8 +763,8 @@ def main(argv: list[str] | None = None) -> int:
     claude_retry = recovery_command(repo, registry, args.lane, "--claude-project-only")
     if args.claude_project_only:
         if not entry.closed_at:
-            print(f"close-lane: lane {args.lane!r} is not closed; "
-                  "--claude-project-only requires a closed lane", file=sys.stderr)
+            print(f"close-lane: lane {args.lane!r} is not closed, which --claude-project-only requires",
+                  file=sys.stderr)
             return 2
         # The close kept the project with a kept herdr run, whose worker may
         # still be writing; recheck those runs and keep it while any remain.
@@ -783,8 +784,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"CLOSE-LANE-OK {args.lane} Claude project removed or absent")
         return 0
     if args.after_merge and not entry.closed_at:
-        print(f"close-lane: lane {args.lane!r} has no close record in {registry}; "
-              "--after-merge removes a lane its merged PR closed", file=sys.stderr)
+        print(f"close-lane: lane {args.lane!r} has no close record in {registry}, and --after-merge removes "
+              "only a lane its merged PR closed", file=sys.stderr)
         return 2
     if entry.closed_at and not args.after_merge:
         print(f"close-lane: lane {args.lane!r} was already closed at "
@@ -832,10 +833,8 @@ def main(argv: list[str] | None = None) -> int:
         issues = worktree_issues(worktree, args.target, args.abandon or args.keep_branch,
                                  args.readmit, judged)
         if issues:
-            print(f"close-lane: refusing {args.lane} ── {len(issues)} reason(s):",
+            print(f"close-lane: refusing {args.lane} for {len(issues)} reason(s): " + ", ".join(issues),
                   file=sys.stderr)
-            for issue in issues:
-                print(f"  {issue}", file=sys.stderr)
             return 1
     else:
         print(f"close-lane: no worktree at {worktree}; "
@@ -866,8 +865,8 @@ def main(argv: list[str] | None = None) -> int:
         abandoned = [dict(zip(("hash", "subject"), line.split(" ", 1)))
                      for line in log.stdout.splitlines()]
         if not abandoned:
-            print(f"close-lane: no commits outside {since}; "
-                  "close this lane without --abandon", file=sys.stderr)
+            print(f"close-lane: no commits outside {since}, so close this lane without --abandon",
+                  file=sys.stderr)
             return 1
     if args.readmit and present:
         # The worktree's HEAD may hold commits off the lane branch; they are
@@ -932,7 +931,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             branch_status = delete_lane_branch(repo, branch, args.target, abandoned_tip)
         except BranchDeleteError as exc:
-            print(f"close-lane: abandonment failed; no close record written: {exc}",
+            print(f"close-lane: abandonment failed with no close record written: {exc}",
                   file=sys.stderr)
             return 1
     record = None

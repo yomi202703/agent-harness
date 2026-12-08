@@ -196,7 +196,7 @@ def admit_ledger(ledger_path, ledger, claim=False):
     for existing_id, source in owners:
         if existing_id != run_id:
             raise RunIdentityMismatch(
-                f"directory belongs to run {existing_id} ({source}); selected ledger run is {run_id or 'new'}")
+                f"directory belongs to run {existing_id} ({source}), not the selected ledger run {run_id or 'new'}")
     if claim:
         if run_id is None:
             raise ValueError("cannot claim a directory without a ledger run_id")
@@ -305,7 +305,7 @@ def load(directory, run_id):
     recover(directory)
     state, events = snapshot(directory, run_id, reconcile_answers=False)
     if state["last_seq"] != len(events):
-        raise ValueError("state/event sequence mismatch; preserve files for inspection")
+        raise ValueError("state/event sequence mismatch, so preserve the files for inspection")
     if close_answered_questions(directory, state):
         commit(directory, state, [])
     return state, events
@@ -417,7 +417,7 @@ def close_question(directory, run_id, key, event_id):
         if current is None:
             return  # idempotent close
         if current["event_id"] != event_id:
-            raise ValueError("a newer question occupies this key; old answer cannot close it")
+            raise ValueError("a newer question occupies this key, which the old answer cannot close")
         del state["open_questions"][key]
         commit(directory, state, [])
 

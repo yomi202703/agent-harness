@@ -20,6 +20,8 @@ import socket
 import subprocess
 import sys
 import tempfile
+sys.path.append(str(Path(__file__).resolve().parents[2] / "scripts"))
+from one_line_parser import OneLineParser  # noqa: E402
 
 
 DEFAULT_STATE_DIR = Path.home() / ".local/state/agent-harness/infrastructure"
@@ -50,7 +52,7 @@ def seconds(value: str) -> float:
 def mac_clocks() -> tuple[float, float]:
     """Return sleep-inclusive and awake-only seconds from the Mach timebase."""
     if sys.platform != "darwin":
-        raise ValueError("real clock observations require macOS; supply clock overrides")
+        raise ValueError("real clock observations require macOS, so supply clock overrides")
 
     class Timebase(ctypes.Structure):
         _fields_ = [("numer", ctypes.c_uint32), ("denom", ctypes.c_uint32)]
@@ -73,7 +75,7 @@ def mac_clocks() -> tuple[float, float]:
 
 def boot_identifier() -> str:
     if sys.platform != "darwin":
-        raise ValueError("real boot observations require macOS; supply --boot-id")
+        raise ValueError("real boot observations require macOS, so supply --boot-id")
     result = subprocess.run(
         ["/usr/sbin/sysctl", "-n", "kern.bootsessionuuid"],
         check=True, capture_output=True, text=True, timeout=5,
@@ -343,7 +345,7 @@ def observed_since(at: float) -> bool | None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = OneLineParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     for command in ("once", "status"):
         subparser = commands.add_parser(command)

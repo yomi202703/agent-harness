@@ -33,7 +33,6 @@ none.
 """
 from __future__ import annotations
 
-import argparse
 import os
 import sys
 
@@ -45,6 +44,9 @@ import _run_state as R  # noqa: E402
 import _reports as P
 import _start as S  # noqa: E402
 import scratch  # noqa: E402
+from pathlib import Path  # noqa: E402
+sys.path.append(str(Path(__file__).resolve().parents[3] / "scripts"))
+from one_line_parser import OneLineParser  # noqa: E402
 
 VERB = "cleanup"
 LIST_TIMEOUT_S = 15
@@ -173,7 +175,7 @@ def review(ledger: dict, ledger_path: str) -> dict:
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(prog="cleanup.py", add_help=False)
+    parser = OneLineParser(prog="cleanup.py", add_help=False)
     parser.add_argument("--created-file", required=True)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--attempt-id")

@@ -6,7 +6,6 @@ stay unknown. Worker states are the last saved observations, not live probes.
 """
 from __future__ import annotations
 
-import argparse
 import hashlib
 import importlib.util
 from collections import Counter
@@ -17,6 +16,8 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+sys.path.append(str(Path(__file__).resolve().parent))
+from one_line_parser import OneLineParser  # noqa: E402
 
 # Importing a future Supervisor must not cause bytecode writes either.
 sys.dont_write_bytecode = True
@@ -665,7 +666,7 @@ def render(result):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = OneLineParser(description=__doc__)
     parser.add_argument('--json', action='store_true', help='emit the same snapshot as one JSON object')
     args = parser.parse_args(argv)
     result = collect(Path(__file__).resolve().parents[1])
