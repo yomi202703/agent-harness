@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-a9c21aa1c32af73c7eb0ae9cf0f8156d",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/leave-herdr.md: Switch every agent from herdr to the headless form, as the last of agent-host, leave-herdr and tool-approval, once all three have landed: the owner closes every herdr pane but the main session's; the Supervisor starts each agent whose pane was closed (the investigate agents and the lanes' agents) again through the host, resuming the same vendor session from the session id its registry holds, and lists it on leave-herdr's page; the owner then closes the main session's pane and it is started again from the page in the same way. In the same work: every herdr command the tree runs and every herdr state it reads (the verbs and the socket subscription in _dev/explore/leave-herdr/facts.md, in the 41 Python files outside tests that name herdr on 2026-12-08) is replaced by the Supervisor's own, so with herdr absent from the Supervisor's PATH and HERDR_SOCKET_PATH unset an investigation, its bare check and a lane round run; the hooks supervisor_signal.py, supervisor_waiter.py and human_input_stale.py, and the guard hooks and skills that scripts/harnessctl.py install puts in ~/.claude/settings.json, ~/.claude/skills/, ~/.agents/skills/ and ~/.codex/hooks.json, are taken out of the user's settings, which tool-approval leaves in place until then so that agents still in herdr keep their guards and skills. Rehearse it first with one Claude Code and one Codex session held in herdr panes, each asked after the switch what was said in its last turn before it. (owner, 2026-12-08: 「toolapprovalを一番最後に入れるんだっけ？順番次第な気がするんだよな。それなら先にもうuiの部分とか大半のものまで作りきっちゃってて、みたいなのでもいい気がするんだ」, then 「OK.」 to the switch as a separate last work; earlier 「切り替えるとくは私がmain以外の全てのpaneを閉じます。で移行を行います。」 and 「1」 to resuming each agent's session.)",
+  "summary_date": "2026-12-08"
+}
