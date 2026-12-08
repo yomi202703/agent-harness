@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-55ad48828ddb053dd8be29271d4fd7e1",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/landing-guard.md: Once this work is on main, the owner turns on Bitbucket's branching-model setting \"Delete source branch by default\" in MSprimary (concierge_tarou/lab_primarylife), TDF (concierge_tarou/lab_tdf_agent), lab_sonylife_assessment and lab_msad_damage, or in their project. Atlassian documents that it ticks the box for pull requests created after it is turned on, that the box can be unticked at the merge, and that it does not delete a branch a branch permission keeps; so a PR opened after the setting and merged in the Bitbucket web page with the box left ticked loses its source branch at its merge, and the rest are left to the follow's deletion of Scope item 9. The owner, 2026-12-08, chose to keep this as a follow-up.",
+  "summary_date": "2026-12-08"
+}
