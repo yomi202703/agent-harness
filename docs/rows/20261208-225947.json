@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-bafa3e0fed60faf0156c72d2548a8b33",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-12-08: From docs/specs/leave-herdr.md: Make the owner's own window onto the Supervisor as a native app, a new project built from zero rather than an app made of the existing ~/Projects/ivy, that opens leave-herdr's chat page with the key from the file of that Spec's Scope item 7 and is applied wholly to agent-harness; whether it is built on Chromium is to be decided anew (owner, 2026-12-07, in the main session: 「そろそろ俺がやりたいことがあってな。ivyというuiを作ろうと思っているんだよね。すでにあるにはあるが、それをアプリ化しagentharnessに完全適用しようと思っているんだ。完全nativeアプリ.」, then 「chromiumかどうかも全然考え直した方が良いかもな。結構ivy自体昔に作ったからなんなら0から作った方が良い可能性もあるので. 0から作るivyappみたいな新規projectにしようかな。」; 2026-12-08, in leave-herdr's tab: 「uiのほう作り切る話していたのにideaにするの忘れてたわ」).\n\n2026-12-08: The new project is kotodane: ~/Projects/kotodane, the private GitHub repository yomi202703/kotodane, set up for the harness on 2026-12-07 and holding only what the setup made (owner, 2026-12-07, in the main session: 「まあkotodaneでいいか。setupしておいて」, then 「gh privateで」; 2026-12-08, in leave-herdr's tab: 「そうだそれだ。追記しておいて」).",
+  "summary_date": "2026-12-08"
+}
