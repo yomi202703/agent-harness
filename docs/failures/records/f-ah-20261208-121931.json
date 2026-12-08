@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261208-121931",
+  "premise": "Bitbucket Cloud, merging a PR with close_source_branch true, deletes the source branch without regard to other open PRs from that branch, as the landing-guard investigate agent told the owner in its question of 2026-12-08 that led to the choice 「followの削除だけにする」.",
+  "source": "_dev/explore/landing-guard/landing-guard.md Scope item 9 and the investigate agent's question to the owner, 2026-12-08, citing BCLOUD-21474 and BCLOUD-20758 from a review finding",
+  "broke": "The next review of the Spec found BCLOUD-21474 (\"While merging, you should not be allowed to delete source branch if there are still other open pull requests\") closed as Fixed on 2022-08-30; https://jira.atlassian.com/browse/BCLOUD-21474 read 2026-12-08 shows Status Closed, Resolution Fixed, Resolved 30/Aug/2022.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-08; actor=landing-guard investigate agent; model=claude-opus-5-5; kind=external-claim; observed=2026-12-08; git=d54d2a2f3; run=landing-guard review 2026-12-08 BCLOUD-21474"
+}
