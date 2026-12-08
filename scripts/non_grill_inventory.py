@@ -31,8 +31,9 @@ ROOT = Path(__file__).resolve().parents[1]
 # docs/specs/keep-investigate.md removed adopt: the adoption is a state, which
 # docs/specs/auto-adopt.md has a review that finds nothing start by itself.
 # herdr-ops and leak-check became harness parts on 2026-11-12 (docs/specs/skill-to-harness.md).
+# docs/specs/inv-toolkit.md added inv, the owner's tools for an investigate agent.
 SPEC_SKILLS = (
-    "chatgpt-app", "investigate", "xlsx-router",
+    "chatgpt-app", "inv", "investigate", "xlsx-router",
 )
 EXCLUDED = {"grill", "grill-run"}
 

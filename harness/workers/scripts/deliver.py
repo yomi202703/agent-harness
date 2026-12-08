@@ -21,7 +21,10 @@ worker herdr shows blocked right before a text is sent to it is first sent the
 one key esc, which declines what its screen asks for, and the text once it is no
 longer blocked; one that stays blocked is not sent it. No other key is sent
 (docs/specs/worker-alive.md item 5). With --while-waited a text is sent only
-while the round still waits for the worker (error wait_ended).
+while the round still waits for the worker (error wait_ended). With
+--only-working it is sent only to a worker herdr shows `working` right before
+the sending, and no key is sent (error not_working): a text an investigate
+agent sends to a lane's workers (docs/specs/inv-toolkit.md item 8).
 Recovery reads sealed reports before replaying unfinished work.
 
 An agent that was `done` has started when it is seen `working` or with a higher
@@ -398,6 +401,7 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
     parser.add_argument("--attempt-id")
     parser.add_argument("--resolve-key")
     parser.add_argument("--while-waited", action="store_true")
+    parser.add_argument("--only-working", action="store_true")
     role = parser.add_mutually_exclusive_group()
     role.add_argument("--writer", action="store_true")
     role.add_argument("--reviewer", action="store_true")
@@ -595,7 +599,13 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
         selected.update(launch(args, selected, text, delivery, measure, delivered))
     prior = C.run_herdr(["agent", "get", args.target], 30)
     completed_replay()  # The worker may finish during a slow pane observation.
-    if round_worker(selected):
+    if args.only_working:
+        restored(prior)
+        delivery.still_waited()
+        if agent_status(prior) != "working":
+            error("not_working", f"herdr shows the worker {agent_status(prior) or 'unknown'}, not working; "
+                  "nothing sent", exit_code=1)
+    elif round_worker(selected):
         restored(prior)  # another agent in a restored pane is sent no key either
         delivery.still_waited()
         prior = unblock(prior, args.target, delivery, args.timeout_ms)
@@ -713,6 +723,9 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
             if moved(observed):
                 delivered("state_change")
             if status in ("idle", "ready"):
+                if args.only_working:
+                    # No text goes to a screen herdr shows idle (docs/specs/inv-toolkit.md item 8).
+                    unconfirmed(f"agent get observed {status!r} after the prompt; not sent again")
                 if round_no == 1:
                     restored(observed)
                     continue

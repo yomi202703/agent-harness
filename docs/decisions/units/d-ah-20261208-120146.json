@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261208-120146",
+  "question": "Which implementation specification was adopted?",
+  "choice": "Adopt docs/specs/inv-toolkit.md as the implementation authority; SHA-256 034421d7fbb0ad273036cfaaa63647ecf84ba37544304557107cfd41fda1512b.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-12-08; actor=agent-harness; model=UNKNOWN; basis=investigation inv-toolkit, review 18 found nothing; note=inv-toolkit; kind=spec"
+}

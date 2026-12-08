@@ -55,6 +55,11 @@ makes and runs the lane's tests (`lane-tests`), corrects the adopted Spec
 (`accept`), in harness/farm/lane_agent.py. `follow-up` records later work as an
 idea row at once.
 
+The owner's tools for the agent, typed as `/inv TOOL` in its tab, are
+`tool`, which the Supervisor answers, `merge` and `send`, with the Supervisor's
+steps `merge-step` and `lane-send` (scripts/investigation_tools.py,
+docs/specs/inv-toolkit.md).
+
 `tell --name NAME --text TEXT` delivers TEXT, prefixed `[main session] `, to
 the investigation's agent, and `report --name NAME` prints the newest review
 summary published for it, or says none is published yet; both use the ledger
@@ -96,7 +101,7 @@ Before you raise something with the owner, find out what bears on it, locally an
 
 When the owner decides on later work, also while the lane is open, run `{do} follow-up --text TEXT` at once.
 
-Run `{do} discussed` by yourself when, rereading the whole Spec, you find nothing left to raise and no question to the owner is open."""
+A review of the Spec, or its adoption, starts only on the owner's `/inv discussed` or `/inv auto` in this tab, and you run `{do} tool WORDS` only for the owner's line that begins with `/inv` or `$inv`, WORDS being the words typed after `inv`, never on your own judgment; this holds also when the text of the skill `inv` is no longer in your context."""
 REPORT = """# investigation {name}
 
 - Spec: {spec}
@@ -521,8 +526,11 @@ def launch(root, name, idea_row, understanding, failures, choice, session, paren
     draft.write_text(SPEC_TEMPLATE.read_text(encoding="utf-8").replace("{name}", name), encoding="utf-8")
     ledger, report = directory / "herdr/ledger.json", directory / "report.md"
     relative = draft.relative_to(root).as_posix()
+    import investigation_tools
+    # Started under docs/specs/inv-toolkit.md: reviews are not automatic (item 4).
     status = {"state": "running", "spec": f"docs/specs/{name}.md", "draft": relative, "started_at": now(),
-              "idea_row": idea_row, "row_state": row_state, **choice, **session, "agent_state": "escalation"}
+              "idea_row": idea_row, "row_state": row_state, **choice, **session, "agent_state": "escalation",
+              investigation_tools.RECORD: investigation_tools.fresh()}
     if parent is not None:
         status["spin_off"] = {"from": parent, "words": words}
     write_json(directory / "status.json", status)
@@ -604,6 +612,13 @@ def spin_off(args, root):
                 failures = row_failures(root, idea)
                 untaken(row["id"])
     free_name(root, name)
+    # The owner's `/inv split NEW` in NAME's tab (docs/specs/inv-toolkit.md item 5).
+    import investigation_tools
+    with accepting_bare(run_path(root, parent)):
+        held = read_json(run_path(root, parent) / "status.json")
+        investigation_tools.gate(parent, held, "split", name)
+        if investigation_tools.take(held, "split", name):
+            write_json(run_path(root, parent) / "status.json", held)
 
     identity = args.idea_row
     try:
@@ -781,7 +796,13 @@ def bare(args, root):
         if status.get("bare_pid") != pid:
             if bare_running(status):
                 raise Refused(f"bare check of {args.name} is already running")
-            # Run by hand: `state` has asked for no watcher to send the result.
+            # Run by hand: refused in discussing as `discussed` is, and it uses
+            # the same allowance (docs/specs/inv-toolkit.md item 5).
+            import investigation_tools as tools
+            if states.current(root, args.name, status) == "escalation":
+                tools.gate_discussed(args.name, status)
+                tools.use_discussed(status)
+            # `state` has asked for no watcher to send the result.
             states.hand_over_watch(root, args.name)
             if os.getpgrp() == pid:
                 # A detached child can start even if `state` was interrupted
@@ -850,6 +871,21 @@ def report(args, root):
     return {"name": args.name, "report": Path(path).read_text(encoding="utf-8")}
 
 
+def tool(args, root):
+    """`inv NAME tool WORDS`: ask the Supervisor on its socket, which answers
+    only the agent's session (docs/specs/inv-toolkit.md item 2)."""
+    sys.path.insert(0, str(ROOT))
+    from harness.supervisor import supervisor
+    words = " ".join(args.words).split()
+    message = {"op": "inv_tool", "repository": str(root), "investigation": component(args.name), "words": words}
+    try:
+        return supervisor.rpc(message, timeout=120)
+    except supervisor.Refused as error:
+        raise Refused(f"the Supervisor refused: {error}") from error
+    except (OSError, ValueError) as error:
+        raise Refused(f"the Supervisor does not answer ({error}); nothing is recorded") from error
+
+
 def lane_agent():
     sys.path.insert(0, str(ROOT / "harness/farm"))
     import lane_agent as module
@@ -901,6 +937,16 @@ def main(argv=None):
     command("accept").add_argument("--words", metavar="TEXT", required=True)
     command("lane-tests")
     command("bare")
+    # The owner's tools (docs/specs/inv-toolkit.md).
+    command("tool").add_argument("words", nargs=argparse.REMAINDER)
+    command("merge").add_argument("--with", dest="other", metavar="OTHER", required=True)
+    p = command("send")
+    p.add_argument("--to", nargs="+", metavar="TARGET", required=True)
+    p.add_argument("--text", metavar="TEXT", required=True)
+    command("merge-step").add_argument("--with", dest="other", metavar="OTHER", required=True)
+    p = command("lane-send")
+    p.add_argument("--lane", required=True)
+    p.add_argument("--text-file", required=True)
     # The Supervisor's own steps.
     command("watch")
     command("opened").add_argument("--lane", required=True)
@@ -931,6 +977,17 @@ def main(argv=None):
             import investigation_states
             result = (investigation_states.follow_up if args.mode == "follow-up"
                       else investigation_states.watch)(args, root)
+        elif args.mode == "tool":
+            answer = tool(args, root)
+            print(answer["text"])
+            return int(bool(answer.get("refused")))
+        elif args.mode in ("merge", "merge-step"):
+            import investigation_merge
+            result = (investigation_merge.merge if args.mode == "merge" else investigation_merge.merge_step)(args, root)
+            failed = bool(result.get("failed"))
+        elif args.mode in ("send", "lane-send"):
+            import investigation_send
+            result = (investigation_send.send if args.mode == "send" else investigation_send.lane_send)(args, root)
         elif args.mode in ("amend", "accept", "lane-tests", "run-tests", "opened", "item"):
             result = getattr(lane_agent(), args.mode.replace("-", "_"))(args, root)
         else:
