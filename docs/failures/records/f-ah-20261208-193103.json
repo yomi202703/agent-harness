@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261208-193103",
+  "premise": "The switch of every agent from herdr to the headless form can wait until tool-approval lands while the landing order stays agent-host, then leave-herdr, then tool-approval, with no other change to either Spec.",
+  "source": "the leave-herdr investigate agent's option 1 to the owner, 2026-12-08, answering the review's finding that the guard hooks stop at the switch",
+  "broke": "After the owner chose that option, rereading leave-herdr's draft Scope item 8 showed that this work's landing itself removes every herdr command, so the agents cannot stay in herdr after it lands. tool-approval's draft item on `scripts/harnessctl.py install` showed that the hooks leave the user settings by themselves when main moves at its landing. `scripts/investigation_links.py` records only which of two linked Specs lands first.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-08; actor=leave-herdr investigate agent; model=claude-opus-5-5; kind=own-report; observed=2026-12-08; git=f7250e83c; run=leave-herdr review finding 1, 2026-12-08"
+}
