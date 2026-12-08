@@ -1368,13 +1368,13 @@ def pr_body(repo, lane, entry, contract, record, head, config):
     findings = [(f.get('finding', '') if isinstance(f, dict) else str(f)).removeprefix('- ') for f in items]
     parts = [
         section('What', [f'Row `{contract.row_id}`; Spec `{contract.spec}`.']),
+        # The round's verdict and its acceptance result; the reviewer's report
+        # holds no verdict, checks or diffstat (docs/specs/lane-review-text.md
+        # item 3).
         section('Check', [
-            f'Reviewer verdict: {record["verdict"]} (review summary: {record.get("review_verdict")}).',
+            f'Round verdict: {record["verdict"]}.',
             f'Acceptance at `{head}`: '
-            f'{json.dumps(_shared_pr_record(record["acceptance"]), ensure_ascii=False)}',
-            # The reviewer's own diffstat counts every round, reverted work
-            # included (lane 171848-1); the checks are stated as recorded.
-            f'Checks: {json.dumps(_shared_pr_record(record.get("checks", [])), ensure_ascii=False)}']),
+            f'{json.dumps(_shared_pr_record(record["acceptance"]), ensure_ascii=False)}']),
         # The source is the round's findings alone; an empty list says that,
         # not that no record anywhere states a limitation.
         section('Left out', [f'- {f}' for f in findings]
@@ -1543,10 +1543,10 @@ def _publish_ready(repo, lane, record, fetch=True):
     policy = repo_policy()
     config = policy.settings(repo, required=True)
     head = record['judged_commit']
-    if (record.get('verdict') != 'ok' or record.get('review_verdict') != 'ok' or not record.get('done')
+    if (record.get('verdict') != 'ok' or not record.get('done')
             or not record.get('acceptance', {}).get('passed')
             or record['acceptance'].get('commit') != head):
-        raise ValueError('PR readiness requires reviewer ok and passing acceptance at the judged head')
+        raise ValueError('PR readiness requires a done round and passing acceptance at the judged head')
     base = (fetch_main if fetch else tracked_main)(repo, config)
     issues, actual = gather_issues(repo, lane, base)
     if issues or actual != head:
@@ -1606,8 +1606,7 @@ def _publish_ready(repo, lane, record, fetch=True):
             raise ValueError(candidate)
         check_merge_candidate(repo, candidate[1])
         evidence = _shared_pr_record(dict(
-            judged=head, verdict=record['verdict'], review_verdict=record['review_verdict'],
-            acceptance=record['acceptance'], checks=record.get('checks', []),
+            judged=head, verdict=record['verdict'], acceptance=record['acceptance'],
             common_check=dict(passed=True, commit=candidate[1])))
         pr = host.record_pr(branch, title, body, pr_head, base, candidate[1],
                             number=old.get('number'), evidence=evidence)

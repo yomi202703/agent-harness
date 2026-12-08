@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261208-093830",
+  "question": "Which implementation specification was adopted?",
+  "choice": "Adopt docs/specs/lane-review-text.md as the implementation authority; SHA-256 00e58e2f39bdc38f667a156ef5eb055338fa88312d02a1f501792b4d02e5e0b7.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-12-08; actor=agent-harness; model=UNKNOWN; basis=investigation lane-review-text, review 8 found nothing; note=lane-review-text; kind=spec"
+}

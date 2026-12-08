@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-52023e876752ad134523c9a8c1309818",
+  "spec": "docs/specs/lane-review-text.md",
+  "status": "done",
+  "depends_on": [],
+  "reason": "Reconciliation 694ce8ec09209280e23cddb708e6baae1313d673 t-ah-52023e876752ad134523c9a8c1309818 DONE: Landed lane 52023e87-1 at judged head 694ce8ec09209280e23cddb708e6baae1313d673 (lane 52023e87-1)",
+  "summary": "The texts a lane's reviewer is given. The owner, 2026-12-08, asked whether many prompts still go to AI (「他に、aiにわたるプロンプトってまだまだたくさんあるのかな」), then 「ほほほ....全部対応するかぁ。 調査とbareはもうやったやつだからいいか。」, agreed to start with the lane reviewer, and on a text the main session drafted: 「あなたがやるんかい！」 「いやinvestigateだname考えて」. Earlier, 2026-12-07: 「ダメだわ。俺がagentにプロンプトを書かせたのが間違いだったわ.」 Facts: in lane 763def87-1 round 1 the reviewer's brief held about 11,200 characters before the 17,000-character Spec, built by compose_brief and FIXING_REVIEWER, SPEC_SCOPE_RULE and SPEC_REVIEW_RULE in harness/workers/scripts/_common.py, the report shape, and the writer's task preface.",
+  "summary_date": "2026-12-08",
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude",
+  "note": "Reconciliation 694ce8ec09209280e23cddb708e6baae1313d673 t-ah-52023e876752ad134523c9a8c1309818 DONE: Landed lane 52023e87-1 at judged head 694ce8ec09209280e23cddb708e6baae1313d673 (lane 52023e87-1)"
+}

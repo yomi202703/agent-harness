@@ -40,7 +40,7 @@ def test_open_prs_leaves_out_a_merged_pr_the_api_returns(monkeypatch):
 def test_left_out_lists_the_outside_findings_of_the_open_items():
     outside = ("- [minor] structured/pg/publish_dev.py:1 The change edits files outside "
                "the Spec's Owned paths.")
-    record = dict(verdict='ok', review_verdict='ok', checks='kept-tests=pass', findings=[],
+    record = dict(verdict='ok', findings=[],
                   acceptance=dict(passed=True, failed=[]),
                   open_items=[dict(source='outside', finding=outside, id='1:1')])
     contract = SimpleNamespace(row_id='t-ah-20261110-184533', spec='docs/specs/t-ah-20261110-184533.md')

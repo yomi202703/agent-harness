@@ -1,6 +1,7 @@
 """Report identity, atomic publication and orchestrator-observed finality (G7).
 
-The body remains freeform. A worker publishes it through publish_report.py;
+The body remains freeform. A worker publishes it through send_back.py, or
+publish_report.py outside a Spec brief;
 only the orchestrator seals it, after the bound agent has ended its response.
 A durable seal permits recovery even after the pane has gone away.
 """

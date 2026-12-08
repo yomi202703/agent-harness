@@ -1,0 +1,11 @@
+{
+  "lane": "52023e87-1",
+  "worktree": "~/harness/investigate-lane-review-text",
+  "contract": "contracts/52023e87-1.toml",
+  "contract_sha256": "2bf6c738835677e190778f6161cdd1082dbf37026ecc7066f9303df4bf7e0a61",
+  "base_commit": "a183ff4b9ca10f7931dac3f10494b1ad1f8a8925",
+  "opened_at": "2026-12-08T00:38:43Z",
+  "row_id": "t-ah-52023e876752ad134523c9a8c1309818",
+  "spec": "docs/specs/lane-review-text.md",
+  "admitted": "3bb7710b413f4650d33ea29f8af1b98e9375c40a"
+}
