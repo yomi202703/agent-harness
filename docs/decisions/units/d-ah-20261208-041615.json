@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261208-041615",
+  "relation": true,
   "question": "Which implementation specification was adopted?",
   "choice": "Adopt docs/specs/narrow-path.md as the implementation authority; SHA-256 474ff7047e16e7c264a0383e716121cd46e376d1a56c506d9b6541215b70cc90.",
   "rejected": [

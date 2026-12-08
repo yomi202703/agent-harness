@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261208-123410",
+  "subject": "d-ah-20261208-123409",
+  "type": "supersedes",
+  "object": "d-ah-20261207-014828",
+  "description": "the owner no longer removes the merged branches left on the remotes; a follow deletes each one docs/specs/landing-guard.md item 9 names.",
+  "extent": "partial",
+  "provenance": "date=2026-12-08; actor=owner; model=claude-sonnet-5-5; basis=owner 2026-12-08 「あと、別件だが、landing あとの保証が薄いとの指摘がいろんなreviewからめちゃくちゃ出ている。守りが弱すぎてマイナーケースが大量にあるぞって。それらを出ないように、ideaにして今防戦を設けたい。」, then on the merged branches 「そもそもmergeされたという状況自体を起点にすることはできないのかい？」, then the choice that the branches standing from before are deleted too, then between a deletion at the merge by Bitbucket and the follow's deletion 「followの削除だけにする」; docs/specs/landing-guard.md items 3 to 12; kind=owner-choice"
+}

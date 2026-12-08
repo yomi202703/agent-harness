@@ -98,6 +98,13 @@ LANE_STOPS = (kept.TESTS, kept.LOOK, kept.CORRECTION)
 WORKER_REST, WORKER_TEXT = 'worker-rest', 'worker-text'
 WORKER_ITEMS = (WORKER_REST, WORKER_TEXT)
 WORKER_POLL_SECONDS = 2
+# The follow of main without a lane, started for each repository this long
+# after its last `follow-main` step ended (docs/specs/landing-guard.md item 6).
+FOLLOW_PERIOD_SECONDS = 600
+EXIT_BUSY, EXIT_UNCLOSED = 4, 6
+# The item of what the check after a follow found (docs/specs/landing-guard.md item 8).
+FINDINGS = 'follow-findings'
+FINDING_PREFIX = 'finding: '  # follow.py FINDING
 
 
 def kept_after_close(entry) -> bool:
@@ -160,6 +167,8 @@ class Farm:
         self.procs = {}      # entry key -> (Popen, start): launches this serve holds as children
         self.drops_seen = {}  # drop-record directory -> names read since the start
         self.served = {}     # repository -> main checkout path served
+        self.follow_ended = {}  # repository -> when its last `follow-main` step ended
+        self.started_at = None
         self.stopping = False
 
     # ---- the thread
@@ -234,6 +243,7 @@ class Farm:
 
     def next_timeout(self):
         dues = [e['due'] for _, e in self.store.all('steps') if e['status'] == 'waiting' and e.get('due')]
+        dues += list(self.follow_dues().values())
         wait = max(0.0, min(dues) - self.clock()) if dues else None
         if self.watched_rounds() or self.store.all('workers'):
             # A worker's run state is written by its round, which tells nobody.
@@ -243,6 +253,7 @@ class Farm:
     # ---- start
 
     def startup(self):
+        self.started_at = self.clock()
         # `main` created registry.wake before this thread started; the watch comes
         # before the first read of the request rows.
         self.vnode(self.directory / registry_store.WAKE, select.KQ_NOTE_ATTRIB, 'wake')
@@ -459,6 +470,7 @@ class Farm:
         turn given up at its launch lets the next one start, and each entry is
         tried once per call."""
         tried = set()
+        self.piece('follows of main', self.plan_follows)
         while True:
             now = self.clock()
             entries = self.store.all('steps')
@@ -479,6 +491,29 @@ class Farm:
             tried.add(due)
             self.piece(f'launch of entry {due}', self.launch, due,
                        on_error=lambda text, k=due: self.entry_raised(k, text))
+
+    def follow_dues(self):
+        """{repository: when its follow without a lane is due} for each served
+        repository with no `follow-main` step running, waiting to run or
+        waiting at its item (docs/specs/landing-guard.md item 6)."""
+        if self.started_at is None:
+            return {}
+        busy = {e['repository'] for _, e in self.store.all('steps') if e['name'] == 'follow-main'}
+        return {root: self.follow_ended.get(root, self.started_at) + FOLLOW_PERIOD_SECONDS
+                for root in self.served if root not in busy}
+
+    def plan_follows(self):
+        """A `follow-main` step without a lane, in a turn of its own, for each
+        repository whose follow is due."""
+        now = self.clock()
+        due = [root for root, at in sorted(self.follow_dues().items()) if at <= now]
+        if due:
+            self.apply(add=[self.follow_entry(root) for root in due])
+
+    def follow_entry(self, root, lane=None, row=None, request=None):
+        return self.make('follow-main', [self.python, HERE.parent / 'farm/follow.py', 'follow-main', '--repo', root,
+                                         *(['--lane', lane] if lane else [])], root, lane=lane, row=row,
+                         request=request, turn='own')
 
     def lane_closed(self, entry) -> bool:
         """Whether an entry's lane has its close record."""
@@ -1236,7 +1271,33 @@ class Farm:
             item = self.waiting_item(entry, code, None, None, dict(code='landing-preparation', message=shared(failure)))
             return self.hold_for(key, item)
         rows = re.findall(r'^row-material: (\S+): not removed$', self.stdout_of(key), re.M)
+        if code == EXIT_UNCLOSED:
+            return self.hold_follow(key, entry, code, rows)
         self.fail(key, entry, code, extra=dict(rows=rows))
+
+    def hold_follow(self, key, entry, code, rows):
+        """A landing step that stopped after its merge (exit 6) is held, in its
+        place, as a failed `follow-main` step of the same lane, with the landing
+        step's output and the rows not removed in its item; answering it runs
+        `follow.py follow-main --lane LANE`, which reads no PR journal
+        (docs/specs/landing-guard.md item 7)."""
+        outputs = []
+        for path in (self.out(key), self.err_file(key)):
+            try:
+                outputs.append(path.read_bytes())
+            except OSError:
+                outputs.append(b'')
+        step = self.follow_entry(entry['repository'], entry['lane'], entry.get('row'), entry.get('request'))
+        step['exit'] = code
+        step['exit_at'] = entry.get('exit_at')
+        [held] = self.apply(remove=[key], add=[step])
+        for path, data in zip((self.out(held), self.err_file(held)), outputs):
+            path.write_bytes(data)
+        landing = command_line(entry['argv'])
+        why = (f"The landing step `{landing}` exited {code} after the lane's PR merged: local main or the lane's "
+               "removal was not finished. This follow-main step holds its place, with the landing step's output "
+               "below; answering runs the follow again, which reads no PR journal.")
+        self.escalate_step(held, self.store.get('steps', held), code, why, extra=dict(rows=rows))
 
     def finish_lane(self, key, entry):
         self.apply(remove=[key], delete_requests=[entry['request']] if entry.get('request') else [])
@@ -1254,10 +1315,7 @@ class Farm:
         read = json.loads(self.stdout_of(key).strip().splitlines()[-1])
         root, lane = entry['repository'], entry['lane']
         if read['state'] == 'merged':
-            step = self.make('follow-main', [self.python, HERE.parent / 'farm/follow.py', 'follow-main', '--repo', root,
-                                             '--lane', lane], root, lane=lane, row=entry['row'],
-                             request=entry['request'], turn='own')
-            return self.apply(remove=[key], add=[step])
+            return self.apply(remove=[key], add=[self.follow_entry(root, lane, entry['row'], entry['request'])])
         if read['state'] == 'closed':
             request = self.request_of(entry)
             origin = self.row_origin_of(Path(root), entry['row'], (request or {}).get('worktree'))
@@ -1284,10 +1342,66 @@ class Farm:
                              dict(kind=MERGE_UNFINISHED, number=number, taken=taken), request=self.request_of(entry))
 
     def on_follow_main(self, key, entry, code):
+        self.follow_ended[entry['repository']] = self.clock()
+        if code == EXIT_BUSY and not entry.get('lane'):
+            # Another landing holds the lock: no failure, and no state (F10).
+            return self.apply(remove=[key])
+        if code != EXIT_BUSY:
+            self.piece(f'findings of entry {key}', self.read_findings, key, entry)
         if code == 0:
             return self.finish_lane(key, entry)
         rows = re.findall(r'^row-material: (\S+): not removed$', self.stdout_of(key), re.M)
         self.fail(key, entry, code, extra=dict(rows=rows))
+
+    # -- the item of findings (docs/specs/landing-guard.md item 8)
+
+    def findings_items(self, root):
+        return [i for i in V.input_records(Path(root)) if i.get('type') == 'ESCALATION'
+                and isinstance(i.get('evidence'), dict) and i['evidence'].get('kind') == FINDINGS]
+
+    def findings_state(self, root):
+        """(state, item) of the repository's newest item of findings: 'none'
+        when it has none or the newest was withdrawn, else its status."""
+        items = self.findings_items(root)
+        if not items:
+            return 'none', None
+        newest = max(items, key=lambda i: (datetime.fromisoformat(i['created_at']).timestamp()
+                                           if i.get('created_at') else 0.0))
+        status = newest.get('status', 'pending')
+        return ('none' if status == 'withdrawn' else status), newest
+
+    def read_findings(self, key, entry):
+        """The end of a `follow-main` step whose output can be read is an event
+        of the table of item 8."""
+        try:
+            text = self.out(key).read_text(errors='replace')
+        except OSError:
+            return
+        root = entry['repository']
+        lines = sorted(shared([line for line in text.splitlines() if line.startswith(FINDING_PREFIX)]))
+        state, item = self.findings_state(root)
+        held = sorted((item or {}).get('evidence', {}).get('findings') or [])
+        if state == 'pending':
+            if lines == held:
+                return  # F3
+            V.withdraw_input(Path(root), item['id'], 'a later follow of main found '
+                             + ('other findings' if lines else 'nothing'))  # F4, F5
+            if lines:
+                self.findings_item(root, lines)
+        elif state == 'answered':
+            if lines and lines != held:
+                self.findings_item(root, lines)  # F8; F7 and F9 keep the state
+        elif lines:
+            self.findings_item(root, lines)  # F2; F1 keeps none
+
+    def findings_item(self, root, lines):
+        command = command_line(['python3', TOOLS / 'harness/farm/follow.py', 'check', '--repo', root])
+        text = (f"The check after a follow of main in {root} found what a landing left behind:\n"
+                + '\n'.join(lines)
+                + f"\nRun the check again with `{command}`. Answering this resumes nothing; a later follow "
+                  "withdraws it when it finds nothing and replaces it when it finds something else.")
+        return self.escalate(root, None, None, [FINDINGS, lines], text,
+                             dict(kind=FINDINGS, findings=lines, command=command))
 
     def on_row_material(self, key, entry, code):
         if code == 0:
@@ -1729,6 +1843,8 @@ class Farm:
         if kind in WORKER_ITEMS:
             # No round starts and no tab closes: the worker is sent the words.
             return self.answer_worker(root, item, evidence, words)
+        if kind == FINDINGS:
+            return None  # Its answer resumes nothing (docs/specs/landing-guard.md item 8).
         held = next(((k, r) for k, r in self.store.all('requests') if r.get('repository') == str(root)
                      and r.get('kind') == 'adopt' and r.get('lane') == lane and lane), None)
         if kind == REVIEW and lane:

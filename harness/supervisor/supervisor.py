@@ -2184,8 +2184,26 @@ class Resident:
         e.forget_closed_sessions()
         e.registry.save()
 
+    def lane_closed_on_main(self, work):
+        """Whether a lane work entry's lane has its close record on its
+        repository's local main (`records.py lanes`)."""
+        if not work.get('lane') or not work.get('repository'):
+            return False
+        sys.path.insert(0, str(ROOT / 'scripts'))
+        import records as R
+        try:
+            return any(r.get('lane') == work['lane'] and r.get('closed_at')
+                       for r in R.lanes(R.main_checkout(Path(work['repository']))))
+        except (OSError, ValueError, R.RecordError):
+            return False
+
     def read_work(self, work):
         e = self.engine
+        if work.get('kind') == 'lane' and self.lane_closed_on_main(work):
+            # A closed lane is let go whatever its state file reads; the watch
+            # of that file closes at the next arming (docs/specs/landing-guard.md item 12).
+            e.drop_work([work['id']])
+            return
         meanings = dict(work.get('meaning_parts', {}))
         for field in ('status_file', 'report'):
             if not work.get(field):

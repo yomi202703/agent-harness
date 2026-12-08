@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261208-123411",
+  "subject": "d-ah-20261208-123409",
+  "type": "supersedes",
+  "object": "d-ah-20261208-041615",
+  "description": "docs/specs/narrow-path.md T3 also refuses when a merged PR from the step's branch has landed, and its T5 also takes a merge not seen to have finished (docs/specs/landing-guard.md items 10 and 11).",
+  "extent": "partial",
+  "provenance": "date=2026-12-08; actor=owner; model=claude-sonnet-5-5; basis=owner 2026-12-08 「あと、別件だが、landing あとの保証が薄いとの指摘がいろんなreviewからめちゃくちゃ出ている。守りが弱すぎてマイナーケースが大量にあるぞって。それらを出ないように、ideaにして今防戦を設けたい。」, then on the merged branches 「そもそもmergeされたという状況自体を起点にすることはできないのかい？」, then the choice that the branches standing from before are deleted too, then between a deletion at the merge by Bitbucket and the follow's deletion 「followの削除だけにする」; docs/specs/landing-guard.md items 3 to 12; kind=owner-choice"
+}

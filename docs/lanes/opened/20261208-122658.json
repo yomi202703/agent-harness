@@ -1,0 +1,11 @@
+{
+  "lane": "f043fbd7-1",
+  "worktree": "~/harness/investigate-landing-guard",
+  "contract": "contracts/f043fbd7-1.toml",
+  "contract_sha256": "1db8a25cf06cee78d11ada612899a8ec965ac68ae6f2123057a68b5f4013b695",
+  "base_commit": "a646097de25db863ed178273aebb6cf5f8ca2429",
+  "opened_at": "2026-12-08T03:26:58Z",
+  "row_id": "t-ah-f043fbd7864f255b5d0865a6af7026f3",
+  "spec": "docs/specs/landing-guard.md",
+  "admitted": "c572851741c4a0ade40b4ae78e2eb72216c72b05"
+}

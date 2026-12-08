@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261207-014828",
+  "relation": true,
   "question": "Is there one command that removes the branches and worktrees no row ties to, or do the scripts that make branches delete their own?",
   "choice": "No such command. A record script deletes the local `records/` branch it made once its record has landed, after its worktree is removed, with `git branch -d`. Lanes' branches and worktrees go at their close as today. The owner removes what is left from before, the merged `records/` branches among them, from the owner's own terminal, and removes a rare leftover the same way.",
   "rejected": [

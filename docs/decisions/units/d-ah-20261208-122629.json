@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261208-122629",
+  "question": "Which implementation specification was adopted?",
+  "choice": "Adopt docs/specs/landing-guard.md as the implementation authority; SHA-256 1913ed8a1130b72f228e8083ac21c23052176b23273905047a357b3359d0480e.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-12-08; actor=agent-harness; model=UNKNOWN; basis=investigation landing-guard, review 12 found nothing; note=landing-guard; kind=spec"
+}
