@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-cd1fc37bf2dad48018188b6b9c3cfc4e",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "The Supervisor approves every tool use of the agents it starts, through each vendor's own approval route (Claude Agent SDK canUseTool, Codex app-server approval requests); the harness's guard hooks become its judgments, its warning hooks run when it sees an edit; every setting and skill those agents run with comes from the repository and is applied at start; ~/.claude/settings.json and ~/.codex/hooks.json name no hook of the harness. Split from leave-herdr on the owner's /inv split tool-approval, 2026-12-08.",
+  "summary_date": "2026-12-08"
+}
