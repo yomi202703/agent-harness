@@ -1063,15 +1063,32 @@ def remove_rows(repo: Path, rows, *, shared_lanes=(), steps=()) -> list:
             removal = Removal(repo, row, steps).run(shared_lanes)
         except Exception as exc:
             print(f"row-material: {row}: removal stopped: {exc}", file=sys.stderr)
-            done.append(SimpleNamespace(row=row, kept=[dict(path=row, reason=f"removal stopped: {exc}")], removed=[]))
+            kept = [dict(path=row, reason=f"removal stopped: {exc}")]
+            # Kept in the row's leftover record, as material kept is, so it is
+            # taken up from there (docs/specs/landing-guard.md item 5).
+            try:
+                stopped = Removal.__new__(Removal)
+                stopped.main = records.main_checkout(Path(repo)).resolve()
+                stopped.row, stopped.kept = row, kept
+                stopped.command = shlex.join([sys.executable, str(HERE / "row_material.py"), "remove",
+                                              "--repo", str(stopped.main), "--row", row])
+                stopped.retry_command = stopped.command
+                stopped.settle()
+            except Exception as record_exc:
+                print(f"row-material: {row}: its leftover record was not written: {record_exc}", file=sys.stderr)
+            done.append(SimpleNamespace(row=row, kept=kept, removed=[]))
             continue
         removal.report()
         done.append(removal)
     return done
 
 
-def remove_completed_lanes(repo: Path, lanes, close, *, hosted: bool) -> list[str]:
-    """Stop landed lanes, then run the shared close and remove their runtime."""
+def remove_completed_lanes(repo: Path, lanes, close, *, hosted: bool, unrecorded=None) -> list[str]:
+    """Stop landed lanes, then run the shared close and remove their runtime.
+
+    The close failures of a lane with no close entry have no leftover record:
+    they are also appended to `unrecorded` when it is given
+    (docs/specs/landing-guard.md item 5)."""
     if not lanes:
         return []
     entries = {entry["lane"]: entry for entry in records.lanes(repo) if entry.get("closed_at")}
@@ -1079,7 +1096,10 @@ def remove_completed_lanes(repo: Path, lanes, close, *, hosted: bool) -> list[st
     for lane in lanes:
         entry = entries.get(lane)
         if entry is None:
-            problems.extend(close(repo, [lane]))
+            failed = close(repo, [lane])
+            problems.extend(failed)
+            if unrecorded is not None:
+                unrecorded.extend(failed)
             continue
         removal = remove_completed_lane(repo, entry, close, hosted=hosted)
         problems.extend(f"{item['path']}: {item['reason']}" for item in removal.kept)

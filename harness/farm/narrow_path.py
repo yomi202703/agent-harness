@@ -191,17 +191,34 @@ def local_branch(root: Path, branch: str) -> bool:
 
 
 def standing(root: Path, config: dict, branch: str) -> tuple[bool, str]:
-    """(whether the step's branch stands, its open PR's url or the empty string):
-    on the remote, or on the local service as the source of an open PR."""
-    host = land_records._integrate().hosting(root, config)
+    """(whether the step's branch stands, its PR's url or the empty string):
+    on the remote, or on the local service as the source of an open PR. It
+    also stands, for T3, when the service, or the local service's PR record,
+    has a merged PR from it into the main branch whose head the selected main
+    holds, which is named as an open one is (docs/specs/landing-guard.md
+    item 11): a merged step branch is deleted from the remote."""
+    integrate = land_records._integrate()
+    host = integrate.hosting(root, config)
     if config["service"] == "local":
         prs = host.open_prs(branch)
-        return bool(prs), (prs[0]["url"] if prs else "")
-    remote = git(root, "ls-remote", "--heads", config["remote"], f"refs/heads/{branch}").strip()
-    if not remote:
+        if prs:
+            return True, prs[0]["url"]
+    else:
+        remote = git(root, "ls-remote", "--heads", config["remote"], f"refs/heads/{branch}").strip()
+        if remote:
+            prs = host.open_prs(branch)
+            return True, (prs[0]["url"] if prs else "")
+    landed = [pr for pr in host.merged_prs(branch) if pr["destination_branch"] == config["main_branch"]]
+    if not landed:
         return False, ""
-    prs = host.open_prs(branch)
-    return True, (prs[0]["url"] if prs else "")
+    main = integrate.fetch_main(root, config)
+    for pr in landed:
+        head = subprocess.run(["git", "-C", str(root), "rev-parse", "--verify", "-q",
+                               f"{pr.get('source_commit') or ''}^{{commit}}"], capture_output=True, text=True,
+                              env=step_env(), stdin=subprocess.DEVNULL).stdout.strip()
+        if pr.get("source_commit") and head and integrate.is_landed(root, main, head):
+            return True, pr["url"]
+    return False, ""
 
 
 def items_of(root: Path, name: str, status: dict) -> list[dict]:

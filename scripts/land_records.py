@@ -29,7 +29,9 @@ it adopts (docs/specs/narrow-path.md item 2).
   scripts/land_records.py [--root WORKTREE]
 
 Prints one JSON object: {"landed": true, "number": N, "url": ...} or
-{"landed": false, "reason": ...}.
+{"landed": false, "reason": ...}; a merge that was asked for and not seen to
+finish also names the PR's "number" and "url", and no follow of main runs
+(docs/specs/landing-guard.md item 10).
 """
 from __future__ import annotations
 
@@ -103,8 +105,12 @@ def land(root: Path) -> dict:
         return dict(landed=False, reason="the branch touches paths other than records; the owner merges its PR",
                     paths=others)
     head = git(root, "rev-parse", "HEAD")
-    pr = merge_branch(root, config, branch, head, f"Land records from {branch}",
-                      records_body(git(root, "log", "--format=- %s", f"{base}..{head}"), local))
+    try:
+        pr = merge_branch(root, config, branch, head, f"Land records from {branch}",
+                          records_body(git(root, "log", "--format=- %s", f"{base}..{head}"), local))
+    except NotMerged as exc:
+        # No follow: main may not hold the records yet (docs/specs/landing-guard.md item 10).
+        return dict(landed=False, reason=f"landing failed: {exc}", number=exc.number, url=exc.url)
     main = records.main_checkout(root)
     problems = integrate.follow_remote(main, config)
     return dict(landed=True, number=pr["number"], url=pr["url"],
@@ -113,7 +119,10 @@ def land(root: Path) -> dict:
 
 def merge_branch(root: Path, config: dict, branch: str, head: str, title: str, body: str, *,
                  before_leaving=None, left=None) -> dict:
-    """Open or reuse the branch's PR and merge it through the configured route.
+    """Open or reuse the branch's PR and merge it through the configured route,
+    returning only once the PR has merged; otherwise it raises `NotMerged`,
+    naming the PR's number and URL and why (docs/specs/landing-guard.md
+    item 10).
 
     `before_leaving`, when given, is called just before the branch leaves the
     caller: before the push, or on the local service before its PR is opened;
@@ -128,6 +137,7 @@ def merge_branch(root: Path, config: dict, branch: str, head: str, title: str, b
         if left:
             left()
         host.merge_pr(pr["number"], head)
+        merged(integrate, host, pr, None)
         return host.read_pr(pr["number"])
     # The scan reads what is pushed and the title and body sent to the host;
     # a hit stops the script before the push and before any host call.
@@ -144,8 +154,33 @@ def merge_branch(root: Path, config: dict, branch: str, head: str, title: str, b
     prs = host.open_prs(branch)
     pr = prs[0] if prs else host.open_pr(branch, title, body)
     # GitHub may still be computing mergeability right after the push.
-    integrate.merge_retrying(config["service"], lambda: host.merge_pr(pr["number"], head))
+    link = integrate.merge_retrying(config["service"], lambda: host.merge_pr(pr["number"], head))
+    merged(integrate, host, pr, link)
     return pr
+
+
+class NotMerged(ValueError):
+    """The merge asked for was not seen to finish."""
+
+    def __init__(self, message, pr):
+        super().__init__(message)
+        self.number, self.url = pr["number"], pr["url"]
+
+
+def merged(integrate, host, pr, link) -> None:
+    """Wait for the merge of PR as `integrate.await_merge` reads it; raise
+    `NotMerged` naming the PR unless it merged."""
+    named = f"PR #{pr['number']} ({pr['url']})"
+    try:
+        state = integrate.await_merge(host, pr["number"], link)
+    except integrate.MergeRefused as exc:
+        raise NotMerged(f"{named} was not merged: {exc}", pr) from exc
+    except (ValueError, OSError) as exc:
+        raise NotMerged(f"{named}: the merge was not seen to finish; the PR could not be read: {exc}", pr) from exc
+    if state == "open":
+        raise NotMerged(f"{named} was not merged: the merge has not finished", pr)
+    if state != "merged":
+        raise NotMerged(f"{named} was not merged: it is {state}", pr)
 
 
 def land_quietly(root: Path) -> dict:

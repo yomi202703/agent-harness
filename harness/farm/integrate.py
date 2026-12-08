@@ -36,7 +36,8 @@ is synced and all routes clean up the lane from local main. With --outcome or
 Exit codes:
   0  ready (--check-only; also a lane that has already landed), or finished
   1  refused by the five checks, or the lane could not be finished or its
-     outcome published
+     outcome published, or the service refused the merge (a Bitbucket merge
+     task read answered 400 or 409 while the PR stayed open)
   4  another landing holds the integration lock
   5  the lane conflicts with main; main is unchanged
   6  the PR is merged, but local main could not fast-forward or the lane's
@@ -470,6 +471,52 @@ def merge_retrying(service, attempt):
         time.sleep(delay)
 
 
+# How a merge task is waited for (docs/specs/landing-guard.md item 10).
+TASK_READ_SECONDS = 5
+TASK_WAIT_SECONDS = 60
+
+
+class MergeRefused(ValueError):
+    """The service refused the merge: its task read answered 400 or 409 while the PR stayed open."""
+
+
+def await_merge(host, number, link, *, sleep=None, clock=None):
+    """Wait for the merge asked for PR NUMBER and return the PR's state.
+
+    With the task `link` Bitbucket gave, the task is read every 5 seconds for
+    up to 60: `SUCCESS` is merged. Anything else (400 or 409, still `PENDING`
+    after 60 seconds, another answer, a read that fails) reads the PR, since a
+    400 also answers a task Bitbucket does not relate to this PR. Without a
+    link (GitHub answers once the merge is done) the PR is read once. Returns
+    'merged', 'open' or 'closed'; an open PR after a 400 or 409 raises
+    `MergeRefused` with the HTTP status and the error's message. A failed read
+    of the PR raises the host's error."""
+    sleep = sleep or time.sleep
+    clock = clock or time.monotonic
+    refusal = None
+    if link:
+        deadline = clock() + TASK_WAIT_SECONDS
+        while True:
+            try:
+                task = host.read_task(link)
+            except BitbucketError as exc:
+                if exc.status in (400, 409):
+                    refusal = f'HTTP {exc.status}: {exc.message or exc.stderr}'
+                break
+            except (ValueError, OSError):
+                break
+            status = task.get('task_status') if isinstance(task, dict) else None
+            if status == 'SUCCESS':
+                return 'merged'
+            if status != 'PENDING' or clock() + TASK_READ_SECONDS > deadline:
+                break
+            sleep(TASK_READ_SECONDS)
+    state = host.read_pr(number)['state']
+    if state == 'open' and refusal:
+        raise MergeRefused(f'PR #{number}: the service refused the merge: {refusal}')
+    return state
+
+
 # The re-read after a push, which waits for the service to show the pushed head.
 GH_READ_DELAYS = (2, 5)
 
@@ -506,13 +553,22 @@ class GitHub:
                     source_commit=pr['head']['sha'],
                     destination_repository=pr['base']['repo']['full_name'],
                     destination_branch=pr['base']['ref'],
-                    state='merged' if pr.get('merged') else 'open' if pr['state'] == 'open' else 'closed')
+                    # A PR read gives `merged`; a `pulls` listing gives only `merged_at`.
+                    state='merged' if pr.get('merged') or pr.get('merged_at') else 'open' if pr['state'] == 'open'
+                    else 'closed')
 
     def open_prs(self, branch):
         prs = gh_read(self.repo, 'api', '--method', 'GET', f"repos/{self.repository}/pulls",
                       '-f', 'state=open', '-f', f"head={self.repository.split('/')[0]}:{branch}",
                       '-f', f"base={self.config['main_branch']}")
         return [self.form(pr) for pr in prs]
+
+    def merged_prs(self, branch):
+        """The merged PRs from `branch` into the main branch."""
+        prs = gh_read(self.repo, 'api', '--method', 'GET', f"repos/{self.repository}/pulls",
+                      '-f', 'state=closed', '-f', f"head={self.repository.split('/')[0]}:{branch}",
+                      '-f', f"base={self.config['main_branch']}", '-f', 'per_page=100')
+        return [pr for pr in map(self.form, prs) if pr['state'] == 'merged']
 
     def open_pr(self, branch, title, body):
         return self.form(gh_json(self.repo, 'api', f"repos/{self.repository}/pulls", '-f', f'title={title}',
@@ -542,7 +598,24 @@ class GitHub:
 
 
 class BitbucketError(GhError):
-    """A failed Bitbucket Cloud REST API request; `stderr` carries `HTTP NNN`."""
+    """A failed Bitbucket Cloud REST API request; `stderr` carries `HTTP NNN`.
+
+    `status` is the HTTP status, or None when no answer came, and `message`
+    the error object's message when the answer carried one."""
+
+    def __init__(self, message, stderr, status=None, detail=''):
+        super().__init__(message, stderr)
+        self.status = status
+        self.message = detail
+
+
+def error_message(text):
+    """The message of a Bitbucket error object (`{"error": {"message": ...}}`), or the text."""
+    try:
+        found = json.loads(text)
+        return str(found['error']['message'])
+    except (ValueError, KeyError, TypeError):
+        return text.strip()
 
 
 BITBUCKET_API = 'https://api.bitbucket.org/2.0'
@@ -572,6 +645,11 @@ class Bitbucket:
         self._credential = None
 
     def request(self, method, path, body=None, query=None, form=None):
+        return self.exchange(method, path, body=body, query=query, form=form)[2]
+
+    def exchange(self, method, path, body=None, query=None, form=None):
+        """(HTTP status, headers, decoded JSON) of one request; `query` is a
+        mapping or a list of pairs, so a parameter may be given twice."""
         import base64
         import urllib.error
         import urllib.parse
@@ -595,14 +673,16 @@ class Bitbucket:
         try:
             with urllib.request.urlopen(request, timeout=60) as response:
                 raw = response.read()
+                status, headers = response.status, dict(response.headers.items())
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode(errors='replace')[:400]
             message = f'HTTP {exc.code}: {detail}'
-            raise BitbucketError(f'bitbucket {method} {url.split("?")[0]}: {message}', message) from exc
+            raise BitbucketError(f'bitbucket {method} {url.split("?")[0]}: {message}', message,
+                                 status=exc.code, detail=error_message(detail)) from exc
         except (urllib.error.URLError, OSError) as exc:
             raise BitbucketError(f'bitbucket {method} {url.split("?")[0]}: {exc}', str(exc)) from exc
         try:
-            return json.loads(raw) if raw.strip() else {}
+            return status, headers, (json.loads(raw) if raw.strip() else {})
         except ValueError as exc:
             raise ValueError('Bitbucket returned invalid JSON') from exc
 
@@ -633,6 +713,18 @@ class Bitbucket:
                 if pr['state'] == 'open' and pr['source_branch'] == branch
                 and pr['destination_branch'] == self.config['main_branch']]
 
+    def merged_prs(self, branch):
+        """The merged PRs from `branch` into the main branch."""
+        query = {'state': 'MERGED', 'q': f'source.branch.name="{branch}" AND '
+                                         f'destination.branch.name="{self.config["main_branch"]}"'}
+        page = self.read('pullrequests', query=query)
+        prs = list(page.get('values', []))
+        while page.get('next'):
+            page = self.read(page['next'])
+            prs += page.get('values', [])
+        return [pr for pr in map(self.form, prs) if pr['state'] == 'merged' and pr['source_branch'] == branch
+                and pr['destination_branch'] == self.config['main_branch']]
+
     def open_pr(self, branch, title, body):
         return self.form(self.request('POST', 'pullrequests', body=dict(
             title=title, description=body, source=dict(branch=dict(name=branch)),
@@ -645,11 +737,23 @@ class Bitbucket:
         return self.form(self.read(f'pullrequests/{number}'))
 
     def merge_pr(self, number, head):
+        """Ask for the merge and return the link of its task, or None when
+        Bitbucket answered with the merge done (docs/specs/landing-guard.md
+        item 10). `async=true` makes Bitbucket answer at once with 202 and the
+        task in `Location`; `close_source_branch: false` keeps the branch at
+        the merge, which a follow deletes (item 9)."""
         # Bitbucket's merge takes no expected head: read the PR and merge only
         # when its source commit is the head that was pushed (item 5).
         if not head_matches(self.read_pr(number), head):
             raise ValueError(f'PR #{number} source commit is not the published head {head[:12]}; not merged')
-        self.request('POST', f'pullrequests/{number}/merge', body=dict(merge_strategy='merge_commit'))
+        status, headers, _ = self.exchange('POST', f'pullrequests/{number}/merge', query={'async': 'true'},
+                                           body=dict(merge_strategy='merge_commit', close_source_branch=False))
+        location = next((value for key, value in headers.items() if key.lower() == 'location'), None)
+        return location if status == 202 and location else None
+
+    def read_task(self, link):
+        """The merge task's `task_status` (and `merge_result` once merged)."""
+        return self.read(link)
 
     def close_pr(self, number):
         self.request('POST', f'pullrequests/{number}/decline')
@@ -701,6 +805,9 @@ class LocalGit:
 
     def open_prs(self, branch):
         return [pr for pr in self.prs(branch) if pr['state'] == 'open']
+
+    def merged_prs(self, branch):
+        return [pr for pr in self.prs(branch) if pr['state'] == 'merged']
 
     def open_pr(self, branch, title, body, *, head):
         base = git(self.repo, 'rev-parse', self.main_ref).strip()
@@ -1042,13 +1149,22 @@ def follow_remote(repo, config, also=()):
     What arrived is read from the commit this last brought local main to
     (`MAIN_FOLLOWED`), not from local main's head before this fast-forward, so
     commits a hand-run `git pull` brought in are handled here too
-    (docs/specs/row-end.md item 3)."""
+    (docs/specs/row-end.md item 3).
+
+    The followed commit is written unless the follow met a problem that no
+    leftover record holds: a lane of the move with no close entry whose close
+    failed, a linked investigation that was not told, or a failed
+    `harnessctl install`. The next follow then starts again from the earlier
+    followed commit (docs/specs/landing-guard.md item 5). In a hosted
+    repository the merged branches on the remote are deleted after the
+    fast-forward (item 9); what that meets is no problem of the follow."""
     main = fetch_main(repo, config)
     old = followed_base(repo) or main_head(repo)
     if config['service'] != 'local':
         problems = fast_forward_main(repo, main)
         if problems:
             return problems
+        delete_merged_branches(repo, config, main)
     lanes = closed_by(repo, old, main)
     # The main session learns of each merged lane before its material goes
     # (docs/specs/escalation.md item 8).
@@ -1063,16 +1179,172 @@ def follow_remote(repo, config, also=()):
     # `row-material: ROW: not removed` is the Supervisor's to read.
     material = _load("row_material")
     ended = material.ended_between(repo, old, main)
+    unclosed = []
     problems = material.remove_completed_lanes(
-        repo, closing, remove_closed, hosted=config['service'] != 'local')
+        repo, closing, remove_closed, hosted=config['service'] != 'local', unrecorded=unclosed)
     removals = material.remove_rows(repo, ended, shared_lanes=set(closing))
     unremoved = [removal.row for removal in removals if removal.kept]
     for row in unremoved:
         print(f"row-material: {row}: not removed", flush=True)
+    installed = install_harness(repo, old)
     problems = [*problems, *[f"{row}: its material was not removed" for row in unremoved],
-                *unlinked, *install_harness(repo, old)]
-    record_followed(repo, main)
+                *unlinked, *installed]
+    # Material kept is in its row's leftover record and taken up from there;
+    # the three problems that have none leave the followed commit where it was.
+    if not (unclosed or unlinked or installed):
+        record_followed(repo, main)
     return problems
+
+
+BRANCHES_WITHOUT_PR = Path("_dev/farm/controller/branches-without-pr.json")
+# Bitbucket's `pullrequests` listing: its largest page, and the branches one `q` names.
+BITBUCKET_PAGELEN = 50
+BITBUCKET_BRANCHES_PER_LISTING = 20
+GITHUB_PER_PAGE = 100
+
+
+def remote_heads(repo, remote):
+    """{branch: commit} of the branches on `remote`; raises on a failed listing."""
+    done = subprocess.run(("git", "-C", str(repo), "ls-remote", "--heads", remote),
+                          capture_output=True, text=True)
+    if done.returncode:
+        raise ValueError(f"git ls-remote --heads {remote}: {done.stderr.strip()}")
+    heads = {}
+    for line in done.stdout.splitlines():
+        commit, _, ref = line.partition("\t")
+        if ref.startswith("refs/heads/"):
+            heads[ref[len("refs/heads/"):]] = commit
+    return heads
+
+
+def held_by(repo, main, heads):
+    """The branches of `heads` (other than none) whose commit `main` holds."""
+    if not heads:
+        return {}
+    history = set(git(repo, "rev-list", main).split())
+    return {branch: commit for branch, commit in heads.items() if commit in history}
+
+
+def merged_branches(repo, config, main):
+    """{branch: commit} of each branch on the remote, other than the main
+    branch, whose commit the selected main holds."""
+    heads = remote_heads(repo, config['remote'])
+    heads.pop(config['main_branch'], None)
+    return held_by(repo, main, heads)
+
+
+def _bitbucket_listing(host, branches):
+    """The merged and open PRs from or into BRANCHES, read page by page."""
+    def quoted(name):
+        return '"' + name.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    names = " OR ".join(f'{side}.branch.name={quoted(branch)}' for branch in branches
+                        for side in ("source", "destination"))
+    query = [("state", "MERGED"), ("state", "OPEN"), ("pagelen", str(BITBUCKET_PAGELEN)), ("q", f"({names})")]
+    page = host.read("pullrequests", query=query)
+    found = list(page.get("values", []))
+    while page.get("next"):
+        page = host.read(page["next"])
+        found += page.get("values", [])
+    return [host.form(pr) for pr in found]
+
+
+def _github_listing(host, branch):
+    """The PRs from BRANCH (any state) and the open PRs into it, read page by page."""
+    owner = host.repository.split("/")[0]
+    found = []
+    for fields in (["state=all", f"head={owner}:{branch}"], ["state=open", f"base={branch}"]):
+        page = 1
+        while True:
+            argv = ["api", "--method", "GET", f"repos/{host.repository}/pulls",
+                    *[x for field in fields for x in ("-f", field)],
+                    "-f", f"per_page={GITHUB_PER_PAGE}", "-f", f"page={page}"]
+            listed = gh_read(host.repo, *argv)
+            found += [host.form(pr) for pr in listed]
+            if len(listed) < GITHUB_PER_PAGE:
+                break
+            page += 1
+    return found
+
+
+def deletable(config, branch, commit, prs):
+    """Whether BRANCH at COMMIT is to be deleted, by the PRs listed for it
+    (docs/specs/landing-guard.md item 9)."""
+    main = config['main_branch']
+    merged = any(pr['state'] == 'merged' and pr['source_branch'] == branch
+                 and pr['destination_branch'] == main and head_matches(pr, commit) for pr in prs)
+    open_from = any(pr['state'] == 'open' and pr['source_branch'] == branch for pr in prs)
+    open_into = any(pr['state'] == 'open' and pr['destination_branch'] == branch for pr in prs)
+    return merged and not open_from and not open_into
+
+
+def delete_merged_branches(repo, config, main):
+    """Delete from the remote each branch whose PR into the main branch merged
+    at its commit, whoever merged it (docs/specs/landing-guard.md item 9).
+
+    Only the branches whose commit the selected main holds are asked about.
+    A request that fails deletes nothing in this follow; a branch that cannot
+    be read or deleted is left. The branches the service had no merged and
+    no open PR for are kept in `branches-without-pr.json` with their commit
+    and not asked about again while they stand there. Returns the branches
+    deleted."""
+    home = _records().main_checkout(Path(repo))
+    path = home / BRANCHES_WITHOUT_PR
+    try:
+        candidates = merged_branches(repo, config, main)
+    except (ValueError, SystemExit) as exc:
+        print(f"follow: the branches on {config['remote']} were not read: {exc}", file=sys.stderr)
+        return []
+    try:
+        known = json.loads(path.read_text(encoding="utf-8"))
+        known = known if isinstance(known, dict) else {}
+    except (OSError, ValueError):
+        known = {}
+    asked = {branch: commit for branch, commit in candidates.items() if known.get(branch) != commit}
+    kept = {branch: commit for branch, commit in candidates.items() if known.get(branch) == commit}
+    host = hosting(repo, config)
+    listings = []  # (branches of one listing, their PRs)
+    failed = False
+    try:
+        if config['service'] == 'bitbucket':
+            names = sorted(asked)
+            for start in range(0, len(names), BITBUCKET_BRANCHES_PER_LISTING):
+                chunk = names[start:start + BITBUCKET_BRANCHES_PER_LISTING]
+                listings.append((chunk, _bitbucket_listing(host, chunk)))
+        else:
+            for branch in sorted(asked):
+                listings.append(([branch], _github_listing(host, branch)))
+    except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+        failed = True
+        print(f"follow: the PRs of the merged branches were not read; nothing is deleted: "
+              f"{str(exc).strip()[:300]}", file=sys.stderr)
+    to_delete = []
+    for chunk, prs in listings:
+        for branch in chunk:
+            mine = [pr for pr in prs if branch in (pr['source_branch'], pr['destination_branch'])]
+            if not any(pr['state'] in ('merged', 'open') for pr in mine):
+                kept[branch] = asked[branch]
+            elif deletable(config, branch, asked[branch], mine):
+                to_delete.append(branch)
+    try:
+        if kept != known:
+            _todo_v3().atomic_write(path, json.dumps(kept, indent=2, sort_keys=True) + "\n")
+    except OSError as exc:
+        print(f"follow: {path} was not written: {exc}", file=sys.stderr)
+    if failed:
+        return []
+    deleted = []
+    for branch in to_delete:
+        commit = asked[branch]
+        done = subprocess.run(("git", "-C", str(repo), "-c", f"remote.{config['remote']}.pushurl=", "push",
+                               "--quiet", f"--force-with-lease=refs/heads/{branch}:{commit}", config['remote'],
+                               "--delete", branch), capture_output=True, text=True)
+        if done.returncode:
+            print(f"follow: {config['remote']} {branch} was not deleted: {done.stderr.strip()[:300]}",
+                  file=sys.stderr)
+        else:
+            deleted.append(branch)
+            print(f"follow: deleted {config['remote']} {branch}, merged at {commit[:12]}", file=sys.stderr)
+    return deleted
 
 
 def merge_of(repo, lane, old, new):
@@ -1244,10 +1516,11 @@ def merge_hosted_lane(repo, config, lane, host, pr, journal):
     def attempt():
         with todo.queue_lock(repo):
             require_local_lane(repo, lane, host, pr)
-            host.merge_pr(pr['number'], pushed)
+            return host.merge_pr(pr['number'], pushed)
 
-    merge_retrying(config['service'], attempt)
-    return EXIT_READY
+    # The task link Bitbucket gives for the merge, read as `merge_branch`
+    # reads it (docs/specs/landing-guard.md item 10).
+    return EXIT_READY, merge_retrying(config['service'], attempt)
 
 
 def finish_merged(repo, lane, args):
@@ -1268,18 +1541,25 @@ def finish_merged(repo, lane, args):
                 raise
             print(f"integrate: PR #{number} for {lane}: {exc}", file=sys.stderr)
             return EXIT_UNMERGED
-        if pr['state'] == 'open':
+        state = pr['state']
+        if state == 'open':
             merge = merge_hosted_lane if hosted else merge_local_lane
             try:
                 result = merge(repo, config, lane, host, pr, journal)
             except FetchFailed as exc:
                 print(f"{exc}; no verdict for {lane}", file=sys.stderr)
                 return EXIT_FETCH
+            result, link = result if isinstance(result, tuple) else (result, None)
             if result != EXIT_READY:
                 return result
-            pr = host.read_pr(number)
-        if pr['state'] != 'merged':
-            why = (f"{config['service']} took the merge and does not show it yet" if pr['state'] == 'open'
+            try:
+                state = await_merge(host, number, link)
+            except MergeRefused as exc:
+                # A refusal of the merge (docs/specs/automerge.md item 2).
+                print(f"integrate: {lane}: {exc}", file=sys.stderr)
+                return EXIT_REFUSED
+        if state != 'merged':
+            why = (f"{config['service']} took the merge and does not show it yet" if state == 'open'
                    else 'it is closed without a merge')
             print(f"integrate: PR #{number} for {lane} is not merged: {why}", file=sys.stderr)
             return EXIT_UNMERGED

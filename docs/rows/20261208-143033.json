@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-f043fbd7864f255b5d0865a6af7026f3",
+  "spec": "docs/specs/landing-guard.md",
+  "status": "done",
+  "depends_on": [],
+  "reason": "Reconciliation ed226229cdc1cf6aa34243c60af8d6fcab10bc60 t-ah-f043fbd7864f255b5d0865a6af7026f3 DONE: Landed lane f043fbd7-1 at judged head ed226229cdc1cf6aa34243c60af8d6fcab10bc60 (lane f043fbd7-1)",
+  "summary": "Guard what happens after a landing, so that reviews stop raising one minor case after another about it. The owner, 2026-12-08: 「あと、別件だが、landingあとの保証が薄いとの指摘がいろんなreviewからめちゃくちゃ出ている。守りが弱すぎてマイナーケースが大量にあるぞって。それらを出ないように、ideaにして今防戦を設けたい。」 Observed 2026-12-08: of the 110 findings of the 14 reviews of investigation narrow-path, 63 name landing, merging, a merged branch or main; the reviews of lane-review-text and inv-toolkit raise such findings too.",
+  "summary_date": "2026-12-08",
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude",
+  "note": "Reconciliation ed226229cdc1cf6aa34243c60af8d6fcab10bc60 t-ah-f043fbd7864f255b5d0865a6af7026f3 DONE: Landed lane f043fbd7-1 at judged head ed226229cdc1cf6aa34243c60af8d6fcab10bc60 (lane f043fbd7-1)"
+}
