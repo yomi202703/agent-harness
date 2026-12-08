@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261208-100647",
+  "premise": "A narrow-path step branch `narrow/NAME` that merged stays on the remote, so an adoption run again after its items landed, or a later investigation of the same name, meets T3 and is refused.",
+  "source": "docs/specs/narrow-path.md, Non-goals (\"An adoption run again after the items landed, and a later investigation of the same name, meet T3 or T4 and are refused; ... a step's branch left on the remote after its merge is the owner's\") and T3",
+  "broke": "`gh api repos/{owner}/{repo} --jq .delete_branch_on_merge` run in the agent-harness main checkout on 2026-12-08 printed true, and `git ls-remote --heads origin` listed `main` alone, so GitHub deletes a merged `narrow/` branch at its merge and `harness/farm/narrow_path.py` `standing` then finds no branch for T3; the review of investigation landing-guard raised the same premise for Bitbucket.",
+  "decision": "d-ah-20261208-041615",
+  "provenance": "date=2026-12-08; actor=investigate agent landing-guard; model=claude-opus-5-5; kind=observation; observed=2026-12-08; git=e90fb1b74; run=landing-guard review 2026-12-08"
+}
