@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-a963c53d30ca82002df26d0243446ca2",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/landing-guard.md: Once this work is on main, the owner turns on Bitbucket's branching-model setting \"Delete source branch by default\" in MSprimary (concierge_tarou/lab_primarylife), TDF (concierge_tarou/lab_tdf_agent), lab_sonylife_assessment and lab_msad_damage, or in their project, so that a PR the owner merges in the Bitbucket web page also loses its source branch at its merge; the follow's deletion of Scope item 9 stays as the backstop. The owner, 2026-12-08, chose to keep this as a follow-up.",
+  "summary_date": "2026-12-08"
+}
