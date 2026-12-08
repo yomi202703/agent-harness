@@ -1,0 +1,5 @@
+interface:
+  display_name: "inv"
+  short_description: "The owner's tools for an investigate agent, typed as $inv TOOL"
+policy:
+  allow_implicit_invocation: false

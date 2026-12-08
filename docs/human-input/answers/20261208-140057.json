@@ -1,0 +1,5 @@
+{
+  "input": "c772cc7b4465c98ed1d8",
+  "answer": "The lane tests are made in _dev/explore/inv-toolkit/lane-tests/ and listed in its tests.json: five tests, one per Test: item of ## Verification, each quoting its item as its ground (tab-tools-claude, tab-tools-codex, tab-send, skill-list, checks). The run passed 5 of 5, so there is no failure to sort. They use real interactive claude and codex in a herdr workspace of their own, a stand-in model endpoint, the worktree's Supervisor engine on an isolated socket, and a temporary repository, HOME and CODEX_HOME, all removed or closed at the end.",
+  "closed_at": "2026-12-08T14:00:57.154584+09:00"
+}

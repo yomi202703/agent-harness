@@ -24,6 +24,10 @@ agent) and `investigate-stop` (the removal of an investigation given up). They
 take no turn, and one left without an exit status, as by a reboot, is started
 again. A Supervisor that starts runs a watcher for each investigation of its
 repositories whose review runs or that has a message not ended.
+`investigate-merge` (the merge of one investigation into another) and
+`investigate-send` (an investigate agent's text to a lane's workers) carry the
+owner's `/inv merge` and `/inv send lane` (docs/specs/inv-toolkit.md items 7
+and 8); they take no turn either and are not started again.
 
 A finished lane is taken from its round to main (docs/specs/automerge.md item
 3): `check-only` judges it, `landing` has the farm merge its PR, `read-pr` waits
@@ -332,7 +336,7 @@ class Farm:
             item = self.item(root, request['id'])
             if item:
                 return self.origin_of_item(item)
-        if request.get('kind') in ('notice', 'stop-investigation'):
+        if request.get('kind') in ('notice', 'stop-investigation', 'inv-merge'):
             return self.origin_of_item(request)
         return None
 
@@ -390,6 +394,20 @@ class Farm:
         elif kind == 'kept-main':
             self.store.delete('requests', key)
             self.to_main(request['repository'], request['id'])
+        elif kind == 'inv-merge':
+            # docs/specs/inv-toolkit.md item 7: a step of the Supervisor's own.
+            root, name = request['repository'], request['investigation']
+            step = self.make('investigate-merge', [self.python, TOOLS / 'scripts/investigate.py', 'merge-step',
+                                                   '--name', name, '--with', request['other']], root,
+                             ctx=dict(investigation=name, other=request['other']))
+            self.apply(add=[step], delete_requests=[key])
+        elif kind == 'inv-send':
+            # docs/specs/inv-toolkit.md item 8: the text to a lane's workers.
+            root, name = request['repository'], request['investigation']
+            step = self.make('investigate-send', [self.python, TOOLS / 'scripts/investigate.py', 'lane-send',
+                                                  '--name', name, '--lane', request['lane'], '--text-file',
+                                                  request['file']], root, ctx=dict(investigation=name))
+            self.apply(add=[step], delete_requests=[key])
         else:
             raise ValueError(f'unsupported request {kind}')
 
@@ -915,6 +933,18 @@ class Farm:
         name = entry['ctx']['investigation']
         waits = self.investigation_waits(entry['repository'], name)
         self.apply(remove=[key], add=[self.again(entry, self.clock() + CARRIER_RESTART_SECONDS)] if waits else [])
+
+    def on_investigate_merge(self, key, entry, code):
+        """The merge step reports to the agent itself; an exit other than 0 or 1
+        (a merge that stopped, reported) is one it could not report."""
+        if code not in (0, 1):
+            return self.fail(key, entry, code)
+        self.apply(remove=[key])
+
+    def on_investigate_send(self, key, entry, code):
+        if code != 0:
+            return self.fail(key, entry, code)
+        self.apply(remove=[key])
 
     def on_investigate_opened(self, key, entry, code):
         if code != 0:

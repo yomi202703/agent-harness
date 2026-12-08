@@ -65,9 +65,11 @@ STATE_MEANINGS = (
      "The Spec is discussed and worked on in the tab, and nothing is adopted. An investigation starts here, and "
      "returns here when a review ends without starting the adoption, when the adoption is refused, when "
      "`discussing` is run, and when news comes for the agent.",
-     "the agent and the owner",
-     "`discussed` is run, which starts a review or, for a Spec the last completed review found nothing in as it "
-     "stands, the adoption, or prints what stands in the way; or the idea row is dropped"),
+     "the agent and the owner: the agent runs `discussed` after the owner's `/inv discussed`, or by itself while "
+     "reviews are automatic",
+     "`discussed` is run after the owner's `/inv discussed`, or by the agent while reviews are automatic, which "
+     "starts a review or, for a Spec the last completed review found nothing in as it stands, the adoption, or "
+     "prints what stands in the way; or the idea row is dropped"),
     ("discussed",
      "A review reads the Spec. When it finds nothing in the Spec as it stands, the adoption starts by itself, unless "
      "something else stands in its way, such as a linked Spec that lands first; a message then tells the agent what "
@@ -145,7 +147,20 @@ def form_breaks(root: Path, name: str, status: dict, content: bytes) -> list[str
     import todo_v3
     text = content.decode("utf-8")
     breaks = todo_v3.spec_form_breaks(text, name) + hand_written_follow_ups(name, status, text)
-    return breaks + missing_references(I.run_path(root, name), text)
+    return breaks + narrow_unasked(name, status, text) + missing_references(I.run_path(root, name), text)
+
+
+def narrow_unasked(name: str, status: dict, text: str) -> list[str]:
+    """A draft Spec that holds `## Narrow path` while the owner has not typed
+    `/inv narrow` (docs/specs/inv-toolkit.md item 10)."""
+    import investigation_tools as tools
+    import todo_v3
+    if not tools.under(status) or tools.narrow(status) or not status.get("draft"):
+        return []
+    if not any(heading == "Narrow path" for heading, _, _ in todo_v3.header_positions(text)):
+        return []
+    return [f"the Spec holds `## Narrow path`, which investigation {name}'s Spec holds only after the owner's "
+            "`/inv narrow`: take the section out, or the owner types `/inv narrow` in this tab for it"]
 
 
 def hand_written_follow_ups(name: str, status: dict, text: str) -> list[str]:
@@ -450,10 +465,16 @@ def review_message(root: Path, name: str, spec: str, message: dict, earlier: boo
     and the investigation as they are when it is sent (docs/specs/agent-texts.md
     item 5). `earlier` says that the Spec has changed since the review read it;
     `status` is the investigation's, read from its file when not given."""
+    import investigation_tools as tools
     command = do(name)
+    if status is None:
+        try:
+            status = I.read_json(I.run_path(root, name) / "status.json")
+        except (OSError, ValueError):
+            status = None
     if message["failed"]:
         return ("[review] The review failed.\n" + "".join(f"- {reason}\n" for reason in message["reasons"])
-                + f"Run `{command} discussed` once the cause is dealt with.")
+                + tools.next_step(name, status, "once the cause is dealt with"))
     if message["sentences"]:
         count = len(message["sentences"])
         return (f"[review] The review found {count} finding{'' if count == 1 else 's'}.\n"
@@ -463,7 +484,8 @@ def review_message(root: Path, name: str, spec: str, message: dict, earlier: boo
         return "[review] The review found nothing, but it read an earlier version of the Spec."
     import investigation_links
     try:
-        status = status if status is not None else I.read_json(I.run_path(root, name) / "status.json")
+        if status is None:
+            raise ValueError("its status.json cannot be read")
         breaks = form_breaks(root, name, status, review_text(root, name, status))
     except (OSError, ValueError, KeyError) as error:
         breaks = [f"the Spec cannot be read as a review reads it: {error}"]
@@ -474,19 +496,19 @@ def review_message(root: Path, name: str, spec: str, message: dict, earlier: boo
         waited = investigation_links.waited_for(root, name)
     except (OSError, ValueError, KeyError) as error:
         return ("[review] The review found nothing, but the links with other investigations cannot be read, so the "
-                f"Spec is not adopted.\n{error}\nRun `{command} discussed` once they can be read.")
+                f"Spec is not adopted.\n{error}\n" + tools.next_step(name, status, "once they can be read"))
     if waited:
         specs = ", ".join(f"docs/specs/{other}.md" for other in waited)
         return ("[review] The review found nothing, but the Spec waits for the linked Specs that land first, so it "
-                f"is not adopted: {specs}.\nRun `{command} discussed` once `{command} links` shows that none is "
-                "waited for.")
+                f"is not adopted: {specs}.\n"
+                + tools.next_step(name, status, f"once `{command} links` shows that none is waited for"))
     if message.get("blocked"):
         cause = str(message["blocked"]).rstrip().rstrip(".")
         return (f"[review] The review found nothing, but the adoption did not start: {cause}.\n"
-                f"Run `{command} discussed` once the cause is gone.")
+                + tools.next_step(name, status, "once the cause is gone"))
     first = "Act first on the news that comes with this one.\n" if message.get("news") else ""
     return ("[review] The review found nothing, but the Spec is not adopted yet.\n" + first
-            + f"Run `{command} discussed` once nothing is left to raise.")
+            + tools.next_step(name, status, "once nothing is left to raise"))
 
 
 def pending_news(status: dict) -> bool:
@@ -548,29 +570,47 @@ def row_gain(root: Path, status: dict) -> tuple[str, str, list[str]] | None:
     """What the idea row's newest state has beyond the state the investigation's
     agent knows: (the newest state's record, the added text, the added failure
     ids), or None when it has neither."""
-    import todo_v3
     row = status.get("idea_row")
     every = records.row_states(root)
     states = every.get(row)
     if not states:
         return None
     latest = {identity: found[-1][1] for identity, found in every.items()}
+    known = known_state(states, status)
+    if known is None:
+        return None
+    text, failures = gain_between(known, states[-1][1], latest)
+    if not text and not failures:
+        return None
+    return states[-1][0], text, failures
+
+
+def known_state(states: list, status: dict) -> dict | None:
+    """The state record of its idea row that the investigation's agent knows,
+    of the row's STATES: the one `row_state` names, or, for an investigation
+    that records none, the row's newest at its start."""
     known = dict(states).get(status.get("row_state"))
     if known is None:
-        # An investigation that records no state knows the row's newest at its start.
         try:
             started = datetime.fromisoformat(status["started_at"]).astimezone().strftime("%Y%m%d-%H%M%S")
         except (KeyError, TypeError, ValueError):
             return None
         earlier = [record for identity, record in states if identity[:15] <= started]
         known = earlier[-1] if earlier else states[0][1]
+    return known
+
+
+def gain_between(known: dict, newest: dict, latest: dict) -> tuple[str, list[str]]:
+    """(the text, the failure ids) that the row state NEWEST holds beyond the
+    row state KNOWN; `latest` is each row's newest state, as records read it."""
+    import todo_v3
 
     def read(record):
         record = records.as_read(record, latest)
         text = todo_v3.idea_text(record)[1] if "summary" in record or "owner_words" in record else ""
         return todo_v3.paragraphs(text), record.get("failures", [])
 
-    (had, named), (now_has, now_named) = read(known), read(states[-1][1])
+    (had, named), (now_has, now_named) = read(known), read(newest)
     left = Counter(todo_v3.undated(each) for each in had)
     added = []
     for paragraph in now_has:
@@ -578,10 +618,7 @@ def row_gain(root: Path, status: dict) -> tuple[str, str, list[str]] | None:
             left[todo_v3.undated(paragraph)] -= 1
         else:
             added.append(paragraph)
-    failures = [each for each in now_named if each not in named]
-    if not added and not failures:
-        return None
-    return states[-1][0], "\n\n".join(added), failures
+    return "\n\n".join(added), [each for each in now_named if each not in named]
 
 
 def row_message(root: Path, name: str, row: str, text: str, failures: list[str]) -> str:
@@ -762,6 +799,12 @@ def tell_undelivered(root: Path, name: str, directory: Path, identity: int, case
             what = f"the message of a link with investigation {message['with']}"
         elif message["kind"] == "landing":
             what = f"the message of the landing of {message['spec']}"
+        elif message["kind"] == "investigation":
+            what = f"a message from the agent of investigation {message['from']}"
+        elif message["kind"] == "merge":
+            what = "the report of a merge of investigations"
+        elif message["kind"] == "send":
+            what = "that a message it sent to a lane reached no worker"
         elif message.get("failed"):
             what = "the result of a review, which failed"
         else:
@@ -935,6 +978,10 @@ def state(args, root: Path) -> dict:
             return handed(request, {"state": "ended"}, agent_state="ended", stopping=True)
         if now != "escalation":
             raise I.Refused(refusal(now, event, name))
+        # Only on the owner's word, or while reviews are automatic
+        # (docs/specs/inv-toolkit.md item 5).
+        import investigation_tools as tools
+        tools.gate_discussed(name, status)
         return check_in_escalation(root, name, directory, status, recorded)
 
 
@@ -955,23 +1002,27 @@ def check_in_escalation(root: Path, name: str, directory: Path, status: dict, re
         if untold:
             record_news(root, name, directory, status, found)
             I.write_json(directory / "status.json", status)
+        import investigation_tools as tools
         reason = ask_to_send(root, name)
-        note = "You are first given news in a message; run `discussed` again after you have acted on it."
+        note = "You are first given news in a message. " + tools.next_step(name, status,
+                                                                          "after you have acted on it")
         return {"state": "news", "note": note + (f" {reason} `discussed` run again asks anew." if reason else "")}
     if I.bare_running(status) and status.get("state") == "checking":
         # T4: a review that has not recorded its result goes on.
         return recorded({"state": "checking", "note": REVIEW_GOES_ON}, agent_state="checking")
     if not_clean(directory, status, content) is None:
+        import investigation_tools as tools
         if error:  # T5
             return {"state": "escalation", "links": error,
-                    "note": "the links cannot be read, so the Spec is not adopted. Run `discussed` once they can be."}
+                    "note": "the links cannot be read, so the Spec is not adopted. "
+                            + tools.next_step(name, status, "once they can be read")}
         waited = investigation_links.waited_in(found)
         if waited:  # T5
             return {"state": "escalation", "waited_for": waited,
                     "note": "the Spec is not adopted while a linked Spec that lands first is waited for. The wait "
                             "ends when it has landed, when the owner says it has been given up, or when the order of "
-                            "the two is taken back or turned round, which `links` shows. Run `discussed` when it "
-                            "has ended."}
+                            "the two is taken back or turned round, which `links` shows. "
+                            + tools.next_step(name, status, "once it has ended")}
         # T6, T7: handed over first, so that a process killed before it leaves
         # the investigation in the state it was in, and one killed after it
         # leaves it adopting, which `current` reads from the request.
@@ -979,6 +1030,7 @@ def check_in_escalation(root: Path, name: str, directory: Path, status: dict, re
             hand_over(adoption_request(root, name, status))
         except (OSError, ValueError) as reason:
             raise I.Refused(str(reason)) from reason
+        tools.use_discussed(status)
         begin_adoption(status)
         return recorded({"state": "adopting"})
     review = last_completed(directory, status)
@@ -986,12 +1038,14 @@ def check_in_escalation(root: Path, name: str, directory: Path, status: dict, re
     if review is not None and review[0] == sha(content) and given_now(directory, status, content, review[2]):
         return {"state": "unchanged", "note": "the last completed review read this text",
                 "findings": sentences(review[1])}  # T8
+    import investigation_tools as tools
     if I.bare_running(status):
         # T9: a review's process is still ending.
-        return {"state": "running", "note": "run `discussed` again"}
+        return {"state": "running", "note": tools.next_step(name, status, "once it has ended")}
     # T10: before the review starts, so that nothing its process does after
     # recording the result can hold the result back.
     hand_over_watch(root, name)
+    tools.use_discussed(status)
     start_review(root, directory, name, status)  # T11
     return recorded({"state": "checking", "note": REVIEW_GOES_ON}, agent_state="checking")
 
@@ -1070,9 +1124,10 @@ def end_go_ahead(directory: Path, name: str, status: dict) -> None:
         found = "The last completed review found nothing."
     else:
         found = "The last completed review found:\n" + "".join(f"- {s}\n" for s in sentences(review[1]))
+    import investigation_tools as tools
     add_message(directory, status, "go-ahead", (
         "[review] The state `fixing` is gone and no review starts by itself any more.\n"
-        f"{found.rstrip()}\nRun `{do(name)} discussed` once nothing is left to raise."))
+        f"{found.rstrip()}\n" + tools.next_step(name, status, "once nothing is left to raise")))
 
 
 def watch(args, root: Path) -> dict:
@@ -1141,8 +1196,9 @@ def refused(root: Path, name: str, reason: str) -> bool:
             return False
         status["agent_state"] = "escalation"
         cause = str(reason).rstrip().rstrip(".")
+        import investigation_tools as tools
         add_message(directory, status, "refused", (
-            f"[review] The adoption was refused: {cause}.\nRun `{do(name)} discussed` once the cause is gone."))
+            f"[review] The adoption was refused: {cause}.\n" + tools.next_step(name, status, "once the cause is gone")))
         I.write_json(directory / "status.json", status)
     return True
 

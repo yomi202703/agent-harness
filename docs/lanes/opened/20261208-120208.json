@@ -1,0 +1,11 @@
+{
+  "lane": "0211b0e0-1",
+  "worktree": "~/harness/investigate-inv-toolkit",
+  "contract": "contracts/0211b0e0-1.toml",
+  "contract_sha256": "0c75588a095f4886f00d64daa60ab85a23c376b21a565e78dd5271801e6fa213",
+  "base_commit": "d54d2a2f3fee573b938632a802d70b9765a81ca3",
+  "opened_at": "2026-12-08T03:02:08Z",
+  "row_id": "t-ah-0211b0e09195ae55b3f6deaddb65220a",
+  "spec": "docs/specs/inv-toolkit.md",
+  "admitted": "a7c8c73164566b346cf0a6bdc4fd4ebf68fb04c9"
+}

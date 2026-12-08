@@ -1448,10 +1448,42 @@ class Supervisor:
                 lines.append(f'{label}: {value(other)}')
         return '\n'.join(lines)
 
+    def holds_session(self, agent, caller):
+        """Whether CALLER is the agent's session AGENT, in whatever process now
+        holds it, or a session its registry shows the process that held AGENT
+        moved to within that process (Claude Code `/clear`, `/branch`, `/resume`:
+        `end_other_bindings`), at any remove (docs/specs/inv-toolkit.md item 2)."""
+        seen, key = set(), agent
+        while key and key not in seen:
+            if key == caller:
+                return True
+            seen.add(key)
+            key = ((self.s['sessions'].get(key) or {}).get('ended_instance') or {}).get('by')
+        return False
+
+    def inv_tool(self, message, pid):
+        """`scripts/inv NAME tool WORDS`: answered only for the agent's session of
+        investigation NAME, told by the asker's ancestry; no record of a
+        conversation is read (docs/specs/inv-toolkit.md items 2 and 3)."""
+        if str(ROOT / 'scripts') not in sys.path:
+            sys.path.insert(0, str(ROOT / 'scripts'))
+        import investigation_tools
+        try:
+            caller, why = self.identify(pid)['key'], None
+        except ValueError as error:
+            caller, why = None, str(error)
+        words = message.get('words') or []
+        if not isinstance(words, list) or not all(isinstance(w, str) for w in words):
+            raise ValueError('words must be a list of strings')
+        return investigation_tools.answer(Path(message['repository']), message['investigation'], words, caller,
+                                          self.holds_session, why)
+
     def handle(self, message, pid=None):
         op = message.get('op')
         if op == 'whoami':
             return dict(text=self.whoami(pid))
+        if op == 'inv_tool':
+            return self.inv_tool(message, pid)
         if op == 'identity':
             s = self.identify(pid)
             return dict(identity={'runtime': s['runtime'], 'session': s['native'], 'key': s['key']})
@@ -2573,7 +2605,7 @@ class Resident:
             finally:
                 handled = time.perf_counter() - began
             response = dict(ok=True, **result)
-            if message.get('op') not in {'audit', 'identity', 'whoami', 'model_lists'}:
+            if message.get('op') not in {'audit', 'identity', 'whoami', 'model_lists', 'inv_tool'}:
                 self.mark('request', message.get('op'))
         except (OSError, ValueError, KeyError, TypeError, asyncio.TimeoutError,
                 subprocess.SubprocessError) as error:

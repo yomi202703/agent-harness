@@ -325,7 +325,7 @@ def narrow_path(text: str) -> list[dict]:
     return sorted(items, key=lambda item: item["number"])
 
 
-def spec_form_breaks(text: str, name: str, *, narrow_path_required: bool = True) -> list[str]:
+def spec_form_breaks(text: str, name: str) -> list[str]:
     """Each way `text`, the Spec of the file `name`.md, breaks the form: the line
     `# NAME`, then SPEC_HEADINGS as level-two headings, each once and in order,
     with no other heading, an item's heading in `## Narrow path` aside, and
@@ -334,8 +334,8 @@ def spec_form_breaks(text: str, name: str, *, narrow_path_required: bool = True)
     of its form and nothing else (`narrow_path_items`), and `Follow-ups` that
     holds text gives an item to `follow_ups`. Each break names its line where
     it has one, and says the headings in order and the form of a narrow-path
-    item. With `narrow_path_required` false, a missing `## Narrow path` is no
-    break: the form of an adopted Spec that has none (harness/farm/lane_agent.py)."""
+    item. A missing `## Narrow path` is no break (docs/specs/inv-toolkit.md
+    item 9)."""
     lines, breaks = text.splitlines(), []
     headings = heading_lines(text)
     title = f"# {name}"
@@ -373,7 +373,7 @@ def spec_form_breaks(text: str, name: str, *, narrow_path_required: bool = True)
         latest = max(latest, SPEC_HEADINGS.index(heading))
     breaks += [f"## {heading} is missing" + (f"; {VERIFICATION_HOLDS}" if heading == "Verification" else "")
                for heading in SPEC_HEADINGS
-               if heading not in found and (narrow_path_required or heading != "Narrow path")]
+               if heading not in found and heading != "Narrow path"]
     first = headings[0][0] if headings else len(lines) + 1
     for number in range(2 if titled else 1, first):
         if lines[number - 1].strip() and not (number == 1 and not titled):
@@ -402,7 +402,9 @@ def spec_form_breaks(text: str, name: str, *, narrow_path_required: bool = True)
         breaks.append(f"## Follow-ups gives no item (line {found['Follow-ups']})")
     if not breaks:
         return []
-    order_said = ", ".join(f"`## {heading}`" for heading in SPEC_HEADINGS)
+    # `## Narrow path` is held only when wanted (docs/specs/inv-toolkit.md item 9).
+    order_said = ", ".join(f"`## {heading}`" + (" (which a Spec may leave out)" if heading == "Narrow path" else "")
+                           for heading in SPEC_HEADINGS)
     return [f"{each}; after `{title}` the headings are, in order, {order_said}; {NARROW_PATH_HOLDS}"
             for each in breaks]
 
@@ -2024,6 +2026,50 @@ def merge(root: Path, identities: list[str], summary: str | None = None, *, fail
                       changed, changed)
 
     return run_rows(root, "idea", decide)
+
+
+def merge_investigated(root: Path, kept: str, other: str, taken) -> str:
+    """The merge of two idea rows that two investigations hold, which `merge`
+    refuses, for the merge of investigation OTHER into NAME only
+    (docs/specs/inv-toolkit.md item 7): one new idea row holding both texts and
+    failures, `merged_from` the two rows (KEPT, NAME's, first) and an empty
+    `depends_on`. `taken(ID)` runs once the new row is stored and before the
+    two rows end, so that NAME holds the new row first; then each of the two
+    ends with the reason `Merged into ID`, and each row that waited for one of
+    them waits for the new row. Returns the new row's id."""
+    order = [kept, other]
+    if kept == other:
+        raise V3Error("the two investigations share an idea row")
+
+    def decide_new(rows, held):
+        by_id = {r["id"]: r for r in rows}
+        for identity in order:
+            if row_named(rows, identity)["status"] != IDEA:
+                raise V3Error(not_idea(rows, identity))
+        merged = [by_id[i] for i in order]
+        pieces = sorted([(idea_text(r)[0], row_piece(r)) for r in merged], key=lambda piece: piece[0])
+        identity = new_row_id()
+        row = new_idea(identity, "\n\n".join(text for _, text in pieces), pieces[0][0],
+                       list(dict.fromkeys(f for r in merged for f in r.get("failures", []))), merged_from=order)
+        return Change(f"Merge idea rows {', '.join(order)} of two investigations into {identity}", [row], [row])
+
+    printed, _ = run_rows(root, "idea", decide_new)
+    identity = printed[0]["id"]
+    taken(identity)
+
+    def decide_end(rows, held):
+        for each in order:
+            if row_named(rows, each)["status"] != IDEA:
+                raise V3Error(not_idea(rows, each))
+        ended = [dict(row_named(rows, each), status="dropped", reason=f"Merged into {identity}") for each in order]
+        waiting = [dict(row, depends_on=list(dict.fromkeys(identity if d in order else d for d in row["depends_on"])))
+                   for row in rows if row["id"] not in order and row["id"] != identity
+                   and row["status"] not in TERMINAL and any(d in order for d in row["depends_on"])]
+        changed = [*waiting, *ended]
+        return Change(f"End idea rows {', '.join(order)}, merged into {identity}", changed, changed)
+
+    run_rows(root, "idea", decide_end)
+    return identity
 
 
 def read_parts(source: str) -> list[dict]:

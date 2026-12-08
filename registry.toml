@@ -24,3 +24,7 @@ enabled = true
 [skills.investigate]
 source = "skills/investigate"
 enabled = true
+
+[skills.inv]
+source = "skills/inv"
+enabled = true

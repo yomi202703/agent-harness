@@ -138,10 +138,8 @@ def amended_text(root: Path, name: str, worktree: Path, path: str, given: str, c
         raise I.Refused(f"{path} gives this Spec a `## Verification`; this Spec keeps its headings")
     # A Spec adopted in the form of the headings keeps it; one adopted before
     # that form only keeps a `## Scope`.
-    # One adopted before `## Narrow path` was part of the form is judged by the
-    # form without it.
-    if not V.spec_form_breaks(before + "\n", name, narrow_path_required=narrow):
-        breaks = V.spec_form_breaks(text, name, narrow_path_required=narrow)
+    if not V.spec_form_breaks(before + "\n", name):
+        breaks = V.spec_form_breaks(text, name)
     else:
         breaks = [] if section_of(text, "Scope") else ["## Scope is missing or empty"]
     breaks += S.missing_references(I.run_path(root, name), text)

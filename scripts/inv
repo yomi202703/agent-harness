@@ -10,7 +10,7 @@ from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().with_name("investigate.py")
 MODES = ("start spin-off link links tell report state follow-up amend accept lane-tests bare watch opened item "
-         "run-tests")
+         "run-tests tool merge send")
 STATES = ("discussed", "discussing")
 
 if len(sys.argv) < 3:

@@ -34,8 +34,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 DESCRIPTION_CAP = 1024
 # Claude Code's own frontmatter keys a skill here may carry beside name and
-# description. `hooks` scopes a hook to the skill (d-ah-20261003-095547).
-OPTIONAL_KEYS = frozenset({"hooks"})
+# description. `hooks` scopes a hook to the skill (d-ah-20261003-095547);
+# `disable-model-invocation` lets only the owner start it (docs/specs/inv-toolkit.md item 1).
+OPTIONAL_KEYS = frozenset({"hooks", "disable-model-invocation"})
 # reference/<file> or reference/<group>/<file>: one-section files grouped in
 # one subdirectory (herdr-ops reference/ops/, settled 2026-10-03) are still
 # read whole from a pointer; a second level is where partial reads begin.

@@ -104,6 +104,9 @@ ALLOWED_FRONTMATTER_KEYS = (
     "metadata",
     # Claude Code's own key: hooks live while the skill is in use (d-ah-20261003-095547).
     "hooks",
+    # Claude Code's own key: the skill runs only when the owner types it
+    # (docs/specs/inv-toolkit.md item 1).
+    "disable-model-invocation",
 )
 
 
