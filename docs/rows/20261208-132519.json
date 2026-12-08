@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-332b4886237f32e07494a2cb255498c2",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/leave-herdr.md: Add an ACP (Agent Client Protocol) adapter on the provider interface leave-herdr sets, with agy (Antigravity CLI, `agy acp`) as its first provider: measure agy's headless behaviour again on the version then installed (on 1.5.19, 2026-11-29: a prompt given with -p dropped under --input-format stream-json, a message over about 190 KB cut without notice, no page-fetch tool in print mode), and find whether running agy from another program under the owner's account login is allowed (owner, 2026-12-08: 「agyを追加するのはもっと難しいんだ？」, then 「1」 to leaving it to a later work).",
+  "summary_date": "2026-12-08"
+}
