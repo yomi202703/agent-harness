@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261208-145153",
+  "premise": "The owner's line `/inv split agent-host` in the leave-herdr investigate agent's tab is carried out by `scripts/inv leave-herdr tool split agent-host`, as the installed skill `inv` (~/.claude/skills/inv) directs.",
+  "source": "~/.claude/skills/inv (skill text: run `scripts/inv NAME tool WORDS` and do what it prints)",
+  "broke": "On 2026-12-08 at 14:50 JST the command printed \"ERROR investigation refused: the Supervisor refused: unsupported operation\". The running `serve` was started at 10:23 JST that day (supervisor.py audit, last entry of state.starts); the op `inv_tool` entered harness/supervisor/supervisor.py on main with f403141d1 at 14:07 JST.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-08; actor=investigate agent leave-herdr; model=claude-opus-5-5; kind=command refusal; observed=2026-12-08; git=6af6cacfb; run=inv leave-herdr tool split agent-host 2026-12-08"
+}
