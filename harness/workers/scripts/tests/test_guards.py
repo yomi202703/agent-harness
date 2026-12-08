@@ -280,7 +280,7 @@ def test_round_closes_the_reviewer_tab_before_the_common_check(monkeypatch, tmp_
     def child(script, *opts):
         calls.append((script,) + tuple(str(o) for o in opts))
         if script == 'review_summary.py':
-            return V.parse_report(b'verdict: ok\n', set())
+            return V.parse_report(b'Nothing was handed and nothing left to fix.\n')
         return {}
     monkeypatch.setattr(ROUND, 'call', child)
     def common_check(args, record, save):

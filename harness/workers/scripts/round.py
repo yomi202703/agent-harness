@@ -8,14 +8,14 @@ the previous round's open items. No later round spawns a writer, except the
 round after a stopped round whose writer had not published its report.
 Once the reviewer's report is read and its tab closed, the row's acceptance
 (the common check) runs on the reviewer's last commit, the judged commit,
-until it ends. A round's open items are each finding the reviewer reported
-unfixed, a verdict other than ok with no finding, each failing acceptance test
-with its output, a main the round's script started to merge and the judged
-commit lacks, and a
-worktree that is not clean; they go to the next round's reviewer. A finding is
-one line `finding: path:line sentence` and carries no severity. Done (exit 0)
-only when, on the judged commit, the reviewer's verdict is ok, acceptance
-passed, the worktree is clean and no item is open.
+until it ends. The reviewer fixes what it finds and asks about what it cannot
+fix; its report closes handed items and makes no open item
+(docs/specs/lane-review-text.md item 3). A round's open items are each failing
+acceptance test with its output, each failing lane test, a main the round's
+script started to merge and the judged commit lacks, a worktree that is not
+clean and the Spec's amendments; they go to the next round's reviewer. Done
+(exit 0) only when, on the judged commit, acceptance passed, the worktree is
+clean and no item is open.
 
 A lane with a kept agent (docs/specs/keep-investigate.md) stops a round before
 its PR opens for its lane tests, the owner's look or a correction of the Spec:
@@ -51,16 +51,16 @@ it does not move to another choice (docs/specs/model-choice.md items 1, 3
 and 4).
 Round numbers are allocated under a lock from contiguous round-<N>.json records.
 The open row in the worktree's state records (docs/rows/) supplies both workers' assignment:
-its Spec is the sole implementation instruction. The briefs include unclosed
-earlier findings and recorded needs_decision answers, and from --judgments,
+its Spec is the sole implementation instruction. The writer's brief includes
+the unclosed earlier items and the reviewer's the items handed to it; both
+include recorded needs_decision answers, and from --judgments,
 the controller's per-lane record, the lane review's judgments, and the main
 session's answers to the lane's other escalations not yet given to an earlier round of the directory, each with its
 account of the stop. Caller-written task files are not accepted.
-Findings retain review_summary's text in `finding`; `prior` lists R:I references
-(1-based indices) at the exact same path and line. A finding an earlier round
-stored with a `- [blocking]` or `- [minor]` tag is read as the same finding.
+A reviewer's finding an earlier round stored, with a `- [blocking]` or
+`- [minor]` tag or none, is read as an open item of that round.
 Ids are <loop round>:<index>
-over the open items. Nothing marks a finding as a repeat of an earlier one;
+over the open items. Nothing marks an item as a repeat of an earlier one;
 the lane review reads the history (owner, 2026-11-10). The owner decides Spec changes and undelegated acts;
 the farm merges a finished lane's PR.
 
@@ -221,7 +221,7 @@ ITEM_KEYS = ("source", "test", "output", "amendment")
 UNLOCATED = ("acceptance", "worktree", "verdict", "rejoin", "lane-test", "amendment")
 
 
-def prior_findings(previous, include_closed=False):
+def prior_findings(previous):
     """Earlier items with stable ids, excluding explicitly closed defects.
 
     History stays intact on disk; a closed item leaves briefs and registries
@@ -240,16 +240,8 @@ def prior_findings(previous, include_closed=False):
             row = {"id": f"{loop_round(record)}:{index}", "finding": text}
             row.update({key: item[key] for key in ITEM_KEYS if key in item})
             rows.append(row)
-    if include_closed:
-        return rows
     closed = {item["id"] for record in previous for item in record.get("closed_items", [])}
     return [row for row in rows if row["id"] not in closed]
-
-
-def annotate(findings, previous):
-    rows = [row for row in prior_findings(previous, include_closed=True) if located(row["finding"])]
-    return [{**finding, "prior": [row["id"] for row in rows
-             if location(row["finding"]) == location(finding["finding"])]} for finding in findings]
 
 
 def queue_rows(worktree):
@@ -287,9 +279,7 @@ def assignment(args):
     return S.V3.worker_brief(Path(args.worktree), args.row)
 
 
-QUOTATION = ("\nReviewer: judge changes against the Spec's Scope and Non-goals, including "
-             "edits to the Spec itself; its `## Follow-ups` items are later work, not this lane's, "
-             "and do not judge it. Workers may update Execution notes, not adopt new requirements.\n")
+QUOTATION = "\nWorkers may update Execution notes, not adopt new requirements.\n"
 
 
 def handed_items(previous, record):
@@ -319,17 +309,18 @@ def linked_specs(args):
     return investigation_links.worker_text(home, Path(spec).stem)
 
 
-def task_text(args, previous, record):
+def task_text(args, previous, record, role):
+    """The task of the round's `role`: the Spec in its tags, then the texts the
+    round adds (docs/specs/lane-review-text.md item 5). The writer is given the
+    unclosed items of earlier rounds, the reviewer the items handed to it."""
     text = assignment(args) + QUOTATION + linked_specs(args)
-    findings = prior_findings(previous)
+    findings = prior_findings(previous) if role == "writer" else []
     if findings:
         text += "\nUnclosed previous round findings (verify on the current branch):\n" + json.dumps(findings, ensure_ascii=False) + "\n"
-    handed = handed_items(previous, record)
+    handed = handed_items(previous, record) if role == "reviewer" else []
     if handed:
-        text += ("\nOpen items handed to this round's reviewer (failing acceptance tests with their output, "
-                 "findings reported unfixed). Verify each on the current branch. "
-                 "Close it as fixed, already resolved, wrong or out of scope with a one-line reason "
-                 "(`closed: <id> <disposition>: <reason>`):\n"
+        text += ("\nOpen items handed to this round's reviewer. Verify each on the current branch. "
+                 "Close it as fixed, already resolved, wrong or out of scope:\n"
                  + json.dumps(handed, ensure_ascii=False) + "\n")
     # Durable answers, the main session's answers to the lane's escalations
     # and the lane review's judgments (below) are the only caller-authored
@@ -597,7 +588,7 @@ def run(args, previous, record, save, resume=False):
     task = Path(record["paths"]["task"])
     registry = directory / "prior-findings.json"
     told = record.get("amendments_told", 0)
-    brief = task_text(args, previous, record)
+    briefs = {role: task_text(args, previous, record, role) for role in roles(record)}
     first_role = (worker_role(record["stage"]) or ("reviewer" if record["stage"] == "pane_close"
                   else record["stage"])) if resume else roles(record)[0]
     if record["stage"] == "allocated":
@@ -660,11 +651,9 @@ def run(args, previous, record, save, resume=False):
             entry = record[role]
             options = ["--writer"] if role == "writer" else ["--reviewer", "--fixing", "--base",
                 judged_base(args.worktree, args.base), "--branch", args.branch]
-            if role == "reviewer" and (record["round"] > 1 or prior_findings(previous)):
-                options += ["--prior-findings", registry]
             # The merge is read at each delivery: it may have ended since the
             # round's first worker.
-            task.write_text(brief + merge_brief(args), encoding="utf-8")
+            task.write_text(briefs[role] + merge_brief(args), encoding="utf-8")
             try:
                 call("deliver.py", "--target", entry["pane_id"], "--created-file", ledger,
                      "--attempt-id", entry["attempt_id"], "--task-file", task, *options)
@@ -686,10 +675,10 @@ def run(args, previous, record, save, resume=False):
     if record["stage"] not in ("acceptance_run", "cleanup"):
         record["stage"] = "review_summary"
         save()
+        # The reviewer's report closes handed items and makes no open item
+        # (docs/specs/lane-review-text.md item 3).
         summary = call("review_summary.py", "--report", record["reviewer"]["report"], "--prior-findings", registry)
-        record.update(review_verdict=summary["verdict"], checks=summary["checks"], diffstat=summary["diffstat"],
-                      findings=annotate(summary["findings"], previous), closed_items=summary.get("closed_items", []),
-                      rejected_closures=summary.get("rejected_closures", []))
+        record["closed_items"] = summary["closed_items"]
         lane_stage.note_returned(args, record, prior_findings(previous))
         if "closed" not in record["reviewer"] and record["reviewer"].get("attempt_id"):
             # The reviewer's report is sealed and validated; its tab does not stay
@@ -943,10 +932,7 @@ def acceptance(args, record, save):
 
 def judge(args, previous, record):
     """Open items, their labels and ids, R5's escalation and R6's done."""
-    items = [{"source": "reviewer", **{k: v for k, v in f.items() if k != "prior"}} for f in record["findings"]]
-    if record["review_verdict"] != "ok" and not record["findings"]:
-        items.append({"source": "verdict", "finding": f"the reviewer's verdict is {record['review_verdict']} "
-                      "with no finding reported unfixed"})
+    items = []
     judge_rejoin(args, record, items)
     output = Path(record["acceptance"]["output"]).read_text(encoding="utf-8") if record["acceptance"].get("output") else ""
     for test in record["acceptance"]["failed"]:
@@ -1237,7 +1223,7 @@ def drive(args, directory):
                       "boot_id": P.current_boot_id(), "boot_observed_at": C.now_iso(),
                       "roles": WRITER_ROLES if number_in_loop == 1 or again else ["reviewer"],
                       "stage": "allocated", "stop_state": None, "verdict": None,
-                      "checks": None, "diffstat": None, "findings": [],
+                      "findings": [],
                       **({"rejoin": rejoin} if rejoin else {}),
                       "writer": dict(chosen["writer"]),
                       "reviewer": dict(chosen["reviewer"]),

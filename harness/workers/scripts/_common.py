@@ -136,8 +136,6 @@ def protocol(report: str) -> str:
     return PROTOCOL_TEMPLATE.format(report=report, scratch=os.path.join(os.path.dirname(report), "scratch"))
 
 
-NEW_DECISION = Path(__file__).resolve().parents[3] / "scripts" / "new_decision.py"
-GOVERNANCE_FAILURES = Path(__file__).resolve().parents[3] / "harness/global/reference/governance-failures.md"
 SCOPE_RULE = (
     "Do nothing beyond the task, its TODO row and its decision. If something outside them looks needed, "
     "report it as a question and do not do it. "
@@ -165,15 +163,6 @@ REVIEW_RULE = (
 )
 SPEC_SCOPE_RULE = (
     "Work only on the supplied Spec and its Execution notes. "
-    f"File each premise you saw contradicted with `python3 {NEW_DECISION} failure`, run in your own "
-    "worktree and without a --root outside it, following "
-    f"{GOVERNANCE_FAILURES}, and commit the record with your work; a premise about agent-harness itself "
-    "is filed the same way. A record written in the lane is committed, never removed, when a later "
-    "round's open items report the worktree not clean, and a record committed in the lane is never "
-    "edited or deleted by a later round. Write a record only with the command, never by hand: it "
-    "validates the body before it claims an id or writes, with the form checks and the rules for a "
-    "record not yet on main, so a record it wrote passes the record checks the lane's common check "
-    "runs. "
     "The controller writes TODO; record no decision of your own. "
     "Only the contract's forbidden paths limit edits. Choose unspecified "
     "technical details yourself. Use disposable exploration; add a permanent test only as a guard "
@@ -185,7 +174,7 @@ SPEC_REVIEW_RULE = REVIEW_RULE.replace(
     "the row's quotation and report unasked changes or citations too vague to establish their basis. ",
     "Judge each change against the Spec's Scope and Non-goals, including edits to the Spec itself "
     "even when it owns docs/specs/**; the Spec's `## Follow-ups` items are later work, not this lane's, "
-    "and do not judge it. Decide unspecified technical details without Owner questions. ")
+    "and do not judge it. ")
 
 
 def publication(report, attempt_id):
@@ -197,118 +186,74 @@ def publication(report, attempt_id):
             + ". This records identity outside the freeform body. Then end your response.\n")
 
 
+SEND_BACK = Path(__file__).resolve().parent / "send_back.py"
+
+
+def send_back(report: str, attempt_id: str) -> str:
+    """The one line of a Spec brief about what goes back to the round; the
+    command's --help and refusals say the rest (docs/specs/lane-review-text.md
+    items 2 and 6)."""
+    return ("Send back your report, a question that needs my decision, or that you cannot go on, only through "
+            f"`python3 {SEND_BACK} --report {report} --attempt-id {attempt_id}`; run it with --help first.\n")
+
+
 def compose_brief(report: str, task: str, writer: bool, attempt_id: str, spec_task: bool = False) -> str:
-    return f"Worker attempt: {attempt_id}.\n" + protocol(report) + "\n" + publication(report, attempt_id) + (SPEC_SCOPE_RULE if spec_task else SCOPE_RULE) + "\n\n" + (
+    if spec_task:
+        # The attempt line, the task (the Spec and the round's texts), then the
+        # instructions (docs/specs/lane-review-text.md item 5).
+        import _spec
+        return (f"Worker attempt: {attempt_id}.\n" + task + "\n" + _spec.V3.WRITER_PREFACE + "\n\n"
+                + send_back(report, attempt_id) + SPEC_SCOPE_RULE + "\n\n"
+                + (WRITER_PROTOCOL + "\n\n" if writer else ""))
+    return f"Worker attempt: {attempt_id}.\n" + protocol(report) + "\n" + publication(report, attempt_id) + SCOPE_RULE + "\n\n" + (
         WRITER_PROTOCOL + "\n\n" if writer else ""
     ) + task
 
 
 # d-ah-20261010-161500 R1/R3 as amended by d-ah-20261013-124703 (partly
 # superseded by d-ah-20261203-135445, itself partly by d-ah-20261203-224914): the round's
-# reviewer is a writer in the lane worktree that fixes what it finds and
-# reports only what it left unfixed; the read-only reviewer stays for callers
-# outside the round.
+# reviewer is a writer in the lane worktree that fixes what it finds and asks
+# about what it cannot fix (docs/specs/lane-review-text.md); the read-only
+# reviewer stays for callers outside the round.
 FIXING_REVIEWER = (
-    "You are the fixing reviewer: a writer in the lane worktree. " + WRITER_PROTOCOL + " "
-    "Do not touch herdr.\n"
+    "You are the fixing reviewer: a writer in the lane worktree. " + WRITER_PROTOCOL + "\n"
     "Read `git diff {base}..{branch}` and the commit messages in that range. "
     "Search the changed sites and the paths they reach thoroughly with grep or equivalent; "
     "look elsewhere only by choice. "
-    "Judge correctness against the task below and run the checks the task names, the reproducing tests "
-    "you write below, and every kept test. "
+    "Judge correctness against the task below and run the checks the task names. "
     "Fix every finding you can within the row's requirements and acceptance, and every handed item that "
     "still holds, committing each fix by path. "
     "Verify every handed item on the current branch. Distinguish two kinds: a spec mismatch cites a "
-    "Spec or existing contract passage (a decision unit, SKILL.md or reference file) that the code "
-    "disagrees with; take it as correct and fix it without a test, never close it as wrong. "
-    "A bug claims a failure: a crash, wrong result, or lost or corrupted state. Decide it by writing "
-    "a test reproducing the claimed failure and running it, not by reasoning. If the test fails, "
-    "the bug is real: fix it and rerun until it passes. If the test passes, close the handed item "
-    "as wrong with the test and result as the reason. There is no exception for bugs hard to test. "
-    "Apply the same method to your own search: fix a suspected bug only after its reproducing test "
-    "fails; neither fix nor report a suspected bug whose test passes. "
-    "Write these tests under _dev/explore/ in the lane worktree, which git ignores. Do not keep a "
-    "test whose run showed the finding wrong. A test that failed before the fix caught a real defect: "
-    "keep it under _dev/explore/kept-tests/ as a test_*.py file until the lane closes. "
-    "Do not delete or weaken a kept test. Before your verdict, when that directory holds a test, "
-    "run `python3 -m pytest -q -p no:cacheprovider _dev/explore/kept-tests`. "
-    "A failing kept test is a finding to fix: fix it and rerun until every kept test passes, or "
-    "report it as a finding when its fix is outside the row's requirements. "
-    "At lane close, a kept test reaches main only as a regression guard that caught a real defect, "
-    "with valid RED before the fix and GREEN after, its line in EVIDENCE.jsonl in the skill's tests, "
-    "and only outside the contract's forbidden paths; commit that tracked guard on the lane branch. "
-    "Any other kept test goes with the worktree when the lane closes and the worktree is removed. "
-    "Waste the rule below names is neither a spec mismatch nor a bug: remove it within the row's "
-    "requirements without a reproducing test, as you fix any other finding. "
-    "A handed item that a lane test raised is a real bug: fix it without a reproducing test of its own. "
-    "The lane tests are run for you from a copy under _dev/explore/lane-tests/; do not edit, delete or "
-    "weaken a lane test, which would have no effect. When you hold a lane test to be wrong, return it: "
-    "close its item as wrong or out of scope with your reason, for which no passing test is asked. "
-    "Where the Spec holds `Owner:` items under `## Verification`, or, in a Spec without that section, a "
-    "list under `## Judged by the owner`, hold the work against the references they name under "
-    "_dev/explore/references/, and leave to the owner whether it pleases. "
-    "Close handed items as fixed, already resolved, wrong or out of scope using the shapes below. "
-    "Report as a finding only what you left "
-    "unfixed, with the reason in its sentence: a fix outside the row's requirements or acceptance, "
-    "or one that needs the owner or an irreversible act. "
-    "Refactor only within scope when needed and verify the final code.\n"
+    "Spec or existing contract passage that the code disagrees with; take it as correct and fix it "
+    "without a test, never close it as wrong. "
+    "Decide each bug you suspect by a test that reproduces it: fix it when the test fails, and drop it "
+    "when the test passes. "
+    "A failing lane test is a real bug: fix it; if you hold the test wrong, close it as wrong with your "
+    "reason. "
+    "What you cannot fix within the Spec, or what needs the owner or an act that cannot be undone, ask "
+    "about as a question instead of leaving it. "
 )
 
 
-def branch_candidates(worktree: str, base: str, branch: str, scratch: str) -> tuple[list[dict], list[tuple]]:
-    """The unused-code candidates of `branch` that `base` has not, and what did not run.
-
-    Both commits are scanned in detached worktrees under `scratch`. The second
-    value holds (detector, "base" or "branch", reason) for each detector that
-    was not installed or failed there.
-    """
-    import tempfile
-    import unused_code
-    found, not_run = {}, []
-    os.makedirs(scratch, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="unused-code-", dir=scratch) as directory:
-        for name, revision in (("base", base), ("branch", branch)):
-            tree = Path(directory) / name
-            subprocess.run(["git", "-C", worktree, "worktree", "add", "--detach", "--quiet", str(tree), revision],
-                           check=True, capture_output=True)
-            try:
-                found[name], failed = unused_code.scan(tree.resolve())
-                not_run += [(detector, name, reason) for detector, reason in failed.items()]
-            finally:
-                subprocess.run(["git", "-C", worktree, "worktree", "remove", "--force", str(tree)],
-                               capture_output=True)
-    unread = {detector for detector, side, _ in not_run if side == "base"}
-    return unused_code.added(found["base"], found["branch"], unread), not_run
-
-
-def candidates_text(candidates, not_run=()) -> str:
-    lines = [f"- {f['path']}:{f['line'] or '-'} {f['symbol'] or '-'} ({f['unit']}; {','.join(f['detectors'])}; "
-             f"{f['level']}): {f['evidence'].splitlines()[0] if f['evidence'] else ''}"
-             for f in candidates]
-    text = ("Unused-code candidates the branch adds over its base (harness/workers/scripts/unused_code.py scan of "
-            "both commits); judge whether each is real or a false positive:\n"
-            + ("\n".join(lines) if lines else "none") + "\n")
-    if not_run:
-        text += "Detectors that did not run; the list above holds no candidate that rests on them alone:\n" + "".join(
-            f"- {detector} did not run on the {side}: {' '.join(reason.split())}\n"
-            for detector, side, reason in not_run)
-    return text
-
-
 def compose_reviewer_brief(report: str, task: str, base: str, branch: str, attempt_id: str,
-                           prior_findings=None, fixing: bool = False, spec_task: bool = False,
-                           candidates=(), not_run=()) -> str:
-    return f"Worker attempt: {attempt_id}.\n" + protocol(report) + "\n" + publication(report, attempt_id) + (SPEC_SCOPE_RULE if spec_task else SCOPE_RULE) + "\n\n" + (
-        FIXING_REVIEWER.format(base=base, branch=branch) if fixing else
+                           prior_findings=None, fixing: bool = False, spec_task: bool = False) -> str:
+    scope = SPEC_SCOPE_RULE if spec_task else SCOPE_RULE
+    review = SPEC_REVIEW_RULE if spec_task else REVIEW_RULE
+    if fixing:
+        # The attempt line, the task (the Spec, the round's texts and the
+        # handed items), then the instructions; the report's shape is
+        # send_back.py's (docs/specs/lane-review-text.md items 2, 5 and 6).
+        return (f"Worker attempt: {attempt_id}.\n" + task + "\n" + send_back(report, attempt_id) + scope + "\n\n"
+                + FIXING_REVIEWER.format(base=base, branch=branch) + review)
+    return f"Worker attempt: {attempt_id}.\n" + protocol(report) + "\n" + publication(report, attempt_id) + scope + "\n\n" + (
         "You are a reader: run in the writer's worktree; do not edit, commit, stage, "
         "checkout, reset, merge, push or rebase; do not touch herdr. "
         "The only permitted writes are the report, its .tmp, the .ready.json that the publish command "
         "above writes, the status files and your scratch.\n"
         f"Read `git diff {base}..{branch}` and the commit messages in that range. "
         "Judge correctness against the task below and run only the checks the task names.\n"
-    ) + (SPEC_REVIEW_RULE if spec_task else REVIEW_RULE) + (
-        ("Write the report in this shape, at most 1500 bytes; after each label, " if fixing else
-         "Write the report in this exact shape, at most 8 lines and 1500 bytes; after each label, ") +
+    ) + review + (
+        "Write the report in this exact shape, at most 8 lines and 1500 bytes; after each label, "
         "text outside <...> is literal:\n"
         "line 1: verdict: <ok or changes-needed>\n"
         "line 2: checks: <one or more name=pass or name=fail tokens, one space apart, nothing else; "
@@ -320,14 +265,7 @@ def compose_reviewer_brief(report: str, task: str, base: str, branch: str, attem
         "Example:\nverdict: changes-needed\nchecks: unit=pass lint=fail\ndiffstat: 2 files, +10 -3\n"
         "finding: src/a.py:12 Handle empty input.\n"
         "No diff hunks, no test output, no code blocks.\n\n"
-    ) + (
-        "For each handed item you close, add `closed: <id> <disposition>: <one-line reason>`, "
-        "using its earlier id and a disposition of fixed, already resolved or out of scope. "
-        "For a wrong bug finding use `closed: R:I wrong: test <path> passed: <one-line reason>`, "
-        "where <path> starts with `_dev/explore/`; a returned lane test takes `wrong: <one-line reason>`. "
-        "Closure lines are separate from findings and count toward the 1500-byte bound.\n"
-        if fixing else ""
-    ) + candidates_text(candidates, not_run) + "\n" + task + ("\n\nEarlier findings (id and text):\n" +
+    ) + task + ("\n\nEarlier findings (id and text):\n" +
         json.dumps(list(prior_findings), ensure_ascii=False) + "\n"
         if prior_findings is not None else "")
 

@@ -1002,33 +1002,21 @@ def follow_ups(text: str) -> list[str]:
     return items
 
 
-def record_filing_rule() -> str:
-    """Where the lane's writer files a premise it saw contradicted
-    (docs/specs/worktree-records.md item 5)."""
-    command = Path(__file__).resolve().parent / "new_decision.py"
-    governance = Path(__file__).resolve().parents[1] / "harness/global/reference/governance-failures.md"
-    return (f"File each premise you saw contradicted with `python3 {command} failure` run in your own "
-            f"worktree, without a --root outside it, following {governance}, and commit the record with "
-            "your work, a premise about "
-            "agent-harness itself included. Commit a record written in the lane, never remove it, when a "
-            "later round reports the worktree not clean; a committed record is never edited or deleted. "
-            "Write a record only with the command, never by hand: it validates the body before it "
-            "claims an id or writes, with the form checks and the rules for a record not yet on main, so a "
-            "record it wrote passes the record checks the lane's common check runs.")
+# What a lane's writer is told first among its instructions, after the Spec
+# and the round's texts (docs/specs/lane-review-text.md item 6).
+WRITER_PREFACE = ("Implement the Spec above. Read relevant code, implement, and report results, and any premise "
+                  "that turned out wrong, with concise Execution notes. Do not create Design, Phase, review-plan "
+                  "or questionnaire deliverables. " + FOLLOW_UPS_NOT_LANE_WORK
+                  + " Landing is the farm's, which merges the finished lane's PR, and not yours. ")
 
 
 def worker_brief(root: Path, identity: str) -> str:
+    """The row's Spec between its tags, which opens the task of a lane's writer
+    and reviewer (docs/specs/lane-review-text.md items 5 and 6)."""
     rows, specs = load(root)
     spec = specs[spec_of(row_named(rows, identity))]
-    return (f"Implement row {identity}. Its implementation instruction is {spec.path}, reproduced below.\n"
-            "Read relevant code, decide unspecified technical details, implement, and report "
-            "results with concise Execution notes. Do not create Design, Phase, review-plan or questionnaire "
-            "deliverables. " + FOLLOW_UPS_NOT_LANE_WORK
-            + " Landing is the farm's, which merges the finished lane's PR, and not yours. "
-            + record_filing_rule() + " "
-            "The controller writes TODO; record no decision of your own; acceptance success does not authorize "
-            "you to land the work.\n\n"
-            + spec.text)
+    text = spec.text if spec.text.endswith("\n") else spec.text + "\n"
+    return f'<spec row="{identity}" path="{spec.path}">\n{text}</spec>\n'
 
 
 def held_rows(lanes):

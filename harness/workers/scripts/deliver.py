@@ -4,9 +4,9 @@
 --task-file composes the worker protocol, publication command and role brief.
 --writer requires an isolated assigned worktree; --reviewer adds the report
 format, with --fixing for a reviewer that fixes and commits within scope.
-For a Spec row the supplied Spec is the implementation instruction. A
-reviewer brief carries the unused-code candidates the branch adds over its base
-and names the detectors that did not run.
+For a Spec row the supplied Spec is the implementation instruction: the brief
+is the attempt line, the task, then the instructions, and send_back.py takes
+what the worker sends back (docs/specs/lane-review-text.md).
 For parallel assignments wait_any.py handles batches, re-arm and acknowledgement.
 
 --resolve-key records the question revision, per-question sequence, stable
@@ -34,7 +34,6 @@ when only a dialog or a herdr that does not answer held it back, else null.
 from __future__ import annotations
 
 import os
-import subprocess
 import sys
 import time
 import uuid
@@ -359,6 +358,31 @@ def main(argv: list[str] | None = None) -> None:
         delivery.error("local_state_failed", str(exc), exit_code=2)
 
 
+SPEC_END = "\n</spec>\n"
+
+
+def with_prior_reports(task: str, paths) -> str:
+    """The task with the reports of earlier attempts named. In a task that opens
+    with the Spec in its tags they follow the Spec, the quotation and the linked
+    Specs, before the round's other texts (docs/specs/lane-review-text.md item
+    5); any other task they open."""
+    block = ("## Prior attempt reports\n"
+             "Read these reports before choosing an approach; they record what earlier "
+             "attempts tried and reverted.\n" + "\n".join(f"- {path}" for path in paths) + "\n\n")
+    end = task.find(SPEC_END)
+    if not task.startswith("<spec ") or end < 0:
+        return block + task
+    at = end + len(SPEC_END)
+    # The quotation, then the linked Specs when there are any: each one
+    # paragraph that opens with an empty line.
+    for opening in ("\n", "\nLinked Specs"):
+        if not task.startswith(opening, at):
+            break
+        following = task.find("\n\n", at + 1)
+        at = len(task) if following < 0 else following + 1
+    return task[:at] + block + task[at:]
+
+
 def deliver(argv: list[str] | None = None, delivery=None) -> None:
     delivery = delivery or Delivery()
     error = delivery.error
@@ -453,23 +477,11 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
         with open(args.task_file, "r", encoding="utf-8") as fh:
             task = fh.read()
             if args.prior_report:
-                task = ("## Prior attempt reports\n"
-                        "Read these reports before choosing an approach; they record what earlier "
-                        "attempts tried and reverted.\n" +
-                        "\n".join(f"- {path}" for path in args.prior_report) + "\n\n" + task)
+                task = with_prior_reports(task, args.prior_report)
             spec_task = bool(selected.get("cwd") and selected.get("task_id")
                              and _spec.row(selected["cwd"], selected["task_id"]))
-            candidates, not_run = (), ()
-            if args.reviewer:
-                try:
-                    candidates, not_run = C.branch_candidates(selected["cwd"], args.base, args.branch,
-                                                              os.path.dirname(args.report))
-                except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as exc:
-                    error("deadcode_scan_failed", f"cannot scan the branch for unused-code candidates: {exc}",
-                          exit_code=2)
             text = (C.compose_reviewer_brief(args.report, task, args.base, args.branch, args.attempt_id, prior_findings,
-                                             args.fixing, spec_task=spec_task, candidates=candidates,
-                                             not_run=not_run)
+                                             args.fixing, spec_task=spec_task)
                     if args.reviewer else C.compose_brief(args.report, task, args.writer, args.attempt_id,
                                                          spec_task=spec_task))
         directory = os.path.dirname(args.report)

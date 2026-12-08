@@ -1,0 +1,22 @@
+{
+  "id": "b8d6cc58ee30cbc8c4a6",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-52023e876752ad134523c9a8c1309818"
+  ],
+  "lane": "52023e87-1",
+  "decision": "Lane 52023e87-1 stopped before its PR opens, at commit 694ce8ec0920: the Spec names what the owner judges, and the owner has accepted no commit of the lane\nShow the owner the work from the lane worktree ~/harness/investigate-lane-review-text, beside the references, and end what you started. When the owner accepts it, run `python3 ~/harness/agent-harness/scripts/investigate.py accept --name lane-review-text --words TEXT`, TEXT being the owner's words, then answer.\nThe lane is stopped until this item is answered.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id b8d6cc58ee30cbc8c4a6 --text W`.",
+  "evidence": {
+    "kind": "lane-look",
+    "resume": "lane",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/52023e87-1/round-1.json",
+    "commit": "694ce8ec09209280e23cddb708e6baae1313d673",
+    "starts_round": true
+  },
+  "created_at": "2026-12-08T10:05:28.518153+09:00",
+  "origin_writer": true,
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude",
+  "kept": "lane-review-text"
+}

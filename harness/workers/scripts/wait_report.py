@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Wait for a ledger-bound, atomically published and finalized report (G7).
 
-A body or .tmp file alone is never completion. publish_report.py records the
+A body or .tmp file alone is never completion. send_back.py or publish_report.py records the
 worker identity and body hash; this observer seals it only after the matching
 agent is done or holds an idle prompt after publication. A persisted seal permits recovery after the pane disappears.
 --created-file names the ledger; when absent it is discovered beside the
