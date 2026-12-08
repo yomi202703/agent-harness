@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-28893066d6f87ffd69341eafd6b154de",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Shorten the error and refusal texts the harness's scripts print, and the Supervisor's notices, which agents read. The owner, 2026-12-08: 「あとエラー文章も減らすものを作りたいよねー」. Observed 2026-12-08: scripts/todo_v3.py raises an error in 142 places, harness/workers/scripts/codex_client.py 48, harness/farm/integrate.py 34, scripts/investigate.py 33, harness/supervisor/supervisor.py 25; many refusals also explain other commands, and each Supervisor notice delivered through the Stop hook repeats the same framing text.",
+  "summary_date": "2026-12-08"
+}
