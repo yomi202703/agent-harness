@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261209-121737",
+  "premise": "A Codex app-server started with `--disable unified_exec --disable unified_exec_tty` runs an agent's shell commands without unified exec, so its thread has no background terminals to list or stop.",
+  "source": "_dev/explore/agent-host/agent-host.md Scope item 6 (a Codex agent is started with `unified_exec` and `unified_exec_tty` off); relied on by _dev/explore/leave-herdr/leave-herdr.md Scope item 4 (no background tasks for a Codex agent)",
+  "broke": "On 2026-12-09 with codex-cli 0.174.0, once each, an app-server started with `--disable unified_exec --disable unified_exec_tty`, whose `config/read` showed both false, ran an agent's `sleep 25` as a `commandExecution` item of source `unifiedExecStartup` with a `processId`, and `thread/backgroundTerminals/list` during it listed that command, exactly as an app-server started without the flags did (script _dev/explore/leave-herdr measurement run4.py in the investigation's scratchpad).",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-09; actor=leave-herdr investigate agent; model=claude-opus-5-5; kind=measurement; observed=2026-12-09; git=6677df76e; run=leave-herdr unified_exec measurement 2026-12-09"
+}
