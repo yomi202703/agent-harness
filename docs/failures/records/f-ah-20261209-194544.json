@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261209-194544",
+  "premise": "A lane whose PR changes both harness/farm/integrate.py and scripts/investigation_links.py finishes its own landing step, which tells the linked investigations of the landed Spec.",
+  "source": "UNKNOWN",
+  "broke": "For lane ac318269-1 (precondition-gate, merge 5ab54a351), `integrate.sh ac318269-1` exited 6 after the PR merged and the lane closed: \"docs/specs/precondition-gate.md: the linked investigations were not told of its landing: tell_landed() missing 1 required positional argument: 'unserved'\". The integrate.py already running called tell_landed with four arguments (its pre-merge form), while the investigation_links module it imported afterwards from the updated main takes five.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-09; actor=main session; model=claude-opus-5-5; kind=farm-behaviour; observed=2026-12-09; git=5ab54a351; run=integrate.sh ac318269-1 2026-12-09"
+}
