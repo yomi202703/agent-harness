@@ -66,10 +66,11 @@ STATE_MEANINGS = (
      "returns here when a review ends without starting the adoption, when the adoption is refused, when "
      "`discussing` is run, and when news comes for the agent.",
      "the agent and the owner: the agent runs `discussed` after the owner's `/inv discussed`, or by itself while "
-     "reviews are automatic",
-     "`discussed` is run after the owner's `/inv discussed`, or by the agent while reviews are automatic, which "
-     "starts a review or, for a Spec the last completed review found nothing in as it stands, the adoption, or "
-     "prints what stands in the way; or the idea row is dropped"),
+     "reviews are automatic or, once, on the `discussed` allowance the landing of a linked Spec gave",
+     "`discussed` is run after the owner's `/inv discussed`, or by the agent while reviews are automatic or on the "
+     "allowance a landing gave, which starts a review or, for a Spec the last completed review found nothing in as "
+     "it stands and no linked Spec has landed since that review started, the adoption, or prints what stands in "
+     "the way; or the idea row is dropped"),
     ("discussed",
      "A review reads the Spec. When it finds nothing in the Spec as it stands, the adoption starts by itself, unless "
      "something else stands in its way, such as a linked Spec that lands first; a message then tells the agent what "
@@ -241,6 +242,12 @@ def last_completed(directory: Path, status: dict) -> tuple[str | None, list, str
     return digest, found.get("findings") or [], found.get("given_sha256")
 
 
+def started_at(directory: Path) -> str | None:
+    """When the last completed review started, or None when it records none."""
+    entries = history(directory)
+    return entries[-1].get("started_at") if entries else None
+
+
 def sentences(findings: list) -> list[str]:
     """The sentence of each finding, and nothing else of it."""
     return [" ".join(str(finding.get("finding", "")).split()) for finding in findings]
@@ -267,6 +274,10 @@ def not_clean(directory: Path, status: dict, content: bytes) -> str | None:
         return "the last completed review did not read this text"
     if findings:
         return f"the last completed review found {len(findings)} findings in this text"
+    root, name = directory.parents[2], directory.name
+    import investigation_links
+    if investigation_links.landed_since_review(root, name, status, started_at(directory)):
+        return "a linked Spec that lands first has landed after the last completed review started"
     return None
 
 
@@ -498,7 +509,7 @@ def review_message(root: Path, name: str, spec: str, message: dict, earlier: boo
         return ("[review] The review found nothing, but the links with other investigations cannot be read, so the "
                 f"Spec is not adopted.\n{error}\n" + tools.next_step(name, status, "once they can be read"))
     if waited:
-        specs = ", ".join(f"docs/specs/{other}.md" for other in waited)
+        specs = ", ".join(investigation_links.spec_text(other) for other in waited)
         return ("[review] The review found nothing, but the Spec waits for the linked Specs that land first, so it "
                 f"is not adopted: {specs}.\n"
                 + tools.next_step(name, status, f"once `{command} links` shows that none is waited for"))
@@ -671,11 +682,25 @@ def record_news(root: Path, name: str, directory: Path, status: dict,
     import investigation_links
     added = add_row_message(root, name, directory, status)
     for other in investigation_links.untold_in(found or [], status):
-        merge = investigation_links.landing_merge(root, other)
-        add_message(directory, status, "landing", investigation_links.landing_message(root, name, other, merge),
-                    spec=f"docs/specs/{other}.md", lane=None, merge=merge)
+        add_landing(root, name, directory, status, other, None,
+                    investigation_links.landing_merge(*investigation_links.place(root, other)))
         added = True
     return added
+
+
+def add_landing(root: Path, name: str, directory: Path, status: dict, landed, lane: str | None, merge: str) -> None:
+    """Record the message of the landing of the linked Spec LANDED (a name, or a
+    Foreign for one of another repository) and, in the same write, the
+    `discussed` allowance it gives (docs/specs/precondition-gate.md item 5); the
+    caller holds the investigation's lock and writes the status."""
+    import investigation_links as L
+    import investigation_tools as tools
+    allowed = L.allowance_after(root, name, status, landed)
+    fields = {"repository": landed.root} if isinstance(landed, L.Foreign) else {}
+    add_message(directory, status, "landing", L.landing_message(root, name, landed, merge, allowed),
+                spec=f"docs/specs/{L.name_of(landed)}.md", lane=lane, merge=merge, **fields)
+    if allowed:
+        tools.add(status, "discussed")
 
 
 def read_links(root: Path, name: str) -> tuple[list | None, str | None]:
@@ -796,9 +821,11 @@ def tell_undelivered(root: Path, name: str, directory: Path, identity: int, case
         elif message["kind"] == "row":
             what = "what the idea row has gained"
         elif message["kind"] == "link":
-            what = f"the message of a link with investigation {message['with']}"
+            what = (f"the message of a link with investigation {message['with']}"
+                    + (f" of the repository {message['repository']}" if message.get("repository") else ""))
         elif message["kind"] == "landing":
-            what = f"the message of the landing of {message['spec']}"
+            what = (f"the message of the landing of {message['spec']}"
+                    + (f" of the repository {message['repository']}" if message.get("repository") else ""))
         elif message["kind"] == "investigation":
             what = f"a message from the agent of investigation {message['from']}"
         elif message["kind"] == "merge":
@@ -1016,8 +1043,9 @@ def check_in_escalation(root: Path, name: str, directory: Path, status: dict, re
                             + tools.next_step(name, status, "once they can be read")}
         waited = investigation_links.waited_in(found)
         if waited:  # T5
-            return {"state": "escalation", "waited_for": waited,
-                    "note": "the Spec is not adopted while a linked Spec that lands first is waited for. The wait "
+            return {"state": "escalation", "waited_for": [investigation_links.shown_ref(each) for each in waited],
+                    "note": "the Spec is not adopted while a linked Spec that lands first is waited for: "
+                            + ", ".join(investigation_links.spec_text(each) for each in waited) + ". The wait "
                             "ends when it has landed, when the owner says it has been given up, or when the order of "
                             "the two is taken back or turned round, which `links` shows. "
                             + tools.next_step(name, status, "once it has ended")}
@@ -1032,8 +1060,10 @@ def check_in_escalation(root: Path, name: str, directory: Path, status: dict, re
         begin_adoption(status)
         return recorded({"state": "adopting"})
     review = last_completed(directory, status)
-    # A clean Spec has been taken by T5 to T7, so this review found something.
-    if review is not None and review[0] == sha(content) and given_now(directory, status, content, review[2]):
+    # A clean Spec has been taken by T5 to T7, so this review found something, or
+    # a linked Spec has landed since it started, for which a review is made again.
+    if (review is not None and review[0] == sha(content) and given_now(directory, status, content, review[2])
+            and not investigation_links.landed_since_review(root, name, status, started_at(directory))):
         return {"state": "unchanged", "note": "the last completed review read this text",
                 "findings": sentences(review[1])}  # T8
     import investigation_tools as tools

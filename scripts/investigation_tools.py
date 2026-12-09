@@ -27,7 +27,8 @@ TOOLS = ("auto", "manual", "discussed", "split", "merge", "send", "narrow")
 UNTIL_ENDED = ("send", "split")
 WHAT = {
     "auto": "reviews are automatic: the agent runs `discussed` by itself once nothing is left to raise",
-    "manual": "reviews are no longer automatic: a review starts only on the owner's word",
+    "manual": "reviews are no longer automatic: a review starts only on the owner's word, or on a `discussed` "
+              "allowance the landing of a linked Spec gave, which the agent uses once by itself",
     "discussed": "one review of the Spec, or its adoption, is allowed",
     "split NEW": "one part of this investigation is split off into investigation NEW",
     "merge OTHER": "investigation OTHER is merged into this one",
@@ -110,7 +111,8 @@ def auto_text(name: str) -> str:
 
 
 MANUAL_NOW = ("Reviews are not automatic now: a review, or the adoption, starts only on the owner's `/inv discussed` "
-              "or `/inv auto` in this tab; do not run `discussed` by yourself.")
+              "or `/inv auto` in this tab; do not run `discussed` by yourself, except once on a `discussed` allowance "
+              "the landing of a linked Spec gave, as the message of the landing says.")
 
 
 def standing(name: str, status: dict) -> str:
@@ -319,11 +321,12 @@ def gate(name: str, status: dict, kind: str, value: str) -> None:
 
 def next_step(name: str, status: dict | None, first: str) -> str:
     """What a text that tells the agent to run `discussed` says (item 6): as
-    today while reviews are automatic (or for an investigation started before
-    this work); otherwise what is to be dealt with first and that the owner's
+    today while reviews are automatic, or while the investigation holds a
+    `discussed` allowance (or for an investigation started before this work);
+    otherwise what is to be dealt with first and that the owner's
     `/inv discussed` then starts the review or the adoption. FIRST is the
     condition, as `once ...`."""
-    if status is None or not under(status) or automatic(status):
+    if status is None or not under(status) or automatic(status) or holds(status, "discussed"):
         return f"Run `{do(name)} discussed` {first}."
     return (f"{first[0].upper()}{first[1:]}, tell the owner; the owner's `/inv discussed` in this tab starts the review "
             "or the adoption.")

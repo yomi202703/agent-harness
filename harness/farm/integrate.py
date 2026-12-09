@@ -1151,7 +1151,8 @@ def follow_remote(repo, config, also=()):
 
     The followed commit is written unless the follow met a problem that no
     leftover record holds: a lane of the move with no close entry whose close
-    failed, a linked investigation that was not told, or a failed
+    failed, a linked investigation that was not told (but not one of a
+    repository that is no longer served, which is only reported), or a failed
     `harnessctl install`. The next follow then starts again from the earlier
     followed commit (docs/specs/landing-guard.md item 5). In a hosted
     repository the merged branches on the remote are deleted after the
@@ -1169,7 +1170,11 @@ def follow_remote(repo, config, also=()):
     write_landed(repo, old, main, lanes)
     # Where the LANDED item is written, the agents of the linked investigations
     # learn of the landed Spec (docs/specs/spec-link.md item 8).
-    unlinked = tell_linked(repo, old, main, lanes)
+    # A linked investigation of a repository that is no longer served is
+    # reported and does not hold the followed commit back
+    # (docs/specs/precondition-gate.md item 4).
+    unserved = []
+    unlinked = tell_linked(repo, old, main, lanes, unserved)
     closing = list(dict.fromkeys([*lanes, *also]))
     # Every row whose ending state record this fast-forward brought in leaves
     # with its material (docs/specs/work-placement.md item 3). A row whose
@@ -1186,7 +1191,7 @@ def follow_remote(repo, config, also=()):
         print(f"row-material: {row}: not removed", flush=True)
     installed = install_harness(repo, old)
     problems = [*problems, *[f"{row}: its material was not removed" for row in unremoved],
-                *unlinked, *installed]
+                *unlinked, *unserved, *installed]
     # Material kept is in its row's leftover record and taken up from there;
     # the three problems that have none leave the followed commit where it was.
     if not (unclosed or unlinked or installed):
@@ -1353,11 +1358,13 @@ def merge_of(repo, lane, old, new):
                  if lane in closed_by(repo, f"{commit}^", commit)), new)
 
 
-def tell_linked(repo, old, new, lanes):
+def tell_linked(repo, old, new, lanes, unserved):
     """For each lane whose close came with old..new and whose investigation's
-    Spec `new` holds, tell the agents of the linked investigations; returns the
-    problems. A lane that closed without its Spec landing, as of a dropped row,
-    is told to none."""
+    Spec `new` holds, tell the agents of the linked investigations, those of
+    other repositories in their own; returns the problems. A lane that closed
+    without its Spec landing, as of a dropped row, is told to none. A linked
+    investigation of a repository that is no longer served, or whose root cannot
+    be read, is not told and is named in `unserved`."""
     problems = []
     for lane in lanes:
         spec = None
@@ -1370,7 +1377,8 @@ def tell_linked(repo, old, new, lanes):
                                           capture_output=True).returncode:
                 continue
             import investigation_links
-            problems += investigation_links.tell_landed(home, Path(spec).stem, lane, merge_of(repo, lane, old, new))
+            problems += investigation_links.tell_landed(home, Path(spec).stem, lane, merge_of(repo, lane, old, new),
+                                                        unserved)
         except Exception as exc:  # The rest of the follow goes on whatever this meets.
             problems.append(f"{spec or f'lane {lane}'}: the linked investigations were not told of its landing: {exc}")
     return problems

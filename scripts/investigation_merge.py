@@ -8,6 +8,7 @@ stops the merge, and the report says what was done and what was not.
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -182,41 +183,59 @@ class Merge:
 
     def step_links(self):
         moved, stayed, thirds = [], [], []
-        with links.changing(self.root) as held:
+        # Every record that holds a link of OTHER is held, so that a link with an
+        # investigation of another repository is moved in both.
+        roots = [(self.root, os.stat(self.root))]
+        for third in links.foreign_roots(links.read(self.root), self.other):
+            found = links.stat_of(third)
+            if found is None:
+                raise links.LinksError(f"the root {third} of a repository linked with {self.other} cannot be read")
+            roots.append((third, found))
+        with links.changing_many(roots) as held:
+            mine = held.of(self.root)
             kept = []
-            for link in held:
+            for link in mine:
                 if self.other not in link["names"]:
                     kept.append(link)
                     continue
-                third = next(each for each in link["names"] if each != self.other)
+                third = links.ref_of(next(each for each in link["names"] if each != self.other))
                 if third == self.name:
                     continue  # The link of NAME and OTHER goes.
                 thirds.append(third)
-                if any(set(each["names"]) == {self.name, third} for each in held):
+                across = isinstance(third, links.Foreign)
+                if across:
+                    # The record of the other repository follows, whatever happens to this one's.
+                    links.move_foreign(held.of(third.root), third.name, self.root, self.other, self.name)
+                if any(links.matches(each, self.name, third) for each in mine):
                     stayed.append(third)
                     continue
                 first = link["first"]
                 kept.append({"names": [self.name if each == self.other else each for each in link["names"]],
                              "first": self.name if first == self.other else first})
                 moved.append(third)
-            held[:] = kept
+            mine[:] = kept
         for third in thirds:
-            directory = I.run_path(self.root, third)
+            where, other_name = links.place(self.root, third)
+            directory = I.run_path(where, other_name)
+            repository = None
+            if isinstance(third, links.Foreign):
+                repository = links.served(self.root) or str(self.root)
+            named = f" of the repository {repository}" if repository else ""
             with I.investigation_lock.locked(directory, missing_ok=True) as locked:
-                status = links.live(self.root, third) if locked is not None else None
+                status = links.live(where, other_name) if locked is not None else None
                 if status is None:
                     continue
                 states.add_message(directory, status, "merge", (
-                    f"[merge] Investigation {self.other}, linked with yours, was merged into investigation "
-                    f"{self.name}. The link with {self.other} is now one with {self.name}. "
-                    f"`{states.do(third)} links` shows the linked investigations."))
+                    f"[merge] Investigation {self.other}{named}, linked with yours, was merged into investigation "
+                    f"{self.name}{named}. The link with {self.other} is now one with {self.name}. "
+                    f"`{states.do(other_name)} links` shows the linked investigations."))
                 I.write_json(directory / "status.json", status)
-            states.hand_over_watch(self.root, third)
+            states.hand_over_watch(where, other_name)
         said = []
         if moved:
-            said.append(f"now linked with yours in its place: {', '.join(moved)}")
+            said.append(f"now linked with yours in its place: {', '.join(map(links.display, moved))}")
         if stayed:
-            said.append(f"already linked with yours, which stays as it is: {', '.join(stayed)}")
+            said.append(f"already linked with yours, which stays as it is: {', '.join(map(links.display, stayed))}")
         self.lines.append(f"- Links of {self.other}: " + ("; ".join(said) if said else "none but yours, which goes")
                           + ".")
 
