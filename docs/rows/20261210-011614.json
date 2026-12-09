@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-b8638c9ade414de2545ba09f69d5f629",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/tool-approval.md: At leave-herdr's switch, once no agent the harness starts reads user settings, take the harness's own keys out of ~/.claude/settings.json: the env entries AGENT_HARNESS_GIT_GUARD and CLAUDE_AUTOCOMPACT_PCT_OVERRIDE and disableSkillShellExecution, and stop the install writing them there; the owner's own keys stay. Keep ~/.local/bin/git and Codex's shell_environment_policy.set in ~/.codex/config.toml, which the git guard still needs. Observation: after the switch, ~/.claude/settings.json holds none of the three keys, a fresh install does not write them back, and a git guard test in a host Codex agent still refuses.",
+  "summary_date": "2026-12-10"
+}
