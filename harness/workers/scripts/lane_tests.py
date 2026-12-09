@@ -103,6 +103,15 @@ def session_environment(worktree: Path) -> dict:
     found = environment()
     found["AGENT_HARNESS_GIT_GUARD"] = "1"
     found["PATH"] = os.pathsep.join([str(guard), found.get("PATH", os.defpath)])
+    # An agent-harness lane, a tree with its own requirements file, runs its tests with that environment's
+    # `python3` first on the PATH; other lanes and repositories keep the PATH they had and make none
+    # (docs/specs/agent-host.md item 5).
+    requirements = Path(worktree).resolve() / "harness/requirements.txt"
+    if requirements.exists():
+        if str(ROOT) not in sys.path:
+            sys.path.insert(0, str(ROOT))
+        from harness.agent_host import environment as python_environment
+        found["PATH"] = os.pathsep.join([str(python_environment.ensure(requirements).parent), found["PATH"]])
     return found
 
 

@@ -1,1 +1,1 @@
-export PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1; python3 -m pytest -q -p no:cacheprovider -rs tests || [ $? -eq 5 ]
+export PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1; python="$(python3 harness/agent_host/environment.py)" && "$python" -m pytest -q -p no:cacheprovider -rs tests || [ $? -eq 5 ]
