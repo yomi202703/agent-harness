@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-7093c5433207dce1231abd57c076844a",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Investigate agents should not tell the owner that the Spec's form check passes, and an investigate agent should not move its investigation from discussing to discussed by itself unless the owner has typed `/inv auto`, the refusal giving as its reason that the discussion is to be had with the human. Owner, 2026-12-09, on a screenshot of an agent ending its reply with 「形式チェックは通っています。」: 「さっきから、形式チェックに関して喋ることがあるんだがなんで？」, then 「あ、じゃあそれに加えて,inv autoしない限りagentは自分でdiscussingをdiscussedに変更できない、変更できない理由は議論を人間としろ、だからというのもやろうか」.",
+  "summary_date": "2026-12-09"
+}
