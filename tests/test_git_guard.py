@@ -1,8 +1,6 @@
 """harness/git-guard/git keeps an agent session's git off main (docs/specs/main-guard.md)."""
 
-import json
 import os
-import runpy
 import subprocess
 import sys
 from pathlib import Path
@@ -12,9 +10,7 @@ import pytest
 from git_fixtures import unmarked
 ROOT = Path(__file__).resolve().parents[1]
 GUARD = ROOT / "harness" / "git-guard" / "git"
-sys.path[:0] = [str(ROOT / part) for part in ("scripts", "harness/barecheck/scripts", "harness/workers/scripts")]
-import bare
-import providers
+sys.path[:0] = [str(ROOT / part) for part in ("scripts", "harness/workers/scripts")]
 
 
 @pytest.fixture
@@ -75,37 +71,3 @@ def test_only_reading_forms_run_in_the_main_worktree(repos):
         assert done.returncode != 0 and "git-guard: refused" in done.stderr, call
     assert setup(main, "config", "a.b") == "kept"
     assert git(linked, "config", "a.b", "changed").returncode == 0
-
-
-def test_a_review_started_by_an_agent_session_copies_the_repository(repos, monkeypatch):
-    _, setup, main, _, plain = repos
-    (main / ".agent-harness.json").write_text(json.dumps({"service": "local", "main_branch": "main"}))
-    (main / "docs/specs").mkdir(parents=True)
-    (main / "docs/specs/kept.md").write_text("tracked")
-    setup(main, "add", "-A")
-    setup(main, "commit", "-qm", "configured")
-    directory = main / "_dev/explore/example"
-    directory.mkdir(parents=True)
-    (directory / "example.md").write_text("# example\n")
-    # This process is the review `state` started, so no watcher is asked for.
-    (directory / "status.json").write_text(json.dumps(
-        {"draft": True, "spec": "_dev/explore/example/example.md", "state": "checking", "bare_pid": os.getpid()}))
-    copied = []
-
-    def check(work, prompt, timeout, *, choice):
-        copied.append((work / "adopted/kept.md").read_text())
-        return {"findings": [], "checked": []}
-
-    # The model's turn and the Supervisor's lists are replaced; the git is not.
-    monkeypatch.setattr(bare, "check_investigation", check)
-    monkeypatch.setattr(providers, "committed_choice",
-                        lambda role, root=None: {"provider": "codex", "model": "m", "effort": "e"})
-    monkeypatch.setattr(providers, "require_offered", lambda role, choice: None)
-    monkeypatch.setenv("PATH", f"{main.parent / 'bin'}{os.pathsep}{plain['PATH']}")
-    monkeypatch.setenv("AGENT_HARNESS_GIT_GUARD", "1")
-    monkeypatch.chdir(main)
-    monkeypatch.setattr(sys, "argv", ["investigate.py", "bare", "--name", "example"])
-    with pytest.raises(SystemExit) as ended:
-        runpy.run_path(str(ROOT / "scripts/investigate.py"), run_name="__main__")
-    record = json.loads((directory / "status.json").read_text())["bare"]
-    assert (ended.value.code, record["state"], copied) == (0, "completed", ["tracked"]), record

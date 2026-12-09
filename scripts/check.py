@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def skill_test_suites() -> list[Path]:
-    """Every `skills/<name>/scripts/tests` directory, in name order, then the barecheck and workers' suites.
+    """Every `skills/<name>/scripts/tests` directory, in name order, then the workers' suite.
 
     Discovered and not enumerated, because the defect this closes was a suite
     nothing ran: a list would need a second check that the list is complete,
@@ -27,10 +27,10 @@ def skill_test_suites() -> list[Path]:
     # d-ah-20261114-035220) keeps only its ledger; pytest exits 5 on a
     # directory with nothing to collect.
     # harness/workers was the herdr-ops skill until 2026-11-12
-    # (docs/specs/skill-to-harness.md), and harness/barecheck the barecheck
-    # skill until docs/specs/bare-redundancy.md; their suites stay on the route.
-    return sorted(p for p in [*ROOT.glob("skills/*/scripts/tests"), ROOT / "harness/barecheck/scripts/tests",
-                              ROOT / "harness/workers/scripts/tests"]
+    # (docs/specs/skill-to-harness.md); its suite stays on the route. The
+    # barecheck suite moved into tests/ when docs/specs/review-rethink.md
+    # removed the review it was kept beside.
+    return sorted(p for p in [*ROOT.glob("skills/*/scripts/tests"), ROOT / "harness/workers/scripts/tests"]
                   if p.is_dir() and any(p.glob("test_*.py")))
 
 

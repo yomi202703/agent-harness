@@ -27,22 +27,15 @@ linked ones with where each Spec stands, one of another repository with its
 repository (scripts/investigation_links.py, docs/specs/spec-link.md,
 docs/specs/precondition-gate.md).
 
-The agent, or a main session, runs `state --name NAME STATE` with `discussing`
-or `discussed` (`scripts/inv NAME discussing|discussed`), which status.json
-records as `escalation` and `checking`. `scripts/investigation_states.py` holds
-what each does and what each of the states `discussing`, `discussed`,
-`adopting`, `adopted` and `ended` means (docs/specs/agent-texts.md): a Spec in
-which a review finds nothing is adopted by itself, by the review's end or by
-`discussed`, and the opening of the lane follows.
-`bare` runs one review of the current Spec in a fresh session, outside the
-checkout, which reads the Spec, the adopted Specs, the drafts of the other
-investigations and the web, with the checklist, and
-no code (docs/specs/bare-specs.md). It appends to `bare-history.json` a
-completed review's findings, `checked` list and a hash over its prompt and
-files, records the result as a message for the agent and publishes the report. What a review is given is
-gathered by scripts/investigation_review.py; the review text, answer form and
-runtime calls are in harness/barecheck/scripts/bare.py. `watch`,
-`opened` and `item`, which the Supervisor runs, send the agent its messages
+An investigation is in one of four states, `discussing`, `adopting`, `adopted`
+and `ended`, which `scripts/investigation_states.py` holds with what each
+means (docs/specs/review-rethink.md). The agent runs no command to change
+them. On the owner's `/inv discussed` the agent reads its whole Spec, checks it
+and tells the owner what it found; the owner's `/inv adopt` starts the
+adoption, through `tool`, unless something holds it back. In `adopted` the
+kept agent runs `discussing` (`scripts/inv NAME discussing`) to mark a turn
+that ends with a question to the owner about a lane item. `watch`, `opened`
+and `item`, which the Supervisor runs, send the agent its messages
 (docs/specs/notice-route.md).
 
 An adoption merges nothing here: the Supervisor makes branch `investigate/NAME`
@@ -63,28 +56,20 @@ steps `merge-step` and `lane-send` (scripts/investigation_tools.py,
 docs/specs/inv-toolkit.md).
 
 `tell --name NAME --text TEXT` delivers TEXT, prefixed `[main session] `, to
-the investigation's agent, and `report --name NAME` prints the newest review
-summary published for it, or says none is published yet; both use the ledger
-in `_dev/explore/NAME/status.json`.
+the investigation's agent, using the ledger in `_dev/explore/NAME/status.json`.
 """
 from __future__ import annotations
 
 import argparse
 from contextlib import contextmanager
-import hashlib
 from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
-import tempfile
-import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "harness/barecheck/scripts"))
-import bare as barecheck  # noqa: E402
 import investigation_lock  # noqa: E402
 import records  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "harness/workers/scripts"))
@@ -104,22 +89,7 @@ Before you raise something with the owner, find out what bears on it, locally an
 
 When the owner decides on later work, also while the lane is open, run `{do} follow-up --text TEXT` at once.
 
-A review of the Spec, or its adoption, starts only on the owner's `/inv discussed` or `/inv auto` in this tab, except that a `discussed` allowance the landing of a linked Spec gave lets you run `{do} discussed` once by yourself, as the message of the landing says, and you run `{do} tool WORDS` only for the owner's line that begins with `/inv` or `$inv`, WORDS being the words typed after `inv`, never on your own judgment; this holds also when the text of the skill `inv` is no longer in your context."""
-REPORT = """# investigation {name}
-
-- Spec: {spec}
-- Bare check: {state}, {summary}, at {at}.
-"""
-
-BARE_ATTEMPTS = 3
-# Each `claude` call of a bare check gets the whole of it (owner, 2026-11-13).
-BARE_TIMEOUT = 1800
-
-# One line per Claude check's working directory; harness/farm/row_material.py reads it.
-BARE_CLONES = "bare-clones.txt"
-BARE_CODEX_SCRATCH = "bare-codex-scratch.txt"
-
-
+The owner's `/inv discussed` in this tab has you read your whole Spec and check it, and tell the owner what you found; the owner's `/inv adopt` starts the adoption. You run no command to start a check or an adoption yourself, and you run `{do} tool WORDS` only for the owner's line that begins with `/inv` or `$inv`, WORDS being the words typed after `inv`, never on your own judgment; this holds also when the text of the skill `inv` is no longer in your context."""
 class Refused(ValueError):
     pass
 
@@ -175,7 +145,7 @@ def spec_constraints(older=False):
 
 
 def render_spec(text, root, path, older=False):
-    """Prepare the Spec as review and admission read it, with `## Constraints`
+    """Prepare the Spec as the adoption and admission read it, with `## Constraints`
     of `spec_constraints` in place of its own; `older` is for an investigation
     that has a worktree of its own."""
     from todo_v3 import header_positions, relativize_own_home
@@ -187,7 +157,7 @@ def render_spec(text, root, path, older=False):
                          input=text.encode("utf-8")).stdout.decode().strip()
         text = git_bytes(root, "cat-file", "blob", blob).stdout.decode("utf-8")
 
-    # Apply the commit gate's path rewrite before the bare check reads the Spec.
+    # Apply the commit gate's path rewrite before the adoption reads the Spec.
     text = relativize_own_home(text, root)
     constraints = spec_constraints(older)
     headers = header_positions(text)
@@ -530,9 +500,9 @@ def launch(root, name, idea_row, understanding, failures, choice, session, paren
     ledger, report = directory / "herdr/ledger.json", directory / "report.md"
     relative = draft.relative_to(root).as_posix()
     import investigation_tools
-    # Started under docs/specs/inv-toolkit.md: reviews are not automatic (item 4).
+    # Started under docs/specs/inv-toolkit.md (item 4), in discussing.
     status = {"state": "running", "spec": f"docs/specs/{name}.md", "draft": relative, "started_at": now(),
-              "idea_row": idea_row, "row_state": row_state, **choice, **session, "agent_state": "escalation",
+              "idea_row": idea_row, "row_state": row_state, **choice, **session, "agent_state": "discussing",
               investigation_tools.RECORD: investigation_tools.fresh()}
     if parent is not None:
         status["spin_off"] = {"from": parent, "words": words}
@@ -617,7 +587,7 @@ def spin_off(args, root):
     free_name(root, name)
     # The owner's `/inv split NEW` in NAME's tab (docs/specs/inv-toolkit.md item 5).
     import investigation_tools
-    with accepting_bare(run_path(root, parent)):
+    with accepting(run_path(root, parent)):
         held = read_json(run_path(root, parent) / "status.json")
         investigation_tools.gate(parent, held, "split", name)
         if investigation_tools.take(held, "split", name):
@@ -653,7 +623,8 @@ def spin_off(args, root):
 
 
 @contextmanager
-def accepting_bare(directory):
+def accepting(directory):
+    """The investigation's lock, refused while its removal holds it."""
     ending = directory / investigation_lock.ENDING
     refusal = f"investigation {directory.name} is ending; a new one starts with the owner's /investigate"
     # Refuse starts while tab closure holds the directory lock.
@@ -663,101 +634,6 @@ def accepting_bare(directory):
         if ending.exists():
             raise InvestigationEnding(refusal)
         yield
-
-
-@contextmanager
-def codex_review_directory(directory):
-    """Register the external scratch before starting the review."""
-    parent = Path(tempfile.gettempdir()).resolve()
-    if any((ancestor / ".git").exists() for ancestor in (parent, *parent.parents)):
-        # Codex discovers checkout skills even with project instructions disabled.
-        parent = Path("/tmp").resolve()
-    path = parent / f"investigate-bare-{uuid.uuid4().hex}"
-    with accepting_bare(directory):
-        with (directory / BARE_CODEX_SCRATCH).open("a", encoding="utf-8") as scratch:
-            scratch.write(f"{path}\n")
-        path.mkdir(mode=0o700)
-    try:
-        yield path
-    finally:
-        shutil.rmtree(path)
-
-
-def bare_check(directory, spec, content):
-    """Review this Spec with the review text and checklist of bare.py,
-    beside the adopted Specs and the drafts, on the `bare` choice read when the
-    check starts. Every attempt that gets as far as the reviewer gives it the
-    same prompt and files; the record of a completed review holds their hash."""
-    try:
-        choice = providers.committed_choice("bare", ROOT)
-        providers.require_offered("bare", choice)
-    except providers.ChoiceRefused as exc:
-        # Refused before anything starts, with the reason named.
-        return {"state": "failed", "failed": [str(exc)], "attempts": 0}, []
-    entry = providers.get(choice["provider"])
-    with accepting_bare(directory):
-        # row_material.py reads whose process group this check is while it runs.
-        status = read_json(directory / "status.json")
-        write_json(directory / "status.json", {**status, "bare_provider": entry.name})
-    for stale in ["bare-brief.md", "bare-findings.json", *(f"bare-{n}.json" for n in range(1, BARE_ATTEMPTS + 1))]:
-        (directory / stale).unlink(missing_ok=True)
-    import investigation_review
-    given = None
-    failed = []
-    for attempt in range(1, BARE_ATTEMPTS + 1):
-        try:
-            if given is None:
-                # Gathered once: every later attempt is given the same.
-                given = investigation_review.given(directory, spec, content)
-                (directory / "bare-brief.md").write_text(given.prompt, encoding="utf-8")
-            # The review starts outside the checkout on both runtimes, so
-            # repository skills and git status cannot enter its context.
-            with codex_review_directory(directory) as temporary:
-                work = Path(temporary) / entry.name
-                work.mkdir()
-                # Claude Code keeps a project directory and a temporary tree
-                # named after this working directory after it is gone; this
-                # record ties them to the investigation, and so to its row
-                # (docs/specs/work-placement.md item 2).
-                if entry.keeps_project_dir:
-                    with open(directory / BARE_CLONES, "a", encoding="utf-8") as clones:
-                        clones.write(str(work.resolve()) + "\n")
-                barecheck.write_specs(work, given.files)
-                answer = barecheck.check_investigation(work, given.prompt, BARE_TIMEOUT, choice=choice)
-                findings = answer["findings"]
-                write_json(directory / f"bare-{attempt}.json", answer)
-                write_json(directory / "bare-findings.json", findings)
-                return {"state": "completed", "findings": len(findings), "attempts": attempt,
-                        "choice": choice, "checked": answer["checked"], "given_sha256": given.sha256}, findings
-        except InvestigationEnding:
-            raise
-        except Exception as exc:
-            failed.append(f"attempt {attempt}: {exc}")
-    return {"state": "failed", "failed": failed, "attempts": BARE_ATTEMPTS, "choice": choice}, []
-
-
-def adoption_refusal(directory, status, name, content):
-    """Why the investigation's reviews do not allow the adoption of this text,
-    or None: a review runs, or the text is not clean."""
-    import investigation_states as states
-    if bare_running(status) and status.get("agent_state") != "adopting":
-        return f"a review of investigation {name!r} is running; adopt after it ends"
-    why = states.not_clean(directory, status, content)
-    return f"investigation {name!r}: {why}" if why else None
-
-
-def state(args, root):
-    """The agent's or a main session's `state` command."""
-    import investigation_states
-    return investigation_states.state(args, root)
-
-
-def bare_running(status):
-    group = status.get("bare_group")
-    # The detached group can outlive its launcher, including while the report
-    # is published after the review result has been written.
-    return ((group and alive(-group))
-            or (status.get("state") == "checking" and alive(status.get("bare_pid"))))
 
 
 def alive(pid):
@@ -771,78 +647,6 @@ def alive(pid):
     except PermissionError:
         return True
     return True
-
-
-def publish_report_for(directory, root, name, status, findings):
-    herdr = status["herdr"]
-    record = status["bare"]
-    report = Path(herdr["report"])
-    Path(f"{report}.tmp").write_text(REPORT.replace("{name}", name).replace("{spec}", status["spec"])
-                                     .replace("{state}", record["state"])
-                                     .replace("{summary}", f"{len(findings)} findings")
-                                     .replace("{at}", now()), encoding="utf-8")
-    # publish_report.py prints nothing; its exit code is the result.
-    subprocess.run([sys.executable, str(HERDR_OPS / "publish_report.py"), "--report", str(report),
-                    "--attempt-id", herdr["attempt_id"]], cwd=root, stdin=subprocess.DEVNULL,
-                   capture_output=True, check=True)
-
-
-def bare(args, root):
-    """One review of the current Spec, started by `state`; its end puts the
-    investigation in escalation (scripts/investigation_states.py). It sends the
-    agent nothing: the Supervisor's watcher does."""
-    import investigation_states as states
-    directory = run_path(root, args.name)
-    # When the review starts, which the history keeps: a linked Spec that lands
-    # first and has landed after it is not read by it (docs/specs/precondition-gate.md item 5).
-    started = now()
-    with accepting_bare(directory):
-        status = read_json(directory / "status.json")
-        pid = os.getpid()
-        if status.get("bare_pid") != pid:
-            if bare_running(status):
-                raise Refused(f"bare check of {args.name} is already running")
-            # Run by hand: refused in discussing as `discussed` is, and it uses
-            # the same allowance (docs/specs/inv-toolkit.md item 5).
-            import investigation_tools as tools
-            if states.current(root, args.name, status) == "escalation":
-                tools.gate_discussed(args.name, status)
-                tools.use_discussed(status)
-            # `state` has asked for no watcher to send the result.
-            states.hand_over_watch(root, args.name)
-            if os.getpgrp() == pid:
-                # A detached child can start even if `state` was interrupted
-                # before recording the new process group.
-                status["bare_group"] = pid
-            else:
-                status.pop("bare_group", None)
-            status.update(state="checking", bare_pid=pid)
-            write_json(directory / "status.json", status)
-    content = states.review_text(root, args.name, status)
-    record, findings = bare_check(directory, status["spec"], content)
-    record["spec_sha256"] = hashlib.sha256(content).hexdigest()
-    checked = record.pop("checked", [])
-    # What the history keeps for the next review and `checking`, not the status.
-    compared = {key: record.pop(key) for key in ("given_sha256",) if key in record}
-    if record["state"] == "completed":
-        # Keep an archive of delivered findings outside the review input; its
-        # entries are also what tells which text a completed review read.
-        history_path = directory / "bare-history.json"
-        history = read_json(history_path) if history_path.exists() else []
-        write_json(history_path, [*history, {"run": len(history) + 1, "findings": findings, "checked": checked,
-                                             "spec_sha256": record["spec_sha256"], "started_at": started,
-                                             **compared}])
-    if "herdr" in status:
-        states.after_review(root, directory, args.name, record, findings)
-        status = read_json(directory / "status.json")
-        publish_report_for(directory, root, args.name, status, findings)
-    else:
-        with investigation_lock.locked(directory):
-            status = read_json(directory / "status.json")
-            status["bare"] = record
-            status["state"] = "completed" if record["state"] == "completed" else "idle"
-            write_json(directory / "status.json", status)
-    return {"bare": status["bare"], "findings": findings}
 
 
 def tell(args, root):
@@ -868,29 +672,35 @@ def tell(args, root):
     return {"name": args.name, "delivered": True}
 
 
-def report(args, root):
-    """The newest summary `bare` published after a check, read from the
-    published file; no workers script runs, so nothing waits or is sealed."""
-    status = read_json(run_path(root, args.name) / "status.json")
-    path = (status.get("herdr") or {}).get("report")
-    if not path or not Path(path).is_file():
-        return {"name": args.name, "report": None, "note": "no bare-check summary is published yet"}
-    return {"name": args.name, "report": Path(path).read_text(encoding="utf-8")}
-
-
 def tool(args, root):
     """`inv NAME tool WORDS`: ask the Supervisor on its socket, which answers
-    only the agent's session (docs/specs/inv-toolkit.md item 2)."""
+    only the agent's session (docs/specs/inv-toolkit.md item 2). The owner's
+    `/inv adopt`, once answered so, starts the adoption here or is held back
+    (`adopt` of scripts/investigation_states.py, docs/specs/review-rethink.md
+    item 3)."""
     sys.path.insert(0, str(ROOT))
     from harness.supervisor import supervisor
+    name = component(args.name)
     words = " ".join(args.words).split()
-    message = {"op": "inv_tool", "repository": str(root), "investigation": component(args.name), "words": words}
+    message = {"op": "inv_tool", "repository": str(root), "investigation": name, "words": words}
     try:
-        return supervisor.rpc(message, timeout=120)
+        answer = supervisor.rpc(message, timeout=120)
     except supervisor.Refused as error:
         raise Refused(f"the Supervisor refused: {error}") from error
     except (OSError, ValueError) as error:
         raise Refused(f"the Supervisor does not answer ({error}), and nothing is recorded") from error
+    if answer.get("adopt") and not answer.get("refused"):
+        import investigation_states as states
+        result = states.adopt(root, name)
+        if result.get("held"):
+            return {"text": states.held_text(name, result["held"]), "refused": True}
+        return {"text": answer["text"].rstrip("\n") + "\n\n" + ADOPTION_STARTED, "refused": False}
+    return answer
+
+
+ADOPTION_STARTED = ("The adoption has started: the Supervisor lands the Spec's narrow-path items on main, admits the "
+                    "Spec and opens its lane. That the lane is open, or why the adoption was refused, comes to you as "
+                    "a message.")
 
 
 def lane_agent():
@@ -926,15 +736,9 @@ def main(argv=None):
     p.add_argument("--repository", metavar="ROOT")
     command("links")
     command("tell").add_argument("--text", required=True)
-    command("report")
-    p = command("state")
-    # `discussing` and `discussed` name the states status.json records as
-    # `escalation` and `checking`, which are still taken (docs/specs/agent-texts.md item 3).
-    p.add_argument("state", choices=("discussing", "discussed", "escalation", "checking", "approved", "stopped",
-                                     "settled"))
-    # Taken, so that the refusal of `approved` can say what holds now.
-    p.add_argument("--words", metavar="TEXT", help=argparse.SUPPRESS)
-    p.add_argument("--summary", metavar="TEXT")
+    # The kept agent's mark of a turn that ends with a question to the owner
+    # about a lane item, taken only in adopted (docs/specs/review-rethink.md item 5).
+    command("discussing")
     p = command("follow-up")
     group = p.add_mutually_exclusive_group(required=True)
     group.add_argument("--text", metavar="TEXT")
@@ -944,7 +748,6 @@ def main(argv=None):
     p.add_argument("--words", metavar="TEXT", required=True)
     command("accept").add_argument("--words", metavar="TEXT", required=True)
     command("lane-tests")
-    command("bare")
     # The owner's tools (docs/specs/inv-toolkit.md).
     command("tool").add_argument("words", nargs=argparse.REMAINDER)
     command("merge").add_argument("--with", dest="other", metavar="OTHER", required=True)
@@ -964,8 +767,8 @@ def main(argv=None):
         p.add_argument("--id", required=True)
     args = parser.parse_args(argv)
     try:
-        # The investigation's records live in the main checkout, which `state`
-        # and `bare` find from any worktree of the repository too.
+        # The investigation's records live in the main checkout, which every
+        # mode finds from any worktree of the repository too.
         root = records.main_checkout(Path.cwd().resolve()).resolve()
         failed = False
         if args.mode == "start":
@@ -975,16 +778,11 @@ def main(argv=None):
         elif args.mode in ("link", "links"):
             import investigation_links
             result = getattr(investigation_links, args.mode)(args, root)
-        elif args.mode == "state":
-            result = state(args, root)
         elif args.mode == "tell":
             result = tell(args, root)
-        elif args.mode == "report":
-            result = report(args, root)
-        elif args.mode in ("follow-up", "watch"):
+        elif args.mode in ("follow-up", "watch", "discussing"):
             import investigation_states
-            result = (investigation_states.follow_up if args.mode == "follow-up"
-                      else investigation_states.watch)(args, root)
+            result = getattr(investigation_states, args.mode.replace("-", "_"))(args, root)
         elif args.mode == "tool":
             answer = tool(args, root)
             print(answer["text"])
@@ -996,13 +794,9 @@ def main(argv=None):
         elif args.mode in ("send", "lane-send"):
             import investigation_send
             result = (investigation_send.send if args.mode == "send" else investigation_send.lane_send)(args, root)
-        elif args.mode in ("amend", "accept", "lane-tests", "run-tests", "opened", "item"):
-            result = getattr(lane_agent(), args.mode.replace("-", "_"))(args, root)
         else:
-            result = bare(args, root)
-            failed = result["bare"]["state"] == "failed"
-        import investigation_states
-        print(json.dumps(investigation_states.shown(result), ensure_ascii=False))
+            result = getattr(lane_agent(), args.mode.replace("-", "_"))(args, root)
+        print(json.dumps(result, ensure_ascii=False))
         return int(failed)
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
         print(f"ERROR investigation refused: {exc}", file=sys.stderr)

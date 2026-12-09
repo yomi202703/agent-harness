@@ -1659,7 +1659,7 @@ def standing(root: Path, identity: str, held: ExitStack | None = None, gone=()):
     lane = lanes_by_row(root).get(identity)
     if not found and not lane:
         state = IDEA
-    elif not lane and all(each in ("escalation", "checking") for _, _, each in found):
+    elif not lane and all(each == "discussing" for _, _, each in found):
         state = "investigated"
     else:
         state = "held"
@@ -2198,7 +2198,7 @@ def split(root: Path, identity: str, *, parts=None, merged: bool = False, rest: 
 
 def idea(root: Path, summary: str):
     """Record an idea row holding the session's summary of a topic; no Spec,
-    never ready. An investigation of it is adopted by itself once a review finds nothing.
+    never ready. An investigation of it is adopted on the owner's `/inv adopt`.
 
     Like an admission, it is committed on the branch the checkout names (the
     session's own branch, or the one `record_checkout` makes)."""
@@ -2334,25 +2334,6 @@ def land_row(root: Path, tree: Path, kind: str = "idea") -> dict:
     return land_records.land_quietly(tree)
 
 
-def require_completed_review(root: Path, name: str | None, content: str):
-    """Refuse a new Spec unless the last completed review of its investigation
-    read this text and found nothing (docs/specs/spec-form.md item 11)."""
-    from investigate import adoption_refusal, run_path
-    if not name:
-        raise V3Error("a new Spec requires --investigation NAME")
-    try:
-        # An investigation runs in the main checkout, whichever checkout admits it.
-        directory = run_path(records.main_checkout(root), name)
-        status = json.loads((directory / "status.json").read_text(encoding="utf-8"))
-        if not isinstance(status, dict):
-            raise ValueError("status.json holds no object")
-        refusal = adoption_refusal(directory, status, name, content.encode("utf-8"))
-    except (OSError, ValueError, RuntimeError) as exc:
-        raise V3Error(f"investigation {name!r} is unavailable: {exc}") from exc
-    if refusal:
-        raise V3Error(refusal)
-
-
 def started_in_a_worktree(root: Path, name: str | None) -> bool:
     """Whether the investigation has a worktree of its own from its start, so
     its Spec takes the older Constraints."""
@@ -2421,25 +2402,20 @@ def scan_admission(root: Path, spec_text: str, *own: str):
         raise V3Error(f"the leak scan of the Spec or of the adoption's text failed: {error}") from error
 
 
-def review_basis(root: Path, investigation: str | None) -> str:
-    """What an admission of a new Spec rests on (docs/specs/auto-adopt.md item
-    3): the investigation, and the number its `bare-history.json` gives the last
-    completed review, the one that found nothing."""
-    from investigate import run_path
-    try:
-        history = json.loads((run_path(records.main_checkout(root), investigation)
-                              / "bare-history.json").read_text(encoding="utf-8"))
-        number = history[-1]["run"]
-    except (OSError, ValueError, KeyError, IndexError, TypeError, RuntimeError) as error:
-        raise V3Error(f"investigation {investigation!r} has no completed review to rest on: {error}") from error
-    return f"investigation {investigation}, review {number} found nothing"
+def adoption_basis(investigation: str | None) -> str:
+    """What an admission of a new Spec rests on (docs/specs/review-rethink.md
+    item 4): the investigation, and the owner's `/inv adopt` that started its
+    adoption."""
+    if not investigation:
+        raise V3Error("a new Spec requires --investigation NAME")
+    return f"investigation {investigation}, adopted on the owner's /inv adopt"
 
 
 def admit(root: Path, path: str, *, why: str, model="UNKNOWN", investigation=None, idea_row=None):
     """Register an adopted Spec or readmit its existing row.
 
-    A new Spec is admitted only for an investigation whose last completed review
-    read this text and found nothing; the decision unit rests on that review.
+    A new Spec is admitted only for an investigation; the decision unit rests on
+    the investigation and the owner's `/inv adopt` that started its adoption.
 
     With idea_row, the adopted Spec goes to that idea row, which becomes open
     in place, so adopting an idea makes no second row (section 3.7)."""
@@ -2468,7 +2444,7 @@ def admit(root: Path, path: str, *, why: str, model="UNKNOWN", investigation=Non
         breaks = spec_form_breaks(prepared, Path(path).stem)
         if breaks:
             raise V3Error(f"{path} breaks the Spec form: " + " and ".join(breaks))
-        require_completed_review(root, investigation, prepared)
+        adoption_basis(investigation)
     # A readmission whose Spec changed since its last admission is a corrected
     # hand-off: it closes the lane that holds the row (section 5.4).
     revised = False
@@ -2556,8 +2532,7 @@ def admit_rows(root: Path, path: str, spec: Spec, original: str, prepared: str, 
             admitting = caller_identity()
         except (OSError, ValueError) as error:
             raise V3Error(f"cannot establish admitting session: {error}") from error
-        require_completed_review(root, investigation, prepared)
-        basis = review_basis(root, investigation)
+        basis = adoption_basis(investigation)
         idea = None
         if idea_row is not None:
             idea = next((r for r in rows if r["id"] == idea_row), None)

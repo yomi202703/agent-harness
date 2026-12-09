@@ -222,7 +222,7 @@ def standing(root: Path, config: dict, branch: str) -> tuple[bool, str]:
 
 
 def items_of(root: Path, name: str, status: dict) -> list[dict]:
-    text = S.review_text(root, name, status).decode("utf-8")
+    text = S.prepared_text(root, name, status).decode("utf-8")
     try:
         return V.narrow_path(text)
     except V.V3Error as exc:

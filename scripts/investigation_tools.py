@@ -1,4 +1,5 @@
-"""The owner's tools for an investigate agent (docs/specs/inv-toolkit.md).
+"""The owner's tools for an investigate agent (docs/specs/inv-toolkit.md,
+docs/specs/review-rethink.md items 2 and 3).
 
 The owner types `/inv TOOL` (`$inv TOOL` in Codex) in the agent's tab; the
 skill `inv` has the agent run `scripts/inv NAME tool WORDS`, which asks the
@@ -8,11 +9,17 @@ investigation's lock what the tool allows, and prints the tool's text. That
 WORDS are what the owner typed is stated by the skill and the role, and not
 checked: nothing here reads a conversation record or a prompt's text.
 
-`status.json` records, under RECORD, whether reviews are automatic, the
-allowances not yet used (`discussed`; `split` with its NEW; `merge` with its
-OTHER; `send` with its TARGET) and whether `narrow` was typed. An
-investigation started before this work records nothing of it; no gate
-applies to it and the tool records nothing in it (item 4).
+`/inv discussed` prints the check of the Spec (`check_text`) and changes
+nothing. `/inv adopt` keeps nothing either: once the Supervisor has answered
+it, `investigate.py tool` starts the adoption or tells why it is held back.
+
+`status.json` records, under RECORD, the allowances not yet used (`split` with
+its NEW; `merge` with its OTHER; `send` with its TARGET) and whether `narrow`
+was typed. What an investigation started before docs/specs/review-rethink.md
+recorded of `auto` and of `discussed` allowances holds nothing back and starts
+nothing (its item 8). An investigation started before docs/specs/inv-toolkit.md
+records nothing of it; no gate applies to it, the tool records nothing in it,
+and only `discussed` and `adopt` are taken for it (item 4).
 """
 from __future__ import annotations
 
@@ -22,14 +29,14 @@ from pathlib import Path
 import investigate as I
 
 RECORD = "inv"
-TOOLS = ("auto", "manual", "discussed", "split", "merge", "send", "narrow")
-# Taken until the investigation ends; the others only in discussing and discussed.
+TOOLS = ("discussed", "adopt", "split", "merge", "send", "narrow")
+# Taken until the investigation ends; the others only in discussing.
 UNTIL_ENDED = ("send", "split")
+# Taken for an investigation started before docs/specs/inv-toolkit.md too.
+UNRECORDED = ("discussed", "adopt")
 WHAT = {
-    "auto": "reviews are automatic: the agent runs `discussed` by itself once nothing is left to raise",
-    "manual": "reviews are no longer automatic: a review starts only on the owner's word, or on a `discussed` "
-              "allowance the landing of a linked Spec gave, which the agent uses once by itself",
-    "discussed": "one review of the Spec, or its adoption, is allowed",
+    "discussed": "the agent reads its whole Spec, checks it and tells you what it found; nothing changes",
+    "adopt": "the adoption of the Spec starts, unless something holds it back, which the agent is told",
     "split NEW": "one part of this investigation is split off into investigation NEW",
     "merge OTHER": "investigation OTHER is merged into this one",
     "send TARGET": "one message goes to TARGET: `main`, `lane LANE` or another investigation's name",
@@ -44,18 +51,14 @@ class Refused(I.Refused):
 
 
 def fresh() -> dict:
-    """The record of an investigation started under this work: reviews not
-    automatic, no allowance, `narrow` not typed."""
-    return {"auto": False, "allowances": [], "narrow": False}
+    """The record of an investigation started under this work: no allowance,
+    `narrow` not typed."""
+    return {"allowances": [], "narrow": False}
 
 
 def under(status: dict) -> bool:
     """Whether the investigation was started under this work."""
     return isinstance(status.get(RECORD), dict)
-
-
-def automatic(status: dict) -> bool:
-    return under(status) and bool(status[RECORD].get("auto"))
 
 
 def narrow(status: dict) -> bool:
@@ -104,24 +107,25 @@ def do(name: str) -> str:
     return investigation_states.do(name)
 
 
-def auto_text(name: str) -> str:
-    return (f"Reviews are automatic now. Run `{do(name)} discussed` by yourself when, rereading the whole Spec, you "
-            "find nothing left to raise and no question to the owner is open, also after you have dealt with each "
-            "review's findings. This holds until the Spec is adopted or the owner types `/inv manual`.")
-
-
-MANUAL_NOW = ("Reviews are not automatic now: a review, or the adoption, starts only on the owner's `/inv discussed` "
-              "or `/inv auto` in this tab; do not run `discussed` by yourself, except once on a `discussed` allowance "
-              "the landing of a linked Spec gave, as the message of the landing says.")
-
-
-def standing(name: str, status: dict) -> str:
-    """Whether reviews are automatic now, with the `auto` text when they are;
-    an investigation started before this work goes on as before (item 4)."""
-    if not under(status):
-        return (f"Investigation {name} was started before `/inv` and records nothing of it: you run `{do(name)} "
-                "discussed` as before.")
-    return auto_text(name) if automatic(status) else MANUAL_NOW
+def check_text(name: str, spec: str) -> str:
+    """What the owner's `/inv discussed` prints to the agent: the check of the
+    Spec, the part "Investigation review" of the review's text and its
+    checklist cut, with a first and a last sentence added
+    (docs/specs/review-rethink.md item 2). SPEC is the Spec's path."""
+    return (f"Before anything else, read the whole of your own Spec, {spec}, from its first line to its last, in as "
+            "many reads as that takes, not a search of it; the other Specs of the same system are the adopted Specs "
+            f"under docs/specs/ and the Specs of the investigations `{do(name)} links` names, of this repository or "
+            "another. List, search and read them.\n\n"
+            "Use the web to find what current official documentation and other outside sources say about the "
+            "tools, services and practices the Spec relies on.\n\n"
+            "A finding answers a question under Questions with yes. Nothing else is a finding: a gap, an ambiguity or "
+            "a disagreement within the current Spec is not one.\n\n"
+            "Questions\n\n"
+            "- Conflict: Does the work, built as written, break something of substance that the work of an adopted "
+            "Spec does, which the current Spec does not set out to change?\n"
+            "- Outside: Does current official documentation or another outside source show a concern about, or an "
+            "improvement to, what the Spec relies on or sets out?\n\n"
+            "Tell the owner what you found, also when you found nothing, and stop.")
 
 
 def listing() -> str:
@@ -141,15 +145,12 @@ def narrow_text(name: str) -> str:
             f"directory, _dev/explore/{name}/, and its path is given relative to the top of the main checkout.")
 
 
-def tool_text(name: str, tool: str, value: str | None) -> str:
+def tool_text(name: str, tool: str, value: str | None, status: dict | None = None) -> str:
     command = do(name)
-    if tool == "auto":
-        return auto_text(name)
-    if tool == "manual":
-        return "The owner's `/inv manual` ends automatic reviews."
     if tool == "discussed":
-        return (f"The owner's `/inv discussed` allows one review of the Spec, or its adoption. Run `{command} "
-                "discussed` now.")
+        return check_text(name, spec_shown(name, status or {}))
+    if tool == "adopt":
+        return "The owner's `/inv adopt` starts the adoption of the Spec."
     if tool == "split":
         return (f"The owner's `/inv split {value}` allows one `spin-off` into investigation {value}. Write your "
                 f"understanding of the part split off to a file in _dev/explore/{name}/: the owner's words on it and "
@@ -172,13 +173,17 @@ def tool_text(name: str, tool: str, value: str | None) -> str:
     return narrow_text(name)
 
 
-def answered(name: str, status: dict, text: str, refused: bool = False) -> dict:
-    """Every answer, a refusal included, says whether reviews are automatic now
-    and, when they are, gives the `auto` text again (item 2)."""
-    if not refused and text == auto_text(name):
-        return {"text": text, "refused": False, "automatic": True}
-    return {"text": text.rstrip("\n") + "\n\n" + standing(name, status), "refused": refused,
-            "automatic": automatic(status)}
+def spec_shown(name: str, status: dict) -> str:
+    """The path of the investigation's Spec as it stands, as the agent reads it:
+    its draft, or for one started before drafts, the Spec in its worktree."""
+    if status.get("draft"):
+        return status["draft"]
+    worktree = status.get("worktree")
+    return f"{worktree}/docs/specs/{name}.md" if worktree else f"docs/specs/{name}.md"
+
+
+def answered(text: str, refused: bool = False, **fields) -> dict:
+    return {"text": text, "refused": refused, **fields}
 
 
 # ---------------------------------------------------------------- the Supervisor's answer
@@ -222,39 +227,39 @@ def valid_target(root: Path, name: str, target: str) -> None:
 
 def answer(root: Path, name: str, words: list[str], caller: str | None, accepts,
            unidentified: str | None = None) -> dict:
-    """The Supervisor's answer to `inv NAME tool WORDS`: {text, refused}.
-    `caller` is the asking session's key, None with `unidentified` when it could
-    not be told; `accepts(agent, caller)` says whether CALLER is the agent's
-    session AGENT, in whatever process holds it or one its process moved to."""
+    """The Supervisor's answer to `inv NAME tool WORDS`: {text, refused}, and
+    `adopt` for the owner's `/inv adopt`, which `investigate.py tool` then
+    carries out. `caller` is the asking session's key, None with `unidentified`
+    when it could not be told; `accepts(agent, caller)` says whether CALLER is
+    the agent's session AGENT, in whatever process holds it or one its process
+    moved to."""
     import investigation_states as states
     name = I.component(name)
     directory = I.run_path(root, name)
     if not (directory / "status.json").is_file():
-        return {"text": f"no investigation {name!r} is open here", "refused": True}
-    with I.accepting_bare(directory):
+        return answered(f"no investigation {name!r} is open here", True)
+    with I.accepting(directory):
         status = I.read_json(directory / "status.json")
         agent = agent_session(status)
         if caller is None or agent is None or not accepts(agent, caller):
             why = ("the asking session cannot be told" + (f" ({unidentified})" if unidentified else "")
                    if caller is None else f"the agent's session of investigation {name} is not recorded yet"
                    if agent is None else f"{caller} is not the agent's session of investigation {name}")
-            return answered(name, status, f"Refused: {why}. Only the investigation's agent is answered, for the "
-                                          "owner's `/inv` line in its tab.", True)
-        if not under(status):
-            return answered(name, status, f"Refused: investigation {name} was started before `/inv`, so `/inv` "
-                                          "records nothing for it.", True)
+            return answered(f"Refused: {why}. Only the investigation's agent is answered, for the owner's `/inv` line "
+                            "in its tab.", True)
         tool, rest = (words[0], list(words[1:])) if words else (None, [])
+        if not under(status) and tool not in UNRECORDED:
+            return answered(f"Refused: investigation {name} was started before `/inv`, so `/inv` records nothing for "
+                            f"it and takes only {' and '.join(f'`/inv {each}`' for each in UNRECORDED)}.", True)
         if tool is None:
-            return answered(name, status, listing())
+            return answered(listing())
         if tool not in TOOLS:
-            return answered(name, status, f"Refused: `{tool}` is no tool.\n\n{listing()}", True)
+            return answered(f"Refused: `{tool}` is no tool.\n\n{listing()}", True)
         now = states.current(root, name, status)
-        allowed = ("escalation", "checking", "adopting", "adopted") if tool in UNTIL_ENDED else ("escalation",
-                                                                                                 "checking")
+        allowed = ("discussing", "adopting", "adopted") if tool in UNTIL_ENDED else ("discussing",)
         if now not in allowed:
-            when = "until the investigation ends" if tool in UNTIL_ENDED else "only in discussing and discussed"
-            return answered(name, status, f"Refused: `/inv {tool}` is taken {when}, and investigation {name} is "
-                                          f"{states.SHOWN.get(now, now)}.", True)
+            when = "until the investigation ends" if tool in UNTIL_ENDED else "only in discussing"
+            return answered(f"Refused: `/inv {tool}` is taken {when}, and investigation {name} is {now}.", True)
         value = None
         try:
             if tool in KEYS:
@@ -271,18 +276,16 @@ def answer(root: Path, name: str, words: list[str], caller: str | None, accepts,
             elif rest:
                 raise Refused(f"`/inv {tool}` takes no words after it")
         except I.Refused as error:
-            return answered(name, status, f"Refused: {error}.", True)
-        record = status[RECORD]
-        if tool == "auto":
-            record["auto"] = True
-        elif tool == "manual":
-            record["auto"] = False
-        elif tool == "narrow":
-            record["narrow"] = True
+            return answered(f"Refused: {error}.", True)
+        if tool in UNRECORDED:
+            # Neither changes anything here (docs/specs/review-rethink.md items 2 and 3).
+            return answered(tool_text(name, tool, value, status), **({"adopt": True} if tool == "adopt" else {}))
+        if tool == "narrow":
+            status[RECORD]["narrow"] = True
         else:
             add(status, tool, value)
         I.write_json(directory / "status.json", status)
-        return answered(name, status, tool_text(name, tool, value))
+        return answered(tool_text(name, tool, value, status))
 
 
 # ---------------------------------------------------------------- the gates
@@ -292,41 +295,9 @@ def owner_line(tool: str, value: str | None = None) -> str:
     return f"`/inv {tool}{' ' + value if value else ''}`"
 
 
-def discussed_refusal(name: str) -> str:
-    return (f"`discussed` is refused in discussing: reviews of investigation {name} are not automatic and the owner "
-            "has allowed no review. Tell the owner what stands; the owner types `/inv discussed` (one review, or the "
-            "adoption) or `/inv auto` in this tab.")
-
-
-def gate_discussed(name: str, status: dict) -> None:
-    """`state discussed` and `bare` by hand, in discussing (item 5)."""
-    if under(status) and not automatic(status) and not holds(status, "discussed"):
-        raise Refused(discussed_refusal(name))
-
-
-def use_discussed(status: dict) -> None:
-    """A review or the adoption starts: a `discussed` allowance is used up,
-    unless reviews are automatic."""
-    if under(status) and not automatic(status):
-        take(status, "discussed")
-
-
 def gate(name: str, status: dict, kind: str, value: str) -> None:
     """`spin-off`, `merge` and `send` (item 5); the caller uses the allowance up."""
     if under(status) and not holds(status, kind, value):
         tool = "split" if kind == "split" else kind
         raise Refused(f"`{kind}` of {value} is refused, as the owner has not typed {owner_line(tool, value)} in the "
                       f"tab of investigation {name}'s agent or its allowance is used up")
-
-
-def next_step(name: str, status: dict | None, first: str) -> str:
-    """What a text that tells the agent to run `discussed` says (item 6): as
-    today while reviews are automatic, or while the investigation holds a
-    `discussed` allowance (or for an investigation started before this work);
-    otherwise what is to be dealt with first and that the owner's
-    `/inv discussed` then starts the review or the adoption. FIRST is the
-    condition, as `once ...`."""
-    if status is None or not under(status) or automatic(status) or holds(status, "discussed"):
-        return f"Run `{do(name)} discussed` {first}."
-    return (f"{first[0].upper()}{first[1:]}, tell the owner; the owner's `/inv discussed` in this tab starts the review "
-            "or the adoption.")

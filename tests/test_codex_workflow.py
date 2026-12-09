@@ -1,4 +1,3 @@
-import json
 from pathlib import Path
 import sys
 
@@ -8,36 +7,15 @@ sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "harness/workers/scripts")]
 import _common as common
 import _start as start
 import codex_client
-import investigate
 
 
 CHOICE = {"provider": "codex", "model": "gpt-5.6-sol", "effort": "xhigh"}
-ANSWER = {"findings": [], "checked": []}
 
 
-def test_codex_workflow_runs_the_choice_for_a_review_and_the_pane(tmp_path, monkeypatch):
-    owner = tmp_path / "owner-codex"
-    owner.mkdir()
-    (owner / "auth.json").write_text("{}")
-    monkeypatch.setenv("CODEX_HOME", str(owner))
-    commands = []
-
-    def run(argv, **kwargs):
-        commands.append(argv)
-        Path(argv[argv.index("-o") + 1]).write_text('{"findings": [], "checked": []}')
-        events = [{"type": "thread.started", "thread_id": "review-thread"},
-                  {"type": "turn.completed"}]
-        return 0, "\n".join(map(json.dumps, events)), ""
-
-    monkeypatch.setattr(codex_client, "check_version", lambda bin: None)
-    monkeypatch.setattr(codex_client, "_subprocess_runner", run)
-    work = tmp_path / "work"
-    work.mkdir()
-    assert investigate.barecheck.check_investigation(work, "Review this Spec.", 30, choice=CHOICE) == ANSWER
-    assert len(commands) == 1
-    for argv in [*commands, codex_client.tui_args(choice=CHOICE)]:
-        assert argv[argv.index("-m") + 1] == CHOICE["model"]
-        assert {"model_reasoning_effort=xhigh", "service_tier=default"} <= set(argv)
+def test_codex_workflow_runs_the_choice_for_the_pane(tmp_path):
+    argv = codex_client.tui_args(choice=CHOICE)
+    assert argv[argv.index("-m") + 1] == CHOICE["model"]
+    assert {"model_reasoning_effort=xhigh", "service_tier=default"} <= set(argv)
     assert "model_reasoning_effort=medium" in codex_client.exec_argv(
         "ordinary work", access=codex_client.READ_ONLY, cwd=tmp_path)
 
@@ -62,30 +40,3 @@ def test_codex_start_waits_for_herdr_to_leave_blocked(monkeypatch):
     result = start.observe("pane", "codex", "name", "bootstrap", lambda: False)
     assert result["state"] == "confirmed"
     assert now == 20
-
-
-def test_codex_investigation_review_hides_global_instructions(tmp_path, monkeypatch):
-    owner = tmp_path / "owner-codex"
-    owner.mkdir()
-    (owner / "AGENTS.md").write_text("Other repository material.")
-    (owner / "auth.json").write_text("{}")
-    monkeypatch.setenv("CODEX_HOME", str(owner))
-    homes = []
-
-    def review(argv, *, cwd, env, timeout, input):
-        home = Path(env["CODEX_HOME"])
-        assert not (home / "AGENTS.md").exists(), "review discovers global AGENTS.md"
-        assert (home / "auth.json").resolve() == owner / "auth.json"
-        assert "resume" not in argv
-        homes.append(home)
-        Path(argv[argv.index("-o") + 1]).write_text('{"findings": [], "checked": []}')
-        events = [{"type": "thread.started", "thread_id": "bare-thread"}, {"type": "turn.completed"}]
-        return 0, "\n".join(map(json.dumps, events)), ""
-
-    monkeypatch.setattr(codex_client, "check_version", lambda bin: None)
-    monkeypatch.setattr(codex_client, "_subprocess_runner", review)
-    for number in (1, 2):
-        work = tmp_path / f"work-{number}"
-        work.mkdir()
-        assert investigate.barecheck.check_investigation(work, "Review this Spec.", 30, choice=CHOICE) == ANSWER
-    assert len(set(homes)) == 2

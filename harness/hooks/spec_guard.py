@@ -34,6 +34,20 @@ checkout of whichever repository it investigates. In its session the same
 writes are refused onto any path of the main checkout the session started in
 outside `_dev/explore/NAME/`.
 
+A Spec draft has a size limit (docs/specs/review-rethink.md item 10). In the
+same session a write onto its own draft `_dev/explore/NAME/NAME.md` is refused
+when the draft after it would be over 20,480 bytes of UTF-8 and larger than it
+is now; one that leaves it no larger passes, so a draft over the limit can be
+cut but not grown. The draft after the write is computed for Write (its
+content), Edit and MultiEdit (each old_string replaced by its new_string in the
+draft as it is now, every occurrence under replace_all) and Codex's
+`apply_patch`, as a tool or typed as a shell command (the patch's hunks for the
+draft applied to it as Codex 0.174.0 applies them, a file moved onto it
+included). A write onto the draft whose size after it cannot be judged is
+refused: an Edit whose old_string is not in the draft, a patch for it that
+does not parse or match, a draft that cannot be read as UTF-8. An adopted Spec
+and its amendment, in a lane worktree, are no draft and are not judged.
+
 Where it is registered, and how the investigate agent is known there:
   - Claude: for every session, by harness/config/hooks.toml. The agent is known
     by its session id in the ledger entry of `_dev/explore/NAME/herdr/`, and its
@@ -52,13 +66,16 @@ Where it is registered, and how the investigate agent is known there:
 Known gaps, by design: a write from inside any interpreter (`python3 -c`,
 a script file), `git checkout`/`restore`/`apply` of a Spec path, a path built
 from a variable or a command substitution, and `cd` into a path this cannot
-resolve. This matches spellings, as exec-guard does; it is a fence against the
-habit, not against a session determined to get round it.
+resolve. The size of a draft is not judged after a write whose result cannot
+be known before it is made: a shell redirection, `tee`, `sed -i`, a copy, an
+interpreter. This matches spellings, as exec-guard does; it is a fence against
+the habit, not against a session determined to get round it.
 
 Fail direction: OPEN on an unreadable payload or shell syntax it cannot
 tokenize (exec-guard and heredoc-guard already deny an unreadable Bash
 payload; doubling that would report one condition twice), and CLOSED once a
-write onto a main-checkout Spec is positively identified.
+write onto a main-checkout Spec, or onto the draft with a size after it that
+cannot be judged, is positively identified.
 """
 from __future__ import annotations
 
@@ -81,6 +98,16 @@ HEREDOC = re.compile(r"<<(-?)\s*(\\?)(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\3")
 PATCHERS = {"apply_patch", "applypatch"}
 MOVE_TO, UPDATE_FILE = "*** Move to: ", "*** Update File: "
 PATCH_MARKERS = ("*** Add File: ", UPDATE_FILE, "*** Delete File: ", MOVE_TO)
+END_PATCH, END_OF_FILE = "*** End Patch", "*** End of File"
+DRAFT_LIMIT = 20_480  # bytes of UTF-8 (docs/specs/review-rethink.md item 10)
+# The punctuation Codex's apply_patch reads as its ASCII form when a hunk
+# matches no other way.
+PUNCTUATION = str.maketrans({
+    **dict.fromkeys("‐‑‒–—―−", "-"),
+    **dict.fromkeys("‘’‚‛", "'"),
+    **dict.fromkeys("“”„‟", '"'),
+    **dict.fromkeys("            　", " "),
+})
 
 
 def main_checkout(repo: Path = HOOK_REPO) -> Path | None:
@@ -272,9 +299,11 @@ def edited_files(args: list[str]) -> list[str]:
     return files if given else files[1:]
 
 
-def bash_targets(command: str, cwd: str, refused, *, patches: bool = False) -> str | None:
+def bash_targets(command: str, cwd: str, refused, *, patches: bool = False,
+                 seen: list | None = None) -> str | None:
     """The first path this command writes that `refused` names, else None. With
-    `patches`, the shell is Codex's, where `apply_patch` is a command too."""
+    `patches`, the shell is Codex's, where `apply_patch` is a command too, and
+    each patch it is given is added to `seen` with the folder it runs in."""
     bodies: list[str] = []
     parts = segments(command, bodies)
     if parts is None:
@@ -312,6 +341,8 @@ def bash_targets(command: str, cwd: str, refused, *, patches: bool = False) -> s
             # The patch is the argument, whose newlines `segments` wrote as
             # ` ; `, or the heredoc the command reads.
             for patch in [*(a.replace(" ; ", "\n") for a in args), *fed]:
+                if seen is not None:
+                    seen.append((patch, cwd))
                 if (hit := patch_violation(patch, cwd, refused)) is not None:
                     return hit
         elif name == "tee" or name in TOUCHERS:
@@ -367,6 +398,226 @@ def find_violation(payload: dict, refused, *, codex: bool = False) -> str | None
     return None
 
 
+class Unjudged(Exception):
+    """The size of the draft after a write onto it cannot be judged; the text
+    says why."""
+
+
+def read_text(path: str) -> str | None:
+    """The file's text, None when there is no file. Raises Unjudged when it
+    cannot be read as UTF-8."""
+    try:
+        return Path(path).read_bytes().decode("utf-8")
+    except FileNotFoundError:
+        return None
+    except (OSError, UnicodeDecodeError) as exc:
+        raise Unjudged(f"{path} cannot be read as UTF-8 ({type(exc).__name__})") from None
+
+
+def size_now(path: str) -> int:
+    """The file's bytes, 0 when there is no file. Raises Unjudged when it
+    cannot be read."""
+    try:
+        return os.stat(path).st_size
+    except FileNotFoundError:
+        return 0
+    except OSError as exc:
+        raise Unjudged(f"{path} cannot be read ({type(exc).__name__})") from None
+
+
+def edited(text: str | None, edits: list) -> str:
+    """The text after Claude's Edit or MultiEdit edits, applied in turn: the
+    first occurrence of each old_string replaced, every one under replace_all."""
+    for edit in edits:
+        old = edit.get("old_string") if isinstance(edit, dict) else None
+        new = edit.get("new_string") if isinstance(edit, dict) else None
+        if not isinstance(old, str) or not isinstance(new, str):
+            raise Unjudged("an edit gives no old_string or new_string")
+        if text is None:
+            if old:
+                raise Unjudged("the edit's old_string is not in it, as it does not exist")
+            text = new
+        elif not old:
+            raise Unjudged("the edit's old_string is empty and the draft exists")
+        elif old not in text:
+            raise Unjudged("the edit's old_string is not in it")
+        else:
+            text = text.replace(old, new) if edit.get("replace_all") is True else text.replace(old, new, 1)
+    if text is None:
+        raise Unjudged("the call gives no edit")
+    return text
+
+
+def patch_files(patch: str) -> list[list]:
+    """The file operations of a patch of Codex's `apply_patch`, in order, each
+    as [marker, path, path moved to or None, its lines], headers read as
+    `patch_paths` reads them."""
+    files: list[list] = []
+    current, updating = None, False
+    for line in patch.split("\n"):
+        text = line.rstrip() if updating else line.strip()
+        marker = next((each for each in PATCH_MARKERS if text.startswith(each)), None)
+        if marker == MOVE_TO:
+            if current is not None and current[0] == UPDATE_FILE and current[2] is None:
+                current[2] = text[len(MOVE_TO):]
+        elif marker is not None:
+            current = [marker, text[len(marker):], None, []]
+            files.append(current)
+            updating = marker == UPDATE_FILE
+        elif text in {END_PATCH, "*** Begin Patch"}:
+            current, updating = None, False
+        elif current is not None:
+            current[3].append(line)
+    for each in files:
+        while each[3] and not each[3][-1].strip():
+            each[3].pop()
+    return files
+
+
+def hunks(lines: list[str]) -> list[dict]:
+    """The hunks of an update: its context after `@@`, the lines it replaces,
+    those it puts in their place, and whether it ends at the end of the file."""
+    found: list[dict] = []
+    current = None
+    for line in lines:
+        if line.strip() == END_OF_FILE and current is not None:
+            current["eof"] = True
+            continue
+        if line.startswith("@@"):
+            current = {"context": line[2:].strip() or None, "old": [], "new": [], "eof": False}
+            found.append(current)
+            continue
+        if current is None:
+            current = {"context": None, "old": [], "new": [], "eof": False}
+            found.append(current)
+        head, body = line[:1], line[1:]
+        if head in {" ", ""}:
+            current["old"].append(body)
+            current["new"].append(body)
+        elif head == "-":
+            current["old"].append(body)
+        elif head == "+":
+            current["new"].append(body)
+        else:
+            raise Unjudged("a line of its patch begins with none of a space, -, + or @@")
+    if any(not hunk["old"] and not hunk["new"] for hunk in found):
+        raise Unjudged("a hunk of its patch holds no line")
+    return found
+
+
+def seek(lines: list[str], pattern: list[str], start: int, eof: bool) -> int | None:
+    """Where `pattern` stands in `lines` from `start`, matched as Codex's
+    `apply_patch` matches it: exactly, then without trailing space, then
+    without space around, then with its punctuation read as ASCII."""
+    if not pattern:
+        return start
+    if len(pattern) > len(lines):
+        return None
+    first = len(lines) - len(pattern) if eof else start
+    for read in (lambda s: s, str.rstrip, str.strip, lambda s: s.strip().translate(PUNCTUATION)):
+        wanted = [read(each) for each in pattern]
+        for at in range(first, len(lines) - len(pattern) + 1):
+            if all(read(lines[at + offset]) == want for offset, want in enumerate(wanted)):
+                return at
+    return None
+
+
+def apply_hunks(text: str, found: list[dict]) -> str:
+    """The text after an update's hunks, applied as Codex's `apply_patch`
+    applies them. Raises Unjudged when one does not match."""
+    lines = text.split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()
+    replacements, index = [], 0
+    for hunk in found:
+        if hunk["context"] is not None:
+            at = seek(lines, [hunk["context"]], index, False)
+            if at is None:
+                raise Unjudged("the context after @@ of a hunk of its patch is not in it")
+            index = at + 1
+        old, new = hunk["old"], hunk["new"]
+        if not old:
+            replacements.append((len(lines) - 1 if lines and lines[-1] == "" else len(lines), 0, new))
+            continue
+        at = seek(lines, old, index, hunk["eof"])
+        if at is None and old[-1] == "":
+            old = old[:-1]
+            new = new[:-1] if new and new[-1] == "" else new
+            at = seek(lines, old, index, hunk["eof"])
+        if at is None:
+            raise Unjudged("a hunk of its patch does not match it")
+        replacements.append((at, len(old), new))
+        index = at + len(old)
+    for at, length, new in sorted(replacements, reverse=True):
+        lines[at:at + length] = new
+    if not lines or lines[-1] != "":
+        lines.append("")
+    return "\n".join(lines)
+
+
+def patched(patch: str, cwd: str, draft: str, files: dict) -> None:
+    """Record in `files` the text after the patch of each file whose operation
+    adds, updates, deletes or moves onto the draft (None when it is gone)."""
+    def where(path: str) -> str:
+        return os.path.realpath(os.path.normpath(path if os.path.isabs(path) else os.path.join(cwd, path)))
+
+    for marker, path, moved, lines in patch_files(patch):
+        if not path:
+            continue
+        source = where(path)
+        target = where(moved) if moved else source
+        if draft not in {source, target}:
+            continue
+        if marker == UPDATE_FILE:
+            text = files[source] if source in files else read_text(source)
+            if text is None:
+                raise Unjudged("its patch updates a file that does not exist")
+            after = apply_hunks(text, hunks(lines))
+            files[source] = None
+            files[target] = after
+        elif marker == "*** Delete File: ":
+            files[source] = None
+        else:
+            if any(line.strip() and not line.startswith("+") for line in lines):
+                raise Unjudged("a line of its patch that adds it does not begin with +")
+            files[source] = "".join(line[1:] + "\n" for line in lines if line.startswith("+"))
+
+
+def draft_after(payload: dict, draft: str, *, codex: bool = False) -> tuple[bool, str | None]:
+    """(whether the call writes the draft, the draft's text after it, None when
+    it is gone), for a write whose result is known before it is made. Raises
+    Unjudged when the call writes the draft and its size after cannot be judged."""
+    tool, tool_input = payload.get("tool_name"), payload.get("tool_input")
+    if not isinstance(tool_input, dict):
+        return False, None
+    cwd = payload.get("cwd")
+    if not isinstance(cwd, str):
+        cwd = os.getcwd()
+    if tool in {"Write", "Edit", "MultiEdit"}:
+        path = tool_input.get("file_path")
+        if not isinstance(path, str) or resolve(path, cwd) != draft:
+            return False, None
+        if tool == "Write":
+            content = tool_input.get("content")
+            if not isinstance(content, str):
+                raise Unjudged("the Write gives no content")
+            return True, content
+        edits = tool_input.get("edits") if tool == "MultiEdit" else [tool_input]
+        if not isinstance(edits, list):
+            raise Unjudged("the MultiEdit gives no list of edits")
+        return True, edited(read_text(draft), edits)
+    patches: list[tuple[str, str]] = []
+    command = tool_input.get("command")
+    if codex and tool == "apply_patch" and isinstance(command, str):
+        patches.append((command, cwd))
+    elif codex and tool == "Bash" and isinstance(command, str):
+        bash_targets(command, cwd, lambda *_, **__: False, patches=True, seen=patches)
+    files: dict[str, str | None] = {}
+    for patch, where in patches:
+        patched(patch, where, draft, files)
+    return draft in files, files.get(draft)
+
+
 def codex_agent(argv: list[str]) -> tuple[Path, str] | None:
     """(main checkout, NAME) of the arguments that register the guard for a
     Codex investigate agent. Read by hand: a parser's usage error exits 2,
@@ -393,6 +644,26 @@ def main() -> int:
             print(
                 f"spec-guard: blocked, as this writes {hit} outside _dev/explore/{name}/ of the main checkout "
                 f"{tree}, so make the change under that directory, in a clone there for an experiment",
+                file=sys.stderr,
+            )
+            return 2
+        draft, shown = os.path.realpath(tree / "_dev/explore" / name / f"{name}.md"), f"_dev/explore/{name}/{name}.md"
+        try:
+            touched, text = draft_after(payload, draft, codex=codex)
+            after = len(text.encode("utf-8")) if text is not None else 0
+            now = size_now(draft) if touched and after > DRAFT_LIMIT else 0
+        except Unjudged as why:
+            print(
+                f"spec-guard: blocked, as the size of `{shown}` after this write cannot be judged, since {why}, "
+                "so read the draft again and write against it as it is now",
+                file=sys.stderr,
+            )
+            return 2
+        if touched and after > DRAFT_LIMIT and after > now:
+            print(
+                f"`{shown}` would be {after:,} bytes, over the limit of 20,480 (it is {now:,} now): delete other "
+                "parts of the Spec first, cutting the files, functions and steps the worker finds in the code and "
+                "the cases a rule lists, and move nothing you cut into another file",
                 file=sys.stderr,
             )
             return 2

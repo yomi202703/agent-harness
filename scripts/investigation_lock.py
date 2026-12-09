@@ -1,4 +1,6 @@
-"""Serialize bare review starts and scratch registration with row removal."""
+"""Serialize an investigation's writes with the removal of its row's material.
+
+The mark's name is from the review docs/specs/review-rethink.md removed."""
 
 from contextlib import contextmanager
 import fcntl

@@ -1,0 +1,3457 @@
+[
+  {
+    "run": 1,
+    "findings": [
+      {
+        "line": 100,
+        "finding": "Claude Code's official environment-variable reference and the Agent SDK Python reference name the switch that adds `session_state_changed` messages (`running`, `requires_action`, `idle`) as `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1`; neither documents `CLAUDE_CODE_SDK_READS_SESSION_STATE`, so the variable the Spec names would leave the adapter with no state events."
+      },
+      {
+        "line": 117,
+        "finding": "The Codex app-server documentation says a pending server request can be cleared without a client answer when a turn starts, completes or is interrupted, and that `serverRequest/resolved` confirms this; so treating every request with no answer in the record as still open would, after a restart, raise again approvals the server has already dropped, unless a `serverRequest/resolved` in the record also closes them (Claude's protocol has a matching cancel of a control request)."
+      },
+      {
+        "line": 94,
+        "finding": "The Agent SDK Python reference says the custom `Transport` interface includes `end_input()` and `close()`, which the SDK calls itself when a prompt stream ends or the client disconnects, and calls `Transport` a low-level internal API that may change; the adapter's Transport has to turn these into detaching from the host, not into closing the vendor's standard input, or a Supervisor exit or a one-shot query would end the agent the host is meant to keep alive."
+      },
+      {
+        "line": 43,
+        "finding": "macOS limits a Unix socket address (`sun_path`) to 104 bytes (Apple DTS on the Apple Developer Forums), and this harness already recorded a failure from that limit (f-ah-20261120-151345 in bare-check-authority); putting each host's socket in a per-agent directory under the main checkout's `outputs/agents/`, and the Supervisor's own socket under `outputs/state/`, risks going over that limit, above all for tests whose state directories sit under the long macOS `$TMPDIR`."
+      },
+      {
+        "line": 152,
+        "finding": "SQLite's documentation warns that copying a database file while a transaction is in progress can give a corrupt copy, and that a `-wal` or `-journal` file must be copied with it; copying the Supervisor's live `registry.sqlite3` should use the backup API or `VACUUM INTO`, or happen only with the old Supervisor stopped."
+      },
+      {
+        "line": 141,
+        "finding": "agent-supervisor2 allows one Supervisor per state directory through a single-instance lock kept in that directory; moving the default state directory to `outputs/state/` while only copying the old tree lets a Supervisor started from the new code take a fresh lock while the running Supervisor still holds the old one, so two Supervisors serve the same queues and sessions at once."
+      },
+      {
+        "line": 146,
+        "finding": "work-placement's adopted list of code that defaults to `AGENT_HARNESS_STATE` also names `scripts/prune_tests.py`, `skills/chatgpt-app/scripts/ask.py` and the Codex client (`skills/codex-ops/scripts/client.py`, now `harness/workers/scripts/codex_client.py`), which this Spec's list of readers and writers leaves out; built as written, those would keep using the old copied tree, apart from the Supervisor's state and socket under `outputs/state/`."
+      }
+    ],
+    "checked": [
+      {
+        "line": 74,
+        "url": null
+      },
+      {
+        "line": 93,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 99,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 100,
+        "url": "https://code.claude.com/docs/en/env-vars"
+      },
+      {
+        "line": 102,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 105,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 106,
+        "url": "https://learn.chatgpt.com/docs/cli/reference.md"
+      },
+      {
+        "line": 111,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 117,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 43,
+        "url": "https://developer.apple.com/forums/thread/817602"
+      },
+      {
+        "line": 152,
+        "url": "https://www.sqlite.org/howtocorrupt.html"
+      }
+    ],
+    "spec_sha256": "dee3ccf780a5c267915419f03b3752b971babb13848d02f3350026c0c6c84642",
+    "given_sha256": "71ba3fe7b9e4810613283861bec1ce2926beb61f8a06bb48ba341a93533fcd8b"
+  },
+  {
+    "run": 2,
+    "findings": [
+      {
+        "line": 163,
+        "finding": "After this work lands, the still-running Supervisor of the old code holds the old supervisor.lock and runs the landed monitor.py every 60 s (supervisor-owns item 1), and the steps it starts run the checkout's current files (ops-skills), so each of them refuses and the infrastructure monitor records no outage or sleep for agent-sleep-network and infra-failure-phase2's deadline extension, and harnessctl, skillctl, skill_identity and status_view refuse, until the owner stops that Supervisor."
+      },
+      {
+        "line": 107,
+        "finding": "The Agent SDK's Python reference says that with setting_sources unset it loads the user, project and local settings like the CLI, so a Claude Code the host starts with the argv the SDK builds runs the user's hooks in ~/.claude/settings.json (the Supervisor's registration hook, supervisor_waiter.py's asyncRewake hook, which the draft measured delaying exit by about 30 s after input is closed, and herdr's state hook), while Codex gets --disable hooks and the Spec names no matching setting for Claude Code."
+      },
+      {
+        "line": 113,
+        "finding": "Codex's command-line reference says codex app-server 'is primarily for development and debugging and may change without notice' and does not list --disable among its options (--disable is documented only as shorthand for -c features.hooks=false, hooks being the feature key), yet the Spec pins no codex-cli version while the Supervisor updates Codex through brew every hour (model-choice)."
+      },
+      {
+        "line": 98,
+        "finding": "Anthropic's legal and compliance page says subscription (OAuth) login is meant for ordinary use of Claude Code and Anthropic's own applications, that developers using the Agent SDK should use API keys, and that Anthropic may enforce this without notice; the Spec runs Claude Code through the Agent SDK with the owner's login (line 237), which the page's allowance for 'ordinary, individual usage of Claude Code and the Agent SDK' may cover but does not settle."
+      }
+    ],
+    "checked": [
+      {
+        "line": 49,
+        "url": "https://developer.apple.com/forums/thread/817602"
+      },
+      {
+        "line": 79,
+        "url": null
+      },
+      {
+        "line": 98,
+        "url": "https://pypi.org/project/claude-agent-sdk/"
+      },
+      {
+        "line": 101,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python.md"
+      },
+      {
+        "line": 105,
+        "url": "https://pypi.org/project/claude-agent-sdk/"
+      },
+      {
+        "line": 107,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python.md"
+      },
+      {
+        "line": 108,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python.md"
+      },
+      {
+        "line": 111,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python.md"
+      },
+      {
+        "line": 113,
+        "url": "https://learn.chatgpt.com/docs/cli/reference.md"
+      },
+      {
+        "line": 114,
+        "url": "https://learn.chatgpt.com/docs/hooks.md"
+      },
+      {
+        "line": 115,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 119,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 127,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 139,
+        "url": null
+      },
+      {
+        "line": 168,
+        "url": "https://docs.python.org/3/library/sqlite3.html"
+      },
+      {
+        "line": 237,
+        "url": "https://code.claude.com/docs/en/legal-and-compliance.md"
+      },
+      {
+        "line": 243,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      }
+    ],
+    "spec_sha256": "3b3980221fadd8050be517cfdf686f69ea81e6ce7f061ce547b4f2b97a3c36f2",
+    "given_sha256": "ff95b6585fe467f1302f81cda21d2045437f811c8fc81f1cc3257d912916dff1"
+  },
+  {
+    "run": 3,
+    "findings": [
+      {
+        "finding": "Conflict: the move in Scope item 9 copies the tree and switches to `outputs/state/` once the old Supervisor's lock is free, but it does not handle processes that outlive that Supervisor and still use paths in the old tree. One is the `asyncRewake` `supervisor_waiter.py` of each open owner session, which holds its session's lock and polls for its hand-off file in the old tree. Others are the hooks that write the durable inbox while the Supervisor is down; none of the hooks is among the readers and writers Scope item 9 lists. The new Supervisor would then find no waiter running and write hand-offs that no waiter reads, and hook input written to the old inbox would be lost. This breaks the wake route and the 'input must not be lost' inbox of agent-supervisor2 items 1 and 11, which this Spec, moving no caller, keeps for every herdr agent.",
+        "line": 179
+      },
+      {
+        "finding": "Outside: the Supervisor's Python is Homebrew's python@3.14. Homebrew marks that Python as externally managed under PEP 668 and says to install dependencies in a virtual environment rather than the base environment, so installing `claude-agent-sdk` (about 165–187 MB wheels with the bundled CLI) into it, as written, goes against that guidance; a venv for the Supervisor would avoid this.",
+        "line": 114
+      },
+      {
+        "finding": "Outside: SQLite's 'How To Corrupt' page warns that copying a database without its journal, or putting a database file next to a journal or WAL that belongs to another, is likely to corrupt it. Scope item 9 copies the whole tree but takes only the databases through the backup API, so it should say that each database's `-wal`, `-shm` and `-journal` files are left out of the plain copy and not placed beside the backed-up file.",
+        "line": 185
+      },
+      {
+        "finding": "Outside: the Agent SDK's page on setting sources says that whatever the setting sources are, auto memory under `~/.claude/projects/<project>/memory/` and, with a claude.ai login, the claude.ai MCP connectors are still loaded. So `--setting-sources project` on the owner's subscription login does not keep them out; `--strict-mcp-config` (which model-choice's reads already pass) and `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` would.",
+        "line": 107
+      }
+    ],
+    "checked": [
+      {
+        "line": 49,
+        "url": null
+      },
+      {
+        "line": 80,
+        "url": null
+      },
+      {
+        "line": 99,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 105,
+        "url": "https://pypi.org/project/claude-agent-sdk/"
+      },
+      {
+        "line": 108,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 111,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 114,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 115,
+        "url": "https://docs.brew.sh/Language-Runtimes-and-Packages"
+      },
+      {
+        "line": 117,
+        "url": "https://code.claude.com/docs/en/legal-and-compliance"
+      },
+      {
+        "line": 121,
+        "url": "https://developers.openai.com/codex/hooks"
+      },
+      {
+        "line": 123,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 128,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 133,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 144,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 185,
+        "url": "https://www.sqlite.org/howtocorrupt.html"
+      }
+    ],
+    "spec_sha256": "4410ed72e2f81dd5848ef1a97d35d44aa8ab73ba7b271d58af1015f517096ce2",
+    "given_sha256": "601e236222ffce12c2495194b95fdc9e99b35a886728905ac4296d839d47594a"
+  },
+  {
+    "run": 4,
+    "findings": [
+      {
+        "line": 110,
+        "finding": "Claude Code's CLI reference says `--strict-mcp-config` only skips MCP servers configured in `.mcp.json`, `~/.claude.json` or a plugin, and its MCP page names `ENABLE_CLAUDEAI_MCP_SERVERS=false` or the `disableClaudeAiConnectors` setting as the control for the claude.ai connectors Claude Code fetches itself, so the flag the Spec relies on (and the test at lines 239-244 checks) is not documented to keep the owner's claude.ai connectors out."
+      },
+      {
+        "line": 107,
+        "finding": "In claude-agent-sdk, a custom `Transport` gets none of the options' CLI flags (the `ClaudeSDKClient` docstring says they \"are not applied to it\", and resume materialization is skipped), so the argv and the bundled CLI's path that the Spec says the SDK builds must instead be built by the adapter or taken from the SDK's private `_internal` `SubprocessCLITransport`."
+      },
+      {
+        "line": 122,
+        "finding": "Python's site documentation says a virtual environment without system site-packages also does not search the user site, where adopted fold-repos installs PyYAML, pytest and openpyxl for Homebrew's python3, so once `serve` and every Supervisor child run as the `outputs/venv/` `sys.executable` those packages are gone unless the requirements file pins them."
+      }
+    ],
+    "checked": [
+      {
+        "line": 9,
+        "url": "https://herdr.dev/tui/docs/session-state/"
+      },
+      {
+        "line": 49,
+        "url": null
+      },
+      {
+        "line": 79,
+        "url": "https://raw.githubusercontent.com/pingdotgg/t3code/main/packages/provider-core/src/server/ProviderAdapter.ts"
+      },
+      {
+        "line": 98,
+        "url": "https://pypi.org/pypi/claude-agent-sdk/json"
+      },
+      {
+        "line": 101,
+        "url": "https://raw.githubusercontent.com/anthropics/claude-agent-sdk-python/main/src/claude_agent_sdk/_internal/query.py"
+      },
+      {
+        "line": 107,
+        "url": "https://raw.githubusercontent.com/anthropics/claude-agent-sdk-python/main/src/claude_agent_sdk/client.py"
+      },
+      {
+        "line": 108,
+        "url": "https://code.claude.com/docs/en/cli-reference"
+      },
+      {
+        "line": 110,
+        "url": "https://code.claude.com/docs/en/mcp"
+      },
+      {
+        "line": 110,
+        "url": "https://code.claude.com/docs/en/env-vars"
+      },
+      {
+        "line": 114,
+        "url": "https://code.claude.com/docs/en/env-vars"
+      },
+      {
+        "line": 119,
+        "url": null
+      },
+      {
+        "line": 122,
+        "url": "https://docs.python.org/3/library/site.html"
+      },
+      {
+        "line": 125,
+        "url": "https://code.claude.com/docs/en/legal-and-compliance"
+      },
+      {
+        "line": 129,
+        "url": "https://developers.openai.com/codex/hooks"
+      },
+      {
+        "line": 131,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 136,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 141,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 146,
+        "url": null
+      },
+      {
+        "line": 151,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 154,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      }
+    ],
+    "spec_sha256": "7dcbec6b0d74d0bac606f8aac4146096946a8b7cf8c960fc2d1a3d27bfd319e3",
+    "given_sha256": "8c589fe2375a7943c4143b803c095d089744370acf8ff368a60d7e4f3e063798"
+  },
+  {
+    "run": 5,
+    "findings": [
+      {
+        "line": 111,
+        "finding": "Under `--setting-sources project` the Claude agent never loads `~/.claude/settings.json`, whose `env` is the only place main-guard item 3 puts the mark `AGENT_HARNESS_GIT_GUARD=1` for Claude Code sessions; the Supervisor's own environment lacks the mark (real-env-tests item 3) and the adapter adds only `start.json`'s environment, so the git guard judges none of the git commands a Claude agent started through the host runs, the live test's agent at line 263 included."
+      },
+      {
+        "line": 124,
+        "finding": "The SDK is installed only in the main checkout's `outputs/venv/`, but every lane's acceptance and every landing's record commit run the common check as the shell command `python3 scripts/check.py` in the lane's or candidate's tree (farm-any-repo), whose `python3` is Homebrew's Python first on the PATH (supervisor-path) and into which `outputs/` is not linked (received-by-date), so the kept tests that import `claude_agent_sdk` (line 240) fail there and turn the common check that gates landing red."
+      },
+      {
+        "line": 105,
+        "finding": "The SDK's own subprocess transport (`subprocess_cli.py` `connect`) always sets `CLAUDE_CODE_ENTRYPOINT=sdk-py`, `CLAUDE_AGENT_SDK_VERSION` and `CLAUDE_CODE_SDK_READS_SESSION_STATE=1` (the last unless already set) for the CLI, which an adapter building its environment only from `start.json` leaves out; the test at line 255 compares only the flags, so it would not catch this."
+      },
+      {
+        "line": 130,
+        "finding": "Python's venv documentation says an environment is tied to the Python it was made from and is to be recreated (or brought up with `--upgrade`) when that Python is upgraded in place, yet `supervisor.py start` rebuilds `outputs/venv/` only when its packages differ from the requirements file, so an upgrade by Homebrew of Python 3.14 goes unnoticed."
+      }
+    ],
+    "checked": [
+      {
+        "line": 9,
+        "url": "https://herdr.dev/docs/preview/session-state/"
+      },
+      {
+        "line": 49,
+        "url": "https://developer.apple.com/forums/thread/817602"
+      },
+      {
+        "line": 80,
+        "url": null
+      },
+      {
+        "line": 99,
+        "url": "https://pypi.org/pypi/claude-agent-sdk/json"
+      },
+      {
+        "line": 105,
+        "url": "https://raw.githubusercontent.com/anthropics/claude-agent-sdk-python/main/src/claude_agent_sdk/_internal/transport/subprocess_cli.py"
+      },
+      {
+        "line": 111,
+        "url": "https://code.claude.com/docs/en/cli-reference"
+      },
+      {
+        "line": 118,
+        "url": "https://code.claude.com/docs/en/env-vars"
+      },
+      {
+        "line": 120,
+        "url": "https://code.claude.com/docs/en/env-vars"
+      },
+      {
+        "line": 125,
+        "url": "https://docs.python.org/3.14/library/venv.html"
+      },
+      {
+        "line": 127,
+        "url": "https://docs.python.org/3.14/library/site.html"
+      },
+      {
+        "line": 136,
+        "url": "https://code.claude.com/docs/en/legal-and-compliance"
+      },
+      {
+        "line": 141,
+        "url": "https://learn.chatgpt.com/docs/hooks.md"
+      },
+      {
+        "line": 142,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 146,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 152,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      }
+    ],
+    "spec_sha256": "7050322ee176bc60a88b2b244756538a421765d92b909ac60b7e09a05051a34b",
+    "given_sha256": "e4edd91f9e73d18889f9c11f2091684ca71a4385ba21daa9f1f1d500142971f1"
+  },
+  {
+    "run": 6,
+    "findings": [
+      {
+        "line": 185,
+        "finding": "Claude Code's documented initialize response (CLI 2.1.268 and later) carries `pending_permission_requests`, the process's own list of unresolved permission requests, redelivered on a repeated initialize, with the docs warning that a request can repeat and must be handled idempotently per request id; the Spec reconstructs unanswered requests from the record alone while its Claude adapter re-sends initialize, and the pinned Python SDK neither reads that field nor redelivers, so the CLI's own list is an improvement (or cross-check) for Scope item 7."
+      },
+      {
+        "line": 157,
+        "finding": "Claude Code's legal-and-compliance page also says its restriction does not prevent an end user from signing in to the unmodified Claude Code binary with their own Claude subscription, and that plan limits assume ordinary individual use of Claude Code and the Agent SDK, so the Spec's statement of the risk, drawn only from the API-key sentence, overstates it for the owner running the SDK-bundled, unmodified CLI on the owner's own login."
+      }
+    ],
+    "checked": [
+      {
+        "line": 49,
+        "url": "https://leancrew.com/all-this/man/man4/unix.html"
+      },
+      {
+        "line": 81,
+        "url": "https://github.com/pingdotgg/t3code/blob/main/packages/provider-core/src/server/ProviderAdapter.ts"
+      },
+      {
+        "line": 100,
+        "url": "https://pypi.org/project/claude-agent-sdk/"
+      },
+      {
+        "line": 103,
+        "url": "https://raw.githubusercontent.com/anthropics/claude-agent-sdk-python/main/src/claude_agent_sdk/_internal/transport/subprocess_cli.py"
+      },
+      {
+        "line": 109,
+        "url": "https://raw.githubusercontent.com/anthropics/claude-agent-sdk-python/main/src/claude_agent_sdk/_internal/transport/subprocess_cli.py"
+      },
+      {
+        "line": 112,
+        "url": "https://code.claude.com/docs/en/cli-reference"
+      },
+      {
+        "line": 113,
+        "url": "https://code.claude.com/docs/en/cli-reference"
+      },
+      {
+        "line": 119,
+        "url": "https://code.claude.com/docs/en/env-vars"
+      },
+      {
+        "line": 122,
+        "url": "https://raw.githubusercontent.com/anthropics/claude-agent-sdk-python/main/src/claude_agent_sdk/_internal/transport/subprocess_cli.py"
+      },
+      {
+        "line": 125,
+        "url": "https://code.claude.com/docs/en/env-vars"
+      },
+      {
+        "line": 130,
+        "url": "https://code.claude.com/docs/en/env-vars"
+      },
+      {
+        "line": 140,
+        "url": "https://docs.python.org/3.14/library/site.html"
+      },
+      {
+        "line": 157,
+        "url": "https://code.claude.com/docs/en/legal-and-compliance"
+      },
+      {
+        "line": 163,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 168,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 172,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 184,
+        "url": "https://raw.githubusercontent.com/anthropics/claude-agent-sdk-python/main/src/claude_agent_sdk/_internal/query.py"
+      },
+      {
+        "line": 186,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 161,
+        "url": null
+      }
+    ],
+    "spec_sha256": "b68dfcb29e6261bc49c7da0c7b78bd51e5a8ba1d83ba7b6aa5652cf406b2e6ad",
+    "given_sha256": "7fb9f913ce8cd9c45a7ed0b9596c5ed23fbed103ddb5f0622588eab8bb6dc8e1"
+  },
+  {
+    "run": 7,
+    "findings": [
+      {
+        "line": 112,
+        "finding": "Claude Code's Agent SDK documentation (\"Use Claude Code features in the SDK\") says the `user` source is also what loads `~/.claude/CLAUDE.md`, `~/.claude/rules/*.md` and the skills, commands and subagents under `~/.claude/skills`, `~/.claude/commands` and `~/.claude/agents`, so by the docs `--setting-sources project` also leaves out the harness's global layer (`~/.claude/CLAUDE.md` linked to `harness/global/CLAUDE.md`, which agent-whoami.md says every agent on this machine loads) and the skills `harnessctl install` links there; the Spec names only settings and hooks as left out, and the tool-approval draft's measurement on 2.1.337 (user CLAUDE.md still read) disagrees with the docs."
+      },
+      {
+        "line": 113,
+        "finding": "The same documentation says some user-level inputs are read whatever `settingSources` holds: `~/.claude.json` always, and the `sandbox.credentials` `deny` and `mask` entries of `~/.claude/settings.json` whenever the command sandbox runs, so it is not quite true that none of the user's settings are loaded."
+      },
+      {
+        "line": 108,
+        "finding": "Conflict with docs/specs/model-choice.md items 1 and 6: the Supervisor reads the Claude models and efforts it offers, and tries each role's choice, from the installed `claude` (the list is held by that CLI's `claude_code_version`, and the CLI is kept current by the hourly `claude update`), but an agent started through the host runs the CLI bundled in the pinned SDK (2.1.337), so the model and effort it starts with are checked as offered and tried against a different Claude Code version from the one it runs."
+      },
+      {
+        "line": 100,
+        "finding": "The Agent SDK's Python reference calls `Transport` \"a low-level internal API\" whose \"interface may change in future releases\", and says custom implementations must be updated to match; the adapter's own `Transport`, including its detach-only `close()` and `end_input()`, depends on that, so the 0.2.190 pin is what keeps it working and any move of the pin needs the adapter checked again."
+      }
+    ],
+    "checked": [
+      {
+        "line": 47,
+        "url": "https://developer.apple.com/forums/thread/817602"
+      },
+      {
+        "line": 80,
+        "url": null
+      },
+      {
+        "line": 99,
+        "url": "https://pypi.org/project/claude-agent-sdk/0.2.190/"
+      },
+      {
+        "line": 102,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 112,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 117,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 121,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 137,
+        "url": "https://docs.python.org/3/library/venv.html"
+      },
+      {
+        "line": 155,
+        "url": "https://code.claude.com/docs/en/legal-and-compliance"
+      },
+      {
+        "line": 164,
+        "url": "https://developers.openai.com/codex/hooks"
+      },
+      {
+        "line": 167,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 177,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 188,
+        "url": null
+      },
+      {
+        "line": 195,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      }
+    ],
+    "spec_sha256": "d9a723b0f273e5241ccd4279d57eb5af664001f7bb6f597dd0b2c4ac3eef59ae",
+    "given_sha256": "92b4d838f890ce93704fc32246cc69896349070f5d90f0f6294866052f6f763d"
+  },
+  {
+    "run": 8,
+    "findings": [
+      {
+        "line": 148,
+        "finding": "CPython's site.py adds the user site-packages to sys.path before the venv's own site-packages when include-system-site-packages is true, so a package in the user site (where fold-repos put PyYAML, pytest and openpyxl with pip --user) shadows the version the requirements file pins in outputs/venv, claude-agent-sdk's dependencies included, and the check that the venv's packages match the file does not see it."
+      },
+      {
+        "line": 118,
+        "finding": "The Agent SDK's setting-sources page says ~/.claude/CLAUDE.md loads only when the sources include user, so the global harness rules reach a project-only agent (and the live test's quote of harness/global/CLAUDE.md passes) only through measured behaviour the documentation contradicts, which a later bundled CLI may drop without notice; passing those rules explicitly through start.json would not depend on it."
+      },
+      {
+        "line": 46,
+        "finding": "A relative Unix-socket address is resolved against the process's working directory, so the Supervisor would have to change its process-wide working directory to reach each host, and Python's documentation says changing it is not suitable for threaded or async code, while the Supervisor answers its socket from an asyncio event loop and starts subprocesses from a farm thread."
+      }
+    ],
+    "checked": [
+      {
+        "line": 46,
+        "url": "https://docs.python.org/3/library/contextlib.html"
+      },
+      {
+        "line": 49,
+        "url": null
+      },
+      {
+        "line": 80,
+        "url": null
+      },
+      {
+        "line": 99,
+        "url": "https://pypi.org/pypi/claude-agent-sdk/json"
+      },
+      {
+        "line": 114,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 118,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 120,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 125,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 133,
+        "url": "https://code.claude.com/docs/en/env-vars"
+      },
+      {
+        "line": 138,
+        "url": "https://code.claude.com/docs/en/env-vars"
+      },
+      {
+        "line": 147,
+        "url": "https://docs.python.org/3/library/site.html"
+      },
+      {
+        "line": 171,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 177,
+        "url": "https://code.claude.com/docs/en/legal-and-compliance"
+      },
+      {
+        "line": 186,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 188,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 192,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 198,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 216,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      }
+    ],
+    "spec_sha256": "86b1a13f438663cf62ed026f69a5d50ae0b5facc5a662217e3c8572826fe0cc8",
+    "given_sha256": "d6f46ee60154a6a50dbeb3927dc1cba53eb177836c8d7d37fc963a608614e16c"
+  },
+  {
+    "run": 9,
+    "findings": [
+      {
+        "line": 46,
+        "finding": "POSIX write() says a write of more than PIPE_BUF bytes to a FIFO may be interleaved with other writers' data on arbitrary boundaries and, with O_NONBLOCK set, may transfer only part of the data or fail with EAGAIN; the Spec opens the FIFO non-blocking and sends lines up to 2 MB but sets out neither how a partial write is completed nor how concurrent writers (serve and the Scope item 10 command) are kept from interleaving a line."
+      },
+      {
+        "line": 45,
+        "finding": "POSIX open() leaves opening a FIFO with O_RDWR unspecified (an implementation may treat it as EINVAL), so the host holding its FIFO open for reading and writing rests on macOS behaviour rather than on the standard."
+      },
+      {
+        "line": 123,
+        "finding": "The Agent SDK reference says get_context_usage makes Claude Code send several token-counting API requests that do not appear in the message stream, so the pre-first-turn memory check is not free of API calls and depends on the API being reachable, and the Spec does not say what happens to the agent when that call fails."
+      },
+      {
+        "line": 93,
+        "finding": "The Agent SDK documents client_composed (and the Python option verbatim_prompts, SDK 0.2.158+ / Claude Code 2.1.248+, both within the pins) so that text the user did not type is delivered as written, without @path expansion or a leading / running as a command, and advises it for such text; the Supervisor's own messages (input it sends, the 'go on' message of Scope item 8) could use it, but the Spec does not."
+      },
+      {
+        "line": 153,
+        "finding": "PyPI shows the claude-agent-sdk 0.2.190 platform wheels at 164-187 MB because they bundle the Claude Code CLI, so giving every checked lane and candidate tree its own outputs/venv puts a copy of that size into each tree."
+      },
+      {
+        "line": 155,
+        "finding": "PyPI's classifiers for claude-agent-sdk 0.2.190 list Python 3.10 through 3.13 as supported, while the Spec builds the SDK's environment on Homebrew's Python 3.14."
+      }
+    ],
+    "checked": [
+      {
+        "line": 48,
+        "url": "https://pubs.opengroup.org/onlinepubs/9799919799/functions/open.html"
+      },
+      {
+        "line": 49,
+        "url": null
+      },
+      {
+        "line": 82,
+        "url": null
+      },
+      {
+        "line": 101,
+        "url": "https://pypi.org/project/claude-agent-sdk/"
+      },
+      {
+        "line": 110,
+        "url": "https://pypi.org/project/claude-agent-sdk/"
+      },
+      {
+        "line": 114,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 116,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 123,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 127,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 133,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 141,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 150,
+        "url": null
+      },
+      {
+        "line": 155,
+        "url": null
+      },
+      {
+        "line": 161,
+        "url": "https://pypi.org/project/pytest/"
+      },
+      {
+        "line": 185,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 191,
+        "url": "https://code.claude.com/docs/en/legal-and-compliance"
+      },
+      {
+        "line": 199,
+        "url": "https://developers.openai.com/codex/hooks"
+      },
+      {
+        "line": 202,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 211,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 223,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 231,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      }
+    ],
+    "spec_sha256": "0e79e3be61c46356b37b2cbeef05c6e322a365582d060b0e7ce96e72fc617e13",
+    "given_sha256": "c90dfe87ddc29fddc41fb947906aa235eb77c9306b61054d0e17238482e89c88"
+  },
+  {
+    "run": 10,
+    "findings": [
+      {
+        "line": 210,
+        "finding": "Anthropic's help article 'Use the Claude Agent SDK with your Claude plan' says the announced move of Agent SDK and `claude -p` usage off plan limits into a separate pool is only paused (June 15, 2026: \"We've paused the previously-announced changes\"), so if it resumes the host's Agent SDK agents would draw from a different budget than herdr's interactive agents, changing the usage limits and reset times Scope item 8 acts on."
+      },
+      {
+        "line": 211,
+        "finding": "The same help article (update of October 7, 2026) says Max, Ultra and Team plans now include monthly API credits that cover the Agent SDK and `claude -p` when run with an API key from the linked Claude Console organization, which is the API-key authentication the legal-and-compliance page directs Agent SDK developers to and would remove the risk the owner takes on with the subscription login."
+      },
+      {
+        "line": 134,
+        "finding": "The Agent SDK's page on setting sources lists managed policy settings (MDM plist, managed settings file) and server-managed settings as also read whatever `settingSources` holds, which the Spec's account of what still reaches an agent under `--setting-sources project` leaves out."
+      },
+      {
+        "line": 165,
+        "finding": "claude-agent-sdk 0.2.190 requires anyio>=4.0.0, jsonschema>=4.20.0, mcp>=1.23.0,<3.0.0 and sniffio>=1.0.0 with only lower bounds (mcp also capped below 3.0.0), so a requirements file pinning only the packages the code imports leaves these dependencies, and the ones they bring in, unpinned, and environments made on different days differ without the 'packages differ' check seeing it; pip's Repeatable Installs page advises pinning every transitive dependency (pip freeze) and adding hashes."
+      },
+      {
+        "line": 222,
+        "finding": "The Codex App Server documentation says the server can reject a request with JSON-RPC error -32001 \"Server overloaded; retry later\" and that clients should retry with exponentially increasing delay and jitter, which the Codex adapter's JSON-RPC handling does not provide for."
+      }
+    ],
+    "checked": [
+      {
+        "line": 45,
+        "url": "https://pubs.opengroup.org/onlinepubs/9799919799/functions/open.html"
+      },
+      {
+        "line": 51,
+        "url": "https://pubs.opengroup.org/onlinepubs/9799919799/functions/open.html"
+      },
+      {
+        "line": 55,
+        "url": null
+      },
+      {
+        "line": 107,
+        "url": "https://pypi.org/pypi/claude-agent-sdk/0.2.190/json"
+      },
+      {
+        "line": 110,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python.md"
+      },
+      {
+        "line": 122,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features.md"
+      },
+      {
+        "line": 130,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python.md"
+      },
+      {
+        "line": 134,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features.md"
+      },
+      {
+        "line": 140,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features.md"
+      },
+      {
+        "line": 148,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python.md"
+      },
+      {
+        "line": 163,
+        "url": "https://pip.pypa.io/en/stable/topics/repeatable-installs/"
+      },
+      {
+        "line": 165,
+        "url": "https://pypi.org/pypi/claude-agent-sdk/0.2.190/json"
+      },
+      {
+        "line": 173,
+        "url": "https://discuss.python.org/t/virtual-environments-vs-nix-python-upgrades/12588"
+      },
+      {
+        "line": 187,
+        "url": "https://pypi.org/pypi/claude-agent-sdk/json"
+      },
+      {
+        "line": 191,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python.md"
+      },
+      {
+        "line": 205,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python.md"
+      },
+      {
+        "line": 210,
+        "url": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan"
+      },
+      {
+        "line": 211,
+        "url": "https://code.claude.com/docs/en/legal-and-compliance.md"
+      },
+      {
+        "line": 219,
+        "url": "https://learn.chatgpt.com/docs/hooks.md"
+      },
+      {
+        "line": 222,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 226,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 231,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 243,
+        "url": null
+      },
+      {
+        "line": 250,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      }
+    ],
+    "spec_sha256": "e67d78209f434a2c924e20b451feb32065a49df1d22871396c2efb7853614d3e",
+    "given_sha256": "e2d967158563d24daf3296a0aeeba850cd4944b8d92688e99e589244ffe698f4"
+  },
+  {
+    "run": 11,
+    "findings": [
+      {
+        "line": 166,
+        "finding": "Conflict: the Spec installs a separate 479 MB virtual environment in every checked tree (lane, candidate, landing worktree), while docs/specs/worktree-env.md keeps decision d-ah-20261003-091530 that dependencies are linked from the main checkout rather than installed per worktree and that nothing is duplicated into a worktree, and the Spec does not name that decision as one it changes."
+      },
+      {
+        "line": 43,
+        "finding": "Conflict: docs/specs/agent-supervisor2.md item 14 requires the Supervisor's IPC to be limited to the user, but the Spec sets no mode for the host's input FIFO or the agent's directory, and a FIFO made with the default mode (0644 under umask 022) can be opened for reading by another user, who would then consume lines meant for the vendor."
+      },
+      {
+        "line": 120,
+        "finding": "Conflict: agents the Supervisor starts through the new command run under `--setting-sources project` (Codex with `features.hooks=false`), so the guard hooks and the `permissions.ask` commands of `~/.claude/settings.json` do not apply to them, while docs/specs/agent-supervisor2.md item 14 says no runtime permission or trust setting is weakened, and the Spec does not say it sets that aside until tool-approval lands."
+      },
+      {
+        "line": 245,
+        "finding": "Outside: the Codex App Server documentation describes the -32001 \"Server overloaded; retry later\" rejection and its backoff only for WebSocket mode's bounded queues, while the host speaks to `codex app-server` over stdio (the default transport), so the retry rule and its Test rest on a case the documentation does not describe for this transport."
+      },
+      {
+        "line": 178,
+        "finding": "Outside: pip's Secure Installs page advises adding `--only-binary :all:` to hash-checking mode so that no source distribution is built with unhashed build dependencies, which the Spec's `--require-hashes` install leaves out."
+      },
+      {
+        "line": 236,
+        "finding": "Outside: Codex's hooks documentation says an admin `requirements.toml` that pins `[features].hooks = true` keeps managed hooks running even for users who turned hooks off locally, so `-c features.hooks=false` does not ensure that no hook runs in a host's Codex agent; the Spec lists the inputs Claude Code reads whatever its flags say, but not this one for Codex."
+      }
+    ],
+    "checked": [
+      {
+        "line": 89,
+        "url": null
+      },
+      {
+        "line": 47,
+        "url": "https://pubs.opengroup.org/onlinepubs/9799919799/functions/open.html"
+      },
+      {
+        "line": 52,
+        "url": "https://pubs.opengroup.org/onlinepubs/9799919799/functions/open.html"
+      },
+      {
+        "line": 55,
+        "url": "https://opensource.apple.com/source/xnu/xnu-1228/bsd/sys/un.h.auto.html"
+      },
+      {
+        "line": 107,
+        "url": "https://pypi.org/project/claude-agent-sdk/"
+      },
+      {
+        "line": 114,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 122,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 130,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 134,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 142,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 150,
+        "url": null
+      },
+      {
+        "line": 153,
+        "url": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan"
+      },
+      {
+        "line": 176,
+        "url": "https://pip.pypa.io/en/stable/topics/repeatable-installs/"
+      },
+      {
+        "line": 178,
+        "url": "https://pip.pypa.io/en/stable/topics/secure-installs/"
+      },
+      {
+        "line": 184,
+        "url": "https://docs.python.org/3/library/venv.html"
+      },
+      {
+        "line": 197,
+        "url": "https://pypi.org/project/claude-agent-sdk/"
+      },
+      {
+        "line": 203,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 207,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 216,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 222,
+        "url": "https://code.claude.com/docs/en/legal-and-compliance"
+      },
+      {
+        "line": 229,
+        "url": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan"
+      },
+      {
+        "line": 236,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 238,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 245,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 250,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 264,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 270,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      }
+    ],
+    "spec_sha256": "5ead98cda2c80cb7d8cbde92e767bc9374d9ecd6e156f624f6383ec52236ee57",
+    "given_sha256": "e05f64c6a38f7e2ca5dd773c2631fed3bbeb90c1b2383976063474da9db3493f"
+  },
+  {
+    "run": 12,
+    "findings": [
+      {
+        "line": 202,
+        "finding": "pip's secure-installs and repeatable-installs pages both advise installing hash-pinned requirements with `--no-deps` as well (\"To be safe, install your project using pip and --no-deps\"; \"an extra dose of insurance\"), so pip installs only what the hashed file lists; the Spec cites these pages but installs the environment with only `--require-hashes` and `--only-binary :all:`."
+      }
+    ],
+    "checked": [
+      {
+        "line": 47,
+        "url": "https://pubs.opengroup.org/onlinepubs/9799919799/functions/open.html"
+      },
+      {
+        "line": 52,
+        "url": "https://pubs.opengroup.org/onlinepubs/9799919799/functions/open.html"
+      },
+      {
+        "line": 56,
+        "url": null
+      },
+      {
+        "line": 93,
+        "url": null
+      },
+      {
+        "line": 112,
+        "url": "https://pypi.org/pypi/claude-agent-sdk/0.2.190/json"
+      },
+      {
+        "line": 122,
+        "url": "https://pypi.org/pypi/claude-agent-sdk/0.2.190/json"
+      },
+      {
+        "line": 135,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 139,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 168,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 176,
+        "url": "https://code.claude.com/docs/en/env-vars"
+      },
+      {
+        "line": 179,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 192,
+        "url": null
+      },
+      {
+        "line": 200,
+        "url": "https://pip.pypa.io/en/stable/topics/repeatable-installs/"
+      },
+      {
+        "line": 204,
+        "url": "https://pip.pypa.io/en/stable/topics/secure-installs/"
+      },
+      {
+        "line": 243,
+        "url": "https://pypi.org/pypi/claude-agent-sdk/0.2.190/json"
+      },
+      {
+        "line": 249,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 262,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 268,
+        "url": "https://code.claude.com/docs/en/legal-and-compliance"
+      },
+      {
+        "line": 275,
+        "url": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan"
+      },
+      {
+        "line": 279,
+        "url": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan"
+      },
+      {
+        "line": 286,
+        "url": "https://developers.openai.com/codex/hooks"
+      },
+      {
+        "line": 288,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 292,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 296,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 301,
+        "url": "https://developers.openai.com/codex/enterprise/managed-configuration"
+      },
+      {
+        "line": 306,
+        "url": "https://developers.openai.com/codex/hooks"
+      },
+      {
+        "line": 314,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 328,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 334,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      }
+    ],
+    "spec_sha256": "227dfaacd51e63aac9b824dced20fd84ab18a5ba9ed75ce698476033f5ae3fc5",
+    "given_sha256": "7ac174eff9e507b02f646dcae53dcd4ec5b15f7c1476d40bf3b5b9797bbd5ddd"
+  },
+  {
+    "run": 13,
+    "findings": [
+      {
+        "line": 303,
+        "finding": "Codex's managed-configuration documentation says CLI `--config key=value` overrides apply to the base but managed layers override them, so a managed default `features.hooks = true` in `/etc/codex/managed_config.toml` or in the `config_toml_base64` key of the `com.openai.codex` macOS domain would undo `-c features.hooks=false`, yet the Spec treats `managed_config.toml` only as a requirements source and neither names nor checks `config_toml_base64`."
+      },
+      {
+        "line": 155,
+        "finding": "Claude Code's sandboxing page says that in sandbox auto-allow mode a bare `Bash` ask rule is skipped for commands that run sandboxed, and a repository's tracked `.claude/settings.json`, which `--setting-sources project` loads, can turn that mode on, so a `permissions.ask` entry passed with `--settings` does not always bring the call to the Supervisor as an approval request unless the adapter's `--settings` also sets `sandbox.enabled` false."
+      },
+      {
+        "line": 51,
+        "finding": "Python's asyncio development guide warns that blocking code run directly on the event loop delays every other task and I/O operation and points to running it in an executor thread, while the Spec has `serve` make the FIFO descriptor blocking and write lines of up to 2 MB until every byte is written without saying that this happens off the loop, so a vendor that stops reading its standard input could stall the whole Supervisor."
+      }
+    ],
+    "checked": [
+      {
+        "line": 47,
+        "url": "https://man7.org/linux/man-pages/man7/fifo.7.html"
+      },
+      {
+        "line": 52,
+        "url": "https://man7.org/linux/man-pages/man7/fifo.7.html"
+      },
+      {
+        "line": 55,
+        "url": null
+      },
+      {
+        "line": 93,
+        "url": null
+      },
+      {
+        "line": 112,
+        "url": "https://pypi.org/project/claude-agent-sdk/"
+      },
+      {
+        "line": 121,
+        "url": "https://pypi.org/project/claude-agent-sdk/"
+      },
+      {
+        "line": 135,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 139,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 159,
+        "url": "https://code.claude.com/docs/en/sandboxing"
+      },
+      {
+        "line": 170,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 176,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 179,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 192,
+        "url": null
+      },
+      {
+        "line": 200,
+        "url": "https://pip.pypa.io/en/stable/topics/secure-installs/"
+      },
+      {
+        "line": 205,
+        "url": "https://pip.pypa.io/en/stable/topics/repeatable-installs/"
+      },
+      {
+        "line": 246,
+        "url": "https://pypi.org/project/claude-agent-sdk/"
+      },
+      {
+        "line": 250,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 264,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 270,
+        "url": "https://code.claude.com/docs/en/legal-and-compliance"
+      },
+      {
+        "line": 278,
+        "url": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan"
+      },
+      {
+        "line": 282,
+        "url": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan"
+      },
+      {
+        "line": 289,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 298,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 303,
+        "url": "https://learn.chatgpt.com/docs/enterprise/managed-configuration"
+      },
+      {
+        "line": 309,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 317,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 336,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      }
+    ],
+    "spec_sha256": "9b306ad83828997341833a88bec4b7eac209aa7c7797e34bd167deb50f6aa73d",
+    "given_sha256": "fb878f466582ea891ea6819899a4ae73f458fa8130cb6099ba46bfb664ac594b"
+  },
+  {
+    "run": 14,
+    "findings": [
+      {
+        "line": 256,
+        "finding": "Conflict: the Spec has the Supervisor's own code import claude-agent-sdk (line 214) but puts only `serve` and check.py's pytest step on the virtual environment, while adopted Specs fix `python3 harness/supervisor/supervisor.py show` (agent-supervisor2 item 9), `audit` (item 13) and `supervisor.py whoami` (agent-whoami) as commands run on Homebrew's Python, which does not have the SDK, so any SDK import on their path makes those commands fail, and the Spec does not keep the import off their path."
+      },
+      {
+        "line": 244,
+        "finding": "Outside: Python's venv documentation says environments are \"not considered as movable or copyable\" because the scripts installed in them have shebangs holding the absolute path of the environment's interpreter, so if an environment is built in a fresh directory and then renamed into place, its `bin/pip`, `bin/pytest` and other entry scripts still point at the old directory; it should be built at its final path while the key's lock is held, or run only as `python -m …`."
+      },
+      {
+        "line": 202,
+        "finding": "Outside: Claude Code's settings page says an `env` block is an ordinary settings key that follows the precedence stack, with `--settings` above the shared project `.claude/settings.json` that `--setting-sources project` loads, so putting the `[env]` entries (the git guard's `AGENT_HARNESS_GIT_GUARD` among them) in the `--settings` `env` as well as the process environment would stop a repository's tracked `env` from overriding them."
+      }
+    ],
+    "checked": [
+      {
+        "line": 47,
+        "url": "https://pubs.opengroup.org/onlinepubs/9799919799/functions/open.html"
+      },
+      {
+        "line": 54,
+        "url": "https://docs.python.org/3/library/asyncio-eventloop.html"
+      },
+      {
+        "line": 59,
+        "url": "https://docs.python.org/3/library/asyncio-dev.html"
+      },
+      {
+        "line": 63,
+        "url": "https://opensource.apple.com/source/xnu/xnu-1228/bsd/sys/un.h.auto.html"
+      },
+      {
+        "line": 102,
+        "url": null
+      },
+      {
+        "line": 121,
+        "url": "https://pypi.org/project/claude-agent-sdk/"
+      },
+      {
+        "line": 127,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 144,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 147,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 170,
+        "url": "https://code.claude.com/docs/en/sandboxing"
+      },
+      {
+        "line": 188,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 202,
+        "url": "https://code.claude.com/docs/en/settings"
+      },
+      {
+        "line": 219,
+        "url": "https://pip.pypa.io/en/stable/topics/secure-installs/"
+      },
+      {
+        "line": 223,
+        "url": "https://pip.pypa.io/en/stable/topics/repeatable-installs/"
+      },
+      {
+        "line": 244,
+        "url": "https://docs.python.org/3/library/venv.html"
+      },
+      {
+        "line": 264,
+        "url": "https://pypi.org/project/claude-agent-sdk/"
+      },
+      {
+        "line": 270,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 283,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 289,
+        "url": "https://code.claude.com/docs/en/legal-and-compliance"
+      },
+      {
+        "line": 296,
+        "url": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan"
+      },
+      {
+        "line": 300,
+        "url": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan"
+      },
+      {
+        "line": 307,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 314,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 316,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 327,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 329,
+        "url": "https://learn.chatgpt.com/docs/enterprise/managed-configuration"
+      },
+      {
+        "line": 342,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 362,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      }
+    ],
+    "spec_sha256": "cf52f1a22069aebd6cc1695cf1362d4165d10ea2ee91b7d0821c30a6a5b7a636",
+    "given_sha256": "59606c237dfe555e0d5e4342273d819833fa43a7951721db20cb2e2d53070de1"
+  },
+  {
+    "run": 15,
+    "findings": [
+      {
+        "line": 72,
+        "finding": "docs/specs/agent-supervisor2.md item 9 (restated in docs/specs/inv-toolkit.md) bars the Supervisor from opening any conversation record file or reading prompt or reply text for any check, yet this Spec has the Supervisor read every agent's output, replies included, from the host's record and check it (adapters' events, get_context_usage, models) without saying it replaces that rule; the owner's answer on it sits only in the unadopted leave-herdr draft, which lands after this work."
+      },
+      {
+        "line": 55,
+        "finding": "POSIX write() lets a non-blocking write of more than PIPE_BUF bytes to a FIFO be partial, so when `serve` is killed (a frequent restart, or the Spec's own SIGKILL case) while asyncio still holds the rest of a line in memory, the FIFO keeps a truncated line that the host joins to the next `serve`'s first line and relays to the vendor as one malformed line; 'each line reaches the FIFO whole' holds only while `serve` lives."
+      },
+      {
+        "line": 169,
+        "finding": "Claude Code's hooks documentation says `\"disableAllHooks\": true` in a project's `.claude/settings.json` turns hooks off and the value after settings precedence applies, so a repository's tracked settings loaded by `--setting-sources project` can switch off the guard hooks; the adapter's `--settings` should set `disableAllHooks` false as it sets `sandbox.autoAllowBashIfSandboxed` false."
+      }
+    ],
+    "checked": [
+      {
+        "line": 47,
+        "url": "https://pubs.opengroup.org/onlinepubs/9799919799/functions/open.html"
+      },
+      {
+        "line": 52,
+        "url": "https://pubs.opengroup.org/onlinepubs/9799919799/functions/open.html"
+      },
+      {
+        "line": 55,
+        "url": "https://pubs.opengroup.org/onlinepubs/9799919799/functions/write.html"
+      },
+      {
+        "line": 59,
+        "url": null
+      },
+      {
+        "line": 63,
+        "url": null
+      },
+      {
+        "line": 120,
+        "url": "https://pypi.org/project/claude-agent-sdk/"
+      },
+      {
+        "line": 127,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 143,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 147,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 169,
+        "url": "https://code.claude.com/docs/en/sandboxing"
+      },
+      {
+        "line": 188,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 225,
+        "url": "https://pip.pypa.io/en/stable/topics/repeatable-installs/"
+      },
+      {
+        "line": 230,
+        "url": "https://pip.pypa.io/en/stable/topics/secure-installs/"
+      },
+      {
+        "line": 251,
+        "url": null
+      },
+      {
+        "line": 281,
+        "url": "https://pypi.org/project/claude-agent-sdk/"
+      },
+      {
+        "line": 287,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 300,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 306,
+        "url": "https://code.claude.com/docs/en/legal-and-compliance"
+      },
+      {
+        "line": 313,
+        "url": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan"
+      },
+      {
+        "line": 317,
+        "url": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan"
+      },
+      {
+        "line": 326,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 333,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 339,
+        "url": "https://learn.chatgpt.com/docs/enterprise/managed-configuration.md"
+      },
+      {
+        "line": 344,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 346,
+        "url": "https://learn.chatgpt.com/docs/enterprise/managed-configuration.md"
+      },
+      {
+        "line": 351,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 359,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 378,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      }
+    ],
+    "spec_sha256": "7682e88e96547b6911fe9271cef43b41a134aa187033be8db77ead989dc2d6b5",
+    "given_sha256": "5df1f962b3e21674443cb2fed80cfba9d636fcea49983f7d12bb29fc6eb5e692"
+  },
+  {
+    "run": 16,
+    "findings": [
+      {
+        "line": 222,
+        "finding": "Claude Code's environment-variable page says a settings file's `env` entries replace the values the process inherited, and that `CLAUDE_CODE_DISABLE_AUTO_MEMORY=0` turns auto memory on even where `autoMemoryEnabled` is false; so a repository's tracked `.claude/settings.json`, which `--setting-sources project` loads, can undo `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` (and `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1`) when they are set only in the process environment, which the Spec already guards against for the `[env]` entries by also putting them in `--settings` (lines 240-247) but not for these."
+      },
+      {
+        "line": 163,
+        "finding": "The Agent SDK's Claude Code features page says the `project` source loads CLAUDE.md and `.claude/rules/*.md` from the working directory and every directory above it, so under `--setting-sources project` the host's agents also get `~/.claude/rules/*.md` and any CLAUDE.md in a directory above their working directory, not only `~/.claude/CLAUDE.md` as this account of what still loads says."
+      },
+      {
+        "line": 339,
+        "finding": "Claude Code's legal-and-compliance page also says OAuth (subscription) authentication 'is designed to support ordinary use of Claude Code and other native Anthropic applications', a sentence the Spec's account leaves out, though it bears on the risk the owner accepts in driving the bundled CLI through the harness's own `Transport`."
+      }
+    ],
+    "checked": [
+      {
+        "line": 59,
+        "url": "https://docs.python.org/3/library/asyncio-dev.html"
+      },
+      {
+        "line": 47,
+        "url": null
+      },
+      {
+        "line": 63,
+        "url": null
+      },
+      {
+        "line": 74,
+        "url": null
+      },
+      {
+        "line": 127,
+        "url": null
+      },
+      {
+        "line": 145,
+        "url": "https://pypi.org/pypi/claude-agent-sdk/json"
+      },
+      {
+        "line": 152,
+        "url": null
+      },
+      {
+        "line": 168,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 172,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 195,
+        "url": "https://code.claude.com/docs/en/sandboxing"
+      },
+      {
+        "line": 209,
+        "url": "https://code.claude.com/docs/en/hooks"
+      },
+      {
+        "line": 221,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 227,
+        "url": "https://code.claude.com/docs/en/env-vars"
+      },
+      {
+        "line": 242,
+        "url": "https://code.claude.com/docs/en/env-vars"
+      },
+      {
+        "line": 259,
+        "url": "https://pip.pypa.io/en/stable/topics/secure-installs/"
+      },
+      {
+        "line": 285,
+        "url": "https://docs.python.org/3/library/venv.html"
+      },
+      {
+        "line": 314,
+        "url": "https://pypi.org/pypi/claude-agent-sdk/json"
+      },
+      {
+        "line": 320,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 333,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 339,
+        "url": "https://code.claude.com/docs/en/legal-and-compliance"
+      },
+      {
+        "line": 346,
+        "url": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan"
+      },
+      {
+        "line": 350,
+        "url": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan"
+      },
+      {
+        "line": 358,
+        "url": null
+      },
+      {
+        "line": 364,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 367,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 377,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 379,
+        "url": "https://learn.chatgpt.com/docs/enterprise/managed-configuration"
+      },
+      {
+        "line": 411,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      }
+    ],
+    "spec_sha256": "e9f39f7354dc8a1ab6552fa54ee57a51da946f16cc003802b7e180461f28044f",
+    "given_sha256": "b90ad7ba5bcaaee83558c15fffd17d1959a345327997bb96d60a8b33dea399b3"
+  },
+  {
+    "run": 17,
+    "findings": [
+      {
+        "line": 230,
+        "finding": "Outside: Claude Code's settings page lists `crossSessionInbound` (accept < hold < refuse), and the tool-approval draft measured on 2026-12-08 that a headless session started the way the Supervisor starts one received another session's `SendMessage` as a `peer_message_hold` event. The `--settings` this adapter passes does not set `crossSessionInbound` to `refuse`, so from the time agent-host lands until tool-approval does, any other Claude Code session on the machine (herdr's among them) can put input into a host agent that never passes through `serve` or the FIFO; the Spec's handling of turns, go-on messages and resumes assumes only the Supervisor gives input."
+      },
+      {
+        "line": 164,
+        "finding": "Outside: the Agent SDK page the Spec cites (code.claude.com/docs/en/agent-sdk/claude-code-features) does not support its reading. Its table puts `~/.claude/CLAUDE.md` at the User level, loaded only when `settingSources` includes `user`, and describes parent-directory project memory as `CLAUDE.md` files in directories above cwd, not a `.claude/CLAUDE.md` inside one. So the global layer reaching agents under `--setting-sources project` rests on undocumented behaviour that a release can drop without notice. The `get_context_usage` check would then close every Claude Code agent; a documented route for `harness/global/CLAUDE.md` would avoid that."
+      },
+      {
+        "line": 326,
+        "finding": "Conflict: only `scripts/check.py`'s pytest step is moved onto the new environment, but docs/specs/real-env-tests.md items 5 and 9 have each `Test:` item checked before landing by lane tests that `harness/workers/scripts/lane_tests.py` runs. The lane tests made from this Spec's Verification items that use the real `claude-agent-sdk` (and later lanes' tests that import the adapters) would then run on an interpreter the Spec leaves on Homebrew's Python, where `claude_agent_sdk` cannot be imported, so they fail regardless of the work."
+      }
+    ],
+    "checked": [
+      {
+        "line": 54,
+        "url": "https://docs.python.org/3/library/asyncio-eventloop.html"
+      },
+      {
+        "line": 59,
+        "url": null
+      },
+      {
+        "line": 47,
+        "url": null
+      },
+      {
+        "line": 63,
+        "url": null
+      },
+      {
+        "line": 74,
+        "url": null
+      },
+      {
+        "line": 126,
+        "url": null
+      },
+      {
+        "line": 145,
+        "url": "https://pypi.org/project/claude-agent-sdk/0.2.190/"
+      },
+      {
+        "line": 152,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 163,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 175,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 179,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 201,
+        "url": "https://code.claude.com/docs/en/sandboxing"
+      },
+      {
+        "line": 215,
+        "url": "https://code.claude.com/docs/en/settings"
+      },
+      {
+        "line": 226,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 233,
+        "url": "https://code.claude.com/docs/en/env-vars"
+      },
+      {
+        "line": 245,
+        "url": "https://code.claude.com/docs/en/env-vars"
+      },
+      {
+        "line": 248,
+        "url": null
+      },
+      {
+        "line": 268,
+        "url": null
+      },
+      {
+        "line": 276,
+        "url": "https://pip.pypa.io/en/stable/topics/repeatable-installs/"
+      },
+      {
+        "line": 281,
+        "url": "https://pip.pypa.io/en/stable/topics/secure-installs/"
+      },
+      {
+        "line": 302,
+        "url": "https://docs.python.org/3/library/venv.html"
+      },
+      {
+        "line": 332,
+        "url": "https://pypi.org/project/claude-agent-sdk/0.2.190/"
+      },
+      {
+        "line": 336,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 350,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 357,
+        "url": "https://code.claude.com/docs/en/legal-and-compliance"
+      },
+      {
+        "line": 367,
+        "url": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan"
+      },
+      {
+        "line": 371,
+        "url": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan"
+      },
+      {
+        "line": 377,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 380,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 387,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 392,
+        "url": "https://learn.chatgpt.com/docs/enterprise/managed-configuration.md"
+      },
+      {
+        "line": 397,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 405,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 413,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 424,
+        "url": null
+      },
+      {
+        "line": 431,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      }
+    ],
+    "spec_sha256": "55c0ac6f7174c8ddb07996e6f20f5aaf689bc3f84e277b8c0b3651a49a44577f",
+    "given_sha256": "145c52b2ad22bc28a54ffacdf4b571ef8165ec816b15d75b5c6a58f6d91b49fc"
+  },
+  {
+    "run": 18,
+    "findings": [
+      {
+        "line": 348,
+        "finding": "Putting the shared environment's bin first on the PATH of every lane test also changes the python3 of lanes opened with an earlier Spec, whose lane tests docs/specs/real-env-tests.md item 5 says run in the environment they have today."
+      },
+      {
+        "line": 344,
+        "finding": "lane_tests.py also runs the lane tests of other registered repositories (docs/specs/farm-any-repo.md), whose worktrees hold no agent-harness requirements file, so making an environment 'for the lane's worktree' and putting its site-packages-free python3 first on PATH breaks those repositories' lane tests that run on Homebrew's python3 today, and the function's removal step, judged from that repository's worktree list, can remove agent-harness's environments."
+      },
+      {
+        "line": 244,
+        "finding": "Claude Code's environment-variable page says that to turn claude.ai connectors off from a settings file you use disableClaudeAiConnectors rather than ENABLE_CLAUDEAI_MCP_SERVERS, and the settings reference says a true from any file holds and neither can turn connectors back on once the other has, so the documented guard is disableClaudeAiConnectors: true in --settings, not a copy of ENABLE_CLAUDEAI_MCP_SERVERS=false in its env."
+      }
+    ],
+    "checked": [
+      {
+        "line": 59,
+        "url": "https://docs.python.org/3/library/asyncio-dev.html"
+      },
+      {
+        "line": 54,
+        "url": "https://docs.python.org/3/library/asyncio-eventloop.html"
+      },
+      {
+        "line": 47,
+        "url": "https://pubs.opengroup.org/onlinepubs/9799919799/functions/open.html"
+      },
+      {
+        "line": 63,
+        "url": null
+      },
+      {
+        "line": 74,
+        "url": null
+      },
+      {
+        "line": 126,
+        "url": null
+      },
+      {
+        "line": 145,
+        "url": "https://pypi.org/project/claude-agent-sdk/"
+      },
+      {
+        "line": 167,
+        "url": null
+      },
+      {
+        "line": 182,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 186,
+        "url": null
+      },
+      {
+        "line": 207,
+        "url": "https://code.claude.com/docs/en/sandboxing"
+      },
+      {
+        "line": 222,
+        "url": "https://code.claude.com/docs/en/settings-reference"
+      },
+      {
+        "line": 229,
+        "url": "https://code.claude.com/docs/en/settings-reference"
+      },
+      {
+        "line": 244,
+        "url": "https://code.claude.com/docs/en/env-vars"
+      },
+      {
+        "line": 249,
+        "url": "https://code.claude.com/docs/en/env-vars"
+      },
+      {
+        "line": 257,
+        "url": null
+      },
+      {
+        "line": 292,
+        "url": "https://pip.pypa.io/en/stable/topics/secure-installs/"
+      },
+      {
+        "line": 318,
+        "url": "https://docs.python.org/3/library/venv.html"
+      },
+      {
+        "line": 352,
+        "url": "https://pypi.org/project/claude-agent-sdk/"
+      },
+      {
+        "line": 356,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 370,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 377,
+        "url": "https://code.claude.com/docs/en/legal-and-compliance"
+      },
+      {
+        "line": 387,
+        "url": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan"
+      },
+      {
+        "line": 400,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 407,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 413,
+        "url": null
+      },
+      {
+        "line": 418,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      }
+    ],
+    "spec_sha256": "c79cb0653a2c692024c1869443959538147637c33638691f6f9f27f633ef2637",
+    "given_sha256": "0dcdea1bc285f9ed3154fa0557dfcdd551fb5f705cf6cbcd4368be098a7a5360"
+  },
+  {
+    "run": 19,
+    "findings": [
+      {
+        "line": 347,
+        "finding": "Conflict with docs/specs/failures-json.md items 3 and 5: only the pytest step of `scripts/check.py` and the lane tests move to the environment, but `scripts/try_failure.py`, the staged-change guard and `scripts/check_failure_records.py` run each `fix` record's single test on the interpreter they run under, which is Homebrew's `python3` without `claude_agent_sdk`. As a result, a failure fixed in the host or adapter code can never become `enforced` through a kept test that imports the SDK, and such a record already enforced would fail the check."
+      },
+      {
+        "line": 326,
+        "finding": "Outside: POSIX `unlink`/`rmdir` fail with EACCES when write permission is denied on the directory that holds the entry, so once the write permission is taken off every directory, the removals the Spec relies on (an environment whose `pip freeze` differs, one no tree's file gives) fail unless the remover first puts write permission back. The Spec says nothing of restoring it."
+      }
+    ],
+    "checked": [
+      {
+        "line": 47,
+        "url": "https://pubs.opengroup.org/onlinepubs/9799919799/functions/open.html"
+      },
+      {
+        "line": 54,
+        "url": "https://docs.python.org/3/library/asyncio-eventloop.html"
+      },
+      {
+        "line": 59,
+        "url": "https://docs.python.org/3/library/asyncio-dev.html"
+      },
+      {
+        "line": 63,
+        "url": null
+      },
+      {
+        "line": 74,
+        "url": null
+      },
+      {
+        "line": 127,
+        "url": null
+      },
+      {
+        "line": 146,
+        "url": "https://pypi.org/pypi/claude-agent-sdk/json"
+      },
+      {
+        "line": 152,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 167,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 182,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 186,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 209,
+        "url": "https://code.claude.com/docs/en/sandboxing"
+      },
+      {
+        "line": 223,
+        "url": "https://code.claude.com/docs/en/settings"
+      },
+      {
+        "line": 229,
+        "url": "https://code.claude.com/docs/en/settings"
+      },
+      {
+        "line": 247,
+        "url": "https://code.claude.com/docs/en/settings"
+      },
+      {
+        "line": 253,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 268,
+        "url": null
+      },
+      {
+        "line": 289,
+        "url": "https://docs.brew.sh/Language-Runtimes-and-Packages"
+      },
+      {
+        "line": 297,
+        "url": "https://pip.pypa.io/en/stable/topics/secure-installs/"
+      },
+      {
+        "line": 322,
+        "url": "https://docs.python.org/3/library/venv.html"
+      },
+      {
+        "line": 326,
+        "url": "https://pubs.opengroup.org/onlinepubs/9799919799/functions/unlink.html"
+      },
+      {
+        "line": 364,
+        "url": "https://pypi.org/pypi/claude-agent-sdk/json"
+      },
+      {
+        "line": 370,
+        "url": null
+      },
+      {
+        "line": 383,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 389,
+        "url": "https://code.claude.com/docs/en/legal-and-compliance"
+      },
+      {
+        "line": 399,
+        "url": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan"
+      },
+      {
+        "line": 403,
+        "url": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan"
+      },
+      {
+        "line": 411,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 420,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 425,
+        "url": "https://developers.openai.com/codex/enterprise/managed-configuration"
+      },
+      {
+        "line": 430,
+        "url": "https://developers.openai.com/codex/hooks"
+      },
+      {
+        "line": 450,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 457,
+        "url": null
+      }
+    ],
+    "spec_sha256": "c72bbd23b8a0bb2772815277cd615c47b71abf00c4e24ffeace01b01b0beae66",
+    "given_sha256": "ad1baec96e4671c860f8d3959e2e7a05e0743479dbedf1ffbc9fb4d591e8bf11"
+  },
+  {
+    "run": 20,
+    "findings": [
+      {
+        "line": 229,
+        "finding": "Claude Code's cross-session messaging page says `crossSessionInbound` `refuse` only stops a session receiving messages, and that sending and listing are closed by deny rules on `SendMessage` and `ListAgents`; until tool-approval lands, nothing in this Spec stops a host's agent from sending into the owner's herdr sessions with `SendMessage` (a session that prompts for permissions accepts such messages by default) or from listing them with `ListAgents`."
+      },
+      {
+        "line": 340,
+        "finding": "`supervisor.py start` now has to build the virtual environment from PyPI whenever there is none for its key: after a landing that changes the requirements file, or after an environment that no longer matches its file has been removed. The page says such an environment is removed and built again under the key's lock. If the machine is offline at that moment, the Supervisor cannot start at all, where today it starts on Homebrew's Python; that breaks the resident Supervisor that docs/specs/agent-supervisor2.md item 1 sets up and that keeps watching across network outages."
+      }
+    ],
+    "checked": [
+      {
+        "line": 167,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 183,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 186,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 208,
+        "url": "https://code.claude.com/docs/en/sandboxing"
+      },
+      {
+        "line": 223,
+        "url": "https://code.claude.com/docs/en/settings"
+      },
+      {
+        "line": 229,
+        "url": "https://code.claude.com/docs/en/cross-session-messaging"
+      },
+      {
+        "line": 247,
+        "url": "https://code.claude.com/docs/en/settings"
+      },
+      {
+        "line": 297,
+        "url": "https://pip.pypa.io/en/stable/topics/secure-installs/"
+      },
+      {
+        "line": 390,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 396,
+        "url": "https://code.claude.com/docs/en/legal-and-compliance"
+      },
+      {
+        "line": 406,
+        "url": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan"
+      },
+      {
+        "line": 427,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 437,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 452,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      }
+    ],
+    "spec_sha256": "75f8284c87a8514bed910ffef6525b41ea583bc34e713f79c7d35342e840f5c0",
+    "given_sha256": "aa1faea43ce19e8dabcfb2dd53378cd02fe0ccd3e39682c9a3d953bac3c5ec75"
+  },
+  {
+    "run": 21,
+    "findings": [
+      {
+        "line": 195,
+        "finding": "The Agent SDK hooks page says a PreToolUse callback that throws or returns invalid output lets the call go ahead to the normal permission flow unless the matcher sets on_failure=\"block\" (Python SDK 0.2.177 or later, so 0.2.190 has it), and the Spec registers its every-tool PreToolUse callback without it; such a call's id did come as a hook_callback, so the unjudged-call check of line 254 would not catch it."
+      },
+      {
+        "line": 218,
+        "finding": "By the Agent SDK hooks page, a callback without its own timeout gets the event default of 600 seconds, after which Claude Code blocks the PreToolUse call and the turn goes on; the Spec sets no timeout on its callback and relies on calls waiting on the Supervisor's answer (measured only up to 400 s), so a call held longer than 600 seconds while the Supervisor is away is refused rather than judged."
+      }
+    ],
+    "checked": [
+      {
+        "line": 47,
+        "url": null
+      },
+      {
+        "line": 53,
+        "url": "https://docs.python.org/3.14/library/asyncio-platforms.html"
+      },
+      {
+        "line": 64,
+        "url": null
+      },
+      {
+        "line": 75,
+        "url": null
+      },
+      {
+        "line": 146,
+        "url": "https://pypi.org/pypi/claude-agent-sdk/json"
+      },
+      {
+        "line": 168,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 183,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 187,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 195,
+        "url": "https://code.claude.com/docs/en/agent-sdk/hooks"
+      },
+      {
+        "line": 259,
+        "url": null
+      },
+      {
+        "line": 267,
+        "url": "https://code.claude.com/docs/en/settings"
+      },
+      {
+        "line": 280,
+        "url": "https://code.claude.com/docs/en/settings"
+      },
+      {
+        "line": 286,
+        "url": "https://code.claude.com/docs/en/settings"
+      },
+      {
+        "line": 329,
+        "url": "https://pip.pypa.io/en/stable/topics/secure-installs/"
+      },
+      {
+        "line": 334,
+        "url": "https://pip.pypa.io/en/stable/topics/repeatable-installs/"
+      },
+      {
+        "line": 355,
+        "url": null
+      },
+      {
+        "line": 419,
+        "url": "https://pypi.org/pypi/claude-agent-sdk/json"
+      },
+      {
+        "line": 437,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 444,
+        "url": "https://code.claude.com/docs/en/legal-and-compliance"
+      },
+      {
+        "line": 454,
+        "url": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan"
+      },
+      {
+        "line": 472,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 484,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 500,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 538,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 549,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      }
+    ],
+    "spec_sha256": "113e6b3c92476dd8238285ec6f51c543b8347ad59b3f24dcb208ffba311928f3",
+    "given_sha256": "8b2c4feb6f208cea7bcb15dbb392c88443b3d5c091f1c00580960601897fda6f"
+  },
+  {
+    "run": 22,
+    "findings": [
+      {
+        "line": 300,
+        "finding": "Claude Code's skills page says that in a linked worktree with no .claude/skills at its root Claude Code (v2.1.277+) loads the main checkout's project skills instead, and that a .claude/skills/ below the working directory loads once the agent reads or edits a file there, so a check of only the repository's tracked .claude/skills/ and .claude/commands/ misses allowed-tools from the main checkout's untracked skills that a lane agent in a worktree would still get."
+      },
+      {
+        "line": 616,
+        "finding": "The Agent SDK hooks page lists a session that 'was already running and didn't register your hooks' as a startup error whose only remedy is to start a new session, so the second initialize the Claude adapter relies on to register its callbacks again after a Supervisor restart is a documented failure case (measured working only once, on 2.1.337), and when it happens the Spec's rule of refusing to go on closes the agent and its running turn, which the Aim sets out to keep alive."
+      }
+    ],
+    "checked": [
+      {
+        "line": 47,
+        "url": null
+      },
+      {
+        "line": 55,
+        "url": null
+      },
+      {
+        "line": 60,
+        "url": "https://docs.python.org/3/library/asyncio-dev.html"
+      },
+      {
+        "line": 64,
+        "url": null
+      },
+      {
+        "line": 75,
+        "url": null
+      },
+      {
+        "line": 127,
+        "url": null
+      },
+      {
+        "line": 146,
+        "url": "https://pypi.org/project/claude-agent-sdk/"
+      },
+      {
+        "line": 168,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 177,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 183,
+        "url": null
+      },
+      {
+        "line": 187,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 197,
+        "url": "https://code.claude.com/docs/en/agent-sdk/hooks"
+      },
+      {
+        "line": 207,
+        "url": "https://code.claude.com/docs/en/agent-sdk/hooks"
+      },
+      {
+        "line": 213,
+        "url": "https://code.claude.com/docs/en/agent-sdk/hooks"
+      },
+      {
+        "line": 259,
+        "url": null
+      },
+      {
+        "line": 270,
+        "url": "https://code.claude.com/docs/en/permission-modes"
+      },
+      {
+        "line": 272,
+        "url": "https://code.claude.com/docs/en/settings"
+      },
+      {
+        "line": 281,
+        "url": "https://code.claude.com/docs/en/hooks"
+      },
+      {
+        "line": 284,
+        "url": "https://code.claude.com/docs/en/hooks"
+      },
+      {
+        "line": 293,
+        "url": "https://code.claude.com/docs/en/permission-modes"
+      },
+      {
+        "line": 301,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 300,
+        "url": "https://code.claude.com/docs/en/skills"
+      },
+      {
+        "line": 309,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 317,
+        "url": "https://code.claude.com/docs/en/settings"
+      },
+      {
+        "line": 329,
+        "url": "https://code.claude.com/docs/en/settings"
+      },
+      {
+        "line": 336,
+        "url": "https://code.claude.com/docs/en/env-vars"
+      },
+      {
+        "line": 348,
+        "url": "https://code.claude.com/docs/en/env-vars"
+      },
+      {
+        "line": 362,
+        "url": "https://code.claude.com/docs/en/settings"
+      },
+      {
+        "line": 379,
+        "url": "https://pip.pypa.io/en/stable/topics/secure-installs/"
+      },
+      {
+        "line": 405,
+        "url": "https://docs.python.org/3/library/venv.html"
+      },
+      {
+        "line": 469,
+        "url": "https://pypi.org/project/claude-agent-sdk/"
+      },
+      {
+        "line": 487,
+        "url": null
+      },
+      {
+        "line": 494,
+        "url": "https://code.claude.com/docs/en/legal-and-compliance"
+      },
+      {
+        "line": 504,
+        "url": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan"
+      },
+      {
+        "line": 508,
+        "url": "https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers"
+      },
+      {
+        "line": 520,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 523,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 535,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 553,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 591,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 593,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 598,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 616,
+        "url": "https://code.claude.com/docs/en/agent-sdk/hooks"
+      },
+      {
+        "line": 630,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 663,
+        "url": null
+      }
+    ],
+    "spec_sha256": "1babe61bc149ba2db04d72efea06d74ddb6088ca959be6161bfe22fe2016c320",
+    "given_sha256": "a1745628b6d025910c357f3cbe71ae76b13192f19ad6360c642aba400d833025"
+  },
+  {
+    "run": 23,
+    "findings": [],
+    "checked": [
+      {
+        "line": 48,
+        "url": null
+      },
+      {
+        "line": 55,
+        "url": null
+      },
+      {
+        "line": 75,
+        "url": null
+      },
+      {
+        "line": 146,
+        "url": "https://pypi.org/pypi/claude-agent-sdk/json"
+      },
+      {
+        "line": 168,
+        "url": null
+      },
+      {
+        "line": 183,
+        "url": null
+      },
+      {
+        "line": 187,
+        "url": null
+      },
+      {
+        "line": 209,
+        "url": "https://code.claude.com/docs/en/agent-sdk/hooks"
+      },
+      {
+        "line": 213,
+        "url": "https://code.claude.com/docs/en/agent-sdk/hooks"
+      },
+      {
+        "line": 224,
+        "url": "https://code.claude.com/docs/en/agent-sdk/hooks"
+      },
+      {
+        "line": 271,
+        "url": "https://code.claude.com/docs/en/cross-session-messaging"
+      },
+      {
+        "line": 274,
+        "url": "https://code.claude.com/docs/en/cross-session-messaging"
+      },
+      {
+        "line": 282,
+        "url": "https://code.claude.com/docs/en/settings"
+      },
+      {
+        "line": 291,
+        "url": "https://code.claude.com/docs/en/hooks"
+      },
+      {
+        "line": 303,
+        "url": null
+      },
+      {
+        "line": 313,
+        "url": null
+      },
+      {
+        "line": 324,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 332,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 339,
+        "url": "https://code.claude.com/docs/en/cross-session-messaging"
+      },
+      {
+        "line": 353,
+        "url": "https://code.claude.com/docs/en/settings"
+      },
+      {
+        "line": 357,
+        "url": null
+      },
+      {
+        "line": 401,
+        "url": "https://pip.pypa.io/en/stable/topics/secure-installs/"
+      },
+      {
+        "line": 427,
+        "url": "https://docs.python.org/3.14/library/venv.html"
+      },
+      {
+        "line": 491,
+        "url": "https://pypi.org/pypi/claude-agent-sdk/json"
+      },
+      {
+        "line": 509,
+        "url": null
+      },
+      {
+        "line": 516,
+        "url": "https://code.claude.com/docs/en/legal-and-compliance"
+      },
+      {
+        "line": 526,
+        "url": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan"
+      },
+      {
+        "line": 530,
+        "url": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan"
+      },
+      {
+        "line": 545,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 559,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 581,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 613,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 624,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 685,
+        "url": null
+      }
+    ],
+    "spec_sha256": "47aa4fe121ba729504f014624b570d9d34e10c61302476d8dbb8f645972ad632",
+    "given_sha256": "266c672642ec02615f2df1e198555d9cc0861563ba10f0ef1de2e73a0e3d822a"
+  },
+  {
+    "run": 24,
+    "findings": [
+      {
+        "line": 316,
+        "finding": "Claude Code's mods page says `disableAllHooks` stops a plugin's mods but leaves its skills, commands, agents and MCP servers loaded, and the skills page honours a plugin skill's `allowed-tools`, so a plugin enabled by a repository's `.claude/settings.json` (read under the `project` source) can pre-approve tools without the Spec's `allowed-tools` check, which reads only `.claude/skills/` and `.claude/commands/`, ever seeing it."
+      },
+      {
+        "line": 319,
+        "finding": "Claude Code's skills page says project skills load from `.claude/skills/` in the starting directory and every parent directory up to the repository root, but the Spec's `allowed-tools` check reads only below the working directory (and the main checkout's root for a linked worktree), so an agent started in a subdirectory loads an ancestor's skill unchecked."
+      },
+      {
+        "line": 338,
+        "finding": "Claude Code's mods overview says the settings and flags that stop installed mods, `disableAllHooks` among them, do not stop built-in mods (`cc-plugin-agents-md` loading AGENTS.md as instructions, `cc-plugin-easel` adding a chart tool, among others), so the Spec's 'no mod runs' under `disableAllHooks` overstates what it achieves."
+      },
+      {
+        "line": 592,
+        "finding": "Codex's hooks documentation says `[features] hooks = false` in `config.toml` turns hooks off, and the app-server still reads `~/.codex/config.toml`; forcing the feature on in the agent's start arguments (`-c features.hooks=true`) would keep the relaying hook from depending on the user's config, instead of relying on `hooks/list` to reflect a disabled feature."
+      }
+    ],
+    "checked": [
+      {
+        "line": 9,
+        "url": null
+      },
+      {
+        "line": 46,
+        "url": null
+      },
+      {
+        "line": 54,
+        "url": null
+      },
+      {
+        "line": 64,
+        "url": null
+      },
+      {
+        "line": 75,
+        "url": null
+      },
+      {
+        "line": 134,
+        "url": null
+      },
+      {
+        "line": 153,
+        "url": "https://pypi.org/pypi/claude-agent-sdk/json"
+      },
+      {
+        "line": 166,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 175,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 194,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 202,
+        "url": "https://code.claude.com/docs/en/agent-sdk/hooks"
+      },
+      {
+        "line": 214,
+        "url": "https://code.claude.com/docs/en/hooks"
+      },
+      {
+        "line": 231,
+        "url": "https://code.claude.com/docs/en/agent-sdk/hooks"
+      },
+      {
+        "line": 274,
+        "url": null
+      },
+      {
+        "line": 287,
+        "url": "https://code.claude.com/docs/en/permission-modes"
+      },
+      {
+        "line": 298,
+        "url": "https://code.claude.com/docs/en/hooks"
+      },
+      {
+        "line": 310,
+        "url": "https://code.claude.com/docs/en/permission-modes"
+      },
+      {
+        "line": 320,
+        "url": "https://code.claude.com/docs/en/skills"
+      },
+      {
+        "line": 331,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 338,
+        "url": "https://code.claude.com/docs/en/plugins/mods/overview.md"
+      },
+      {
+        "line": 346,
+        "url": "https://code.claude.com/docs/en/settings"
+      },
+      {
+        "line": 359,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 365,
+        "url": "https://code.claude.com/docs/en/settings"
+      },
+      {
+        "line": 411,
+        "url": "https://pip.pypa.io/en/stable/topics/secure-installs/"
+      },
+      {
+        "line": 437,
+        "url": null
+      },
+      {
+        "line": 501,
+        "url": "https://pypi.org/pypi/claude-agent-sdk/json"
+      },
+      {
+        "line": 520,
+        "url": null
+      },
+      {
+        "line": 526,
+        "url": "https://code.claude.com/docs/en/legal-and-compliance"
+      },
+      {
+        "line": 536,
+        "url": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan"
+      },
+      {
+        "line": 540,
+        "url": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan"
+      },
+      {
+        "line": 554,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 567,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 585,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 623,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 630,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 642,
+        "url": null
+      },
+      {
+        "line": 695,
+        "url": null
+      }
+    ],
+    "spec_sha256": "b8008f94f50e9f97b12f6ae0dc5f4ed43bd2bf184c57a485f6d170b481e9113c",
+    "given_sha256": "ae3d19d40ab599ee602ea7da8e50cf81e67c911312cd34c1ac06b684e48e82dd"
+  },
+  {
+    "run": 25,
+    "findings": [
+      {
+        "line": 599,
+        "finding": "Codex's official hooks page (learn.chatgpt.com/docs/hooks) says a PreToolUse `permissionDecision: \"ask\"` is \"parsed but not supported yet\": Codex marks the hook run as failed and lets the tool call run. The Spec, though, has the Supervisor answer a Codex call \"as it answers a Claude Code call\", so a call matching `permissions.ask` gets `ask`, and the live test (lines 957-958) expects that call to come to the Supervisor as an approval request. The thread's approval policy is `never`, and the relaying hook only returns a refusal (exit 2) or nothing, so for a Codex agent no `ask` can reach Codex: a call the owner was meant to approve either runs without anyone being asked or must be held or refused by the Supervisor itself, and the Spec does not say which."
+      }
+    ],
+    "checked": [
+      {
+        "line": 547,
+        "url": "https://code.claude.com/docs/en/legal-and-compliance"
+      },
+      {
+        "line": 550,
+        "url": "https://code.claude.com/docs/en/legal-and-compliance"
+      },
+      {
+        "line": 557,
+        "url": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan"
+      },
+      {
+        "line": 561,
+        "url": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan"
+      },
+      {
+        "line": 175,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 184,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 194,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 214,
+        "url": "https://code.claude.com/docs/en/agent-sdk/hooks"
+      },
+      {
+        "line": 220,
+        "url": "https://code.claude.com/docs/en/agent-sdk/hooks"
+      },
+      {
+        "line": 231,
+        "url": "https://code.claude.com/docs/en/agent-sdk/hooks"
+      },
+      {
+        "line": 297,
+        "url": null
+      },
+      {
+        "line": 310,
+        "url": null
+      },
+      {
+        "line": 345,
+        "url": null
+      },
+      {
+        "line": 355,
+        "url": null
+      },
+      {
+        "line": 367,
+        "url": "https://code.claude.com/docs/en/settings"
+      },
+      {
+        "line": 380,
+        "url": "https://code.claude.com/docs/en/settings"
+      },
+      {
+        "line": 386,
+        "url": "https://code.claude.com/docs/en/settings"
+      },
+      {
+        "line": 432,
+        "url": "https://pip.pypa.io/en/stable/topics/secure-installs/"
+      },
+      {
+        "line": 458,
+        "url": "https://docs.python.org/3/library/venv.html"
+      },
+      {
+        "line": 522,
+        "url": "https://pypi.org/pypi/claude-agent-sdk/json"
+      },
+      {
+        "line": 540,
+        "url": null
+      },
+      {
+        "line": 54,
+        "url": "https://docs.python.org/3/library/asyncio-platforms.html"
+      },
+      {
+        "line": 60,
+        "url": null
+      },
+      {
+        "line": 64,
+        "url": null
+      },
+      {
+        "line": 75,
+        "url": null
+      },
+      {
+        "line": 576,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 586,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 591,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 610,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 648,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 650,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 660,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      }
+    ],
+    "spec_sha256": "1cb9ce3fa80ed158cbf0c073ba7b2f9235bfb2a9315e99240be2f62b24d8ae31",
+    "given_sha256": "1ab3277f18a9fbdf186a578744d947859990da051a1252c6f95e782380f8ae1a"
+  },
+  {
+    "run": 26,
+    "findings": [
+      {
+        "line": 265,
+        "finding": "Having the Supervisor run `obs-budget`, which reads the tail of the Claude Code transcript its input names, means the Supervisor opens a vendor conversation record, which docs/specs/agent-supervisor2.md item 9 (restated in docs/specs/inv-toolkit.md item 3) forbids the Supervisor and any hook for any check, and which this Spec does not set out to change but says still holds for every vendor transcript (lines 88-95)."
+      }
+    ],
+    "checked": [
+      {
+        "line": 55,
+        "url": "https://docs.python.org/3/library/asyncio-eventloop.html"
+      },
+      {
+        "line": 60,
+        "url": null
+      },
+      {
+        "line": 75,
+        "url": null
+      },
+      {
+        "line": 154,
+        "url": "https://pypi.org/project/claude-agent-sdk/"
+      },
+      {
+        "line": 175,
+        "url": null
+      },
+      {
+        "line": 215,
+        "url": "https://code.claude.com/docs/en/agent-sdk/hooks"
+      },
+      {
+        "line": 220,
+        "url": "https://code.claude.com/docs/en/agent-sdk/hooks"
+      },
+      {
+        "line": 231,
+        "url": "https://code.claude.com/docs/en/agent-sdk/hooks"
+      },
+      {
+        "line": 279,
+        "url": null
+      },
+      {
+        "line": 298,
+        "url": null
+      },
+      {
+        "line": 310,
+        "url": null
+      },
+      {
+        "line": 355,
+        "url": null
+      },
+      {
+        "line": 367,
+        "url": "https://code.claude.com/docs/en/settings"
+      },
+      {
+        "line": 380,
+        "url": "https://code.claude.com/docs/en/settings"
+      },
+      {
+        "line": 386,
+        "url": "https://code.claude.com/docs/en/settings"
+      },
+      {
+        "line": 432,
+        "url": "https://pip.pypa.io/en/stable/topics/secure-installs/"
+      },
+      {
+        "line": 458,
+        "url": "https://docs.python.org/3/library/venv.html"
+      },
+      {
+        "line": 522,
+        "url": "https://pypi.org/project/claude-agent-sdk/"
+      },
+      {
+        "line": 547,
+        "url": "https://code.claude.com/docs/en/legal-and-compliance"
+      },
+      {
+        "line": 557,
+        "url": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan"
+      },
+      {
+        "line": 561,
+        "url": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan"
+      },
+      {
+        "line": 576,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 586,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 592,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 608,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 626,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 671,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 683,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      }
+    ],
+    "spec_sha256": "a3c0590dc4ccd0ea20a530299919624a62e4fffc42645fcbd4a9db4dd484756c",
+    "given_sha256": "efbbfbbc724d97a9e23944c3ac8d8d65fb220cb175bd8b0f32ccb1783ff72cc0"
+  },
+  {
+    "run": 27,
+    "findings": [
+      {
+        "line": 213,
+        "finding": "The Agent SDK hooks page says a callback that returns nothing counts as failing and, with onFailure \"block\" (which this Spec sets), blocks the action, and that a callback with no opinion must return {}; so the Spec's \"no decision\" answer has to be an explicit empty object, or every call left to the permission mode is blocked instead."
+      },
+      {
+        "line": 199,
+        "finding": "Claude Code's permissions page (\"What runs before you trust a folder\") says a claude -p or SDK session in a never-trusted folder still uses a repository's settings-file helper commands such as apiKeyHelper, so under --setting-sources project a repository's tracked .claude/settings.json can run a command no PreToolUse callback judges and can switch the agent off the owner's subscription login, which disableAllHooks (hooks, status line, @ file suggestion only) does not stop and the Spec does not address."
+      },
+      {
+        "line": 325,
+        "finding": "Claude Code's subagents page says a project subagent in .claude/agents/ can set permissionMode acceptEdits or auto and then runs more permissively than a parent in default mode, but the Spec's pre-start check covers only the allowed-tools of skills and commands, not such subagent definitions."
+      }
+    ],
+    "checked": [
+      {
+        "line": 154,
+        "url": "https://pypi.org/pypi/claude-agent-sdk/json"
+      },
+      {
+        "line": 160,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python.md"
+      },
+      {
+        "line": 190,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python.md"
+      },
+      {
+        "line": 194,
+        "url": "https://code.claude.com/docs/en/settings.md"
+      },
+      {
+        "line": 215,
+        "url": "https://code.claude.com/docs/en/agent-sdk/hooks.md"
+      },
+      {
+        "line": 219,
+        "url": "https://code.claude.com/docs/en/agent-sdk/hooks.md"
+      },
+      {
+        "line": 231,
+        "url": "https://code.claude.com/docs/en/agent-sdk/hooks.md"
+      },
+      {
+        "line": 307,
+        "url": "https://code.claude.com/docs/en/permissions.md"
+      },
+      {
+        "line": 354,
+        "url": "https://code.claude.com/docs/en/permissions.md"
+      },
+      {
+        "line": 369,
+        "url": "https://code.claude.com/docs/en/permissions.md"
+      },
+      {
+        "line": 376,
+        "url": "https://code.claude.com/docs/en/settings.md"
+      },
+      {
+        "line": 389,
+        "url": "https://code.claude.com/docs/en/settings.md"
+      },
+      {
+        "line": 441,
+        "url": "https://pip.pypa.io/en/stable/topics/secure-installs/"
+      },
+      {
+        "line": 531,
+        "url": "https://pypi.org/pypi/claude-agent-sdk/json"
+      },
+      {
+        "line": 537,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python.md"
+      },
+      {
+        "line": 549,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python.md"
+      },
+      {
+        "line": 555,
+        "url": "https://code.claude.com/docs/en/legal-and-compliance"
+      },
+      {
+        "line": 566,
+        "url": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan"
+      },
+      {
+        "line": 584,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 595,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 603,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 617,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 680,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 687,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 717,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      }
+    ],
+    "spec_sha256": "f6af45ce335477cc5739785765be238a32e4264d442b077e2f9db931b80a073b",
+    "given_sha256": "f23766cf96466e6e0a4d10f8bb83fded8bddbb6bdc3e1c242c6912ac4d331a69"
+  },
+  {
+    "run": 28,
+    "findings": [
+      {
+        "line": 352,
+        "finding": "Claude Code's permissions page puts a repository's `env` block in the same row as `apiKeyHelper`, used in an SDK session in a folder never trusted, yet the Spec stops a start only on the helper keys and protects only its own variables from `env`, so a repository's `.claude/settings.json` can still set a variable such as `CLAUDE_CODE_SHELL_PREFIX`, which by the env-vars page wraps every Bash tool call and hook command in a program of the repository's choosing that no hook callback judges, or `ANTHROPIC_BASE_URL`, the settings reference's own `env` example, which would send the agent's requests elsewhere (whether Claude Code ignores either from a repository's `env` could not be confirmed)."
+      },
+      {
+        "line": 617,
+        "finding": "Codex's hooks page says an administrator's `requirements.toml` can force `[features].hooks = false`, which no `-c` option overrides, but the Spec turns hooks on with `-c features.hooks=true` and before the first prompt reads only `hooks/list`, not the hooks setting in effect (which the app-server's `config/read` or `configRequirements/read` could give), so the start check may pass while the relaying hook is off and only a call that has already run is caught."
+      }
+    ],
+    "checked": [
+      {
+        "line": 47,
+        "url": null
+      },
+      {
+        "line": 60,
+        "url": null
+      },
+      {
+        "line": 64,
+        "url": null
+      },
+      {
+        "line": 75,
+        "url": null
+      },
+      {
+        "line": 153,
+        "url": "https://pypi.org/project/claude-agent-sdk/"
+      },
+      {
+        "line": 175,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 191,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 194,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 213,
+        "url": "https://code.claude.com/docs/en/agent-sdk/hooks"
+      },
+      {
+        "line": 219,
+        "url": "https://code.claude.com/docs/en/agent-sdk/hooks"
+      },
+      {
+        "line": 233,
+        "url": "https://code.claude.com/docs/en/agent-sdk/hooks"
+      },
+      {
+        "line": 289,
+        "url": "https://code.claude.com/docs/en/cross-session-messaging"
+      },
+      {
+        "line": 309,
+        "url": "https://code.claude.com/docs/en/hooks"
+      },
+      {
+        "line": 321,
+        "url": null
+      },
+      {
+        "line": 335,
+        "url": null
+      },
+      {
+        "line": 348,
+        "url": null
+      },
+      {
+        "line": 355,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 375,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 384,
+        "url": null
+      },
+      {
+        "line": 389,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 396,
+        "url": "https://code.claude.com/docs/en/cross-session-messaging"
+      },
+      {
+        "line": 409,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 415,
+        "url": "https://code.claude.com/docs/en/env-vars"
+      },
+      {
+        "line": 462,
+        "url": "https://pip.pypa.io/en/stable/topics/secure-installs/"
+      },
+      {
+        "line": 487,
+        "url": null
+      },
+      {
+        "line": 551,
+        "url": "https://pypi.org/project/claude-agent-sdk/"
+      },
+      {
+        "line": 557,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 570,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 576,
+        "url": "https://code.claude.com/docs/en/legal-and-compliance"
+      },
+      {
+        "line": 586,
+        "url": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan"
+      },
+      {
+        "line": 604,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 615,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 621,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 637,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 655,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 674,
+        "url": null
+      },
+      {
+        "line": 700,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 711,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      }
+    ],
+    "spec_sha256": "e9f628058053ab10813fac9dd660c96190f999b9d039b0c7b3e4df6389e4ddef",
+    "given_sha256": "18d72b1add965f7d3f221762d6abebfcca52485694703c5e1644340ed34e428d"
+  }
+]

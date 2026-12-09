@@ -2,21 +2,26 @@
 """`scripts/inv NAME WORD ARGS`: the investigate agent's short form of the
 `investigate.py` beside it (docs/specs/agent-texts.md item 4). It runs, with
 the Python that runs this file and in the directory it is run from,
-`investigate.py state --name NAME WORD ARGS` for a WORD of `discussed` and
-`discussing`, and `investigate.py WORD --name NAME ARGS` for any other WORD."""
+`investigate.py WORD --name NAME ARGS`. The state commands are gone
+(docs/specs/review-rethink.md item 5): `discussed` and `stopped` are refused,
+and `discussing` is the kept agent's mark of a turn, taken only in adopted."""
 import os
 import sys
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().with_name("investigate.py")
-MODES = ("start spin-off link links tell report state follow-up amend accept lane-tests bare watch opened item "
+MODES = ("start spin-off link links tell discussing follow-up amend accept lane-tests watch opened item "
          "run-tests tool merge send")
-STATES = ("discussed", "discussing")
+GONE = ("discussed", "stopped")
 
 if len(sys.argv) < 3:
-    print(f"usage: {Path(__file__).resolve()} NAME WORD [ARGS], where WORD is a state name, {' or '.join(STATES)}, "
-          f"or a mode of investigate.py: {MODES}", file=sys.stderr)
+    print(f"usage: {Path(__file__).resolve()} NAME WORD [ARGS], where WORD is a mode of investigate.py: {MODES}",
+          file=sys.stderr)
     raise SystemExit(2)
 name, word, rest = sys.argv[1], sys.argv[2], sys.argv[3:]
-command = ["state", "--name", name, word, *rest] if word in STATES else [word, "--name", name, *rest]
-os.execv(sys.executable, [sys.executable, str(SCRIPT), *command])
+if word in GONE:
+    print(f"ERROR inv refused: `{word}` is no command any more, as the owner's `/inv discussed` prints the check of "
+          "the Spec and the owner's `/inv adopt` starts the adoption, and an investigation is given up by dropping "
+          "its idea row", file=sys.stderr)
+    raise SystemExit(1)
+os.execv(sys.executable, [sys.executable, str(SCRIPT), word, "--name", name, *rest])

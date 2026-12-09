@@ -1,0 +1,64 @@
+[
+  {
+    "run": 1,
+    "findings": [
+      {
+        "line": 63,
+        "finding": "Conflict with adopted/auto-adopt.md (Aim, item 1): there, `escalation` is the one thing that holds an adoption back, and no lane opens while a question to the owner is open or the owner has said that something is still to be added; item 5 here starts an automatic review for any investigation in escalation whose unedited Spec is still clean, so a landing adopts the Spec while the owner's question or addition is still open."
+      },
+      {
+        "line": 67,
+        "finding": "Conflict with adopted/auto-adopt.md (T3, T19, item 4) and adopted/spec-link.md item 8: no clean Spec is adopted until the news kept for its agent has ended and been acted on, and the landing message tells the agent to compare its Spec with the selected main and correct it before the adoption; here the review starts at the moment the landing message is recorded, and if it finds nothing it adopts the Spec (T26) before the agent has received the message or checked its Spec against main."
+      },
+      {
+        "line": 41,
+        "finding": "Conflict with adopted/inv-toolkit.md item 7: merge moves each link of OTHER with a third investigation to NAME and keeps which one lands first, but this Spec updates both repositories' records only for `link` and T7; a merge would still change only its own repository's record, so the other repository's record keeps naming the ended OTHER, and its investigation treats the link as given up and stops waiting for NAME."
+      },
+      {
+        "line": 32,
+        "finding": "Outside: lock ordering only prevents deadlock when both sides compute the same total order (CERT CON35-C). Here, served roots are hand-written lines of `_dev/farm/repositories` (adopted/farm-any-repo.md item 3), while the run's own root comes from its checkout, and Python's os.path.abspath/normpath do not resolve symbolic links (only realpath does). Unless both roots are canonicalized before they are ordered and before the 'is the repository the command runs in' refusal, two runs from opposite sides can take the locks in opposite order, and the self-link refusal can miss a match."
+      }
+    ],
+    "checked": [
+      {
+        "line": 32,
+        "url": "https://wiki.sei.cmu.edu/confluence/display/c/CON35-C.+Avoid+deadlock+by+locking+in+a+predefined+order"
+      },
+      {
+        "line": 36,
+        "url": "https://docs.python.org/3/library/os.path.html"
+      },
+      {
+        "line": 18,
+        "url": "https://git-scm.com/docs/git-rev-parse"
+      }
+    ],
+    "spec_sha256": "496b3f070a1c362133bedcb6b01e248df781e96843f3949b7a4d1c7bc067657f",
+    "given_sha256": "9cbac5f5967170d0626ff9056deb0f3aabe99aa723e8eb20ca70df57c0a32275"
+  },
+  {
+    "run": 2,
+    "findings": [
+      {
+        "line": 77,
+        "finding": "Item 5 relies on T11 starting a review after the landing, but for a waiting investigation whose last completed review found nothing (the case of line 98), adopted/auto-adopt.md keeps the Spec clean although a review would now be given other files, so `discussed` adopts it at T7 with no review, and adopted/bare-specs.md's Non-goal bars reviewing it again because another Spec landed; the promised review that reads the landed Spec of the other repository (item 6) would need to break both, which the Spec says it does not change ('goes as it goes today')."
+      },
+      {
+        "line": 85,
+        "finding": "adopted/bare-specs.md item 2 orders the files of `adopted` by the reviewed repository's row records and counts a Spec with no such record as adopted before all others, so the other repository's Spec added under `ROOT--FILE.md` is always listed last and, by that Spec's rule that the one listed first holds, is overridden by every adopted Spec of the reviewed repository even when it has just landed."
+      },
+      {
+        "line": 33,
+        "finding": "Python's documentation describes `os.path.realpath` as resolving symbolic links, gives no case correction outside Windows, and has `normcase` return the path unchanged there, while macOS (the farm's platform) defaults to case-insensitive APFS, so two spellings of one root that differ only in letter case are not judged the same; `os.path.samefile` (device and inode) is the documented way to tell that two paths name one directory."
+      }
+    ],
+    "checked": [
+      {
+        "line": 33,
+        "url": "https://docs.python.org/3/library/os.path.html"
+      }
+    ],
+    "spec_sha256": "1e39615430ff9400c3f03c0a6ae7b1bfb9ce8304f693185c780ea7c87e1f5c3b",
+    "given_sha256": "6e4b6ae39bb3ef88beda9a41a234f90a0b28a93267a63dbc9aef28a1c270c9a4"
+  }
+]

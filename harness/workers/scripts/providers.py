@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The provider table, and the provider, model and effort each workflow role runs.
 
-docs/specs/model-choice.md. Each of the four roles (`investigate`, `bare`,
-`writer`, `reviewer`) is started on the provider, model and effort
+docs/specs/model-choice.md. Each of the three roles (`investigate`, `writer`,
+`reviewer`) is started on the provider, model and effort
 `harness/config/models.toml` names, passed to the provider by name. This
 module:
 
@@ -40,7 +40,7 @@ import tempfile
 import time
 import tomllib
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Callable
 
 HERE = Path(__file__).resolve().parent
@@ -51,13 +51,16 @@ import codex_client as cx  # noqa: E402
 sys.path.append(str(Path(__file__).resolve().parents[3] / "scripts"))
 from one_line_parser import OneLineParser  # noqa: E402
 
-ROLES = ("investigate", "bare", "writer", "reviewer")
+ROLES = ("investigate", "writer", "reviewer")
+# A role taken out, whose table a models.toml committed before may still hold:
+# it is passed over, not refused (docs/specs/review-rethink.md item 5).
+RETIRED_ROLES = ("bare",)
 KEYS = ("provider", "model", "effort")
 MODELS_PATH = "harness/config/models.toml"
 
 TRY_PROMPT = "Answer with one word: ok."
 # The Claude flags that keep the owner's settings and extensions out of a list
-# read, a try and a check (harness/barecheck/scripts/bare.py `argv`).
+# read and a try.
 CLAUDE_ISOLATING = ("--safe-mode", "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands")
 
 
@@ -93,16 +96,19 @@ def committed_text(root: Path) -> str:
 
 
 def parse_models(text: str) -> dict:
-    """The file's tables by role. A table other than the four roles, or a key
+    """The file's tables by role. A table other than the roles, or a key
     other than provider, model and effort in a role's table, makes the whole
-    file unreadable: every role is refused, naming it."""
+    file unreadable: every role is refused, naming it. The table of a retired
+    role is passed over."""
     try:
         data = tomllib.loads(text)
     except tomllib.TOMLDecodeError as exc:
         raise ChoiceRefused(f"{MODELS_PATH} is not valid TOML: {exc}", "models_unreadable")
+    for name in RETIRED_ROLES:
+        data.pop(name, None)
     for name, table in data.items():
         if name not in ROLES:
-            raise ChoiceRefused(f"{MODELS_PATH} holds {name!r}, which is not one of the four roles "
+            raise ChoiceRefused(f"{MODELS_PATH} holds {name!r}, which is not one of the roles "
                                 f"({', '.join(ROLES)})", "models_unreadable")
         if not isinstance(table, dict):
             raise ChoiceRefused(f"{MODELS_PATH}: {name!r} is not a table", "models_unreadable")
@@ -124,7 +130,7 @@ def provider_entry(role: str, name: object) -> "Provider":
 def role_choice(role: str, data: dict) -> dict:
     """{"provider", "model", "effort"} of `role` in parsed models.toml `data`."""
     if role not in ROLES:
-        raise ChoiceRefused(f"{role!r} is not one of the four roles ({', '.join(ROLES)})", "role_unknown")
+        raise ChoiceRefused(f"{role!r} is not one of the roles ({', '.join(ROLES)})", "role_unknown")
     table = data.get(role)
     if table is None:
         raise ChoiceRefused(f"{MODELS_PATH} has no [{role}] table", "choice_missing")
@@ -602,21 +608,17 @@ class Provider:
     # {"version", "models"}, and one try of a (model, effort) -> its judged record.
     read_list: Callable[[str], dict]
     try_choice: Callable[[str, str], dict]
-    # Whether a check's session leaves a project directory and a temporary tree that
-    # row_material.py removes with the investigation (docs/specs/work-placement.md item 2).
-    keeps_project_dir: bool = False
     # Whether a check's process group and scratch can outlive the investigate agent's
-    # tab, so row_material.py waits on the tab's cleanup and keeps an orphaned group's scratch.
+    # tab, so row_material.py waits on the tab's cleanup and keeps an orphaned group's scratch;
+    # it reads this for what reviews run before docs/specs/review-rethink.md left.
     leaves_review_process: bool = False
-    # Read-only checks (items 4 and 5), registered by bare.py: "bare".
-    checks: dict = field(default_factory=dict)
 
 
 PROVIDERS: dict[str, Provider] = {
     "claude": Provider(
         name="claude", executable="claude",
         worker_args=claude_worker_args,
-        first_prompt="argv-last", later_prompt="herdr", blocked_hold_s=15.0, keeps_project_dir=True,
+        first_prompt="argv-last", later_prompt="herdr", blocked_hold_s=15.0,
         read_list=lambda version: read_claude_list(), try_choice=try_claude,
         version_argv=["claude", "--version"], update_argv=["claude", "update"]),
     "codex": Provider(
@@ -634,11 +636,6 @@ def get(name: str) -> Provider:
         raise ChoiceRefused(f"{name!r} is not a provider the provider table holds ({', '.join(PROVIDERS)})",
                             "provider_unknown")
     return entry
-
-
-def register_check(provider: str, kind: str, function: Callable) -> None:
-    """A read-only check of the entry: `kind` is `bare`."""
-    get(provider).checks[kind] = function
 
 
 def agent_names() -> set:
