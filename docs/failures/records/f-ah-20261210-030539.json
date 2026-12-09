@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261210-030539",
+  "premise": "Removing a repository's line from `_dev/farm/repositories` and then deleting the repository's directory, while the Supervisor runs, leaves the Supervisor serving the remaining repositories.",
+  "source": "UNKNOWN",
+  "broke": "On 2026-12-10 the main session removed ~/Projects/aircombat-ai-2026 from `_dev/farm/repositories` and deleted the directory on the owner's word. The running Supervisor (process 53596) still served it, queued step entry 5074 (`follow-main --repo ~/Projects/aircombat-ai-2026`) about three minutes later, and ended without a stop: \"FileNotFoundError: ... '~/Projects/aircombat-ai-2026/docs'\" then \"farm.Fatal: farm: launch of entry 5074: the refusal or ESCALATION was not written\". Entry 5074 stays in the registry with status `started`.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-10; actor=main session; model=claude-opus-5-5; kind=supervisor-behaviour; observed=2026-12-10; git=e352c04b8; run=supervisor 53596 serve.err entry 5074"
+}
