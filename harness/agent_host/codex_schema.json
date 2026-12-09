@@ -1,0 +1,280 @@
+{
+ "codex": "codex-cli 0.175.0",
+ "files": {
+  "CommandExecutionRequestApprovalParams.json": {
+   "properties": [
+    "approvalId",
+    "command",
+    "commandActions",
+    "cwd",
+    "environmentId",
+    "itemId",
+    "kind",
+    "networkApprovalContext",
+    "proposedExecpolicyAmendment",
+    "proposedNetworkPolicyAmendments",
+    "reason",
+    "startedAtMs",
+    "threadId",
+    "turnId"
+   ],
+   "sha256": "9de17f537abeb14e55e72bb30e9743a02cce73fd007b30c7d874f2b943e595b9"
+  },
+  "CommandExecutionRequestApprovalResponse.json": {
+   "properties": [
+    "decision"
+   ],
+   "sha256": "d1546d530d210f005b87c0d57e4840da712257fd11747c356c830833b19c0010"
+  },
+  "FileChangeRequestApprovalParams.json": {
+   "properties": [
+    "grantRoot",
+    "itemId",
+    "reason",
+    "startedAtMs",
+    "threadId",
+    "turnId"
+   ],
+   "sha256": "1683d378ee81b2d4d2aeab348d4aa8236a8070c6ee44a1548a8d206ee947411d"
+  },
+  "FileChangeRequestApprovalResponse.json": {
+   "properties": [
+    "decision"
+   ],
+   "sha256": "f522e127a6160afd094932f6b0a58b736a171ebfb767d58b3d70c0bd7ff7ab97"
+  },
+  "ToolRequestUserInputParams.json": {
+   "properties": [
+    "autoResolutionMs",
+    "isBlocking",
+    "itemId",
+    "questions",
+    "threadId",
+    "turnId"
+   ],
+   "sha256": "b99ace3211269f77083d8d86664393deb7992c3b53ef596582915b1256668682"
+  },
+  "ToolRequestUserInputResponse.json": {
+   "properties": [
+    "answers"
+   ],
+   "sha256": "18735c465696eda1d8da032be0ff06097656ef1d1bf2cedc86b8707164aa105c"
+  },
+  "v1/InitializeParams.json": {
+   "properties": [
+    "capabilities",
+    "clientInfo"
+   ],
+   "sha256": "30274b9ec2b38b338e1316e37f895ad102de923d414035c8b2841c76f51f6b1b"
+  },
+  "v1/InitializeResponse.json": {
+   "properties": [
+    "codexHome",
+    "platformFamily",
+    "platformOs",
+    "userAgent"
+   ],
+   "sha256": "747401b5d7d395b71e4023d3d13aaaaefb0f6ae044d611675f59838672720c3d"
+  },
+  "v2/AccountRateLimitsUpdatedNotification.json": {
+   "properties": [
+    "rateLimits"
+   ],
+   "sha256": "101fbc7bf0ef294f1a277367decf92a08d5fcab668b0ec37d9075106abf1620a"
+  },
+  "v2/ErrorNotification.json": {
+   "properties": [
+    "error",
+    "threadId",
+    "turnId",
+    "willRetry"
+   ],
+   "sha256": "5e576761809b522621e738c4b766b5bcd497657729701dd1d3f8b748aa706f60"
+  },
+  "v2/HooksListParams.json": {
+   "properties": [
+    "cwds",
+    "threadId"
+   ],
+   "sha256": "4d9fd606aac1a72ca624993f0f8b549b28447c2f283de356b6ef9d930d6ca7b1"
+  },
+  "v2/HooksListResponse.json": {
+   "properties": [
+    "data"
+   ],
+   "sha256": "7b5ac4d57b5536c1cc471015800772e8a1b6c7f0340b9224aee317357381f44f"
+  },
+  "v2/ItemCompletedNotification.json": {
+   "properties": [
+    "completedAtMs",
+    "contentTokenCount",
+    "item",
+    "threadId",
+    "turnId"
+   ],
+   "sha256": "3591294d9f2d0516bee74a4e55f029afd19c9ddb5b731f7b840d94ce79e1439c"
+  },
+  "v2/ItemStartedNotification.json": {
+   "properties": [
+    "item",
+    "startedAtMs",
+    "threadId",
+    "turnId"
+   ],
+   "sha256": "f11a355d651ab0dca1848d36036f87d3d5135c4200ba14260e657cc181ad5b59"
+  },
+  "v2/ServerRequestResolvedNotification.json": {
+   "properties": [
+    "requestId",
+    "threadId"
+   ],
+   "sha256": "9bab6c9eda658824742162c9eaa3edbfa3b70fcc5348f20f5a190d7a794b3d53"
+  },
+  "v2/ThreadResumeParams.json": {
+   "properties": [
+    "approvalPolicy",
+    "approvalsReviewer",
+    "baseInstructions",
+    "config",
+    "cwd",
+    "developerInstructions",
+    "excludeTurns",
+    "model",
+    "modelProvider",
+    "personality",
+    "sandbox",
+    "serviceTier",
+    "threadId"
+   ],
+   "sha256": "f27012c78f7b67f57faba67d228ce9c407034dce2e2baa6ba18c0f4d1d7c1970"
+  },
+  "v2/ThreadResumeResponse.json": {
+   "properties": [
+    "approvalPolicy",
+    "approvalsReviewer",
+    "collaborationMode",
+    "cwd",
+    "disabledPluginIds",
+    "instructionSources",
+    "itemsBackwardsCursor",
+    "model",
+    "modelProvider",
+    "reasoningEffort",
+    "sandbox",
+    "serviceTier",
+    "thread",
+    "turnsBackwardsCursor"
+   ],
+   "sha256": "630ca66d0960aae546b17a724b628b354bfd41aa3b65cba3380471acf5dbb838"
+  },
+  "v2/ThreadStartParams.json": {
+   "properties": [
+    "approvalPolicy",
+    "approvalsReviewer",
+    "baseInstructions",
+    "config",
+    "cwd",
+    "developerInstructions",
+    "ephemeral",
+    "model",
+    "modelProvider",
+    "personality",
+    "sandbox",
+    "serviceName",
+    "serviceTier",
+    "sessionStartSource",
+    "threadSource"
+   ],
+   "sha256": "18becded3cad8ac661825ffda886108292244d2e933d86807c4f5e75e5a957d7"
+  },
+  "v2/ThreadStartResponse.json": {
+   "properties": [
+    "approvalPolicy",
+    "approvalsReviewer",
+    "cwd",
+    "disabledPluginIds",
+    "instructionSources",
+    "model",
+    "modelProvider",
+    "reasoningEffort",
+    "sandbox",
+    "serviceTier",
+    "thread"
+   ],
+   "sha256": "5db051bd8a13a7c936f45c1ff15df01569a50e6c45b525715930581458ebb851"
+  },
+  "v2/ThreadStartedNotification.json": {
+   "properties": [
+    "thread"
+   ],
+   "sha256": "c1e83811818f2da8a18538b17301516eb53bce1ad0d5f74a7e2b7cc6cee3324b"
+  },
+  "v2/ThreadStatusChangedNotification.json": {
+   "properties": [
+    "status",
+    "threadId"
+   ],
+   "sha256": "538acb0fee602ec811ae7c7be1d92a6ba47ce1e235ce5c2c9e0d5872f93d8df3"
+  },
+  "v2/TurnCompletedNotification.json": {
+   "properties": [
+    "threadId",
+    "turn"
+   ],
+   "sha256": "1a75cb918ae0049df9d1f3513e7867e471307b363dc996f6a9818f35329b4308"
+  },
+  "v2/TurnInterruptParams.json": {
+   "properties": [
+    "threadId",
+    "turnId"
+   ],
+   "sha256": "3903cb9ceb194ec5aec80f9c0f1a5206725f49a0825c27aa854f44a4bc7f4521"
+  },
+  "v2/TurnStartParams.json": {
+   "properties": [
+    "approvalPolicy",
+    "approvalsReviewer",
+    "clientUserMessageId",
+    "cwd",
+    "disabledPluginIds",
+    "effort",
+    "input",
+    "model",
+    "outputSchema",
+    "parentTurnId",
+    "personality",
+    "rootTurnId",
+    "sandboxPolicy",
+    "serviceTier",
+    "serviceTierForTurn",
+    "summary",
+    "threadId",
+    "toolOutput",
+    "turnTrigger"
+   ],
+   "sha256": "e365fe0307f517bc36de16b21351f46a2ac532e7a37ec70e1509c107d9917526"
+  },
+  "v2/TurnStartResponse.json": {
+   "properties": [
+    "turn"
+   ],
+   "sha256": "d6bb3c5b0fea68efda038f9c462eca147b2046b475a9b8590e3862ca71c5828e"
+  },
+  "v2/TurnStartedNotification.json": {
+   "properties": [
+    "threadId",
+    "turn"
+   ],
+   "sha256": "c3dac77de71b888beeba4c3db4bfc3ac65595953bf6da0168cf931f2bdfaa9e8"
+  },
+  "v2/TurnSteerParams.json": {
+   "properties": [
+    "clientUserMessageId",
+    "expectedTurnId",
+    "input",
+    "threadId"
+   ],
+   "sha256": "417b6b46b44b7ec5f48bd02b34737b3f451b4662ad5e08110dab919a2d635c23"
+  }
+ }
+}

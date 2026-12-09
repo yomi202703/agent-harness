@@ -37,6 +37,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import store as registry_store  # noqa: E402
 sys.path.append(str(ROOT / 'harness/farm'))
+if str(ROOT) not in sys.path:
+    sys.path.append(str(ROOT))
 import kept as kept_agent  # noqa: E402
 sys.path.append(str(Path(__file__).resolve().parents[2] / "scripts"))
 from one_line_parser import OneLineParser  # noqa: E402
@@ -49,6 +51,7 @@ DEFAULTS = dict(reconcile_seconds=30, herdr_seconds=5, wake_seconds=60, stall_se
 # are booted out and their installed plist files removed when it starts.
 RETIRED_LAUNCH_AGENTS = ('local.agent-harness.infrastructure-monitor', 'com.ivymee.explore-sweep')
 MONITOR_TIMEOUT_SECONDS = 50
+REQUEST_LINE_LIMIT = 256 << 20
 # The home checkout's interpreter: `start` runs `serve` with it whatever Python runs `start`.
 INTERPRETER = '/opt/homebrew/opt/python@3.14/bin/python3.14'
 # serve.err and serve.out are each kept to about this size, in two files at most.
@@ -1854,6 +1857,8 @@ class Resident:
         self.models = self.models_task = None
         self.last_models = 0
         self.lists_ready = asyncio.Event()
+        # The agents started through hosts (harness/agent_host, docs/specs/agent-host.md).
+        self.agents = None
 
     @property
     def lists(self):
@@ -2621,8 +2626,14 @@ class Resident:
                 # The caller waits for this reply, so its chain is in the table.
                 await self.hold_table()
                 try:
-                    with self.stalls.part('handle'):
-                        result = self.engine.handle(message, pid)
+                    if str(message.get('op', '')).startswith('agent_'):
+                        # Only `serve` writes a host's FIFO: every other caller hands its input over here.
+                        if self.agents is None:
+                            raise ValueError('this Supervisor runs no agent hosts')
+                        result = await self.agents.handle(message)
+                    else:
+                        with self.stalls.part('handle'):
+                            result = self.engine.handle(message, pid)
                 finally:
                     self.release_table()
             finally:
@@ -2630,7 +2641,7 @@ class Resident:
             response = dict(ok=True, **result)
             if message.get('op') not in {'audit', 'identity', 'whoami', 'model_lists', 'inv_tool'}:
                 self.mark('request', message.get('op'))
-        except (OSError, ValueError, KeyError, TypeError, asyncio.TimeoutError,
+        except (OSError, ValueError, KeyError, TypeError, RuntimeError, asyncio.TimeoutError,
                 subprocess.SubprocessError) as error:
             response = dict(ok=False, reason=str(error))
         caller_left = False
@@ -2733,6 +2744,21 @@ class Resident:
         paths += [e.directory / 'inbox' / 'event.json']
         self.files.watch(paths if self.config.get('file_notifications', True) else [])
 
+    def start_agents(self, loop):
+        """The agents the hosts hold, taken back after this start (docs/specs/agent-host.md item 7). Like a
+        scheduled job, they run by default when `serve` runs without --config, and otherwise only when the
+        config names them, so an isolated check never touches the real machine."""
+        settings = self.config.get('agents', None if self.config else {})
+        if settings is None:
+            return
+        from harness.agent_host import agentdir, service as agent_service
+        main = main_root(ROOT)
+        root = agentdir.agents_root(main, settings.get('directory'))
+        self.agents = agent_service.AgentService(
+            root, agent_service.default_factories(settings), settings_path=ROOT / 'harness/config/settings.toml',
+            grace=settings.get('grace'), loop=loop)
+        self.spawn('agents', self.agents.recover())
+
     async def run(self):
         """The main pass task, timed hold by hold (supervisor-stall item 3)."""
         await Timed(self.stalls, 'run', self.passes())
@@ -2751,10 +2777,14 @@ class Resident:
         sock.setblocking(False)
         # Before the socket answers, so no model_lists request finds no job yet.
         self.start_models()
+        # A request line holds a whole input line for an agent, which may be megabytes
+        # (docs/specs/agent-host.md item 2), so the reader's limit is the local socket's, not 64 KB.
         server = await asyncio.start_unix_server(
-            lambda reader, writer: Timed(self.stalls, 'connection', self.connection(reader, writer)), sock=sock)
+            lambda reader, writer: Timed(self.stalls, 'connection', self.connection(reader, writer)), sock=sock,
+            limit=REQUEST_LINE_LIMIT)
         loop = asyncio.get_running_loop()
         self.files = FileNotifications(lambda: loop.call_soon_threadsafe(self.notified))
+        self.start_agents(loop)
         try:
             self.start_lock_watch()
             self.begin_pass('start')
@@ -2837,6 +2867,8 @@ class Resident:
                 except asyncio.TimeoutError:
                     pass
         finally:
+            if self.agents is not None:
+                await self.agents.stop()
             self.end_lock_watch()
             await asyncio.to_thread(self.stop_farm)
             self.files.close()
@@ -2964,12 +2996,20 @@ def start(directory):
     private_directory(directory)
     environment = {name: os.environ[name] for name in START_ENV if name in os.environ}
     environment['PATH'] = START_PATH.format(home=os.environ.get('HOME', str(Path.home())))
+    # `serve` runs on the environment this tree's requirements file gives, made first when missing
+    # (docs/specs/agent-host.md item 5).
+    from harness.agent_host import environment as python_environment
+    try:
+        interpreter = python_environment.ensure(ROOT / 'harness/requirements.txt', INTERPRETER)
+    except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+        print(f'the Python environment could not be made: {error}', file=sys.stderr)
+        return 1
     read_end, write_end = os.pipe()
     os.set_inheritable(write_end, True)
     try:
         with open(directory / 'serve.out', 'ab') as out, open(directory / 'serve.err', 'ab') as err:
             process = subprocess.Popen(
-                [INTERPRETER, str(Path(__file__).resolve()), '--state-dir', str(directory), 'serve',
+                [str(interpreter), str(Path(__file__).resolve()), '--state-dir', str(directory), 'serve',
                  '--ready-fd', str(write_end)],
                 cwd='/', stdin=subprocess.DEVNULL, stdout=out, stderr=err, env=environment, close_fds=True,
                 pass_fds=(write_end,), start_new_session=True)
@@ -3080,8 +3120,16 @@ def main(argv=None):
     commands.add_parser('whoami')
     show = commands.add_parser('show')
     show.add_argument('key')
+    from harness.agent_host import cli as agent_cli
+    agent_cli.add_parser(commands)
     args = parser.parse_args(argv)
     directory = args.state_dir.resolve()
+    if args.op == 'agent':
+        try:
+            return agent_cli.run(args, directory, rpc)
+        except (OSError, ValueError) as error:
+            print(f'Supervisor: {error}', file=sys.stderr)
+            return 1
     if args.op == 'start':
         return start(directory)
     if args.op == 'stop':

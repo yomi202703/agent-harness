@@ -1,0 +1,11 @@
+{
+  "lane": "4fa73dde-1",
+  "worktree": "~/harness/investigate-agent-host",
+  "contract": "contracts/4fa73dde-1.toml",
+  "contract_sha256": "66f68e2952776e53fcde5eb8d9d78b8d16785b9af6666690c59ce309b03b1fbe",
+  "base_commit": "1c5c109d7931ba43bd74a9bb445c3aa3fc2016ad",
+  "opened_at": "2026-12-09T17:35:26Z",
+  "row_id": "t-ah-4fa73dde9f6bbe10658cd15b110a0ebf",
+  "spec": "docs/specs/agent-host.md",
+  "admitted": "f34cb8c3e2431559d446c15e55968499b28c78e5"
+}

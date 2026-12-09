@@ -34,7 +34,20 @@ def skill_test_suites() -> list[Path]:
                   if p.is_dir() and any(p.glob("test_*.py")))
 
 
-def route_commands() -> list[list[str]]:
+def pytest_python() -> str:
+    """The Python the tests run on: the environment this tree's requirements file gives, made when missing
+    (docs/specs/agent-host.md item 5). A tree without the file runs them on this Python."""
+    requirements = ROOT / "harness/requirements.txt"
+    if not requirements.exists():
+        return sys.executable
+    sys.path.insert(0, str(ROOT))
+    from harness.agent_host import environment
+    return str(environment.ensure(requirements))
+
+
+def route_commands(python: str | None = None) -> list[list[str]]:
+    """`python` is the Python the tests run on; the listing, which runs nothing, names it without making it."""
+    python = python or "<the environment of harness/requirements.txt>"
     return [
         [sys.executable, "scripts/render_harness.py", "--check"],
         [sys.executable, "scripts/skillctl.py", "validate", "--all"],
@@ -81,7 +94,7 @@ def route_commands() -> list[list[str]]:
         # One pytest per file, so the files run in parallel: one pytest over
         # tests/ took about 100 s and was the whole route's critical path
         # (2026-11-12).
-        *([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", str(path.relative_to(ROOT))]
+        *([python, "-m", "pytest", "-q", "-p", "no:cacheprovider", str(path.relative_to(ROOT))]
           for path in sorted((ROOT / "tests").glob("test_*.py"))
           # A file whose tests were all cut collects nothing, and pytest exits 5.
           if "def test" in path.read_text(encoding="utf-8")),
@@ -96,7 +109,7 @@ def route_commands() -> list[list[str]]:
         # suite, not one pytest over all of them: skills may hold
         # tests and modules of the same name, and one process would resolve
         # a name once.
-        *([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
+        *([python, "-m", "pytest", "-q", "-p", "no:cacheprovider",
            str(suite.relative_to(ROOT))] for suite in skill_test_suites()),
     ]
 
@@ -114,7 +127,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--jobs", type=int, default=min(8, os.cpu_count() or 1),
                         help="commands run at once; every command runs and every failure is shown")
     args = parser.parse_args(argv)
-    commands = route_commands()
+    commands = route_commands(None if args.list else pytest_python())
     if args.list:
         for command in commands:
             print("CHECK " + " ".join(command))

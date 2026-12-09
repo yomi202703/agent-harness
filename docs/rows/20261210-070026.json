@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-4fa73dde9f6bbe10658cd15b110a0ebf",
+  "spec": "docs/specs/agent-host.md",
+  "status": "done",
+  "depends_on": [],
+  "reason": "Reconciliation 18f38ff762d4251fcf50935abbf3ddf9bec05987 t-ah-4fa73dde9f6bbe10658cd15b110a0ebf DONE: Landed lane 4fa73dde-1 at judged head 18f38ff762d4251fcf50935abbf3ddf9bec05987 (lane 4fa73dde-1)",
+  "summary": "Run every agent the harness starts headless in a host of the Supervisor's side: a host that only starts each vendor process, keeps it, relays and records its input and output; the Supervisor holding every judgment and one adapter per provider (Claude Code through the Claude Agent SDK, Codex through codex app-server) on t3code's pattern; resume after a restart with everything the agent was started with; the harness's running state in the main checkout's outputs/. Split from leave-herdr on the owner's /inv split agent-host, 2026-12-08.",
+  "summary_date": "2026-12-08",
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude",
+  "note": "Reconciliation 18f38ff762d4251fcf50935abbf3ddf9bec05987 t-ah-4fa73dde9f6bbe10658cd15b110a0ebf DONE: Landed lane 4fa73dde-1 at judged head 18f38ff762d4251fcf50935abbf3ddf9bec05987 (lane 4fa73dde-1)"
+}
