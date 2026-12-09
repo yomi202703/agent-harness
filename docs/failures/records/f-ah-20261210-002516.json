@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261210-002516",
+  "premise": "Repeated bare-check reviews of an investigation's Spec end in a completed review that finds nothing, so every Spec can reach the review `require_completed_review` in scripts/todo_v3.py demands before admission.",
+  "source": "docs/specs/spec-form.md item 11 (require_completed_review in scripts/todo_v3.py)",
+  "broke": "Investigation review-rethink ran 23 bare-check reviews (_dev/explore/review-rethink/bare-history.json) and none found nothing. The later reviews repeated findings the owner had already answered or rejected (one point six times, another four times); the owner rejected both findings of run 23, so the Spec text stays as it is and `discussed` returns the same findings without a new review. `require_completed_review` has no other way through, so the Spec cannot be admitted.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-10; actor=main session; model=claude-opus-5-5; kind=investigation-review; observed=2026-12-09; git=a186ebe04; run=investigation review-rethink bare runs 1-23"
+}
