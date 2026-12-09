@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-0d5c7b7e87525be55135a93f392d8dab",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Adopt an investigation by itself once a linked Spec it waits for has landed. The owner, 2026-12-10, in leave-herdr's tab: 「これってagenthostが入ったらこっちも自動adopt?　もしされない設計ならされるように調整してほしい」. Today it is not: docs/specs/review-rethink.md item 3 does not keep an /inv adopt held for a waited-for link, and no adoption starts without the owner's /inv adopt; the reason given for not keeping it was that a kept adopt would start the adoption before the agent had acted on the landing. Text proposed by the leave-herdr agent: let the owner's /inv adopt, typed while the investigation waits for a linked Spec that lands first, be kept and start the adoption once that Spec has landed and the agent has acted on the landing and told the owner it found nothing to change; if it found something, the kept adopt is dropped and the owner is told. Observation: an investigation whose /inv adopt was held for a waited-for link reaches adopting after that link lands with no further line of the owner, and one whose agent changed its Spec after the landing stays in discussing.",
+  "summary_date": "2026-12-10"
+}
