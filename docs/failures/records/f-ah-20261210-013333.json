@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261210-013333",
+  "premise": "Codex 0.175.0 app-server's `hooks/list` takes only `cwds`, so it cannot show the hooks and `hooks.state` a thread was given through the `config` of `thread/start`; only a process-level `-c` shows in it",
+  "source": "_dev/explore/agent-host/facts.md (the `-c` on 0.175.0 entry) and agent-host.md Scope item 6, as written by the agent-host investigate agent on 2026-12-10 and sent to investigation tool-approval the same day",
+  "broke": "`HooksListParams` in `codex app-server generate-json-schema` has `threadId` (\"List a loaded thread's hooks\"); `measure/codex_thread_hooklist.py` started a thread with a `config` disabling the three `~/.codex/hooks.json` hooks and adding one trusted inline SessionStart hook, and `hooks/list` with that `threadId`, before any turn, listed the three as `enabled: false` and the inline hook as enabled and trusted, while `hooks/list` with `cwds` listed the three as enabled",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-10; actor=agent-host investigate agent; model=claude-opus-5-5; kind=own-report; observed=2026-12-10; git=1d3cbfe1c; run=agent-host measure/codex_thread_hooklist.py 2026-12-10"
+}
