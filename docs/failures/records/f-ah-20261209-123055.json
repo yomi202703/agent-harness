@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261209-123055",
+  "premise": "A Codex agent's shell command run under `-c allow_login_shell=false` keeps the `PATH` given to it unchanged, as Claude Code's Bash tool does.",
+  "source": "_dev/explore/tool-approval/tool-approval.md Scope item 6 (the nine directories of `START_PATH`, \"which both vendors' commands keep as given (measured on 2026-12-08, once each: Claude Code's Bash and Codex under `allow_login_shell=false` printed it unchanged)\")",
+  "broke": "On 2026-12-09 with codex-cli 0.174.0, once with `shell_snapshot` on and once with `--disable shell_snapshot`, `codex exec` under `-c allow_login_shell=false`, `-c shell_environment_policy.set.PATH=` a value beginning with a stand-in `git`'s directory and `-c shell_environment_policy.experimental_use_profile=false` ran `/bin/zsh -c` whose `echo \"$PATH\"` printed `~/.cargo/bin` (which `~/.zshenv` adds through `~/.cargo/env`) and Codex's own `codex-path` directory before the given value; `command -v git` still printed the stand-in.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-09; actor=tool-approval investigate agent; model=claude-opus-5-5; kind=measurement; observed=2026-12-09; git=447dfb41b; run=tool-approval shell_snapshot PATH measurement 2026-12-09"
+}
