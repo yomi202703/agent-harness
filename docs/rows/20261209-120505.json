@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-ac318269ed6e070ea1429e3076c640f5",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Make a Spec's preconditions that are other Specs' landing something a command checks, across repositories, so that work whose preconditions have not landed does not go ahead. Owner, 2026-12-09, after kotodane lane 571aa993-1 of investigation native-window opened and went on though the Specs its Preconditions name had not landed: 「あーそうか。止まってほしい前提をガン無視してしまうのか。今のautoだと」, then 「とすると、機械的にどのspecがlandingしているかをみるものを用意するべきか」.",
+  "summary_date": "2026-12-09"
+}
