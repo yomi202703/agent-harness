@@ -1,0 +1,3527 @@
+[
+  {
+    "run": 1,
+    "findings": [
+      {
+        "line": 121,
+        "finding": "Conflict: at the switch every agent moves to agent-host's adapters, which start Claude Code with `--setting-sources project` (so no hook named in `~/.claude/settings.json` loads) and Codex with `-c features.hooks=false` (which also drops the `PreToolUse` spec_guard that `guarded_codex_args` gives a Codex investigate agent). Built as written, then, the guard hooks do not stay until tool-approval: `spec_guard` on investigate agents' writes (adopted/stay-in-main.md item 2, adopted/keep-investigate.md) and the other guard hooks stop for every agent from this work's landing until tool-approval lands, and the Spec does not set out to change that."
+      },
+      {
+        "line": 95,
+        "finding": "Conflict: starting an investigation's bare check 'through the host like every other agent' gives it the Claude Code adapter's start (`--setting-sources project`, `--permission-prompt-tool stdio`, stream-json) or a `codex app-server`, in place of `bare.py`'s isolating flags (`--safe-mode`, `--setting-sources \"\"`, `--disable-slash-commands`, `--permission-mode dontAsk`) and its own-HOME Codex client. That breaks adopted/bare-specs.md item 1 ('No skill, instruction, hook or setting of the checkout is loaded by the reviewer'; 'What the reviewer can do on each provider ... stay as they are') and the isolation of adopted/spec-bare-check.md item 2, and the Spec does not say it keeps them; drafts/tool-approval.md's Non-goals assume these checks keep their present start."
+      },
+      {
+        "line": 88,
+        "finding": "Conflict: the Spec lists and starts a lane's 'outside check of each round', and its Verification (line 147) requires one to be listed. But adopted/bare-scope.md items 1–4 removed the lane outside check (`outside_check.py`, the `outside_check` stage, the `outside` role in `models.toml`), and adopted/keep-investigate.md confirms it is gone. Built as written, this work would have to bring back a role an adopted Spec removed, without saying so."
+      },
+      {
+        "line": 74,
+        "finding": "Outside: the interactive-mode page is a reference of keys and input modes, and the built-in commands are listed on the separate commands reference (https://code.claude.com/docs/en/commands). The Agent SDK docs say commands that need an interactive terminal do not appear in `system/init`'s `slash_commands`, and Codex's app-server has no slash-command list at all, only `skills/list`. So 'run the slash commands the agent lists at start', checked against the interactive-mode page alone, leaves the vendors' terminal-only built-in commands unchecked and silently out."
+      },
+      {
+        "line": 70,
+        "finding": "Outside: Codex app-server's documented operation for a user's shell command, `thread/shellCommand`, 'runs outside the sandbox with full access and doesn't inherit the thread's sandbox policy'. A shell command run from the page on a Codex agent would therefore run unsandboxed, unlike the agent's own commands."
+      },
+      {
+        "line": 101,
+        "finding": "Outside: OWASP's Session Management Cheat Sheet advises against accepting a session token as a URL parameter, because it leaks through history, logs and Referer. It recommends a cookie set with `HttpOnly` and `SameSite=Strict`. The Spec does not say how the browser presents the random key, and a key carried in the page's URL would leak in these ways."
+      }
+    ],
+    "checked": [
+      {
+        "line": 14,
+        "url": "https://raw.githubusercontent.com/pingdotgg/t3code/main/AGENTS.md"
+      },
+      {
+        "line": 52,
+        "url": "https://raw.githubusercontent.com/pingdotgg/t3code/main/AGENTS.md"
+      },
+      {
+        "line": 37,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 66,
+        "url": "https://code.claude.com/docs/en/agent-sdk/slash-commands"
+      },
+      {
+        "line": 70,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 75,
+        "url": "https://code.claude.com/docs/en/interactive-mode"
+      },
+      {
+        "line": 97,
+        "url": "https://code.claude.com/docs/en/cli-reference"
+      },
+      {
+        "line": 103,
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html"
+      },
+      {
+        "line": 128,
+        "url": "https://code.claude.com/docs/en/cli-reference"
+      },
+      {
+        "line": 157,
+        "url": null
+      },
+      {
+        "line": 194,
+        "url": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan"
+      },
+      {
+        "line": 232,
+        "url": null
+      }
+    ],
+    "spec_sha256": "f761b7a4d902ed3fe8aba863a7f9c0839c91d761ab0b25dc45b7379cc92f6f78",
+    "given_sha256": "566b5d559652682ea98a36fda39aa93ff07c93d1b5b33b35334392dc8c92e42c"
+  },
+  {
+    "run": 2,
+    "findings": [
+      {
+        "line": 139,
+        "finding": "Conflict: at the switch every Claude Code agent moves to agent-host's `--setting-sources project` start, which loads no skill from `~/.claude/skills` (Agent SDK's setting-sources table; agent-host item 5 measured it), and the bridge of item 9 carries only the guard hooks, so from the switch until tool-approval lands the `/inv TOOL` that docs/specs/inv-toolkit.md items 1 and 2 have the owner type in an investigate agent's tab, and the main session's `/investigate`, no longer exist."
+      },
+      {
+        "line": 47,
+        "finding": "Conflict: moving every Claude Code agent onto the CLI the pinned SDK bundles leaves docs/specs/model-choice.md item 6 (the Supervisor's hourly `claude update` and its tries of each role's choice) working on the installed `claude`, which no agent then runs, and this Spec does not take up agent-host's Follow-up t-ah-dc5dd70ac7dc037f30480371e7a6126a, which agent-host says comes with moving those agents."
+      },
+      {
+        "line": 112,
+        "finding": "Conflict: the page's TCP listener on the loopback address goes against docs/specs/agent-supervisor2.md item 14 ('Local only: no network listener'), which this Spec does not say it changes."
+      },
+      {
+        "line": 135,
+        "finding": "Conflict: stopping `human_input_stale.py` for every agent ends the stale and new Human Input Queue report that docs/specs/human-input-stale.md and docs/specs/human-input-notify.md set, and the backup path that hands an unconfirmed notice over with the owner's next input (docs/specs/agent-supervisor2.md items 10 and 11), and the Spec names nothing on the Supervisor's side that takes either over."
+      },
+      {
+        "line": 146,
+        "finding": "Outside: Codex's hooks documentation says that with hooks on Codex loads `$CODEX_HOME/hooks.json` (and trusted project `.codex/hooks.json`), so starting the Codex investigate agent with hooks on, `CODEX_HOME` still `~/.codex`, also runs the `human_input_stale.py` and `supervisor_signal.py` hooks named there, against the Spec's statement and Verification that these stop for every agent."
+      },
+      {
+        "line": 116,
+        "finding": "Outside: RFC 6265 section 8.5 says cookies give no isolation by port, so the browser sends the key cookie to any other service on 127.0.0.1, a server an agent runs there included; that service can then send input, approve a tool use or run a shell command outside the sandbox (Scope item 4) with Host and Origin set as it likes, which defeats the aim of Scope item 7, and keeping the key out of cookies (for example in origin-bound storage, sent in a header) or serving the page on a random host name of its own under `localhost` would close this."
+      },
+      {
+        "line": 69,
+        "finding": "Outside: the Agent SDK's file-checkpointing page says a Claude Code session's files can be rewound only if checkpointing was turned on when that session started (`enable_file_checkpointing` / `CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING`, with `--replay-user-messages` for the restore points), and that a rewind does not undo Bash or subagent edits, while agent-host's argv sets neither, so rewind from the page cannot restore files for agents started that way."
+      },
+      {
+        "line": 70,
+        "finding": "Outside: Codex's App Server documentation marks `thread/backgroundTerminals/*` experimental, available only behind the `experimentalApi` capability, so seeing and stopping a Codex agent's background tasks from the page depends on the adapter opting into that capability, which neither this Spec nor agent-host provides for."
+      }
+    ],
+    "checked": [
+      {
+        "line": 73,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 77,
+        "url": "https://code.claude.com/docs/en/interactive-mode"
+      },
+      {
+        "line": 79,
+        "url": "https://code.claude.com/docs/en/commands"
+      },
+      {
+        "line": 82,
+        "url": "https://code.claude.com/docs/en/agent-sdk/slash-commands"
+      },
+      {
+        "line": 83,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 68,
+        "url": "https://code.claude.com/docs/en/agent-sdk/file-checkpointing"
+      },
+      {
+        "line": 119,
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html"
+      },
+      {
+        "line": 116,
+        "url": "https://www.rfc-editor.org/rfc/rfc6265#section-8.5"
+      },
+      {
+        "line": 140,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 146,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 52,
+        "url": null
+      },
+      {
+        "line": 186,
+        "url": null
+      }
+    ],
+    "spec_sha256": "68c76882e53883668d09bcca2d19ccd94ce4c57b12bc3dfbd3837a5dc3ac76bd",
+    "given_sha256": "9912b39ca8ece74c138b0b2eff8ef13940a2083d805a3840f5f423074d0eacde"
+  },
+  {
+    "run": 3,
+    "findings": [
+      {
+        "line": 120,
+        "finding": "Conflict with adopted/spec-bare-check.md item 2 and adopted/codex-prompt-stdin.md: a bare check gets its prompt on standard input and starts only once that input is closed, but the host this work starts it through (drafts/agent-host.md item 2) closes the vendor's standard input only when the Supervisor tells it to close the agent and then ends the process after a bounded time, so a bare check started 'with the argv, environment and home directory bare.py gives it today' never gets its prompt, every attempt fails, and the round cannot be admitted."
+      },
+      {
+        "line": 93,
+        "finding": "Outside: the Agent SDK's file-checkpointing page (https://code.claude.com/docs/en/agent-sdk/file-checkpointing) says rewind_files restores only files and 'does not rewind the conversation itself', while the terminal's /rewind (https://code.claude.com/docs/en/checkpointing) also offers Restore conversation, Restore code and conversation, and Summarize from here / up to here; the Spec adds only the file-checkpointing start settings, so no operation is named for the conversation part of rewind or for the summarize options."
+      },
+      {
+        "line": 73,
+        "finding": "Outside: Codex's App Server documentation (https://learn.chatgpt.com/docs/app-server) says thread/rollback has been removed and its replacement thread/revert 'doesn't revert local file changes' and supports neither ephemeral threads nor threads with legacy history, so a Codex rewind from the page leaves every file unchanged and works only on threads stored in the current paginated form."
+      },
+      {
+        "line": 139,
+        "finding": "Outside: the OWASP Session Management Cheat Sheet the Spec cites, and OWASP's HTML5 Security Cheat Sheet, say not to keep session identifiers or credentials in localStorage or sessionStorage because any script in the origin can read them and one XSS flaw exposes them; the page shows untrusted agent content (tool output, fetched web text, file contents), and the Spec sets nothing on rendering it safely (for example a strict Content-Security-Policy and no raw HTML), so such content could take the key and send input or approve tool uses."
+      }
+    ],
+    "checked": [
+      {
+        "line": 56,
+        "url": null
+      },
+      {
+        "line": 77,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 81,
+        "url": "https://code.claude.com/docs/en/interactive-mode"
+      },
+      {
+        "line": 83,
+        "url": "https://code.claude.com/docs/en/commands"
+      },
+      {
+        "line": 86,
+        "url": "https://code.claude.com/docs/en/agent-sdk/slash-commands"
+      },
+      {
+        "line": 87,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 93,
+        "url": "https://code.claude.com/docs/en/agent-sdk/file-checkpointing"
+      },
+      {
+        "line": 96,
+        "url": "https://code.claude.com/docs/en/checkpointing"
+      },
+      {
+        "line": 97,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 136,
+        "url": "https://www.rfc-editor.org/rfc/rfc6265#section-8.5"
+      },
+      {
+        "line": 138,
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html"
+      },
+      {
+        "line": 140,
+        "url": null
+      },
+      {
+        "line": 183,
+        "url": null
+      }
+    ],
+    "spec_sha256": "6b12781752a86b924a33b2083f80d8d924637cbc3e91beeab6df183cb13e9737",
+    "given_sha256": "2155bdbce5a5accae5a50fe9a68f101657eae323caca19d73dc9a2d33f30ecf0"
+  },
+  {
+    "run": 4,
+    "findings": [
+      {
+        "line": 116,
+        "finding": "Conflict: a main session (and, by Verification, an investigate agent) started through the host from the page runs no supervisor_signal.py SessionStart hook and no waiter (Verification line 242), so it never gets the registered runtime pid and binding that adopted/agent-supervisor2.md items 3, 8 and 9, adopted/agent-whoami.md item 1 and adopted/inv-toolkit.md item 2 rely on; for that session `supervisor.py show` and `whoami` find no caller, `todo_v3.py admit` cannot record its origin, `/inv` tools are refused, and its escalation and landing notices are never delivered or confirmed, and the Spec does not say it changes any of this."
+      },
+      {
+        "line": 148,
+        "finding": "Conflict: a bare check started through the host keeps only the argv, environment and home that bare.py gives it and then runs 'with no bound on how long it then runs', which drops the per-call BARE_TIMEOUT of 1800 s that each bare-check call gets, together with the retry within BARE_ATTEMPTS that a timed-out call leads to (adopted/check-skill2.md item 2, adopted/constrained-by.md, adopted/escalation.md item 11); the Spec does not say this changes."
+      },
+      {
+        "line": 96,
+        "finding": "Outside: the Agent SDK file-checkpointing page says rewind_files does not track a subagent's edits (except in files the main conversation had already edited) and does not undo creating, moving or deleting directories, and says to use git for the rest; the Spec names only Bash-made changes as left alone, so a Claude Code 'files' rewind silently keeps subagent edits, while the same git-object copy of the working tree that the Spec takes for Codex at each turn would cover them."
+      },
+      {
+        "line": 100,
+        "finding": "Outside: `--resume-session-at` is not in Claude Code's CLI reference; what the documentation gives is the Agent SDK option `resume_session_at` (Python SDK 0.2.137 or later; `resumeSessionAt` in TypeScript), which the Python reference says to use with `resume` and 'usually `fork_session`' to branch from an earlier point; the Spec resumes the same session id without a fork and relies on an undocumented flag that the pinned SDK's own option could replace."
+      },
+      {
+        "line": 171,
+        "finding": "Outside: the page's Content-Security-Policy as set has no `frame-ancestors` (which does not fall back to `default-src`); OWASP's Clickjacking Defense Cheat Sheet recommends `frame-ancestors 'none'` and says SameSite does not block same-site framing, and every port on the loopback address is same-site, so a page from another loopback service in the owner's browser can frame the chat page with the cookie sent and trick a click on an approval."
+      }
+    ],
+    "checked": [
+      {
+        "line": 77,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 86,
+        "url": "https://code.claude.com/docs/en/agent-sdk/slash-commands"
+      },
+      {
+        "line": 87,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 93,
+        "url": "https://code.claude.com/docs/en/agent-sdk/file-checkpointing"
+      },
+      {
+        "line": 96,
+        "url": "https://code.claude.com/docs/en/agent-sdk/file-checkpointing"
+      },
+      {
+        "line": 100,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 101,
+        "url": "https://code.claude.com/docs/en/agent-sdk/file-checkpointing"
+      },
+      {
+        "line": 102,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 105,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 111,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 160,
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html"
+      },
+      {
+        "line": 162,
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html"
+      },
+      {
+        "line": 164,
+        "url": "https://www.rfc-editor.org/rfc/rfc6265#section-8.5"
+      },
+      {
+        "line": 171,
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/Clickjacking_Defense_Cheat_Sheet.html"
+      },
+      {
+        "line": 82,
+        "url": null
+      },
+      {
+        "line": 83,
+        "url": null
+      }
+    ],
+    "spec_sha256": "2be40c98c6e812e2921b15aa2e04727193d685a98babe06411939df75a746e46",
+    "given_sha256": "f4095dc405a98cad40c2c3f30989d4f3ec50dcf14e416af227aaae3767bdb1a9"
+  },
+  {
+    "run": 5,
+    "findings": [
+      {
+        "line": 212,
+        "finding": "Conflict with adopted/notice-route.md items 2–3 and adopted/inv-toolkit.md items 1, 2 and 8: an investigate agent started through the host is in no herdr pane and has no herdr ledger. Under notice-route it is therefore never 'free' (or is judged 'gone'), so its kept messages (review results, the open lane), `tell` and `/inv send` never reach it. Under inv-toolkit, `/inv` checks the session against the herdr ledger's `agent_session.value` and needs the `inv` skill from `~/.claude/skills`, which host agents do not load until tool-approval. Yet this Spec makes such agents startable now and replaces only the Supervisor notices' waiter wake (item 9)."
+      },
+      {
+        "line": 141,
+        "finding": "Conflict with adopted/spec-bare-check.md item 4: today `bare.py` runs its `claude -p`/`codex exec` child itself. Started through the host, a bare check can only start while the Supervisor's `serve` answers, so a bare check that begins while the Supervisor is down or restarting (which the Aim says happens often) fails its attempt. Three such failures end the round with `bare` failed and make it non-admittable, and the Spec does not say it changes this."
+      },
+      {
+        "line": 162,
+        "finding": "Outside: per MDN's Origin page, browsers send no `Origin` on same-origin GET/HEAD requests (the page's own load, scripts and styles) or on cross-origin no-cors GETs. So 'a request whose Origin is not the page's own is refused' either refuses the page's own loads or, if a missing Origin is let through, lets through GETs from other loopback ports. Those ports are the same site because the port is not part of a site (MDN Glossary 'Site'), so the `SameSite=Strict` cookie goes with them. The rule needs to say how a missing Origin is treated, keep every action off GET, and could use Fetch Metadata (`Sec-Fetch-Site`) as web.dev and OWASP recommend."
+      },
+      {
+        "line": 106,
+        "finding": "Outside: the Agent SDK's file-checkpointing page says checkpoints are 'tied to the session that created them', and a fork gets a new session id (sessions page). So once the conversation is rewound into a forked session, files can no longer be rewound to messages from before the fork through that session. The Spec should set the order (rewind files in the old session first) or tell the owner on the page."
+      }
+    ],
+    "checked": [
+      {
+        "line": 77,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 82,
+        "url": "https://code.claude.com/docs/en/interactive-mode"
+      },
+      {
+        "line": 83,
+        "url": "https://code.claude.com/docs/en/commands"
+      },
+      {
+        "line": 86,
+        "url": "https://code.claude.com/docs/en/agent-sdk/slash-commands"
+      },
+      {
+        "line": 87,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 93,
+        "url": "https://code.claude.com/docs/en/agent-sdk/file-checkpointing"
+      },
+      {
+        "line": 96,
+        "url": "https://code.claude.com/docs/en/agent-sdk/file-checkpointing"
+      },
+      {
+        "line": 102,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 106,
+        "url": "https://code.claude.com/docs/en/agent-sdk/sessions"
+      },
+      {
+        "line": 108,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 116,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 162,
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Origin"
+      },
+      {
+        "line": 167,
+        "url": "https://developer.mozilla.org/en-US/docs/Glossary/Site"
+      },
+      {
+        "line": 169,
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html"
+      },
+      {
+        "line": 170,
+        "url": null
+      },
+      {
+        "line": 172,
+        "url": "https://www.rfc-editor.org/rfc/rfc6265#section-8.5"
+      },
+      {
+        "line": 186,
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/Clickjacking_Defense_Cheat_Sheet.html"
+      }
+    ],
+    "spec_sha256": "7daef2689adbbcfe6fd7e0372956b7aabcb6fad86e981ca42e4f1fe9ddb6a592",
+    "given_sha256": "29cdc759e715b6cb86dbeb81a131768bae97e9ec7b3da26b5143e4cdff7f1c3f"
+  },
+  {
+    "run": 6,
+    "findings": [
+      {
+        "line": 153,
+        "finding": "Conflict with adopted/spec-bare-check.md items 2 and 4 and adopted/check-skill2.md item 2: `bare.py` makes the check's agent directory and `start.json` the way the Supervisor does. Under drafts/agent-host.md items 7 and 8, the Supervisor takes back every agent under `outputs/agents/` and resumes a worker (a bare check's worker included) whose vendor exited without the Supervisor's word to close. A bare check's `claude -p` or `codex exec` always exits that way, at its end or when `bare.py` dies. Built as written, the Supervisor would resume a finished or abandoned check in its removed clone and send it go-on messages, outside the one fresh call per attempt, `BARE_TIMEOUT` and `BARE_ATTEMPTS`. The Spec says these stay and does not exclude bare checks from that resume."
+      },
+      {
+        "line": 238,
+        "finding": "Conflict with adopted/agent-supervisor2.md item 9, which says no transcript or other conversation record file is opened by the Supervisor 'for this or any other check' (owner: 「会話の記録ファイルを開く案には反対。」). Here the Supervisor judges that a message has arrived from the agent's record holding it as input, and the Spec does not say it changes that rule."
+      },
+      {
+        "line": 96,
+        "finding": "Outside: the Agent SDK's file-checkpointing page also says a rewind skips a tracked symlink, hard link or other non-regular file, a file whose parent directory no longer resolves to its checkpoint-time location, and remote or network files, and counts skipped paths in `skippedLinks`. The notice the page shows where it offers a file rewind lists none of these."
+      },
+      {
+        "line": 111,
+        "finding": "Outside: Codex's App Server documentation offers `thread/fork` with `lastTurnId`, which copies a thread's history through that turn into a new thread and leaves the original alone, as the Claude Code rewind does. `thread/revert` instead removes the later turns from the persistent thread and does not support ephemeral or legacy-history threads, so the fork would let a Codex rewind keep the conversation from before it."
+      }
+    ],
+    "checked": [
+      {
+        "line": 77,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 82,
+        "url": "https://code.claude.com/docs/en/commands"
+      },
+      {
+        "line": 87,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 93,
+        "url": "https://code.claude.com/docs/en/agent-sdk/file-checkpointing"
+      },
+      {
+        "line": 96,
+        "url": "https://code.claude.com/docs/en/agent-sdk/file-checkpointing"
+      },
+      {
+        "line": 101,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 108,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 112,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 120,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 179,
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html"
+      },
+      {
+        "line": 186,
+        "url": null
+      },
+      {
+        "line": 188,
+        "url": null
+      },
+      {
+        "line": 190,
+        "url": null
+      },
+      {
+        "line": 204,
+        "url": null
+      },
+      {
+        "line": 236,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      }
+    ],
+    "spec_sha256": "ee802a33bddb33aa39910c8b6a66e5fe6e125b6b569713aa35f3688c2a2933cb",
+    "given_sha256": "393b8f3fdf9ae31561fee19cf89e67d3cf55f5d970d4140bf655aca710632fb8"
+  },
+  {
+    "run": 7,
+    "findings": [
+      {
+        "line": 200,
+        "finding": "RFC 6265 section 8.5 says cookies are not isolated by port and that servers SHOULD NOT use cookies for security-sensitive data while mutually distrusting services run on other ports of the same host. The key's cookie therefore also reaches a loopback service run by another user of this machine. That user cannot read the owner-only key file (agent-host keeps outputs/agents/ at 0700 against exactly such users), and any non-browser client of theirs can forge Origin, Host and Sec-Fetch-Site. So the claim that the cookie gives other loopback services 'nothing they cannot already read' holds only for the owner's own services."
+      },
+      {
+        "line": 102,
+        "finding": "The Agent SDK's Python reference gives `rewind_files(self, user_message_id) -> None`, and `skippedLinks` is documented only on the TypeScript `RewindFilesResult`. The pinned Python SDK therefore does not give the skipped-path count the page is to show, and the adapter would have to read it from the CLI's own control response in the record; the Spec does not say so."
+      },
+      {
+        "line": 99,
+        "finding": "The Agent SDK's file-checkpointing page also says a rewind skips a tracked file 'whose backup it can't read safely', and that edits by a skill with `context: fork` running in the foreground are tracked. The Spec's list of what that page says a rewind leaves alone omits the first case, so the page's notice where it offers a file rewind would be incomplete."
+      },
+      {
+        "line": 114,
+        "finding": "Codex's App Server documentation says 'App-server rejects an in-progress `lastTurnId`', and that a fork taken while the source thread is mid-turn records an interruption marker. The Spec's Codex rewind via `thread/fork` with `lastTurnId` does not say how a rewind offered while the agent's turn runs is handled: whether the turn is first interrupted or allowed to end."
+      },
+      {
+        "line": 127,
+        "finding": "Codex's App Server documentation also marks `tool/requestUserInput`, the request by which a Codex agent puts a question to the owner, as experimental behind `capabilities.experimentalApi`. Answering a question put to the owner (Scope item 4) on Codex therefore also rests on an experimental, gated method, yet the Spec gives background terminals as the only reason for asking that capability."
+      }
+    ],
+    "checked": [
+      {
+        "line": 77,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 82,
+        "url": "https://code.claude.com/docs/en/interactive-mode"
+      },
+      {
+        "line": 83,
+        "url": "https://code.claude.com/docs/en/commands"
+      },
+      {
+        "line": 86,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 87,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 93,
+        "url": "https://code.claude.com/docs/en/agent-sdk/file-checkpointing"
+      },
+      {
+        "line": 99,
+        "url": "https://code.claude.com/docs/en/agent-sdk/file-checkpointing"
+      },
+      {
+        "line": 102,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 105,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 111,
+        "url": "https://code.claude.com/docs/en/agent-sdk/file-checkpointing"
+      },
+      {
+        "line": 115,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 119,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 121,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 127,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 187,
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Sec-Fetch-Site"
+      },
+      {
+        "line": 190,
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html"
+      },
+      {
+        "line": 197,
+        "url": null
+      },
+      {
+        "line": 199,
+        "url": null
+      },
+      {
+        "line": 201,
+        "url": "https://www.rfc-editor.org/rfc/rfc6265#section-8.5"
+      },
+      {
+        "line": 215,
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/Clickjacking_Defense_Cheat_Sheet.html"
+      },
+      {
+        "line": 247,
+        "url": null
+      },
+      {
+        "line": 288,
+        "url": null
+      }
+    ],
+    "spec_sha256": "a6a3866bdd181d9c5531c736c4052e92baa437168d76878a09bd829d1f0f0a58",
+    "given_sha256": "2f0c5fa01e5d73c26d2b86e8eff79136278c823de816dbdc11725dfcd83fb328"
+  },
+  {
+    "run": 8,
+    "findings": [
+      {
+        "line": 9,
+        "finding": "Conflict with adopted/stay-in-main.md items 1 and 2: this work makes every role startable through the host, the investigate agent on Claude and on Codex included (Verification line 279), but an investigate agent started through agent-host's adapters gets neither `CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR=1` in its `--settings` env (a role setting that agent-host leaves to tool-approval) nor, on Codex, the `spec_guard` `PreToolUse` write guard trusted by its hash, since the Codex adapter starts with `features.hooks=false` and closes any agent whose `hooks/list` shows a hook; the Spec does not say that either one changes or what holds until tool-approval lands."
+      },
+      {
+        "line": 110,
+        "finding": "Outside: the Agent SDK's Python reference says `resume_session_at` loads the conversation \"up to and including\" the message with that UUID, so resuming at the prompt the owner rewinds to keeps that prompt, whereas the terminal's `/rewind` restores to before it; the same reference offers `resume_drops_turn` (the UUID of the prompt whose turn the truncation discards, on which the CLI refuses a resume whose discarded range holds entries not of that turn), which the Spec's set of `resume`, `resume_session_at` and `fork_session` leaves out and which would make the rewind both correct and checked (https://code.claude.com/docs/en/agent-sdk/python)."
+      },
+      {
+        "line": 77,
+        "finding": "Outside: Codex's App Server documentation says `thread/shellCommand` runs outside the sandbox with full access and should be exposed only for explicit user-initiated commands, but the page exposes it to any request carrying the key, which Scope item 7 says any process of the owner's, an agent's included, can read; so an agent whose own commands are sandboxed or approval-gated can read the key and, if it can reach the loopback port, run an unsandboxed command through the page (https://learn.chatgpt.com/docs/app-server)."
+      }
+    ],
+    "checked": [
+      {
+        "line": 77,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 75,
+        "url": "https://code.claude.com/docs/en/interactive-mode"
+      },
+      {
+        "line": 82,
+        "url": "https://code.claude.com/docs/en/interactive-mode"
+      },
+      {
+        "line": 83,
+        "url": "https://code.claude.com/docs/en/commands"
+      },
+      {
+        "line": 87,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 93,
+        "url": "https://code.claude.com/docs/en/agent-sdk/file-checkpointing"
+      },
+      {
+        "line": 96,
+        "url": "https://code.claude.com/docs/en/agent-sdk/file-checkpointing"
+      },
+      {
+        "line": 105,
+        "url": "https://code.claude.com/docs/en/agent-sdk/file-checkpointing"
+      },
+      {
+        "line": 106,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 110,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 116,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 120,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 124,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 128,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 135,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 138,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 197,
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Sec-Fetch-Site"
+      },
+      {
+        "line": 200,
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Sec-Fetch-Site"
+      },
+      {
+        "line": 207,
+        "url": null
+      },
+      {
+        "line": 209,
+        "url": null
+      },
+      {
+        "line": 211,
+        "url": "https://www.rfc-editor.org/rfc/rfc6265#section-8.5"
+      },
+      {
+        "line": 228,
+        "url": null
+      },
+      {
+        "line": 248,
+        "url": null
+      },
+      {
+        "line": 261,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 300,
+        "url": null
+      }
+    ],
+    "spec_sha256": "c380513b0964ac4aed488a860d61be36ce938f4ff6cbb9f39f522368211590db",
+    "given_sha256": "8e83a69a9a6f9528be8cdeb2cd64429d277d7d8634bd6a517eef6289b2dd540c"
+  },
+  {
+    "run": 9,
+    "findings": [
+      {
+        "line": 260,
+        "finding": "Scope item 9 sends `investigate.py tell` to an agent the host runs \"the same way\" as a notice, handed over only once the agent's turn has ended, while adopted/notice-route.md item 2 keeps `tell` sending to a working agent at once without waiting for it to be free and failing at once when the agent is gone, and the Spec does not say that this changes."
+      },
+      {
+        "line": 258,
+        "finding": "Scope item 9 hands a notice to an agent the host runs, an investigate agent included, as a user message through the host with no bracketed prefix, while adopted/inv-toolkit.md item 1 requires every text the harness gives an investigate agent to begin with a bracketed prefix so that it is never taken for the owner's `/inv` line (the draft tool-approval keeps that rule with `[guard] `)."
+      },
+      {
+        "line": 224,
+        "finding": "MDN's connect-src page notes that `connect-src 'self'` does not cover WebSocket schemes in all browsers (WebKit bug 201591), so a CSP that allows connections only from the page's own origin can block the page's own WebSocket in some browsers, although line 47 says the page opens in any browser; naming the page's `ws://` origin explicitly in `connect-src` avoids this."
+      },
+      {
+        "line": 77,
+        "finding": "Codex's App Server documentation says `thread/shellCommand` uses a one-hour default timeout when `timeoutMs` is omitted or null, so a long shell command the owner runs from the page on a Codex agent is cut off after an hour unless the adapter sets `timeoutMs`, which the Spec does not mention."
+      }
+    ],
+    "checked": [
+      {
+        "line": 77,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 82,
+        "url": "https://code.claude.com/docs/en/interactive-mode"
+      },
+      {
+        "line": 83,
+        "url": "https://code.claude.com/docs/en/commands"
+      },
+      {
+        "line": 87,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 93,
+        "url": "https://code.claude.com/docs/en/agent-sdk/file-checkpointing"
+      },
+      {
+        "line": 96,
+        "url": "https://code.claude.com/docs/en/agent-sdk/file-checkpointing"
+      },
+      {
+        "line": 105,
+        "url": "https://code.claude.com/docs/en/agent-sdk/file-checkpointing"
+      },
+      {
+        "line": 106,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 110,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 119,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 123,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 127,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 131,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 138,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 200,
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Sec-Fetch-Site"
+      },
+      {
+        "line": 203,
+        "url": null
+      },
+      {
+        "line": 204,
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html"
+      },
+      {
+        "line": 211,
+        "url": null
+      },
+      {
+        "line": 212,
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html"
+      },
+      {
+        "line": 214,
+        "url": "https://www.rfc-editor.org/rfc/rfc6265#section-8.5"
+      },
+      {
+        "line": 224,
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/connect-src"
+      },
+      {
+        "line": 231,
+        "url": null
+      },
+      {
+        "line": 325,
+        "url": null
+      }
+    ],
+    "spec_sha256": "38d40f61c7252abc99369f6d1c355d4c28a1f8c3fb2080359f37baf485333160",
+    "given_sha256": "46940639e10e5ed972baa99f2bddb9a2d17ca9791ae2c250a3e06e2b662c46aa"
+  },
+  {
+    "run": 10,
+    "findings": [
+      {
+        "line": 80,
+        "finding": "Outside: Codex's App Server documentation describes no way to stop or end a running `thread/shellCommand`; `timeoutMs` is its only documented limit. So the claim that \"the owner stops the command from the page\" relies on an operation the protocol does not document. Under the Spec's own rule (lines 86-90), that operation should be named once it has been measured, or raised with the owner."
+      },
+      {
+        "line": 297,
+        "finding": "Outside: Codex's hooks documentation says hooks are on by default and that matching hooks from every layer all run (`$CODEX_HOME/hooks.json`, a trusted project's `.codex/hooks.json`, `/etc/codex/hooks.json`). Starting the Codex investigate agent with hooks on therefore also brings back the `supervisor_signal` and `human_input_stale` hooks in `~/.codex/hooks.json`. Then either the `hooks/list` check that accepts \"that one hook alone\" closes the agent, or those hooks run, against Scope item 9 and the Verification at line 365. Every other hook has to be turned off explicitly, the way tool-approval does with `hooks.state`."
+      },
+      {
+        "line": 143,
+        "finding": "Outside: the App Server documentation says a pending `tool/requestUserInput` can carry `autoResolutionMs`, after which a host client may resolve it automatically. It also says the server sends a cleanup notification when a pending request is cleared by a turn's start, completion or interruption. The page's handling of a question put to the owner does not yet show the question's auto-resolution time, or withdraw the question when it is cleared."
+      }
+    ],
+    "checked": [
+      {
+        "line": 77,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 79,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 84,
+        "url": "https://code.claude.com/docs/en/interactive-mode"
+      },
+      {
+        "line": 85,
+        "url": "https://code.claude.com/docs/en/commands"
+      },
+      {
+        "line": 90,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 97,
+        "url": "https://code.claude.com/docs/en/agent-sdk/file-checkpointing"
+      },
+      {
+        "line": 107,
+        "url": "https://code.claude.com/docs/en/agent-sdk/file-checkpointing"
+      },
+      {
+        "line": 109,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 112,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 121,
+        "url": "https://code.claude.com/docs/en/agent-sdk/file-checkpointing"
+      },
+      {
+        "line": 125,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 129,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 133,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 140,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 205,
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html"
+      },
+      {
+        "line": 213,
+        "url": null
+      },
+      {
+        "line": 214,
+        "url": null
+      },
+      {
+        "line": 217,
+        "url": "https://www.rfc-editor.org/rfc/rfc6265#section-8.5"
+      },
+      {
+        "line": 229,
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/connect-src"
+      },
+      {
+        "line": 235,
+        "url": null
+      },
+      {
+        "line": 269,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 275,
+        "url": null
+      },
+      {
+        "line": 297,
+        "url": "https://developers.openai.com/codex/hooks"
+      }
+    ],
+    "spec_sha256": "53289e9269596dc3902963d4c8a5fe24d0fba82c8e87a66438ad8ae15bae7fb8",
+    "given_sha256": "99e5bae0ba600b8c1bc5929738c9bfc750766c3fadbe3837daa1222d898f0f36"
+  },
+  {
+    "run": 11,
+    "findings": [
+      {
+        "line": 300,
+        "finding": "Conflict with adopted/keep-investigate.md item 14 (and adopted/stay-in-main.md item 2): on Claude Code, `spec_guard.py` recognises an investigate agent only by the session id in the herdr ledger entry under `_dev/explore/NAME/herdr/`. An investigate agent started through the host has no such entry, and item 9 puts `start.json` in place of the ledger only for `/inv`. So the guard that `agent-host` passes with `--settings` would not refuse that agent's writes to the main checkout. The Verification checks this refusal on Codex only."
+      },
+      {
+        "line": 161,
+        "finding": "Conflict with adopted/human-input-stale.md (\"the main session is told about it by that script without asking for it\") and with the backup path of adopted/agent-supervisor2.md items 8 and 11: a main session started from the page runs no `human_input_stale.py`, which the Verification asserts. Item 9 replaces only the waiter's wake. Nothing tells such a main session about stale or duplicate pending owner inputs, and nothing backs up a notice whose route failed."
+      },
+      {
+        "line": 272,
+        "finding": "Outside (Agent SDK TypeScript reference, `SDKUserMessage.priority`): a user message sent with `priority: 'later'` is held by Claude Code until the turn ends and then starts a new turn. `'next'` (the default) is read inside the running turn, and `'now'` with `origin: {kind: \"human\"}` moves background-capable work aside. The Supervisor could hand a notice with `'later'` instead of watching for `idle` and then sending, which closes the race between the two. The page's queue (Scope item 4) could also offer the terminal's choices through this field."
+      },
+      {
+        "line": 103,
+        "finding": "Outside (Claude Code checkpointing page, \"External changes can be lost\"): restoring code can discard changes that the owner or another session made to a tracked file after the checkpoint. A main session and the investigate agents all work in the same main checkout, yet the page's notice on a file rewind lists only what the rewind leaves alone, not what it can overwrite."
+      },
+      {
+        "line": 72,
+        "finding": "Outside (Claude Code checkpointing page, \"Messages sent mid-turn not checkpointed\"): a message queued while Claude works, and so a `tell` sent mid-turn by item 9, has no checkpoint of its own and is marked \"No code restore\" in the terminal's rewind menu. The Spec's rewind of files to a message does not cover such messages, and the page does not mark them."
+      },
+      {
+        "line": 114,
+        "finding": "Outside (Claude Code checkpointing page): the terminal's `/rewind` menu also offers \"Summarize from here\" and \"Summarize up to here\", which compress part of the conversation without changing files. The Spec's rewind gives only the restore actions, even though Scope item 4 asks for everything the terminal screen offers."
+      },
+      {
+        "line": 110,
+        "finding": "Outside (Agent SDK TypeScript reference): `rewindFiles(userMessageId, {dryRun: true})` previews a rewind's changes. Through that control request the page could show, before a file rewind, what it would change and skip, not only the count of skipped paths afterwards."
+      },
+      {
+        "line": 136,
+        "finding": "Outside (Codex App Server documentation): the refusal of an in-progress `lastTurnId` is documented for `thread/fork`, the operation the Spec uses, not for `thread/revert`, which the sentence seems to attach it to. The same section says a fork made mid-turn without `lastTurnId` records an interruption marker."
+      },
+      {
+        "line": 151,
+        "finding": "Outside (Codex App Server documentation): `autoResolutionMs` is an interval after which host clients can resolve the question themselves if the user does not answer. The app-server does not resolve it on its own, so under the Spec, which only shows the time, nobody resolves such a question when the owner is away."
+      }
+    ],
+    "checked": [
+      {
+        "line": 77,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 79,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 100,
+        "url": "https://code.claude.com/docs/en/agent-sdk/file-checkpointing"
+      },
+      {
+        "line": 102,
+        "url": "https://code.claude.com/docs/en/agent-sdk/file-checkpointing"
+      },
+      {
+        "line": 112,
+        "url": "https://code.claude.com/docs/en/agent-sdk/file-checkpointing"
+      },
+      {
+        "line": 113,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 117,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 126,
+        "url": "https://code.claude.com/docs/en/agent-sdk/file-checkpointing"
+      },
+      {
+        "line": 130,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 134,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 138,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 145,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 151,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 155,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 238,
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/connect-src"
+      },
+      {
+        "line": 279,
+        "url": "https://code.claude.com/docs/en/agent-sdk/streaming-vs-single-mode"
+      }
+    ],
+    "spec_sha256": "eec4d4adddc97d84af79e7ce8e79b24f26728083abefa807db824850bb6f73a9",
+    "given_sha256": "d90166f577442f0f3af865879d9d18ac56f4e558b2a8f6c9e0879c51ebd3586f"
+  },
+  {
+    "run": 12,
+    "findings": [
+      {
+        "line": 297,
+        "finding": "Outside: Claude Code's interactive-mode page has a \"send now\" key (Ctrl+Enter, the `chat:sendNow` action) that sends queued messages at once. The Agent SDK TypeScript reference gives this as a third `SDKUserMessage.priority` value, `'now'` with `origin: { kind: \"human\" }`, which moves running shell commands, subagents and fetches to the background, or else interrupts the turn. The page's queue offers only `next` and `later`, so a terminal function is left out by choice, against Scope item 4."
+      },
+      {
+        "line": 121,
+        "finding": "Outside: The Agent SDK TypeScript reference says the CLI refuses a `resumeSessionAt`/`resumeDropsTurn` resume when the discarded range holds anything not from that turn, \"such as absorbed queued messages or task notifications\". This Spec itself feeds such entries into running turns: a `tell` as a queued message, `next`-queued owner messages, and background-task notifications. So the CLI will refuse a conversation rewind to any prompt after which one of these was absorbed, and the Spec does not say what the page does then."
+      },
+      {
+        "line": 110,
+        "finding": "Outside: Claude Code's checkpointing page says only the 100 most recent checkpoints of a session keep file snapshots, and a retention sweep deletes a session's snapshots about 30 days after it last saved one (`cleanupPeriodDays`). After that, a rewind can fail with \"No files were restored\". The page's file rewind is offered for any message of long-lived agents such as the main session, and the Spec does not tell the owner of this limit where the rewind is offered."
+      }
+    ],
+    "checked": [
+      {
+        "line": 77,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 89,
+        "url": "https://code.claude.com/docs/en/interactive-mode"
+      },
+      {
+        "line": 90,
+        "url": "https://code.claude.com/docs/en/commands"
+      },
+      {
+        "line": 100,
+        "url": "https://code.claude.com/docs/en/agent-sdk/file-checkpointing"
+      },
+      {
+        "line": 112,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 113,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 117,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 131,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 134,
+        "url": "https://code.claude.com/docs/en/checkpointing"
+      },
+      {
+        "line": 138,
+        "url": "https://code.claude.com/docs/en/checkpointing"
+      },
+      {
+        "line": 143,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 148,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 159,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 165,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 172,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 230,
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Sec-Fetch-Site"
+      },
+      {
+        "line": 244,
+        "url": "https://www.rfc-editor.org/rfc/rfc6265#section-8.5"
+      },
+      {
+        "line": 256,
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/connect-src"
+      },
+      {
+        "line": 263,
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/Clickjacking_Defense_Cheat_Sheet.html"
+      },
+      {
+        "line": 294,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 303,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 310,
+        "url": null
+      }
+    ],
+    "spec_sha256": "885b7339284867688f0b18fa24db95f03209758ec79726de51e0d88be3daf829",
+    "given_sha256": "232607a3f102f351b8d0dfe82cb4dcaa295d7d4fcd8d69365f5ea4789d630c3f"
+  },
+  {
+    "run": 13,
+    "findings": [
+      {
+        "line": 212,
+        "finding": "Conflict with adopted/model-choice.md item 1: bare.py asks the Supervisor over its socket for the provider's model list at every start and the start is refused when the Supervisor does not answer within 4 s, so the Spec's bare check that runs while the Supervisor is down or restarting (and the Verification at line 448 that one started while the Supervisor is stopped runs to its findings) breaks that refusal, which this Spec does not say it changes."
+      },
+      {
+        "line": 309,
+        "finding": "Outside: the Agent SDK TypeScript reference says an application forwarding what the user typed should set the message's origin to {kind: \"human\"}, without which checks that require a human-typed prompt (such as the ultracode workflow keyword) do not accept it, yet the Spec gives origin kind human only to the `now` choice, so the owner's ordinary typed messages from the page would lose what the terminal gives them."
+      }
+    ],
+    "checked": [
+      {
+        "line": 77,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 79,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 89,
+        "url": null
+      },
+      {
+        "line": 90,
+        "url": null
+      },
+      {
+        "line": 100,
+        "url": "https://code.claude.com/docs/en/agent-sdk/file-checkpointing"
+      },
+      {
+        "line": 103,
+        "url": "https://code.claude.com/docs/en/agent-sdk/file-checkpointing"
+      },
+      {
+        "line": 112,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 113,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 117,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 121,
+        "url": "https://code.claude.com/docs/en/agent-sdk/python"
+      },
+      {
+        "line": 126,
+        "url": "https://code.claude.com/docs/en/agent-sdk/file-checkpointing"
+      },
+      {
+        "line": 131,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 134,
+        "url": "https://code.claude.com/docs/en/checkpointing"
+      },
+      {
+        "line": 137,
+        "url": "https://code.claude.com/docs/en/checkpointing"
+      },
+      {
+        "line": 143,
+        "url": "https://code.claude.com/docs/en/checkpointing"
+      },
+      {
+        "line": 148,
+        "url": "https://code.claude.com/docs/en/checkpointing"
+      },
+      {
+        "line": 153,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 158,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 169,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 176,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 183,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 243,
+        "url": null
+      },
+      {
+        "line": 250,
+        "url": null
+      },
+      {
+        "line": 252,
+        "url": null
+      },
+      {
+        "line": 254,
+        "url": null
+      },
+      {
+        "line": 266,
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/connect-src"
+      },
+      {
+        "line": 273,
+        "url": null
+      },
+      {
+        "line": 303,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 307,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 316,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 323,
+        "url": null
+      }
+    ],
+    "spec_sha256": "8fd37a7234e345e018ff94f4b3750f873332da73aaab6c3ddd740d4ff6a1eff7",
+    "given_sha256": "19bc9bfac2088843efd5bcbb773f60127ed80894748a477830e94194efecaf11"
+  },
+  {
+    "run": 14,
+    "findings": [
+      {
+        "line": 118,
+        "finding": "Conflict with adopted/agent-supervisor2.md item 1 (the Supervisor \"never answers a question\") and items 4 and 8 (it never operates a question prompt or sends an answer to make a session reachable): when `autoResolutionMs` runs out, Scope item 4 has the Supervisor itself resolve a Codex agent's question to the owner with no answer, and the Spec does not say that it changes this rule."
+      },
+      {
+        "line": 343,
+        "finding": "Conflict with adopted/agent-supervisor2.md item 14 (\"No runtime permission or trust setting is weakened\"): between this landing and `tool-approval`, any agent the host runs can read the key file in `outputs/` or reach the Supervisor's socket and approve its own tool use or run a shell command outside its sandbox; the Spec's premise that this is only as open as `herdr agent send-keys` today conflicts with that adopted Spec's record that the `deny_herdr_commands` hook refused `herdr agent send-keys`."
+      },
+      {
+        "line": 104,
+        "finding": "Outside: the Agent SDK TypeScript reference says that `system/init` `slash_commands` includes terminal-bound commands and marks them in `terminal_slash_commands`, which exists so that remote clients can tell them apart, and that the command list can change mid-session (`SDKCommandsChangedMessage`, `supportedCommands()`); so the page should take terminal-bound commands from that field and follow changes to the list, rather than treating the list at start as fixed and the terminal-bound commands as left out of it."
+      },
+      {
+        "line": 232,
+        "finding": "Outside: MDN says a browser sends `Sec-Fetch-Site` only on requests to potentially trustworthy URLs, not on every request, so the refusal of cross-site requests and the header-key path for clients with no `Origin` or `Sec-Fetch-Site` are only safe if the page is served at an address browsers treat as potentially trustworthy (such as `127.0.0.1`), and the Spec should require that."
+      },
+      {
+        "line": 86,
+        "finding": "Outside: Claude Code's interactive-mode reference says commands typed in shell mode run outside the sandbox unless the session is one listed under strict sandbox mode, so the Spec's statement that the owner's shell command runs outside the sandbox \"as in the vendors' terminal screens\" leaves out a documented exception that the page should follow."
+      }
+    ],
+    "checked": [
+      {
+        "line": 88,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 90,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 91,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 100,
+        "url": "https://code.claude.com/docs/en/interactive-mode"
+      },
+      {
+        "line": 101,
+        "url": "https://code.claude.com/docs/en/commands"
+      },
+      {
+        "line": 104,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 105,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 109,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 115,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 122,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 183,
+        "url": "https://herdr.dev/docs/keyboard/"
+      },
+      {
+        "line": 205,
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Sec-Fetch-Site"
+      },
+      {
+        "line": 206,
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html"
+      },
+      {
+        "line": 213,
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html"
+      },
+      {
+        "line": 214,
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html"
+      },
+      {
+        "line": 216,
+        "url": "https://www.rfc-editor.org/rfc/rfc6265#section-8.5"
+      },
+      {
+        "line": 232,
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Sec-Fetch-Site"
+      },
+      {
+        "line": 241,
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/connect-src"
+      },
+      {
+        "line": 248,
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/Clickjacking_Defense_Cheat_Sheet.html"
+      },
+      {
+        "line": 279,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 286,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 291,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 298,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 508,
+        "url": "https://code.claude.com/docs/en/interactive-mode"
+      },
+      {
+        "line": 509,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      }
+    ],
+    "spec_sha256": "a6156cd7649ab590328ad19e6cb91e432640ea73f3ab1e069ea83b675d730f6f",
+    "given_sha256": "7d2d9069c2dcc386cc00bcc6b0052c0aba0853a4623c99d0a38fc59630d2bc8d"
+  },
+  {
+    "run": 15,
+    "findings": [
+      {
+        "line": 9,
+        "finding": "The work makes the lane writer, lane reviewer and investigate agent startable through the host (Aim; Verification's first Test), but gives such an agent none of what docs/specs/model-choice.md items 1 and 3 give each role at start: its `--model`/`--effort` from `models.toml`, `availableModels` holding only that model, `switchModelsOnFlag` false, `fastMode` false with `CLAUDE_CODE_DISABLE_FAST_MODE`, `CLAUDE_CODE_DISABLE_ULTRATHINK`, `CLAUDE_CODE_DISABLE_WORKFLOWS`, `CLAUDE_DENIED_TOOLS` for writer and reviewer, `--permission-mode bypassPermissions` for the investigate agent, and Codex's `DEPTH0_ARGS` and fast-mode/service-tier flags. Item 10 names only `CLAUDE_INVESTIGATE_ENV`, so a role started through the host runs without what model-choice.md requires."
+      },
+      {
+        "line": 86,
+        "finding": "The page lets the owner change the model and effort of any agent it lists, lane workers and investigate agents included. docs/specs/model-choice.md has a role run only the choice committed in `models.toml` on main (held in the round record), keeps pane roles from switching with an `availableModels` holding only that model, and says no runtime setting moves a role onto another model. The Spec does not restrict this function for those roles or say that it changes this."
+      },
+      {
+        "line": 314,
+        "finding": "The Agent SDK's TypeScript reference (SDKUserMessage, SDKMessageOrigin) says text the user didn't write should be sent with `isSynthetic: true`, `origin` unset and `client_composed: true`, which Claude Code records as origin `unclassified`. Without it, 'Claude still reads the message as the user's'. The Spec relies only on the bracketed prefix to keep notices, `tell` and kept messages from being taken for the owner's line, and could mark them as not from the user in the protocol itself."
+      },
+      {
+        "line": 113,
+        "finding": "The Agent SDK reference says of `terminal_slash_commands`: 'You can send them like any other entry in `slash_commands`; the field exists so a remote or mobile client can hide them from its command menus.' So these commands are not ones 'for which the vendor's protocol offers no operation', as the Spec treats them when it raises them with the owner instead of offering them."
+      },
+      {
+        "line": 254,
+        "finding": "The page's safeguards rely on 'a browser sends `Sec-Fetch-Site` on every request to the page'. OWASP's CSRF Prevention Cheat Sheet says 'some legacy browsers do not send `Sec-Fetch-*` headers', names embedded browsers among them, and calls a fallback to standard origin verification 'a mandatory requirement' for any Fetch Metadata implementation. The Spec, whose page is also opened in another program's embedded window, does not say how a cookie-bearing request without `Sec-Fetch-Site` is treated."
+      },
+      {
+        "line": 561,
+        "finding": "The Codex App Server documentation says `thread/revert` removes turns from a thread's history and 'doesn't change local files', so it does not rewind an agent's files, as the Non-goal's 'Rewinding an agent, its files or its conversation … Codex's app-server offers `thread/fork` and `thread/revert` for it' states."
+      }
+    ],
+    "checked": [
+      {
+        "line": 96,
+        "url": "https://code.claude.com/docs/en/interactive-mode"
+      },
+      {
+        "line": 97,
+        "url": "https://code.claude.com/docs/en/sandboxing"
+      },
+      {
+        "line": 91,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 99,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 100,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 82,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript.md"
+      },
+      {
+        "line": 83,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript.md"
+      },
+      {
+        "line": 109,
+        "url": "https://code.claude.com/docs/en/interactive-mode"
+      },
+      {
+        "line": 110,
+        "url": null
+      },
+      {
+        "line": 114,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript.md"
+      },
+      {
+        "line": 116,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 121,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 122,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 124,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 127,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 138,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 202,
+        "url": "https://herdr.dev/tui/docs/keyboard/"
+      },
+      {
+        "line": 215,
+        "url": "https://w3c.github.io/webappsec-secure-contexts/"
+      },
+      {
+        "line": 217,
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Sec-Fetch-Site"
+      },
+      {
+        "line": 229,
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html"
+      },
+      {
+        "line": 236,
+        "url": null
+      },
+      {
+        "line": 237,
+        "url": null
+      },
+      {
+        "line": 239,
+        "url": "https://www.rfc-editor.org/rfc/rfc6265#section-8.5"
+      },
+      {
+        "line": 254,
+        "url": null
+      },
+      {
+        "line": 265,
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/connect-src"
+      },
+      {
+        "line": 271,
+        "url": null
+      },
+      {
+        "line": 302,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript.md"
+      },
+      {
+        "line": 306,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript.md"
+      },
+      {
+        "line": 309,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript.md"
+      },
+      {
+        "line": 560,
+        "url": "https://code.claude.com/docs/en/interactive-mode"
+      },
+      {
+        "line": 561,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      }
+    ],
+    "spec_sha256": "565693f4a7c8eb6a95e353c88e7b45f928a7ef9ed1e6f3fce603b61fb6298dd0",
+    "given_sha256": "5827f440965566dba1325a08e731c61d2b3a4165bb0848c10f118153f10bd8ad"
+  },
+  {
+    "run": 16,
+    "findings": [
+      {
+        "line": 134,
+        "finding": "Conflict with adopted/agent-supervisor2.md item 1 (the Supervisor \"never answers a question\"): this Spec has the Codex adapter resolve the owner's `requestUserInput` question once `autoResolutionMs` passes, and calls that the host's act and not the Supervisor's, but agent-host defines the adapter as \"the part of the Supervisor that speaks one vendor's protocol\" and has the host \"know no vendor\" and relay only what `serve` writes, so as built the Supervisor's own process would close a question put to the owner."
+      },
+      {
+        "line": 81,
+        "finding": "Outside: Claude Code's commands reference lists `/effort [level|auto|…]` as setting the session's effort level. The page offers every slash command the agent lists, and on a workflow role (investigate agent, writer, reviewer) that list includes `/effort`, so the page can change the effort that item 4 and docs/specs/model-choice.md say the page shows and does not change; `availableModels` limits `/model` but nothing limits `/effort`."
+      },
+      {
+        "line": 212,
+        "finding": "Outside: herdr's keyboard reference (0.9.5) lists `prefix+z` (\"Zoom the focused pane\") and `prefix+[` (\"Copy mode for the focused pane\") among its pane bindings and gives no default for `prefix+o`. The Spec carries over `z`, `[` and `o` while saying herdr's pane keys are left out because a headless agent has no panes."
+      },
+      {
+        "line": 323,
+        "finding": "Outside: the Agent SDK TypeScript reference (SDKMessageOrigin) says an application may set two origin kinds itself, `human` and `task-notification` with `subkind: \"scheduled-trigger\"`. The Spec says `human` is \"the only kind the CLI honours from a host\"."
+      }
+    ],
+    "checked": [
+      {
+        "line": 82,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 94,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 100,
+        "url": "https://code.claude.com/docs/en/sandboxing"
+      },
+      {
+        "line": 103,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 113,
+        "url": "https://code.claude.com/docs/en/commands"
+      },
+      {
+        "line": 119,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 126,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 132,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 143,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 207,
+        "url": "https://herdr.dev/tui/docs/0.9.5/keyboard/"
+      },
+      {
+        "line": 220,
+        "url": null
+      },
+      {
+        "line": 222,
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Sec-Fetch-Site"
+      },
+      {
+        "line": 236,
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Origin"
+      },
+      {
+        "line": 249,
+        "url": null
+      },
+      {
+        "line": 262,
+        "url": null
+      },
+      {
+        "line": 274,
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/connect-src"
+      },
+      {
+        "line": 281,
+        "url": null
+      },
+      {
+        "line": 311,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 319,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 327,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 336,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 601,
+        "url": "https://code.claude.com/docs/en/commands"
+      },
+      {
+        "line": 602,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 611,
+        "url": null
+      }
+    ],
+    "spec_sha256": "75f6a9a80473d911d83ab94f864d3fce624f859837507021f0fd3db31464d602",
+    "given_sha256": "8bfe5fef230cf32543b94e18848ff477171da074e4e7d9fbdd99115560edaf16"
+  },
+  {
+    "run": 17,
+    "findings": [
+      {
+        "line": 237,
+        "finding": "Chromium sends no Sec-Fetch-* headers on a WebSocket handshake (WebKit bug 237550 records it, and projects still report it), so refusing every request without Sec-Fetch-Site would refuse the page's own WebSocket, the channel for sending input and answering approvals, in Chrome and in the Spec's Playwright-on-Chromium tests; line 272's claim that a browser sends Sec-Fetch-Site on every request to the page does not hold for WebSockets, and the handshake could be judged by Origin, Host and the cookie instead."
+      },
+      {
+        "line": 374,
+        "finding": "The Agent SDK documents SDKUserMessage `shouldQuery: false` for adding context without starting a turn (held and merged into the next turn-starting message), which matches how human_input_stale.py's SessionStart report reaches a herdr session without a turn; as an ordinary message, the start-time Human Input Queue report the Supervisor gives a hosted main session would start a model turn of its own."
+      }
+    ],
+    "checked": [
+      {
+        "line": 82,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 96,
+        "url": "https://code.claude.com/docs/en/interactive-mode"
+      },
+      {
+        "line": 99,
+        "url": "https://code.claude.com/docs/en/sandboxing"
+      },
+      {
+        "line": 104,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 106,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 117,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 120,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 127,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 133,
+        "url": null
+      },
+      {
+        "line": 135,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 146,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 211,
+        "url": "https://herdr.dev/tui/docs/0.9.5/keyboard/"
+      },
+      {
+        "line": 228,
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Sec-Fetch-Site"
+      },
+      {
+        "line": 237,
+        "url": "https://bugs.webkit.org/show_bug.cgi?id=237550"
+      },
+      {
+        "line": 242,
+        "url": null
+      },
+      {
+        "line": 244,
+        "url": null
+      },
+      {
+        "line": 257,
+        "url": null
+      },
+      {
+        "line": 270,
+        "url": null
+      },
+      {
+        "line": 272,
+        "url": "https://bugs.webkit.org/show_bug.cgi?id=237550"
+      },
+      {
+        "line": 282,
+        "url": null
+      },
+      {
+        "line": 289,
+        "url": null
+      },
+      {
+        "line": 308,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 319,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 324,
+        "url": "https://code.claude.com/docs/en/interactive-mode"
+      },
+      {
+        "line": 330,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 335,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 345,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 352,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      }
+    ],
+    "spec_sha256": "b86e7b88329893d90f1ff78f1ac677f485fc689bdbc1e42d7fee56716c33f4eb",
+    "given_sha256": "55c77d1cc34f28c40578dbd3a7322c98dc5c4d1ad52b3a45212db3e44bad4760"
+  },
+  {
+    "run": 18,
+    "findings": [
+      {
+        "line": 106,
+        "finding": "Codex's App Server documentation says that a `thread/shellCommand` sent while the thread has an active turn runs as an auxiliary action on that turn (only on an idle thread does it start a turn of its own). So stopping the owner's command with `turn/interrupt` on the turn it runs in would also interrupt the agent's own running turn, while the 2026-12-09 measurement the Spec cites covered only a command that started its own turn."
+      },
+      {
+        "line": 350,
+        "finding": "Codex's App Server documentation says `turn/steer` must carry an `expectedTurnId` matching the active turn and fails when the thread has no active turn, so a `tell` sent as a Codex agent's turn ends fails even though the agent is not gone, a case the Spec leaves unhandled because it refuses `tell` only for an agent that is gone."
+      },
+      {
+        "line": 92,
+        "finding": "Claude Code's commands reference shows other commands that change what the Spec withholds from a workflow role besides `/model` and `/effort`: `/config key=value` sets settings including the model and also works in non-interactive (`-p`) mode, and `/plan` switches the session to plan mode, a permission mode; naming these would close what \"among them\" leaves to the lane."
+      }
+    ],
+    "checked": [
+      {
+        "line": 82,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 93,
+        "url": "https://code.claude.com/docs/en/model-config"
+      },
+      {
+        "line": 97,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 102,
+        "url": "https://code.claude.com/docs/en/interactive-mode"
+      },
+      {
+        "line": 103,
+        "url": "https://code.claude.com/docs/en/sandboxing"
+      },
+      {
+        "line": 105,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 116,
+        "url": "https://code.claude.com/docs/en/commands"
+      },
+      {
+        "line": 118,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 121,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 128,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 135,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 147,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 213,
+        "url": "https://herdr.dev/tui/docs/0.9.5/keyboard/"
+      },
+      {
+        "line": 230,
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Sec-Fetch-Site"
+      },
+      {
+        "line": 242,
+        "url": "https://bugs.webkit.org/show_bug.cgi?id=237550"
+      },
+      {
+        "line": 247,
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html"
+      },
+      {
+        "line": 262,
+        "url": "https://datatracker.ietf.org/doc/html/rfc6265#section-8.5"
+      },
+      {
+        "line": 288,
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/connect-src"
+      },
+      {
+        "line": 325,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 329,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 337,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 342,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 350,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 357,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 384,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 624,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      }
+    ],
+    "spec_sha256": "8b4d426bfc73e7e538ede8f4fe64b5b18c9c578fa4d25a1d8403058e09e6413b",
+    "given_sha256": "b2e16f98b3b5ba524b9d8d1fa56c660548765caa05dc3dbe7a04a13634fa47d6"
+  },
+  {
+    "run": 19,
+    "findings": [
+      {
+        "line": 92,
+        "finding": "Claude Code's advisor page (https://code.claude.com/docs/en/advisor) says `/advisor` works in the Agent SDK and headless mode, brings a second model that reads the full conversation into the session, and saves the choice to `advisorModel` in the user settings for every later session (the herdr agents' included), yet the Spec's list of commands withheld from a workflow role (`/model`, `/effort`, `/config`, `/plan`) leaves it out; `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1` is the documented switch that removes the command and the tool."
+      }
+    ],
+    "checked": [
+      {
+        "line": 82,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 92,
+        "url": "https://code.claude.com/docs/en/commands"
+      },
+      {
+        "line": 98,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 100,
+        "url": "https://code.claude.com/docs/en/sandboxing"
+      },
+      {
+        "line": 106,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 108,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 113,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 124,
+        "url": "https://code.claude.com/docs/en/commands"
+      },
+      {
+        "line": 127,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 130,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 137,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 143,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 156,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 221,
+        "url": null
+      },
+      {
+        "line": 238,
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Sec-Fetch-Site"
+      },
+      {
+        "line": 251,
+        "url": "https://bugs.webkit.org/show_bug.cgi?id=237550"
+      },
+      {
+        "line": 257,
+        "url": null
+      },
+      {
+        "line": 268,
+        "url": null
+      },
+      {
+        "line": 272,
+        "url": null
+      },
+      {
+        "line": 286,
+        "url": null
+      },
+      {
+        "line": 297,
+        "url": null
+      },
+      {
+        "line": 304,
+        "url": null
+      },
+      {
+        "line": 334,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 339,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 345,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 349,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 360,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 371,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 397,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 639,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 649,
+        "url": null
+      }
+    ],
+    "spec_sha256": "7ff835a29bd490c4136052a24855bde1d87aba29df3a25225e2cc55012d5adfa",
+    "given_sha256": "740d5253f35e3d7c563a19c0045a058f968ba2dcde9ca2b959857821391bdebe"
+  },
+  {
+    "run": 20,
+    "findings": [
+      {
+        "line": 99,
+        "finding": "The Spec says `availableModels` limits `/model` alone, but Claude Code's settings reference says it restricts the main session, subagents, skills and the advisor, and the advisor page says Claude Code does not invoke a saved advisor that an `availableModels` allowlist excludes (https://code.claude.com/docs/en/settings-reference, https://code.claude.com/docs/en/advisor)."
+      },
+      {
+        "line": 96,
+        "finding": "Claude Code's advisor page and settings reference document `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1`: it makes `/advisor` unavailable and ignores any configured `advisorModel`, from any settings file. Setting it in a workflow role's environment would keep the advisor out of that role's conversation whatever path the command or setting takes, which is more than the page not offering `/advisor` can do (https://code.claude.com/docs/en/advisor)."
+      },
+      {
+        "line": 353,
+        "finding": "The Agent SDK reference says `isSynthetic: true` (origin `unclassified`) marks a message as not coming from the user, and gives fetched pages and other agents' output as its examples. Claude Code's permission-modes page says auto mode's classifier reads the user's intent, boundaries and approvals from user messages. So sending a role's first prompt and the harness's handed texts as synthetic risks the classifier not counting them as instructions or approvals, for agents run in auto mode, a lane worker given its brief and answers among them (https://code.claude.com/docs/en/agent-sdk/typescript, https://code.claude.com/docs/en/permission-modes)."
+      }
+    ],
+    "checked": [
+      {
+        "line": 82,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 96,
+        "url": "https://code.claude.com/docs/en/advisor"
+      },
+      {
+        "line": 99,
+        "url": "https://code.claude.com/docs/en/settings-reference"
+      },
+      {
+        "line": 103,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 108,
+        "url": "https://code.claude.com/docs/en/interactive-mode"
+      },
+      {
+        "line": 109,
+        "url": "https://code.claude.com/docs/en/sandboxing"
+      },
+      {
+        "line": 111,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 119,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 131,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 135,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 141,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 147,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 160,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 225,
+        "url": "https://herdr.dev/tui/docs/0.9.5/keyboard/"
+      },
+      {
+        "line": 243,
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Sec-Fetch-Site"
+      },
+      {
+        "line": 256,
+        "url": "https://bugs.webkit.org/show_bug.cgi?id=237550"
+      },
+      {
+        "line": 276,
+        "url": null
+      },
+      {
+        "line": 290,
+        "url": null
+      },
+      {
+        "line": 301,
+        "url": null
+      },
+      {
+        "line": 308,
+        "url": null
+      },
+      {
+        "line": 338,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 343,
+        "url": "https://code.claude.com/docs/en/interactive-mode"
+      },
+      {
+        "line": 349,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 354,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 365,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 375,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 401,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 644,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 653,
+        "url": null
+      }
+    ],
+    "spec_sha256": "7dcf11e79dadf41df2aadc4d319237294be8715a6194ba29049f2010cb4a067f",
+    "given_sha256": "7eedb809e6fb2b7c4f23c827abf0a46147424d317c270a75674c5abb0d698ffc"
+  },
+  {
+    "run": 21,
+    "findings": [
+      {
+        "line": 151,
+        "finding": "Codex's App Server documentation says only that, when autoResolutionMs is present, a host client can resolve the prompt automatically after that interval if the user doesn't answer, so doing it is optional; a third-party report (aident.ai, citing openai/codex issues #28969, #29055 and #29571) describes Codex setting a 60-second autoResolutionMs on its own, after which it picks an answer and carries on, scope and permission questions included; since the Spec has the page always send that resolution, a Codex agent's question to the owner is settled with no answer whenever the owner is not at the page."
+      },
+      {
+        "line": 66,
+        "finding": "Scope item 3 has the Supervisor start the page's process, with a new key, every time it starts and the process is not running, with no exception for `serve --config`; docs/specs/model-choice.md item 6 keeps a `--config` Supervisor's scheduled work to what the file names, 'so an isolated check never touches the real machine', and docs/specs/supervisor-owns.md (execution notes for item 1) applies its real-machine jobs 'only to `serve` without `--config`'; so a Supervisor started by a test or a lane's measurement would start a real page listener on 127.0.0.1 and make a new key, and the page the owner has open would be refused."
+      }
+    ],
+    "checked": [
+      {
+        "line": 82,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 92,
+        "url": "https://code.claude.com/docs/en/commands"
+      },
+      {
+        "line": 96,
+        "url": "https://code.claude.com/docs/en/advisor"
+      },
+      {
+        "line": 99,
+        "url": "https://code.claude.com/docs/en/advisor"
+      },
+      {
+        "line": 105,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 107,
+        "url": "https://code.claude.com/docs/en/sandboxing"
+      },
+      {
+        "line": 111,
+        "url": "https://code.claude.com/docs/en/interactive-mode"
+      },
+      {
+        "line": 113,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 120,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 131,
+        "url": "https://code.claude.com/docs/en/commands"
+      },
+      {
+        "line": 134,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 137,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 144,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 150,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 151,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 163,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 228,
+        "url": null
+      },
+      {
+        "line": 245,
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Sec-Fetch-Site"
+      },
+      {
+        "line": 258,
+        "url": "https://bugs.webkit.org/show_bug.cgi?id=237550"
+      },
+      {
+        "line": 264,
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html"
+      },
+      {
+        "line": 279,
+        "url": null
+      },
+      {
+        "line": 292,
+        "url": null
+      },
+      {
+        "line": 304,
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/connect-src"
+      },
+      {
+        "line": 311,
+        "url": null
+      },
+      {
+        "line": 341,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 346,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 352,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 357,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 364,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 372,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 409,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 429,
+        "url": "https://code.claude.com/docs/en/advisor"
+      },
+      {
+        "line": 662,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      }
+    ],
+    "spec_sha256": "d2b2087b5f368e1d93d58cace516e51e7bd64c8eb731390aad0ba6099f1920a9",
+    "given_sha256": "0dd4cdcf07f499367e7e856f3fc1cf004c9d44b8a67ca367a5a83b5b44264987"
+  },
+  {
+    "run": 22,
+    "findings": [
+      {
+        "line": 155,
+        "finding": "Codex's App Server documentation presents background terminals (`thread/backgroundTerminals/list`, `terminate`, `clean`) as the unified-exec PTY sessions, which Codex's config documentation describes as the `unified_exec` tool and a third-party guide says disappear when `unified_exec` is turned off, yet `agent-host`, on which this Spec builds, starts every Codex agent with `unified_exec` and `unified_exec_tty` off, so the page's 'see and stop background tasks' for a Codex agent that this item relies on `thread/backgroundTerminals/*` for would have nothing to list or stop."
+      }
+    ],
+    "checked": [
+      {
+        "line": 90,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 110,
+        "url": null
+      },
+      {
+        "line": 116,
+        "url": "https://code.claude.com/docs/en/sandboxing"
+      },
+      {
+        "line": 124,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 131,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 142,
+        "url": null
+      },
+      {
+        "line": 148,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 155,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 160,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 163,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 173,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 239,
+        "url": "https://herdr.dev/tui/docs/0.9.5/keyboard/"
+      },
+      {
+        "line": 256,
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Sec-Fetch-Site"
+      },
+      {
+        "line": 269,
+        "url": "https://bugs.webkit.org/show_bug.cgi?id=237550"
+      },
+      {
+        "line": 290,
+        "url": null
+      },
+      {
+        "line": 315,
+        "url": null
+      },
+      {
+        "line": 352,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 357,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 360,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 375,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 383,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 420,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 441,
+        "url": "https://code.claude.com/docs/en/advisor"
+      },
+      {
+        "line": 679,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      }
+    ],
+    "spec_sha256": "da50484f61ef303a3bcecfbe73b792140dbce10f058d2f535114d09594793072",
+    "given_sha256": "a39f25d49859cfe16a743a6e4b46882965fd2bd7b69162822bc3ad553612a648"
+  },
+  {
+    "run": 23,
+    "findings": [
+      {
+        "line": 131,
+        "finding": "Codex's App Server documentation describes `thread/shellCommand` as a user-initiated command that runs outside the sandbox and, during an active turn, as an auxiliary action on that turn, while Codex's hooks documentation describes `PreToolUse` only for the model's own tool calls in the agentic loop; so the item such a command makes would likely come with no relaying-hook call, which `agent-host`'s rule treats as an unjudged call and answers by interrupting the turn, and the Spec does not exempt the owner's shell commands from that rule."
+      },
+      {
+        "line": 350,
+        "finding": "The Agent SDK's TypeScript reference documents that `/clear`, which the page offers to a main session, replaces the conversation under a `new_conversation_id` (`SDKConversationResetMessage`), but item 9 binds an agent only from the id of `system/init` (or Codex's `thread/start`/`thread/resume`), so after a `/clear` the binding that `whoami`, `todo_v3.py admit` and a notice's `show` confirmation rely on could stop matching unless the Supervisor also rebinds on `conversation_reset`."
+      },
+      {
+        "line": 401,
+        "finding": "The Agent SDK reference says `session_state_changed` may repeat a state, that a turn's `idle` and `result` can arrive in either order, and that whether `idle` waits for background work such as a background subagent is governed by `CLAUDE_CODE_BG_TASKS_REPORT_RUNNING`; the Spec makes `idle` the sign that a Claude Code agent is free for an investigation's messages without setting that variable, so what 'free' means is left to the CLI's default."
+      }
+    ],
+    "checked": [
+      {
+        "line": 91,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 102,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 112,
+        "url": "https://code.claude.com/docs/en/settings-reference"
+      },
+      {
+        "line": 117,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 122,
+        "url": "https://code.claude.com/docs/en/interactive-mode"
+      },
+      {
+        "line": 123,
+        "url": "https://code.claude.com/docs/en/sandboxing"
+      },
+      {
+        "line": 125,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 133,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 146,
+        "url": "https://code.claude.com/docs/en/interactive-mode"
+      },
+      {
+        "line": 147,
+        "url": null
+      },
+      {
+        "line": 149,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 154,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 159,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 164,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 170,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 182,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 246,
+        "url": "https://herdr.dev/tui/docs/0.9.5/keyboard/"
+      },
+      {
+        "line": 264,
+        "url": "https://www.w3.org/TR/secure-contexts/"
+      },
+      {
+        "line": 265,
+        "url": "https://developer.mozilla.org/docs/Web/HTTP/Headers/Sec-Fetch-Site"
+      },
+      {
+        "line": 277,
+        "url": "https://bugs.webkit.org/show_bug.cgi?id=237550"
+      },
+      {
+        "line": 282,
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html"
+      },
+      {
+        "line": 286,
+        "url": null
+      },
+      {
+        "line": 293,
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html"
+      },
+      {
+        "line": 295,
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html"
+      },
+      {
+        "line": 297,
+        "url": "https://www.rfc-editor.org/rfc/rfc6265#section-8.5"
+      },
+      {
+        "line": 312,
+        "url": "https://fetch.spec.whatwg.org/#http-cors-protocol"
+      },
+      {
+        "line": 323,
+        "url": null
+      },
+      {
+        "line": 329,
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/Clickjacking_Defense_Cheat_Sheet.html"
+      },
+      {
+        "line": 360,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 364,
+        "url": "https://code.claude.com/docs/en/interactive-mode"
+      },
+      {
+        "line": 372,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 381,
+        "url": "https://code.claude.com/docs/en/permission-modes"
+      },
+      {
+        "line": 382,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 392,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 401,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 428,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 448,
+        "url": "https://code.claude.com/docs/en/advisor"
+      },
+      {
+        "line": 510,
+        "url": null
+      }
+    ],
+    "spec_sha256": "45297db7bff63b417884cc4dcdeb25527b835d8486bbfc8efdc07ec5f8df2682",
+    "given_sha256": "9db1f7d95b8475a6fea75e073706f75484b628bb26f9a6841b012175f439001a"
+  },
+  {
+    "run": 24,
+    "findings": [
+      {
+        "line": 357,
+        "finding": "Outside: The Agent SDK TypeScript reference shows that a `conversation_reset` message itself carries `new_conversation_id`, plus `user_message_uuid` tying it to the `/clear`. The Supervisor can therefore bind the new id and rewrite `start.json` when the reset arrives. As written, it waits for the `session_id` of the first message after the reset, which leaves the old id in `start.json` until the next turn, so a resume in that gap would return to the old session."
+      },
+      {
+        "line": 94,
+        "finding": "Outside: Claude Code's headless page says that in `-p`/stream-json sessions, which is how a host agent runs, built-in commands bound to the terminal (such as `/login`) are not available. It also says `/model`, `/effort`, `/fast`, `/color` and `/rename` take their value as an argument, and settings change only through `/config key=value`. So changing a main session's model, effort or settings from the page has to send these argument forms instead of the terminal's pickers, and the Spec does not say so."
+      },
+      {
+        "line": 214,
+        "finding": "Outside: Claude Code's headless page says `--bare` 'will become the default for `-p` in a future release'. Bare mode never reads OAuth credentials and runs no Agent SDK hook callbacks. The bare check's `claude -p` on the installed, hourly-updated CLI, which this Spec routes through the host with the owner's subscription login (Preconditions), would then fail to authenticate unless its argv opts out. The same holds for the host agents' relaying `PreToolUse` callback once the SDK pin moves to such a release."
+      }
+    ],
+    "checked": [
+      {
+        "line": 90,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 110,
+        "url": "https://code.claude.com/docs/en/settings-reference"
+      },
+      {
+        "line": 117,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 118,
+        "url": "https://code.claude.com/docs/en/sandboxing"
+      },
+      {
+        "line": 122,
+        "url": "https://code.claude.com/docs/en/interactive-mode"
+      },
+      {
+        "line": 124,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 131,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 144,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 155,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 159,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 171,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 177,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 179,
+        "url": "https://aident.ai/blog/stop-codex-auto-resolving-questions"
+      },
+      {
+        "line": 188,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 253,
+        "url": "https://herdr.dev/docs/keyboard/"
+      },
+      {
+        "line": 270,
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Sec-Fetch-Site"
+      },
+      {
+        "line": 284,
+        "url": "https://bugs.webkit.org/show_bug.cgi?id=237550"
+      },
+      {
+        "line": 289,
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html"
+      },
+      {
+        "line": 300,
+        "url": null
+      },
+      {
+        "line": 304,
+        "url": null
+      },
+      {
+        "line": 318,
+        "url": null
+      },
+      {
+        "line": 329,
+        "url": null
+      },
+      {
+        "line": 336,
+        "url": null
+      },
+      {
+        "line": 357,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 370,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 375,
+        "url": "https://code.claude.com/docs/en/interactive-mode"
+      },
+      {
+        "line": 381,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 392,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 401,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 414,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 444,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 464,
+        "url": "https://code.claude.com/docs/en/advisor"
+      },
+      {
+        "line": 710,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 214,
+        "url": "https://code.claude.com/docs/en/headless"
+      },
+      {
+        "line": 94,
+        "url": "https://code.claude.com/docs/en/headless"
+      }
+    ],
+    "spec_sha256": "92d05127f9041e4d56d01f6a9fcd9005de1a1f383186c9e3ef17d3e18b1edd02",
+    "given_sha256": "a3719f6a596b8ea8f40dcfdbecc80ef3fd8d7721607c087f47e8c8d736b5bb02"
+  },
+  {
+    "run": 25,
+    "findings": [
+      {
+        "line": 465,
+        "finding": "A workflow role started through the host runs the CLI bundled with the pinned SDK (2.1.337), not the installed claude whose model list and per-version try docs/specs/model-choice.md items 1 and 6 have the Supervisor read and run after each hourly update, so the try that catches a version silently running a listed effort as another no longer covers what these roles run, and this Spec does not set out to change model-choice."
+      },
+      {
+        "line": 96,
+        "finding": "The Agent SDK TypeScript reference says setModel moves a session in auto mode to default mode if the new model does not support auto mode, so changing a main session's model from the page can silently change its permission mode (which under agent-host's permission_mode check would refuse its next call and interrupt the turn), and the Spec does not say how the page shows or handles that change."
+      }
+    ],
+    "checked": [
+      {
+        "line": 96,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 99,
+        "url": "https://code.claude.com/docs/en/headless"
+      },
+      {
+        "line": 101,
+        "url": "https://code.claude.com/docs/en/headless"
+      },
+      {
+        "line": 107,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 123,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 128,
+        "url": "https://code.claude.com/docs/en/sandboxing"
+      },
+      {
+        "line": 131,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 139,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 166,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 173,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 180,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 186,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 197,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 262,
+        "url": "https://herdr.dev/tui/docs/0.9.5/keyboard/"
+      },
+      {
+        "line": 281,
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Sec-Fetch-Site"
+      },
+      {
+        "line": 293,
+        "url": "https://bugs.webkit.org/show_bug.cgi?id=237550"
+      },
+      {
+        "line": 383,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 395,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 403,
+        "url": "https://code.claude.com/docs/en/permission-modes"
+      },
+      {
+        "line": 405,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 414,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 455,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 476,
+        "url": "https://code.claude.com/docs/en/advisor"
+      },
+      {
+        "line": 722,
+        "url": "https://code.claude.com/docs/en/headless"
+      },
+      {
+        "line": 736,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      }
+    ],
+    "spec_sha256": "a4fa99dc83ab5799b44e74595630fb02d49141bcde2ae3ac3579ae28305a7c2b",
+    "given_sha256": "ca6928720b252f785e67511403729882b273b8f98a597bd4f8c7c88de5db1d69"
+  },
+  {
+    "run": 26,
+    "findings": [
+      {
+        "line": 388,
+        "finding": "Built as written, a notice handed at once with priority `later` to a Claude Code agent whose turn runs longer than 60 seconds sees neither `show` nor herdr `working` (a host's agent is not in herdr), so docs/specs/agent-supervisor2.md item 10 records a false wake fault, item 9's one repeat queues a second copy of the notice, and the session is listed as one the Supervisor cannot wake. Item 8 of that Spec waits for a working session's turn to end before handing a notice over, and its turn-end-without-`show` rule reads only herdr's state changes, none of which this Spec sets out to change for agents the host runs."
+      },
+      {
+        "line": 157,
+        "finding": "Codex's current hooks documentation (learn.chatgpt.com/docs/hooks) does not say that `PreToolUse` runs only for the model's own tool calls. It lists shell commands, unified exec, `apply_patch`, MCP and other local function tools, and says some specialized tool paths can opt out, so the rule that an owner's `userShell` command never reaches the relaying hook rests only on the one measurement with 0.174.0 and should be cited as such."
+      }
+    ],
+    "checked": [
+      {
+        "line": 90,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 99,
+        "url": "https://code.claude.com/docs/en/headless"
+      },
+      {
+        "line": 103,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 125,
+        "url": null
+      },
+      {
+        "line": 135,
+        "url": "https://code.claude.com/docs/en/interactive-mode"
+      },
+      {
+        "line": 136,
+        "url": "https://code.claude.com/docs/en/sandboxing"
+      },
+      {
+        "line": 138,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 146,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 157,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 169,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 174,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 187,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 193,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 205,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 270,
+        "url": "https://herdr.dev/tui/docs/0.9.5/keyboard/"
+      },
+      {
+        "line": 288,
+        "url": "https://developer.mozilla.org/docs/Web/HTTP/Headers/Sec-Fetch-Site"
+      },
+      {
+        "line": 300,
+        "url": "https://bugs.webkit.org/show_bug.cgi?id=237550"
+      },
+      {
+        "line": 320,
+        "url": null
+      },
+      {
+        "line": 346,
+        "url": null
+      },
+      {
+        "line": 390,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 394,
+        "url": "https://code.claude.com/docs/en/interactive-mode"
+      },
+      {
+        "line": 402,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 411,
+        "url": "https://code.claude.com/docs/en/permission-modes"
+      },
+      {
+        "line": 423,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 433,
+        "url": null
+      },
+      {
+        "line": 463,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 489,
+        "url": "https://code.claude.com/docs/en/advisor"
+      },
+      {
+        "line": 735,
+        "url": "https://code.claude.com/docs/en/headless"
+      },
+      {
+        "line": 749,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      }
+    ],
+    "spec_sha256": "532a238843e81088427f5be7194d128f87bdbab1e5a52067f85fbaf3d31554a8",
+    "given_sha256": "e3df21f4306a87ca7633108d35783a7c63b8365eb1ef13140ce4c2105b925843"
+  },
+  {
+    "run": 27,
+    "findings": [
+      {
+        "line": 492,
+        "finding": "Claude Code's permission-modes and headless pages say that since v2.1.302 a `claude -p` or Agent SDK run with no permission mode set starts in Manual mode, while interactive sessions start in auto mode. A lane writer, a lane reviewer (item 10, started with the herdr start's arguments, which pass no `--permission-mode`) and a main session started from the page (item 5) would therefore run headless in Manual mode, not the auto mode they run under in herdr and that the Verification at line 689 expects. Only the investigate agent's permission mode is named, and the `tool-approval` draft's passing of `auto` lands only after this work."
+      }
+    ],
+    "checked": [
+      {
+        "line": 90,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 97,
+        "url": "https://code.claude.com/docs/en/headless"
+      },
+      {
+        "line": 102,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 124,
+        "url": null
+      },
+      {
+        "line": 132,
+        "url": "https://code.claude.com/docs/en/sandboxing"
+      },
+      {
+        "line": 137,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 144,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 175,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 184,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 191,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 195,
+        "url": null
+      },
+      {
+        "line": 197,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 209,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 273,
+        "url": "https://herdr.dev/tui/docs/0.9.5/keyboard/"
+      },
+      {
+        "line": 277,
+        "url": null
+      },
+      {
+        "line": 290,
+        "url": "https://developer.mozilla.org/docs/Web/HTTP/Headers/Sec-Fetch-Site"
+      },
+      {
+        "line": 304,
+        "url": "https://bugs.webkit.org/show_bug.cgi?id=237550"
+      },
+      {
+        "line": 379,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 393,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 407,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 413,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 418,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 424,
+        "url": "https://code.claude.com/docs/en/permission-modes"
+      },
+      {
+        "line": 434,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      },
+      {
+        "line": 446,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 475,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 502,
+        "url": "https://code.claude.com/docs/en/advisor"
+      },
+      {
+        "line": 750,
+        "url": "https://code.claude.com/docs/en/headless"
+      },
+      {
+        "line": 766,
+        "url": "https://learn.chatgpt.com/docs/app-server.md"
+      }
+    ],
+    "spec_sha256": "25a0cd5115ac5159ae68e58b985aff63d3c84a351a492d9530dca6968f33aa02",
+    "given_sha256": "401e76339eb70b281cae87796e6d1543e2d9e2ec766d269b20b5b53f7059d721"
+  },
+  {
+    "run": 28,
+    "findings": [
+      {
+        "line": 126,
+        "finding": "The Agent SDK reference gives Claude Code's background tasks as a full live list in `background_tasks_changed`, re-sent as a snapshot after a repeated `initialize` such as the Supervisor sends after its restart, and stops one with `stopTask`; the Spec names only Codex's operations for seeing and stopping background tasks, and using these would let the page list and stop a Claude Code agent's background tasks and rebuild that list after a Supervisor restart."
+      },
+      {
+        "line": 184,
+        "finding": "Codex's App Server documentation says `thread/backgroundTerminals/list` is paginated (`cursor` and `limit`), so the page must follow the cursor to list, and offer to stop, every background terminal of a Codex agent rather than only the first page."
+      }
+    ],
+    "checked": [
+      {
+        "line": 90,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 97,
+        "url": "https://code.claude.com/docs/en/headless"
+      },
+      {
+        "line": 102,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 123,
+        "url": null
+      },
+      {
+        "line": 132,
+        "url": "https://code.claude.com/docs/en/sandboxing"
+      },
+      {
+        "line": 137,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 144,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 160,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 169,
+        "url": null
+      },
+      {
+        "line": 175,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 184,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 191,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 197,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 208,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 282,
+        "url": "https://herdr.dev/tui/docs/0.9.5/keyboard/"
+      },
+      {
+        "line": 293,
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Sec-Fetch-Site"
+      },
+      {
+        "line": 306,
+        "url": "https://bugs.webkit.org/show_bug.cgi?id=237550"
+      },
+      {
+        "line": 326,
+        "url": null
+      },
+      {
+        "line": 351,
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/connect-src"
+      },
+      {
+        "line": 358,
+        "url": null
+      },
+      {
+        "line": 382,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 395,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 409,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 415,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 425,
+        "url": "https://code.claude.com/docs/en/permission-modes"
+      },
+      {
+        "line": 436,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 448,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 477,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 499,
+        "url": "https://code.claude.com/docs/en/permission-modes"
+      },
+      {
+        "line": 510,
+        "url": "https://code.claude.com/docs/en/advisor"
+      },
+      {
+        "line": 762,
+        "url": "https://code.claude.com/docs/en/headless"
+      },
+      {
+        "line": 777,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      }
+    ],
+    "spec_sha256": "1dcbe331f916f0932b037b02a2da050a64b67bdf1511934ba3ab5ba6f6ee4c25",
+    "given_sha256": "466e6df276cba5c1d970222e22fdadd3272b9ea8aec86e7bff5ff491b8740a1b"
+  },
+  {
+    "run": 29,
+    "findings": [
+      {
+        "line": 39,
+        "finding": "Claude Code's tools reference (\"Time limit for background commands\") says that in an Agent SDK application or a `-p` run, background Bash commands are stopped after 30 minutes by default (at most 2 hours, raised only through `BASH_DEFAULT_TIMEOUT_MS`/`BASH_MAX_TIMEOUT_MS`), while a terminal session has no such limit. So a main session or investigate agent moved from herdr to the headless host would have its long-running background commands stopped where today they run on, and the Spec neither sets those variables nor raises this with the owner."
+      },
+      {
+        "line": 288,
+        "finding": "herdr's keyboard reference (0.9.5) gives `prefix+g` as the Goto picker that lists each agent grouped by workspace and `prefix+w` as workspace navigation only, so the Spec's `w` as \"the picker of repositories and agents\" does not match what herdr's `w` does to a workspace or a tab, which is the behaviour the Verification checks the page against."
+      }
+    ],
+    "checked": [
+      {
+        "line": 97,
+        "url": "https://code.claude.com/docs/en/headless"
+      },
+      {
+        "line": 102,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 115,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 131,
+        "url": "https://code.claude.com/docs/en/sandboxing"
+      },
+      {
+        "line": 135,
+        "url": "https://code.claude.com/docs/en/interactive-mode"
+      },
+      {
+        "line": 137,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 144,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 173,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 175,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 192,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 200,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 207,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 209,
+        "url": "https://github.com/openai/codex/issues/28969"
+      },
+      {
+        "line": 218,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 285,
+        "url": "https://herdr.dev/tui/docs/0.9.5/keyboard/"
+      },
+      {
+        "line": 303,
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Sec-Fetch-Site"
+      },
+      {
+        "line": 316,
+        "url": "https://bugs.webkit.org/show_bug.cgi?id=237550"
+      },
+      {
+        "line": 405,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 419,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 427,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 435,
+        "url": "https://code.claude.com/docs/en/permission-modes"
+      },
+      {
+        "line": 437,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 446,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 487,
+        "url": "https://code.claude.com/docs/en/agent-sdk/typescript"
+      },
+      {
+        "line": 509,
+        "url": "https://code.claude.com/docs/en/permission-modes"
+      },
+      {
+        "line": 520,
+        "url": "https://code.claude.com/docs/en/advisor"
+      },
+      {
+        "line": 772,
+        "url": "https://code.claude.com/docs/en/headless"
+      },
+      {
+        "line": 787,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      }
+    ],
+    "spec_sha256": "9352c486b9c14e9a9ab694f743193c67689c5a221fec10eed6d75cd2dae11fe7",
+    "given_sha256": "914ac19b25e1425f36fc26f7a61cde1561e000fa67d1c5112bd5e2199af0a197"
+  }
+]

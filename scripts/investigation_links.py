@@ -493,42 +493,6 @@ def landing_merge(root: Path, landed: str) -> str:
         return "unknown"
 
 
-def landed_since_review(root: Path, name: str, status: dict, started: str | None) -> bool:
-    """Whether a linked Spec that lands first has landed after the review that
-    started at STARTED did, by the message of its landing the investigation
-    holds. A review that records no start is taken to have started before."""
-    from datetime import datetime
-    try:
-        found = partners(root, name)
-    except (OSError, ValueError, KeyError):
-        return False  # The links that cannot be read are named where they are judged.
-    for other, first in found:
-        if first != other:
-            continue
-        record = landing_record(status, other)
-        if record is not None and (started is None
-                                   or datetime.fromisoformat(record["at"]) > datetime.fromisoformat(started)):
-            return True
-    return False
-
-
-def allowance_after(root: Path, name: str, status: dict, landed) -> bool:
-    """Whether recording the message of LANDED's landing gives the investigation
-    one `discussed` allowance: LANDED lands first and, once it has landed, no
-    linked Spec is waited for; not when the investigation holds one already or
-    its reviews are automatic."""
-    import investigation_tools as tools
-    if not tools.under(status) or tools.automatic(status) or tools.holds(status, "discussed"):
-        return False
-    try:
-        found = reading(root, name)
-    except (OSError, ValueError, KeyError):
-        return False
-    return (any(same_ref(other, landed) and same_ref(first, landed) for other, first, _ in found)
-            and not waited_in([(other, first, "landed" if same_ref(other, landed) else stands)
-                               for other, first, stands in found]))
-
-
 # ---------------------------------------------------------------- the texts
 
 
@@ -546,23 +510,21 @@ def link_message(name: str, other: str, repository: str | None = None) -> str:
             "Spec stands" + (", with the repository of one of another repository." if repository else "."))
 
 
-ALLOWED = ("This message gives you one `discussed` allowance: once you have acted on the landing as above, and no "
-           "question to the owner is open and the owner has said nothing is still to be added, run `{do} discussed` "
-           "yourself, once.")
-
-
-def landing_message(root: Path, name: str, landed, merge: str, allowed: bool = False) -> str:
+def landing_message(root: Path, name: str, landed, merge: str) -> str:
     """The message that tells the agent of NAME that the Spec of the linked
-    investigation LANDED is on main (docs/specs/agent-texts.md item 5). `allowed`
-    says that the landing gave a `discussed` allowance (docs/specs/precondition-gate.md item 5)."""
+    investigation LANDED is on main (docs/specs/agent-texts.md item 5). It
+    starts nothing: before the adoption the agent acts on it and tells the
+    owner, and the owner's `/inv adopt` starts the adoption
+    (docs/specs/review-rethink.md item 3)."""
     # `follow_remote` can run from a worktree's copy of this file, which goes
     # away; the command is that of the harness's main checkout.
     command = f"{records.main_checkout(I.ROOT) / 'scripts/inv'} {name}"
     named = (f"{landed.name} of the repository {landed.root}" if isinstance(landed, Foreign) else landed)
-    text = (f"[link] The Spec of investigation {named}, linked with yours, has landed in merge {merge}.\n"
-            "Check whether your Spec still agrees with main as it is now. Once its adoption has begun, change it "
-            f"only through `{command} amend --spec FILE --words TEXT`, on the owner's words.")
-    return text + ("\n" + ALLOWED.replace("{do}", command) if allowed else "")
+    return (f"[link] The Spec of investigation {named}, linked with yours, has landed in merge {merge}.\n"
+            "Check whether your Spec still agrees with main as it is now. Before its adoption, act on the landing "
+            "and tell the owner what you did; the owner's `/inv adopt` in this tab then starts the adoption. Once "
+            f"its adoption has begun, change it only through `{command} amend --spec FILE --words TEXT`, on the "
+            "owner's words.")
 
 
 def worker_text(root: Path, name: str) -> str:
@@ -605,7 +567,7 @@ def link(args, root: Path) -> dict:
         if live(root, each) is None:
             raise I.Refused(f"investigation {each!r} does not exist or has ended")
     directory = I.run_path(root, other)
-    with I.accepting_bare(directory):
+    with I.accepting(directory):
         status = live(root, other)
         if status is None:
             raise I.Refused(f"investigation {other!r} does not exist or has ended")
@@ -643,7 +605,7 @@ def link_across(args, root: Path, name: str, other: str) -> dict:
     else:
         order_here, order_there = (name, mine) if args.first == name else (theirs, other)
     directory = I.run_path(both.other, other)
-    with I.accepting_bare(directory):
+    with I.accepting(directory):
         status = live(both.other, other)
         if status is None:
             raise I.Refused(f"investigation {other!r} of {both.other} does not exist or has ended")

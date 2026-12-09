@@ -42,9 +42,8 @@ def merge(args, root: Path) -> dict:
         if status is None:
             raise T.Refused(f"investigation {each!r} does not exist here")
         now = states.current(root, each, status)
-        if now not in ("escalation", "checking"):
-            raise T.Refused(f"investigation {each} is {states.SHOWN.get(now, now)}, and a merge takes two "
-                            "investigations in discussing or discussed")
+        if now != "discussing":
+            raise T.Refused(f"investigation {each} is {now}, and a merge takes two investigations in discussing")
         found[each] = status
     rows = {found[name].get("idea_row"), found[other].get("idea_row")}
     if len(rows) != 2 or None in rows:
@@ -57,7 +56,7 @@ def merge(args, root: Path) -> dict:
             raise T.Refused(f"investigation {third}, which has not ended, holds the idea row {held['idea_row']} of "
                             f"{name if held['idea_row'] == found[name].get('idea_row') else other}")
     directory = I.run_path(root, name)
-    with I.accepting_bare(directory):
+    with I.accepting(directory):
         status = I.read_json(directory / "status.json")
         T.gate(name, status, "merge", other)
         states.hand_over(dict(kind="inv-merge", repository=str(root), investigation=name, other=other,
@@ -127,7 +126,7 @@ class Merge:
             self.gain = states.gain_between(known or {}, newest, latest)
             # NAME holds the new row before the two rows end, so nothing of it
             # ends or is removed.
-            with I.accepting_bare(self.directory):
+            with I.accepting(self.directory):
                 status = I.read_json(self.directory / "status.json")
                 status.update(idea_row=identity, row_state=newest_name)
                 I.write_json(self.directory / "status.json", status)
@@ -149,7 +148,7 @@ class Merge:
         moved, left = [], []
         entries = self.other_status.get("follow_ups", [])
         if entries:
-            with I.accepting_bare(self.directory):
+            with I.accepting(self.directory):
                 status = I.read_json(self.directory / "status.json")
                 known = {entry["id"] for entry in status.get("follow_ups", [])}
                 added = [entry for entry in entries if entry["id"] not in known]
@@ -244,7 +243,7 @@ class Merge:
         # (item 7). Following main after the rows landed may have removed it
         # already, which `remove` then finds nothing left of.
         if self.other_dir.is_dir():
-            with I.accepting_bare(self.other_dir):
+            with I.accepting(self.other_dir):
                 status = I.read_json(self.other_dir / "status.json")
                 states.end_messages(status)
                 status["agent_state"] = "ended"
@@ -281,7 +280,7 @@ class Merge:
                     f"{self.what(step)} failed: {error}\n"
                     + ("Done:\n" + "\n".join(self.lines) + "\n" if self.lines else "Nothing was done.\n")
                     + "Not done:\n" + "".join(f"- {self.what(s)}\n" for s in undone))
-        with I.accepting_bare(self.directory):
+        with I.accepting(self.directory):
             status = I.read_json(self.directory / "status.json")
             states.add_message(self.directory, status, "merge", text)
             I.write_json(self.directory / "status.json", status)

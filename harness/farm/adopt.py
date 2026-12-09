@@ -2,9 +2,8 @@
 """The steps of an adoption the Supervisor runs (docs/specs/farm-rebuild.md item 3,
 docs/specs/keep-investigate.md items 1, 8 and 14).
 
-A review that found nothing in the investigation's Spec, or `checking` for a Spec
-the last completed review found nothing in, hands the Supervisor one adoption
-request (docs/specs/auto-adopt.md item 3); the Supervisor then runs these
+The owner's `/inv adopt` hands the Supervisor one adoption request
+(docs/specs/review-rethink.md item 3); the Supervisor then runs these
 commands, one step each, in the repository's main checkout, and `open_lane.py`
 after them:
 
@@ -26,7 +25,8 @@ after them:
                from its start, merge the selected main into its branch
                (`merge` is its earlier name, which a step already held uses)
   admit        admit on that branch with `todo_v3.py admit` the investigation's
-               Spec, which rests on the review that found nothing in it; a refused admit (a failed leak
+               Spec, which rests on the investigation and the owner's
+               `/inv adopt`; a refused admit (a failed leak
                scan among its refusals) admits nothing and is exit 3 with
                admit's whole output on standard output; an admit that crashes
                (an uncaught exception) or ends otherwise is a failed step,
@@ -155,7 +155,7 @@ def make_worktree(root: Path, name: str) -> None:
     draft = S.spec_file(root, name, status).read_bytes()
     target = I.spec_path(worktree, name)
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(S.review_text(root, name, status))
+    target.write_bytes(S.prepared_text(root, name, status))
     record(root, name, copied_sha256=hashlib.sha256(draft).hexdigest())
 
 

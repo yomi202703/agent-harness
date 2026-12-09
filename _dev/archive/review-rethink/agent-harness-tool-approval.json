@@ -1,0 +1,2237 @@
+[
+  {
+    "run": 1,
+    "findings": [
+      {
+        "line": 21,
+        "finding": "Built as written, every Claude Code agent the harness starts gets an `ask` rule on every tool. That includes the review and bare check, which run under `--permission-mode dontAsk` and rely on dontAsk to keep their reads inside their copy (docs/specs/spec-form.md item 7, docs/specs/check-skill2.md, docs/specs/spec-bare-check.md). Under dontAsk, Claude Code denies every ask-ruled call without asking `canUseTool`, so these checks could no longer read their copy or search the web. If they are moved to another mode instead, item 2 allows any read anywhere, which ends the confinement those Specs set and this Spec does not set out to change."
+      },
+      {
+        "line": 105,
+        "finding": "Item 5 starts every Claude Code agent with `--setting-sources project` and the repository's skills through `--plugin-dir`. The review and bare check are deliberately started with `--setting-sources \"\"`, `--safe-mode` and `--disable-slash-commands`, so that nothing in their copy is loaded as settings and no skill loads in the checking process (docs/specs/spec-form.md item 7, docs/specs/check-skill2.md, docs/specs/spec-bare-check.md item 3). Applied to them, item 5 would load the copy's project settings, `~/.claude/CLAUDE.md` (which item 5's own measurement shows is read) and the four skills, breaking that isolation."
+      },
+      {
+        "line": 139,
+        "finding": "Item 5 keeps `CODEX_HOME` at `~/.codex` with `~/.codex/config.toml` still in effect for Codex agents. Codex reviews and checks run under a `HOME` and `CODEX_HOME` of their own that hold only a link to the login (docs/specs/spec-form.md item 7, docs/specs/constrained-by.md, docs/specs/ops-clients.md), so that the owner's configuration does not reach them. Applied to every Codex agent, as the Aim and item 1 say, this breaks that isolation."
+      },
+      {
+        "line": 37,
+        "finding": "Codex's current configuration reference lists `approval_policy` as `on-request | never | { granular = ... }`. It says \"`untrusted` is unsupported\", and the approvals page says \"Codex and ChatGPT Work no longer support `approval_policy = \"untrusted\"`\" and that the retired setting can prevent the client from starting. The Supervisor follows Codex's hourly update (docs/specs/model-choice.md), so a thread started with `untrusted` will stop working. The documented stricter replacement is to leave `approval_policy` unset with a project `trust_level = \"untrusted\"` entry, or a `granular` policy."
+      },
+      {
+        "line": 37,
+        "finding": "Codex's app-server documentation lists approval requests beyond `item/commandExecution/requestApproval` and `item/fileChange/requestApproval`: `item/permissions/requestApproval`, `mcpServer/elicitation/request` and `tool/requestUserInput`. Its configuration reference treats MCP prompts as a separate approval category. MCP tool calls from the plugins that `~/.codex/config.toml` enables (which item 5 leaves in effect) and web search are not shell commands or patches, so item 1's claim that every tool call of a Codex agent reaches the Supervisor does not hold for them."
+      },
+      {
+        "line": 141,
+        "finding": "Item 5 leaves every key of `~/.codex/config.toml` in effect apart from those the Supervisor sets with `-c`, and that file holds `approvals_reviewer`. Codex's configuration reference gives `approvals_reviewer` the values `user | auto_review`, where `auto_review` \"uses the reviewer subagent\": approval requests then go to a model reviewer instead of the client. The Supervisor should pin `-c approvals_reviewer=user` so that requests reach it."
+      },
+      {
+        "line": 24,
+        "finding": "The Agent SDK permissions page says that in `dontAsk` mode a call matching an `ask` rule is denied without calling `canUseTool` (\"In `dontAsk` mode, this step is skipped and the tool is denied\"). So `ask` rules do not bring calls to the Supervisor \"in every permission mode\". The measurement here and the Verification's \"each permission mode Claude Code offers\" do not cover dontAsk, which the harness's checks use."
+      }
+    ],
+    "checked": [
+      {
+        "line": 21,
+        "url": "https://code.claude.com/docs/en/agent-sdk/permissions"
+      },
+      {
+        "line": 25,
+        "url": "https://code.claude.com/docs/en/agent-sdk/permissions"
+      },
+      {
+        "line": 32,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 37,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 39,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 67,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 79,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 105,
+        "url": "https://code.claude.com/docs/en/plugins/components"
+      },
+      {
+        "line": 107,
+        "url": "https://code.claude.com/docs/en/skills"
+      },
+      {
+        "line": 114,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 141,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 143,
+        "url": null
+      },
+      {
+        "line": 149,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 150,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 167,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      }
+    ],
+    "spec_sha256": "f508613f690b1604f5d594252757b1f496dbfdc5d885bed3bc24d64685021050",
+    "given_sha256": "a4f7f682975e076c537a9f19896ff0c732ec613050083e40cd30c2075b2e004b"
+  },
+  {
+    "run": 2,
+    "findings": [
+      {
+        "line": 126,
+        "finding": "Conflict: docs/specs/git-hooks.md item 4 kept `harness/hooks/git_gate.py` on purpose until `~/.claude/settings.json` stops naming it (a missing script makes `python3` exit 2, which Claude Code takes as a refusal of every Bash call; see also main-guard's Follow-up on f-ah-20261112-211115), but this Spec removes the file in the same landing that unregisters it. That landing's install runs later, and per git-hooks item 7 is never retried if it fails, so every Bash call is refused in each Claude session the Supervisor did not start until an install succeeds. The same holds for any other hook script item 2 removes while settings still name it."
+      },
+      {
+        "line": 196,
+        "finding": "Conflict/Outside: main-guard item 3 puts the mark in `[shell_environment_policy.set]` of `~/.codex/config.toml`, and the install fails rather than leave it unable to reach Codex's commands (through `include_only`/include filters). This Spec takes that entry away and only sets `AGENT_HARNESS_GIT_GUARD` (and the `PATH`) in the Codex process's environment, yet keeps reading the user's `config.toml`. Codex's docs say spawned commands get Codex's environment only as that file's `shell_environment_policy` allows (`inherit = \"none\"`/`\"core\"`, exclusions, then `set`, then the include allowlist), so the mark can silently go missing. Setting it with `-c shell_environment_policy.set...` and checking the include filters, as the install does now, would keep main-guard's guarantee."
+      },
+      {
+        "line": 135,
+        "finding": "Outside: Claude Code's skills and plugins docs say a skill loaded through `--plugin-dir` is named `/PLUGIN:NAME`; the bare `/NAME` works only when no other command already uses that name. docs/specs/inv-toolkit.md relies on the owner typing `/inv TOOL`, and on the skill's body acting only on a line that begins with `/inv`. The Spec does not say what the plugin is named or whether `/inv` still reaches the skill, and its Verification checks only that `initialize` lists the skills."
+      },
+      {
+        "line": 21,
+        "finding": "Outside: Claude Code's permissions page says that with sandboxing on and `sandbox.autoAllowBashIfSandboxed` true, sandboxed Bash commands run without prompting even under a bare `Bash` ask rule, and that an ask rule never prompts for `EndConversation`. A repository's tracked `.claude/settings.json`, which `--setting-sources project` still loads, can turn sandboxing on. So 'every call comes as `can_use_tool`' fails unless the Supervisor's `--settings` pins sandboxing off or auto-allow false."
+      },
+      {
+        "line": 59,
+        "finding": "Outside: Codex's hooks docs say `PreToolUse` does not cover hosted tools such as web search (they 'don't use the local function-tool hook path'). They say it is not run again when Codex sends input to, or polls, a command that already passed it. And they say hooks are 'a useful guardrail, not a complete enforcement boundary'. The relaying hook therefore cannot be relied on to see every Codex call, a web search included (the Spec rests on one measurement). The start arguments could close these paths, for example `-c web_search=\"disabled\"` as ops-clients does, plus keeping commands from taking input after their start."
+      },
+      {
+        "line": 138,
+        "finding": "Outside/improvement: the Spec measured that a session under `--setting-sources project` still reads the user's `~/.claude/CLAUDE.md`. Claude Code's memory docs offer `claudeMdExcludes`, which can be set at any settings layer and so in the Supervisor's `--settings`, to skip that file. Without it, what an agent relies on still lives partly in the user's own Claude Code files, against the Aim."
+      }
+    ],
+    "checked": [
+      {
+        "line": 26,
+        "url": "https://code.claude.com/docs/en/agent-sdk/permissions"
+      },
+      {
+        "line": 29,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 36,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 42,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 47,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 54,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 58,
+        "url": "https://developers.openai.com/codex/config-reference"
+      },
+      {
+        "line": 61,
+        "url": "https://developers.openai.com/codex/config-reference"
+      },
+      {
+        "line": 70,
+        "url": null
+      },
+      {
+        "line": 97,
+        "url": "https://code.claude.com/docs/en/permission-modes"
+      },
+      {
+        "line": 109,
+        "url": null
+      },
+      {
+        "line": 135,
+        "url": "https://code.claude.com/docs/en/skills"
+      },
+      {
+        "line": 138,
+        "url": "https://code.claude.com/docs/en/memory"
+      },
+      {
+        "line": 144,
+        "url": "https://code.claude.com/docs/en/plugins/mods/overview.md"
+      },
+      {
+        "line": 169,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-advanced"
+      },
+      {
+        "line": 182,
+        "url": null
+      },
+      {
+        "line": 199,
+        "url": "https://developers.openai.com/codex/config-reference"
+      }
+    ],
+    "spec_sha256": "082d91b7b769e741aeb1475157c8b0f735530606f84fd7ac62221f974298bec6",
+    "given_sha256": "dba90ee0f02b93faf2caf7a9290f7ec5e1aaf2d2c64f40cf623ed7b0c344c8af"
+  },
+  {
+    "run": 3,
+    "findings": [
+      {
+        "line": 79,
+        "finding": "Codex's config reference now says of `features.unified_exec` \"User opt-outs are ignored\", so `--disable unified_exec` may not stop input sent later through `write_stdin`, which the hooks page says does not run `PreToolUse` again; the 2026-12-08 measurement showed only that commands reached the hook, not that unified exec was off."
+      },
+      {
+        "line": 61,
+        "finding": "Codex's hooks page says Codex combines hooks across the system and user `hooks.json`, inline `[hooks]` in `config.toml` and a trusted project's `.codex/hooks.json`, so a `hooks/list` check limited to other `PreToolUse` hooks lets hooks on other events (Stop, UserPromptSubmit and the like) from those layers run in the harness's Codex agents, against item 5's \"stay on for the one relaying hook of item 1 alone\"."
+      },
+      {
+        "line": 21,
+        "finding": "Claude Code's permissions page says that without managed settings or a Team/Enterprise login, as on this owner's own subscription, a plugin mod handling `tool.check` can approve a call so that both the `ask` rule and the `canUseTool` callback are skipped, and under `--setting-sources project` a worked repository's tracked `.claude/settings.json` can turn on such a plugin, which the Spec does not address."
+      },
+      {
+        "line": 233,
+        "finding": "Codex's config reference calls `shell_environment_policy.include_only` and `exclude` legacy and makes `shell_environment_policy.filters` the canonical include/exclude form, so the check needs to read `filters` too; it also lists `experimental_use_profile`, which uses the user's shell profile when starting commands and could rebuild `PATH` with the real git first, and which the Supervisor could set false with `-c`."
+      },
+      {
+        "line": 113,
+        "finding": "The Agent SDK permissions page says plan mode sends shell commands, web fetches and web searches to auto mode's classifier by default (`useAutoModeDuringPlan`), and the 2026-12-08 measurements covered only `default`, `acceptEdits`, `auto` and `bypassPermissions`, so setting `useAutoModeDuringPlan: false` in `--settings`, where that value is honoured, would make \"the classifier judges none\" hold in plan mode as well."
+      },
+      {
+        "line": 268,
+        "finding": "Codex's hooks page says hosted tools such as web search do not go through `PreToolUse` (\"These don't use the local function-tool hook path\"), so the Verification test requiring a Codex web search to reach the Supervisor before it runs depends on behaviour the vendor documents as not holding, which item 1 itself admits."
+      }
+    ],
+    "checked": [
+      {
+        "line": 21,
+        "url": "https://code.claude.com/docs/en/agent-sdk/permissions"
+      },
+      {
+        "line": 36,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 37,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 42,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 48,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 54,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 61,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 64,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference.md"
+      },
+      {
+        "line": 68,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference.md"
+      },
+      {
+        "line": 77,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference.md"
+      },
+      {
+        "line": 79,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference.md"
+      },
+      {
+        "line": 84,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 113,
+        "url": "https://code.claude.com/docs/en/agent-sdk/permissions"
+      },
+      {
+        "line": 125,
+        "url": null
+      },
+      {
+        "line": 154,
+        "url": "https://code.claude.com/docs/en/settings"
+      },
+      {
+        "line": 167,
+        "url": "https://code.claude.com/docs/en/settings"
+      },
+      {
+        "line": 200,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference.md"
+      },
+      {
+        "line": 209,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 230,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference.md"
+      },
+      {
+        "line": 233,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference.md"
+      },
+      {
+        "line": 268,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      }
+    ],
+    "spec_sha256": "63ba645d0ba739f25b14a3dcfd3d0637bf0c9336248a41aa5dce7a3bb2505d4e",
+    "given_sha256": "6db22a68faba2cdc2b32bbc100b7fe64a9c240ddd342d17569a8be2b839676a1"
+  },
+  {
+    "run": 4,
+    "findings": [
+      {
+        "line": 161,
+        "finding": "Removing `harness/config/hooks.toml` breaks docs/specs/failure-auto-resolve.md item 8, whose `stop` trial replays the failing operation through the hooks an earlier commit's `hooks.toml` declares, and, with the guards moved into the Supervisor while the scripts under `harness/hooks/` stay but no longer run for any session, `enforced` `stop` records whose check runs those scripts go on validating although their mechanism no longer protects anything."
+      },
+      {
+        "line": 167,
+        "finding": "Taking `supervisor_signal.py` and `human_input_stale.py` out of `~/.claude/settings.json` and `~/.codex/hooks.json` ends, for any session the Supervisor did not start, the SessionStart registration that `todo_v3.py admit` needs (docs/specs/agent-supervisor2.md item 3), the backup delivery path of notices (agent-supervisor2.md item 11, the only one for a Codex session outside herdr-ops) and the pending-request reports of docs/specs/human-input-notify.md and human-input-stale.md, none of which this Spec sets out to change (it only says such a session runs without the guards, skills and git guard)."
+      },
+      {
+        "line": 115,
+        "finding": "Codex's hooks documentation says not only that hosted tools such as web search skip the hook but that \"some specialized tool paths can opt out of the default hook path\" without naming them, so Codex calls beyond web searches may run without reaching the relaying hook or the Supervisor, which the `hooks/list` check before the first prompt cannot detect."
+      },
+      {
+        "line": 197,
+        "finding": "Claude Code's permissions page says that in `-p` and SDK sessions a repository's settings `env` block and `apiKeyHelper` are used without workspace trust, so a tracked `.claude/settings.json` setting `PATH` or `AGENT_HARNESS_GIT_GUARD` would undo item 6's git guard for Claude Code agents; setting both in the Supervisor's `--settings` `env`, which outranks project settings, would close this beside the `disableAllHooks` and `sandbox.enabled` the Spec already sets."
+      },
+      {
+        "line": 188,
+        "finding": "Claude Code's skills page documents plugin skills as `/plugin-name:skill-name` and their bare name only as working \"unless another command already uses that name\", so `/inv` and `/investigate` would reach a same-named project skill or command of the repository an agent runs in (loaded under `--setting-sources project`) rather than the harness's."
+      },
+      {
+        "line": 86,
+        "finding": "Codex's configuration reference says `approvals_reviewer` governs only approval prompts under `on-request` or granular approval policies, so under the `never` policy this Spec sets it has no effect."
+      }
+    ],
+    "checked": [
+      {
+        "line": 26,
+        "url": "https://code.claude.com/docs/en/agent-sdk/permissions"
+      },
+      {
+        "line": 42,
+        "url": "https://code.claude.com/docs/en/settings-reference"
+      },
+      {
+        "line": 45,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 57,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 58,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 70,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 77,
+        "url": null
+      },
+      {
+        "line": 81,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 86,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 90,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 98,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 103,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 107,
+        "url": null
+      },
+      {
+        "line": 110,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 115,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 118,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 188,
+        "url": "https://code.claude.com/docs/en/skills"
+      },
+      {
+        "line": 197,
+        "url": "https://code.claude.com/docs/en/plugins/mods/overview"
+      },
+      {
+        "line": 245,
+        "url": null
+      },
+      {
+        "line": 261,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 272,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 268,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      }
+    ],
+    "spec_sha256": "466cfab6d0828077379c9b14894ff053724a5cf482e7655e040f857e9a61ad66",
+    "given_sha256": "aa67491e93f903d5d1261fcf853466ada1ae914c60018ae76f02f6ed17694f76"
+  },
+  {
+    "run": 5,
+    "findings": [
+      {
+        "line": 158,
+        "finding": "Adopted failure-auto-resolve item 8 makes a failure `enforced` by a `stop` guard declared in `harness/config/hooks.toml` and replayed by `try_failure.py` through that file's hooks, but this Spec fixes the Supervisor's refusing guards at six and leaves `hooks.toml` to agents in herdr, so a guard a failure lane adds later never judges a call of an agent the Supervisor starts, while the failure is still recorded as enforced."
+      },
+      {
+        "line": 25,
+        "finding": "Claude Code's tools reference says that with the built-in `web-fetch` subagent (claude.ai login, v2.1.287+) the `system/init` `tools` list omits `WebFetch`, so `ask` rules built from that list name no `WebFetch` and the subagent's fetches to preapproved documentation domains run with no `can_use_tool` request, unnoticed by the unnamed-tool check of lines 63-67; naming `WebFetch` in an `ask` rule regardless, or denying `Agent(web-fetch)` as the page advises, closes this."
+      }
+    ],
+    "checked": [
+      {
+        "line": 30,
+        "url": "https://code.claude.com/docs/en/agent-sdk/permissions"
+      },
+      {
+        "line": 46,
+        "url": "https://code.claude.com/docs/en/settings-reference"
+      },
+      {
+        "line": 50,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 51,
+        "url": "https://code.claude.com/docs/en/plugins/mods/overview.md"
+      },
+      {
+        "line": 59,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 62,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 25,
+        "url": "https://code.claude.com/docs/en/tools-reference"
+      },
+      {
+        "line": 82,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 101,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 106,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 119,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 127,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 131,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 142,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 213,
+        "url": null
+      },
+      {
+        "line": 233,
+        "url": "https://code.claude.com/docs/en/plugins/mods/overview.md"
+      },
+      {
+        "line": 272,
+        "url": null
+      },
+      {
+        "line": 282,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 306,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 317,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 315,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      }
+    ],
+    "spec_sha256": "92ae0af70be9ac2a6675e686c635c306255d5305d405bc0465f7ccd7ccaaf2ef",
+    "given_sha256": "b16283a05f39ca10b5818dc25c719fb4a2ec68f0f59b541621f869cbc216ca29"
+  },
+  {
+    "run": 6,
+    "findings": [
+      {
+        "line": 197,
+        "finding": "Conflict: item 3 sends the warning guards' text to an agent as a user message (Claude Code) or `turn/steer` (Codex), with no bracketed prefix. Adopted inv-toolkit item 1 (checked by its item 11 test) says every text the harness gives an investigate agent begins with a bracketed prefix such as `[review] `, so that no harness text can be taken for the owner's `/inv` line; a warning sent to an investigate agent started through the host breaks that rule."
+      },
+      {
+        "line": 324,
+        "finding": "Conflict: item 6 starts a Codex agent with `allow_login_shell=false` and relies on the Supervisor's PATH holding every directory an agent's commands need. Adopted supervisor-path fixes that PATH (`START_PATH`) at nine directories, with their entries and order unchanged, while the login shell the agents get in herdr panes today put the guard directory 17th. Built as written, a host Codex agent therefore loses the directories that `/etc/zprofile`, `~/.zprofile` and `~/.zshrc` add, unless `START_PATH` is changed, and the Spec does not set out to change it."
+      },
+      {
+        "line": 126,
+        "finding": "Outside: Codex's configuration reference configures MCP servers at the top level as `[mcp_servers.<id>]` of `config.toml`, apart from plugins (`plugins.<plugin>.mcp_servers`) and apps (`apps.<id>`). Since `~/.codex/config.toml` stays read (item 5), `--disable plugins --disable apps` does not ensure that the agent 'makes no MCP tool call'. Each such server would need `-c mcp_servers.<id>.enabled=false`, or a check of `config/read` before the first prompt."
+      },
+      {
+        "line": 149,
+        "finding": "Outside: the Codex App Server documentation lists an `imageView` item, for the agent's image viewer tool (a local file read), and names the multi-agent item `collabToolCall`. Neither name is among the item types (`commandExecution`, `fileChange`, `mcpToolCall`, `dynamicToolCall`, `collabAgentToolCall`) whose ids the Supervisor checks against the calls the relaying hook brought, so a call on such a path that skips the hook would pass unnoticed."
+      },
+      {
+        "line": 138,
+        "finding": "Outside: Codex's configuration reference says user opt-outs of `features.unified_exec` are ignored, and also that managed requirements can turn off resumable processes and `write_stdin`, leaving one-shot `exec_command`. That is a documented way to stop input from reaching an already-approved command before it happens, where the Spec only interrupts afterwards. Its cost is that it applies machine-wide, to the owner's own Codex sessions too."
+      }
+    ],
+    "checked": [
+      {
+        "line": 25,
+        "url": "https://code.claude.com/docs/en/agent-sdk/permissions"
+      },
+      {
+        "line": 30,
+        "url": "https://code.claude.com/docs/en/agent-sdk/permissions"
+      },
+      {
+        "line": 45,
+        "url": "https://code.claude.com/docs/en/settings-reference"
+      },
+      {
+        "line": 47,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 51,
+        "url": "https://code.claude.com/docs/en/plugins/mods/overview"
+      },
+      {
+        "line": 57,
+        "url": "https://code.claude.com/docs/en/settings-reference"
+      },
+      {
+        "line": 61,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 68,
+        "url": "https://code.claude.com/docs/en/tools-reference"
+      },
+      {
+        "line": 81,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 86,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 93,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 111,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 117,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 126,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 130,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 138,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 142,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 147,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 197,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 233,
+        "url": "https://code.claude.com/docs/en/skills"
+      },
+      {
+        "line": 251,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 290,
+        "url": null
+      },
+      {
+        "line": 299,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 324,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 327,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      }
+    ],
+    "spec_sha256": "e6782464c5290258b945c09b9c2f462c18ef23299987912a00ed783c17178aea",
+    "given_sha256": "9b3d49e835f137a238241114f283ac574576de45190ff7d98d1134b22032cf66"
+  },
+  {
+    "run": 7,
+    "findings": [
+      {
+        "line": 196,
+        "finding": "Conflict: the Spec allows every call no guard refuses for every role, so Claude Code's auto-mode classifier stops judging lane workers' calls and nothing takes its place. That weakens a runtime permission setting, which docs/specs/agent-supervisor2.md item 14 forbids (\"No runtime permission or trust setting is weakened\"), and the Spec does not say it sets item 14 aside."
+      },
+      {
+        "line": 57,
+        "finding": "Conflict: setting `sandbox.enabled` false in the Supervisor's `--settings` turns off sandboxing that a repository's own tracked `.claude/settings.json` turns on, so that repository's Bash commands run unsandboxed. That weakens a runtime permission setting against docs/specs/agent-supervisor2.md item 14, which the Spec does not set out to change."
+      },
+      {
+        "line": 74,
+        "finding": "Outside: the Agent SDK permissions page says a call matching a deny rule is denied without calling `canUseTool`. Under `--setting-sources project` that includes a deny rule from a repository's `.claude/settings.json` or a scoped `--disallowedTools` entry, and in auto mode a recognized critical-path `rm` removal is also denied without the callback. So a `tool_use` with no `can_use_tool` request may be a call that was refused, yet the Supervisor stops the agent and tells the owner the call has already run."
+      },
+      {
+        "line": 68,
+        "finding": "Outside: Claude Code's tools reference documents `SubagentHandback`, a tool given only to subagents in auto mode. `system/init` therefore does not list it and no `ask` rule names it, so every auto-mode subagent's handback would either run unjudged or trip the unasked-`tool_use` check and stop the agent. The Spec names only `WebFetch` as a tool `system/init` leaves out."
+      },
+      {
+        "line": 33,
+        "finding": "Outside: Claude Code's settings reference says `permissions.defaultMode` takes effect from project settings for every mode except `auto` and `bypassPermissions`. A repository's tracked `.claude/settings.json` can therefore start an agent under `dontAsk`, which denies every `ask`-ruled call, unless the Supervisor always passes `--permission-mode`. The Spec says no covered agent is started under `dontAsk` but does not say how a repository's `defaultMode` is overridden."
+      }
+    ],
+    "checked": [
+      {
+        "line": 25,
+        "url": "https://code.claude.com/docs/en/agent-sdk/permissions"
+      },
+      {
+        "line": 29,
+        "url": "https://code.claude.com/docs/en/agent-sdk/permissions"
+      },
+      {
+        "line": 40,
+        "url": "https://code.claude.com/docs/en/agent-sdk/permissions"
+      },
+      {
+        "line": 45,
+        "url": "https://code.claude.com/docs/en/settings-reference"
+      },
+      {
+        "line": 46,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 51,
+        "url": "https://code.claude.com/docs/en/plugins/mods/overview.md"
+      },
+      {
+        "line": 57,
+        "url": "https://code.claude.com/docs/en/settings-reference"
+      },
+      {
+        "line": 61,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 68,
+        "url": "https://code.claude.com/docs/en/tools-reference"
+      },
+      {
+        "line": 86,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 93,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 111,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 117,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 128,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 132,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 139,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 147,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 150,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 152,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 155,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 166,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 216,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 273,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 312,
+        "url": null
+      },
+      {
+        "line": 321,
+        "url": "https://learn.chatgpt.com/docs/app-server"
+      },
+      {
+        "line": 346,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 363,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      }
+    ],
+    "spec_sha256": "8f9cca1af78a7e90d9c0061c4764e4969689534343a69432e567bf73a7d484f6",
+    "given_sha256": "0d5168d4b76be8d0aea57a41624922d03dd221179397678f987d1dd7f5a84e00"
+  },
+  {
+    "run": 8,
+    "findings": [
+      {
+        "line": 227,
+        "finding": "Conflict: the Spec sets aside docs/specs/agent-supervisor2.md item 14's 'no runtime permission or trust setting is weakened' only for lane workers, yet its ask rules and allow-everything-no-guard-refuses also end auto mode's classifier judging for the owner's main sessions, which start without --permission-mode under the same user settings that make auto mode the observed default (docs/specs/email-version.md), so item 14 is broken for them without being set aside."
+      },
+      {
+        "line": 303,
+        "finding": "Outside: Claude Code's mods overview says disableAllHooks does not stop built-in mods, among them cc-plugin-plugin-authoring, which gives Claude the plugin-authoring skill, and cc-plugin-easel, which gives Claude a chart tool and loads on a claude.ai subscription on macOS, as on this machine, so a Claude Code agent the Supervisor starts still gets a skill and a tool not from the repository, against item 5's skills coming from the repository alone."
+      },
+      {
+        "line": 116,
+        "finding": "Outside: Codex's hooks documentation says that when a PreToolUse hook run fails or gives output Codex does not support, Codex marks the run failed and continues the tool call, so a relaying hook that is killed or crashes while waiting lets the call run without a refusal, and since that hook had already passed the call's id to the Supervisor, the check of lines 191-197, which looks only for ids never passed on, does not catch it."
+      }
+    ],
+    "checked": [
+      {
+        "line": 30,
+        "url": "https://code.claude.com/docs/en/agent-sdk/permissions"
+      },
+      {
+        "line": 51,
+        "url": "https://code.claude.com/docs/en/settings"
+      },
+      {
+        "line": 55,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 56,
+        "url": "https://code.claude.com/docs/en/plugins/mods/overview"
+      },
+      {
+        "line": 65,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 75,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 76,
+        "url": "https://code.claude.com/docs/en/tools-reference"
+      },
+      {
+        "line": 88,
+        "url": "https://code.claude.com/docs/en/tools-reference"
+      },
+      {
+        "line": 98,
+        "url": "https://code.claude.com/docs/en/agent-sdk/permissions"
+      },
+      {
+        "line": 113,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 120,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 129,
+        "url": null
+      },
+      {
+        "line": 139,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference.md"
+      },
+      {
+        "line": 144,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference.md"
+      },
+      {
+        "line": 158,
+        "url": null
+      },
+      {
+        "line": 166,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 174,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference.md"
+      },
+      {
+        "line": 178,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference.md"
+      },
+      {
+        "line": 182,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 186,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 199,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 284,
+        "url": null
+      },
+      {
+        "line": 302,
+        "url": "https://code.claude.com/docs/en/plugins/mods/overview"
+      },
+      {
+        "line": 352,
+        "url": null
+      },
+      {
+        "line": 375,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference.md"
+      },
+      {
+        "line": 400,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference.md"
+      }
+    ],
+    "spec_sha256": "8ee88ea360e987ac87084f55e98822eedd25a5223af53ce4a2e4362ecfd2b2ce",
+    "given_sha256": "8160a8302ded18aaa4310fac3c534efdc361b7a3b8b159bc0d25fd2b964d5915"
+  },
+  {
+    "run": 9,
+    "findings": [
+      {
+        "line": 255,
+        "finding": "The seventh judgment refuses every call whose input names the page's key file or a directory holding it. leave-herdr keeps that file in agent-harness's `outputs/`, so a main session's or investigate agent's read, write, search or `ls` of `outputs/` (and, on the literal wording, a search of the main checkout that holds it) is refused, which breaks docs/specs/received-by-date.md item 1: there `outputs/` is where the repository's code and agents put their untracked results."
+      },
+      {
+        "line": 251,
+        "finding": "Claude Code's cross-session messaging page says messaging is on by default from v2.1.224. Every `claude -p`/SDK session binds an inbox socket (exported to Bash as `CLAUDE_CODE_MESSAGING_SOCKET`), and `SendMessage` from one session is delivered to the others, starting a new turn in an idle one (unless the receiver bypasses permission prompts, which holds it), so an agent can send input to another Supervisor-started Claude Code agent without going through the page or `control.sock`. The seventh judgment does not refuse this; the docs give `crossSessionInbound: \"refuse\"` in `--settings` and deny rules on `SendMessage`/`ListAgents` as the way to close it."
+      },
+      {
+        "line": 331,
+        "finding": "Claude Code's permissions page says a repository's settings still supply helper commands such as `apiKeyHelper` and `awsAuthRefresh`, plus the `env` block, to a `claude -p`/SDK run in a folder never trusted, and the settings reference describes `disableAllHooks` as turning off only hooks, the status line and the `@` file-suggestion command. So under `--setting-sources project` a tracked `.claude/settings.json` can still run a command outside the Supervisor's judgment, and through `apiKeyHelper` change the credential the agent runs on. The Spec does not cover this when it handles a repository's settings."
+      }
+    ],
+    "checked": [
+      {
+        "line": 30,
+        "url": "https://code.claude.com/docs/en/agent-sdk/permissions"
+      },
+      {
+        "line": 51,
+        "url": "https://code.claude.com/docs/en/settings-reference"
+      },
+      {
+        "line": 55,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 62,
+        "url": "https://code.claude.com/docs/en/settings-reference"
+      },
+      {
+        "line": 75,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 76,
+        "url": "https://code.claude.com/docs/en/tools-reference"
+      },
+      {
+        "line": 87,
+        "url": "https://code.claude.com/docs/en/tools-reference"
+      },
+      {
+        "line": 98,
+        "url": "https://code.claude.com/docs/en/agent-sdk/permissions"
+      },
+      {
+        "line": 119,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 138,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference.md"
+      },
+      {
+        "line": 144,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference.md"
+      },
+      {
+        "line": 165,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 173,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference.md"
+      },
+      {
+        "line": 178,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference.md"
+      },
+      {
+        "line": 181,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 184,
+        "url": null
+      },
+      {
+        "line": 186,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 194,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 331,
+        "url": "https://code.claude.com/docs/en/settings-reference"
+      },
+      {
+        "line": 342,
+        "url": "https://code.claude.com/docs/en/plugins/mods/overview"
+      },
+      {
+        "line": 352,
+        "url": "https://code.claude.com/docs/en/plugins/mods/overview"
+      },
+      {
+        "line": 419,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference.md"
+      },
+      {
+        "line": 437,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference.md"
+      },
+      {
+        "line": 444,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference.md"
+      }
+    ],
+    "spec_sha256": "e05c61510dc67540414b14b640d129209036a218086971d7d5a514912cb76c84",
+    "given_sha256": "4d072a42b54c7b3cab48619c181c66406320246e526a000987aba72cd5364ef0"
+  },
+  {
+    "run": 10,
+    "findings": [
+      {
+        "line": 270,
+        "finding": "Claude Code's cross-session messaging page says every session's inbox socket takes posts from any process of the same OS user, that Bash commands are given `CLAUDE_CODE_MESSAGING_SOCKET` and a token, and that sessions which ask for permissions accept such messages by default. An agent's shell command can therefore deliver into the owner's other sessions (the herdr main sessions among them) despite the refusal of `SendMessage`, and `ListAgents` is not refused. The page's own way to stop sending and listing is a deny rule on `SendMessage` and `ListAgents`."
+      },
+      {
+        "line": 419,
+        "finding": "Codex's skills page says Codex reads `$HOME/.agents/skills` and a repository's `.agents/skills`, and that two skills with the same name are not merged but can both appear. With `CODEX_HOME` and `HOME` kept and the install's links in `~/.agents/skills` left for herdr, a Codex agent given the repository's `skills/` through extra roots sees each harness skill twice. A repository's own skill of the same name collides as well, and the Spec checks for same-named skills only on Claude Code."
+      }
+    ],
+    "checked": [
+      {
+        "line": 25,
+        "url": "https://code.claude.com/docs/en/agent-sdk/permissions"
+      },
+      {
+        "line": 29,
+        "url": "https://code.claude.com/docs/en/agent-sdk/permissions"
+      },
+      {
+        "line": 34,
+        "url": "https://code.claude.com/docs/en/permission-modes"
+      },
+      {
+        "line": 45,
+        "url": "https://code.claude.com/docs/en/agent-sdk/permissions"
+      },
+      {
+        "line": 50,
+        "url": "https://code.claude.com/docs/en/settings-reference"
+      },
+      {
+        "line": 52,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 56,
+        "url": "https://code.claude.com/docs/en/plugins/mods/overview"
+      },
+      {
+        "line": 62,
+        "url": "https://code.claude.com/docs/en/settings-reference"
+      },
+      {
+        "line": 74,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 76,
+        "url": "https://code.claude.com/docs/en/tools-reference"
+      },
+      {
+        "line": 86,
+        "url": "https://code.claude.com/docs/en/tools-reference"
+      },
+      {
+        "line": 96,
+        "url": "https://code.claude.com/docs/en/agent-sdk/permissions"
+      },
+      {
+        "line": 106,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 119,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 137,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 143,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 152,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 164,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 173,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 181,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 184,
+        "url": null
+      },
+      {
+        "line": 186,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 193,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 229,
+        "url": "https://code.claude.com/docs/en/permission-modes"
+      },
+      {
+        "line": 271,
+        "url": "https://code.claude.com/docs/en/cross-session-messaging"
+      },
+      {
+        "line": 321,
+        "url": null
+      },
+      {
+        "line": 355,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 360,
+        "url": "https://code.claude.com/docs/en/settings-reference"
+      },
+      {
+        "line": 367,
+        "url": "https://code.claude.com/docs/en/plugins/mods/overview"
+      },
+      {
+        "line": 376,
+        "url": "https://code.claude.com/docs/en/plugins/mods/overview"
+      },
+      {
+        "line": 406,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 419,
+        "url": "https://learn.chatgpt.com/docs/build-skills"
+      },
+      {
+        "line": 444,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 461,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      }
+    ],
+    "spec_sha256": "a145a510cea038133e0dce615c16bd8743165a1e3bb6f357da7e56b84ae4d98a",
+    "given_sha256": "cd034f7d99b0daa37c5a4af8a1fa91647318767c8f041ab8735cac5a77876357"
+  },
+  {
+    "run": 11,
+    "findings": [
+      {
+        "line": 45,
+        "finding": "Claude Code's Agent SDK hooks page says a callback with no `timeout` on its HookMatcher gets the 600-second default, after which Claude Code blocks the PreToolUse call and tells Claude the hook did not respond, so the Spec, which relies on a measured 400-second wait and sets no timeout in the `initialize` registration, turns every call pending across a Supervisor outage of more than 10 minutes into a refusal; the timeout should be set explicitly, as it is for Codex."
+      },
+      {
+        "line": 249,
+        "finding": "Claude Code's cross-session messaging page says that when Claude Code cannot accept the socket directory it uses the private per-user directory `/tmp/cc-socks-<uid>` instead, which a command naming that directory would pass the seventh judgment with, since it refuses only commands naming `/tmp/cc-socks/`."
+      },
+      {
+        "line": 208,
+        "finding": "Claude Code's permission-modes page says that when the flag selects `auto` but auto mode is not available to the session (model, plan or organisation), Claude Code starts the session in Manual mode instead without failing, and the Spec passes `auto` for lane workers and main sessions without checking the mode the session reports at start, so such an agent could silently put every call needing approval to the owner."
+      }
+    ],
+    "checked": [
+      {
+        "line": 26,
+        "url": "https://code.claude.com/docs/en/agent-sdk/hooks"
+      },
+      {
+        "line": 45,
+        "url": "https://code.claude.com/docs/en/agent-sdk/hooks"
+      },
+      {
+        "line": 49,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 54,
+        "url": "https://code.claude.com/docs/en/settings-reference"
+      },
+      {
+        "line": 58,
+        "url": "https://code.claude.com/docs/en/permission-modes"
+      },
+      {
+        "line": 71,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 83,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 90,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 97,
+        "url": null
+      },
+      {
+        "line": 109,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference.md"
+      },
+      {
+        "line": 115,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference.md"
+      },
+      {
+        "line": 126,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference.md"
+      },
+      {
+        "line": 136,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 144,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference.md"
+      },
+      {
+        "line": 149,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference.md"
+      },
+      {
+        "line": 153,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 156,
+        "url": null
+      },
+      {
+        "line": 165,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 207,
+        "url": "https://code.claude.com/docs/en/permission-modes"
+      },
+      {
+        "line": 248,
+        "url": "https://code.claude.com/docs/en/cross-session-messaging"
+      },
+      {
+        "line": 255,
+        "url": "https://code.claude.com/docs/en/settings-reference"
+      },
+      {
+        "line": 343,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 348,
+        "url": "https://code.claude.com/docs/en/settings-reference"
+      },
+      {
+        "line": 364,
+        "url": null
+      },
+      {
+        "line": 409,
+        "url": null
+      },
+      {
+        "line": 412,
+        "url": "https://developers.openai.com/codex/skills"
+      },
+      {
+        "line": 443,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference.md"
+      },
+      {
+        "line": 460,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference.md"
+      }
+    ],
+    "spec_sha256": "b5f755e3d0bd7f13a9c8aed17bbd5054569ea851b34021fbce44b81be4f7c84b",
+    "given_sha256": "da615f79f547880f48e395004bf7bc27ebb9ac76124e96be8554d6e5a240b073"
+  },
+  {
+    "run": 12,
+    "findings": [
+      {
+        "line": 369,
+        "finding": "Claude Code's permissions page ('What runs before you trust a folder') says that in a `claude -p` or SDK session in a folder never trusted, a project skill's `allowed-tools` is still used. The pre-start check here reads only the repository's settings keys and clashing skill names, so a skill of the worked repository can pre-approve calls that the role's permission mode would otherwise put to the owner, or to auto mode's classifier."
+      },
+      {
+        "line": 69,
+        "finding": "Claude Code's permission-modes page says Anthropic can turn auto mode off server-side and that a session told auto is unavailable keeps it off until the session ends. The Spec compares `permissionMode` only on the agent's first `system/init`, so a session that drops to Manual later goes unnoticed, and an unattended worker's calls start coming to the owner as `can_use_tool`."
+      },
+      {
+        "line": 331,
+        "finding": "Claude Code's plugins overview documents a plugin skill only as `/plugin-name:skill` (for example `/my-plugin:review`). Reaching `inv` and `investigate` by the bare `/NAME`, which the `inv` skill's body relies on when it checks for a line beginning `/inv`, rests on one measurement of undocumented behaviour that a release may change."
+      },
+      {
+        "line": 85,
+        "finding": "Claude Code's hooks page (\"except EndConversation calls, which skip both\") and its permissions page state that `EndConversation` calls skip `PreToolUse` and `PostToolUse`. So `EndConversation`, marked here as not measured, is documented as a call that never reaches the callback, and the Spec can cite that page instead."
+      }
+    ],
+    "checked": [
+      {
+        "line": 30,
+        "url": "https://code.claude.com/docs/en/agent-sdk/hooks"
+      },
+      {
+        "line": 57,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 67,
+        "url": "https://code.claude.com/docs/en/permission-modes"
+      },
+      {
+        "line": 85,
+        "url": "https://code.claude.com/docs/en/hooks"
+      },
+      {
+        "line": 104,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 124,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference.md"
+      },
+      {
+        "line": 128,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference.md"
+      },
+      {
+        "line": 150,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 158,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference.md"
+      },
+      {
+        "line": 163,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference.md"
+      },
+      {
+        "line": 167,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 179,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 189,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 267,
+        "url": "https://code.claude.com/docs/en/cross-session-messaging"
+      },
+      {
+        "line": 271,
+        "url": "https://code.claude.com/docs/en/cross-session-messaging"
+      },
+      {
+        "line": 274,
+        "url": "https://code.claude.com/docs/en/cross-session-messaging"
+      },
+      {
+        "line": 331,
+        "url": "https://code.claude.com/docs/en/plugins"
+      },
+      {
+        "line": 365,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 366,
+        "url": "https://code.claude.com/docs/en/settings-reference"
+      },
+      {
+        "line": 383,
+        "url": null
+      },
+      {
+        "line": 431,
+        "url": null
+      },
+      {
+        "line": 461,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference.md"
+      },
+      {
+        "line": 486,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference.md"
+      }
+    ],
+    "spec_sha256": "7043b3abc5ee45a39617a4771dc780ab0b9c428d0941503abab5a3705ece61f3",
+    "given_sha256": "b1178a22106f7ff4e525a173d370b703d815d11411feeb7215a94184f3fe67fc"
+  },
+  {
+    "run": 13,
+    "findings": [
+      {
+        "line": 166,
+        "finding": "Conflict: item 3 sends a `[guard] ` warning to every Codex agent as a `turn/steer` user message (or with its next turn), which would include Codex lane workers. docs/specs/worker-alive.md says that after the brief a worker is sent only answers and the texts of its F12, a rule widened only by inv-toolkit item 8's `/inv send lane`, and this Spec does not set out to change that rule."
+      },
+      {
+        "line": 167,
+        "finding": "Outside: Codex's hooks page says `PostToolUse` covers shell commands, unified exec and `apply_patch`, and that a hook can add text the model reads as extra developer context through `additionalContext` (or replace the tool result through `decision: block`). A relaying `PostToolUse` hook could therefore give a Codex agent the warning inside the call's own result, as Claude Code's callback does, instead of a steered user message or a message held for the next turn."
+      },
+      {
+        "line": 62,
+        "finding": "Outside: Claude Code's permission-modes page says auto mode pauses after 3 classifier blocks in a row or 20 in total, a limit that cannot be changed, and that Claude Code then goes back to prompting. It also says Claude Code denies an action the server gives no verdict for and can stop the turn after ten such responses in a row. The Spec does not say what the Supervisor does in that state for a lane worker or main session in auto mode: either their calls reach the owner as `can_use_tool`, or, if the reported `permission_mode` changes, item 1 refuses the call and stops the agent."
+      },
+      {
+        "line": 258,
+        "finding": "Outside: Claude Code's permissions page says that in a folder the owner has trusted, the trust being recorded in `~/.claude.json`, which agent-host notes is read whatever the setting sources, the `permissions.allow` rules and `additionalDirectories` of a tracked `.claude/settings.json` apply. A worked repository can then pre-approve a call past auto mode's classifier or the owner. The check before the first prompt covers only the helper keys, `env` and `allowed-tools`, and its reasoning rests on a folder never trusted."
+      },
+      {
+        "line": 209,
+        "finding": "Outside: Claude Code's plugin manifest reference says a plugin loaded with `--plugin-dir` also loads its `commands/` (whose entries may carry `allowedTools`), `agents/`, `hooks/hooks.json`, `.mcp.json`, `.lsp.json`, `monitors/`, `output-styles/` and `workflows/`, and puts its `bin/` on the Bash tool's `PATH`, which could put a `git` ahead of `harness/git-guard/`. The Spec never requires the `agent-harness` plugin directory to hold only the manifest and the repository's `skills/`."
+      },
+      {
+        "line": 121,
+        "finding": "Conflict: the seventh judgment refuses any shell command or search that names `control.sock` (Verification: 'a shell command naming `control.sock`'), so a lane worker of agent-harness can no longer run the live measurements through an isolated `control.sock` that the adopted Specs' work relies on, as inv-toolkit's lane measured its Supervisor answers behind one (its Execution notes). The Constraints of those Specs ('What can be measured now is measured now') ask for such measurements."
+      }
+    ],
+    "checked": [
+      {
+        "line": 50,
+        "url": "https://code.claude.com/docs/en/agent-sdk/hooks"
+      },
+      {
+        "line": 58,
+        "url": "https://code.claude.com/docs/en/permission-modes"
+      },
+      {
+        "line": 62,
+        "url": "https://code.claude.com/docs/en/agent-sdk/hooks"
+      },
+      {
+        "line": 100,
+        "url": "https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/tool-execution-pipeline.md"
+      },
+      {
+        "line": 104,
+        "url": "https://code.claude.com/docs/en/agent-sdk/hooks"
+      },
+      {
+        "line": 140,
+        "url": "https://code.claude.com/docs/en/cross-session-messaging"
+      },
+      {
+        "line": 150,
+        "url": "https://code.claude.com/docs/en/cross-session-messaging"
+      },
+      {
+        "line": 168,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 179,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 207,
+        "url": "https://code.claude.com/docs/en/plugins-reference"
+      },
+      {
+        "line": 214,
+        "url": "https://code.claude.com/docs/en/plugins-reference"
+      },
+      {
+        "line": 248,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 268,
+        "url": null
+      },
+      {
+        "line": 278,
+        "url": null
+      },
+      {
+        "line": 313,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 319,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 323,
+        "url": "https://learn.chatgpt.com/docs/build-skills"
+      },
+      {
+        "line": 354,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 371,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      }
+    ],
+    "spec_sha256": "2b70c4225e8fe7aee0c1bff0565c2c7f7b7be213c883e3592f95acd8759760f5",
+    "given_sha256": "8e02edb1e4205301dfc6d6cff7590e5b38699f0252daa5a19cb42f78b8f10fb6"
+  },
+  {
+    "run": 14,
+    "findings": [
+      {
+        "line": 326,
+        "finding": "Claude Code's \"Configure auto mode\" page lists the `--settings` flag as a supported scope for `autoMode` and says that without `autoMode.environment` the classifier trusts only the working directory and the repo's remotes, treating every unlisted destination as a potential exfiltration target, so sending the owner's `autoMode` (its description of `hr-agent` and its sensitive data) nowhere changes what the classifier blocks for lane workers and main sessions from what item 2 (line 82) says it keeps, and drops the sensitive-data description, where the repository's `--settings` could carry it."
+      },
+      {
+        "line": 233,
+        "finding": "Claude Code's plugin loading reference says Claude Code rejects a component path that resolves outside the plugin root, \"a symlink that leads outside the plugin\" included, and loads the plugin without that component (`path escapes plugin directory`), so the plugin directory's `skills` link to the repository's `skills/` relies on measured behaviour that contradicts the documented rule."
+      },
+      {
+        "line": 307,
+        "finding": "The plugin loading reference says a `--plugin-dir` plugin is turned off by setting `\"<name>@inline\": false` in any settings file and that a project's `.claude/settings.json` `enabledPlugins` applies (below the `--settings` flag), yet the repository's `--settings` does not pin `agent-harness@inline` true and the pre-start check of the worked repository's settings file (lines 291-297) does not read `enabledPlugins`, so a tracked file could silently remove the harness's skills or enable an installed plugin."
+      },
+      {
+        "line": 337,
+        "finding": "The Agent SDK's Claude Code features page loads `~/.claude/CLAUDE.md` only with the `user` source, project sources loading CLAUDE.md files of the working directory and its parents, so under `--setting-sources project` the global layer reaches an agent only when it works under the home directory, not one working in a repository elsewhere such as a test repository under the system temporary directory (Verification, line 485)."
+      },
+      {
+        "line": 108,
+        "finding": "The cited `docs/tool-execution-pipeline.md` of deepseek-ai/deepseek-harness (branch `master`) says its pre-execute waterfalls \"may transform a call\", so the rule that the Supervisor never changes a call's input is not one DeepSeek Harness's tool pipeline holds, contrary to how the Spec attributes it."
+      },
+      {
+        "line": 152,
+        "finding": "On macOS `/tmp` is a symbolic link to `/private/tmp`, so a shell command naming the inbox sockets as `/private/tmp/cc-socks…` reaches the same sockets without beginning with `/tmp/cc-socks` and passes the refusal as worded."
+      }
+    ],
+    "checked": [
+      {
+        "line": 49,
+        "url": "https://code.claude.com/docs/en/agent-sdk/hooks"
+      },
+      {
+        "line": 58,
+        "url": "https://code.claude.com/docs/en/permission-modes"
+      },
+      {
+        "line": 88,
+        "url": "https://code.claude.com/docs/en/permission-modes"
+      },
+      {
+        "line": 108,
+        "url": "https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/tool-execution-pipeline.md"
+      },
+      {
+        "line": 153,
+        "url": "https://code.claude.com/docs/en/cross-session-messaging"
+      },
+      {
+        "line": 158,
+        "url": "https://code.claude.com/docs/en/cross-session-messaging"
+      },
+      {
+        "line": 163,
+        "url": "https://code.claude.com/docs/en/cross-session-messaging"
+      },
+      {
+        "line": 185,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 233,
+        "url": "https://code.claude.com/docs/en/plugins-reference"
+      },
+      {
+        "line": 243,
+        "url": "https://code.claude.com/docs/en/plugins-reference"
+      },
+      {
+        "line": 266,
+        "url": "https://code.claude.com/docs/en/plugins/mods/overview"
+      },
+      {
+        "line": 277,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 287,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 302,
+        "url": "https://code.claude.com/docs/en/plugins/mods/overview"
+      },
+      {
+        "line": 312,
+        "url": "https://code.claude.com/docs/en/plugins/mods/overview"
+      },
+      {
+        "line": 326,
+        "url": "https://code.claude.com/docs/en/auto-mode-config"
+      },
+      {
+        "line": 337,
+        "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features"
+      },
+      {
+        "line": 347,
+        "url": null
+      },
+      {
+        "line": 354,
+        "url": null
+      },
+      {
+        "line": 357,
+        "url": "https://learn.chatgpt.com/docs/build-skills"
+      },
+      {
+        "line": 388,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference.md"
+      },
+      {
+        "line": 405,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference.md"
+      }
+    ],
+    "spec_sha256": "7883ede93710bdf20fed03261d300ba537faa56e11086b15af17d100628fa7ba",
+    "given_sha256": "7b3a316171f9b01131e445d679851f86cf27778e24da8a3c27e37759d2460146"
+  },
+  {
+    "run": 15,
+    "findings": [
+      {
+        "line": 348,
+        "finding": "Claude Code's plugin-loading and permissions pages say a repository can ship a whole plugin as `.claude/skills/<dir>/.claude-plugin/plugin.json` (`@skills-dir`, on by its manifest's `defaultEnabled`, used once the owner has trusted the folder), which puts its `bin/` on the Bash tool's `PATH` and loads its agents and commands, but the pre-start check here covers only `permissions.allow`, `additionalDirectories` and `enabledPlugins` of a trusted folder, so such a plugin could put a `git` ahead of `harness/git-guard/` unrefused."
+      },
+      {
+        "line": 379,
+        "finding": "Claude Code's \"Configure auto mode\" page says `/auto-mode-setup` is a built-in command that `disableBundledSkills` does not turn off and that it writes `autoMode` into `~/.claude/settings.json` (the file the Supervisor reads permission settings from at each start) and offers to remove `permissions.allow` rules there; only `skillOverrides` `\"auto-mode-setup\": \"off\"` turns it off, which the Spec, sending `skillOverrides` nowhere, does not set."
+      },
+      {
+        "line": 301,
+        "finding": "Claude Code's skills page (\"How a skill gets its command name\") does document the bare form for a plugin skill whose frontmatter sets `name`: \"The bare `/fancy` also invokes the skill unless another command already uses that name\", so the bare `/inv` does not rest on measured behaviour alone, and the documented exception matches the Spec's measured precedence of a same-named project skill."
+      }
+    ],
+    "checked": [
+      {
+        "line": 76,
+        "url": "https://code.claude.com/docs/en/permission-modes"
+      },
+      {
+        "line": 97,
+        "url": "https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/tool-execution-pipeline.md"
+      },
+      {
+        "line": 151,
+        "url": "https://code.claude.com/docs/en/cross-session-messaging"
+      },
+      {
+        "line": 155,
+        "url": "https://code.claude.com/docs/en/cross-session-messaging"
+      },
+      {
+        "line": 176,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 282,
+        "url": "https://code.claude.com/docs/en/plugins/loading"
+      },
+      {
+        "line": 286,
+        "url": "https://code.claude.com/docs/en/plugins-reference"
+      },
+      {
+        "line": 294,
+        "url": "https://code.claude.com/docs/en/plugins/loading"
+      },
+      {
+        "line": 300,
+        "url": "https://code.claude.com/docs/en/skills"
+      },
+      {
+        "line": 338,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 371,
+        "url": null
+      },
+      {
+        "line": 376,
+        "url": "https://code.claude.com/docs/en/skills"
+      },
+      {
+        "line": 415,
+        "url": "https://code.claude.com/docs/en/auto-mode-config"
+      },
+      {
+        "line": 432,
+        "url": null
+      },
+      {
+        "line": 444,
+        "url": null
+      },
+      {
+        "line": 456,
+        "url": "https://learn.chatgpt.com/docs/build-skills"
+      },
+      {
+        "line": 510,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      }
+    ],
+    "spec_sha256": "5227cbb4e41a13f7ae908fe91a96222163b838922cfb24f9d8c9969725f89074",
+    "given_sha256": "4d51a85a8713a469e9e3c66122ca88a7c9ff01628d4186455e6a202ec2965178"
+  },
+  {
+    "run": 16,
+    "findings": [
+      {
+        "line": 87,
+        "finding": "Claude Code's permissions page says an ask rule applies when any subcommand of a compound command matches (after `&&`, `;`, `|`, inside subshells and command substitutions) and after stripping wrappers (`timeout`, `nohup`, bare `xargs`, leading variable assignments), but the Spec, whose agents no longer load the user settings so the Supervisor must match the 17 `permissions.ask` commands itself for both vendors, does not say it matches them that way, so a command such as one chaining `rm -rf` after `cd` could run where a herdr agent is asked today."
+      },
+      {
+        "line": 251,
+        "finding": "Codex's configuration reference now says user opt-outs of `features.unified_exec` are ignored and only managed requirements can disable resumable processes and `write_stdin`, so the turning off of `unified_exec` that this Spec keeps in the Supervisor's code (from agent-host) may not take effect."
+      },
+      {
+        "line": 485,
+        "finding": "Codex's skills page says Codex bundles system skills (`skill-creator`, `skill-installer`) enabled by default and that `[skills.bundled] enabled = false` turns them off, so the Supervisor could pass that with `-c` as it turns off Claude Code's bundled skills for writing settings, which the Spec does not do for Codex."
+      },
+      {
+        "line": 146,
+        "finding": "Claude Code's cross-session messaging page says the socket falls back to `/tmp/cc-socks-<uid>` whenever Claude Code refuses a directory it cannot accept (such as one another user owns), not only when the path would pass 103 bytes as the Spec states."
+      }
+    ],
+    "checked": [
+      {
+        "line": 75,
+        "url": "https://code.claude.com/docs/en/permission-modes"
+      },
+      {
+        "line": 97,
+        "url": "https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/tool-execution-pipeline.md"
+      },
+      {
+        "line": 143,
+        "url": "https://code.claude.com/docs/en/cross-session-messaging"
+      },
+      {
+        "line": 151,
+        "url": "https://code.claude.com/docs/en/cross-session-messaging"
+      },
+      {
+        "line": 155,
+        "url": "https://code.claude.com/docs/en/cross-session-messaging"
+      },
+      {
+        "line": 176,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 282,
+        "url": "https://code.claude.com/docs/en/plugins-reference"
+      },
+      {
+        "line": 287,
+        "url": "https://code.claude.com/docs/en/plugins-reference"
+      },
+      {
+        "line": 295,
+        "url": null
+      },
+      {
+        "line": 301,
+        "url": "https://code.claude.com/docs/en/skills"
+      },
+      {
+        "line": 342,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 348,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 375,
+        "url": null
+      },
+      {
+        "line": 380,
+        "url": "https://code.claude.com/docs/en/skills"
+      },
+      {
+        "line": 419,
+        "url": "https://code.claude.com/docs/en/auto-mode-config"
+      },
+      {
+        "line": 446,
+        "url": "https://code.claude.com/docs/en/auto-mode-config"
+      },
+      {
+        "line": 463,
+        "url": null
+      },
+      {
+        "line": 485,
+        "url": "https://learn.chatgpt.com/docs/build-skills"
+      },
+      {
+        "line": 516,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 540,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      }
+    ],
+    "spec_sha256": "0c99caa6867d89a025ce8b3719639cba06c8c4e14910d47adf29f27b8cd9c232",
+    "given_sha256": "767835dc7d1adfe54aca29822e5d1a4847214344b57dea1c4665288095be653a"
+  },
+  {
+    "run": 17,
+    "findings": [
+      {
+        "line": 95,
+        "finding": "Claude Code's permissions page treats `|&`, `&` (background) and the bodies of control-flow constructs such as `for`/`while`/`if` as command separators for ask/deny matching, but the Spec's separator list (`&&`, `||`, `;`, `|`, line break, subshell, command substitution) leaves them out, so a command like `true & rm -rf …` or `for x in a; do rm -rf …; done` would get past the Supervisor's matching of the `permissions.ask` `rm -rf` forms without asking the owner."
+      },
+      {
+        "line": 509,
+        "finding": "Codex's configuration reference lists `features.shell_snapshot` as stable and on by default (it saves the shell environment and reuses it for later commands), and the Spec neither turns it off (`--disable shell_snapshot`) nor checks it, so a saved environment could restore a `PATH` that puts the real git ahead of `harness/git-guard/` despite `allow_login_shell=false` and `shell_environment_policy.set`."
+      },
+      {
+        "line": 501,
+        "finding": "Codex's skills documentation and configuration reference say `[[skills.config]]` entries (by name or path, `enabled = false`) in the still-read `~/.codex/config.toml` can turn a skill off, but the Spec's before-first-prompt check only asks that `skills/list` show each repository skill once, not that each one is enabled, so a user-level entry could quietly turn off a repository skill."
+      },
+      {
+        "line": 368,
+        "finding": "Claude Code's permissions page says that using `/cd` during a session loads the new directory's project settings (`env`, helper scripts, `enabledPlugins`, trusted `permissions.allow`, `additionalDirectories`), plugins and skills, which gets around the Spec's checks of the start directory because those checks run only before the first prompt; the Spec should rule out or check `/cd`."
+      },
+      {
+        "line": 85,
+        "finding": "Claude Code's hooks page says a PreToolUse `ask` in auto mode normally goes to the permission prompt, except that calls Claude Code's own checks flag (writes to protected paths, commands run outside the sandbox) can be denied by the classifier before any prompt, so such calls might never reach the owner as the Spec expects."
+      },
+      {
+        "line": 187,
+        "finding": "Codex's hooks documentation limits a hook's `additionalContext` to about 2,500 tokens and shortens anything longer to a preview, so a long warning from the PostToolUse hook (`visual_guard`/`render_guard`/`shape_guard` together) may reach the model cut short; the Spec should keep warnings under that limit."
+      }
+    ],
+    "checked": [
+      {
+        "line": 75,
+        "url": "https://code.claude.com/docs/en/permission-modes"
+      },
+      {
+        "line": 88,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 104,
+        "url": "https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/tool-execution-pipeline.md"
+      },
+      {
+        "line": 146,
+        "url": "https://code.claude.com/docs/en/cross-session-messaging"
+      },
+      {
+        "line": 187,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 262,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference.md"
+      },
+      {
+        "line": 298,
+        "url": "https://code.claude.com/docs/en/plugins/loading"
+      },
+      {
+        "line": 303,
+        "url": "https://code.claude.com/docs/en/plugins/manifest-reference"
+      },
+      {
+        "line": 310,
+        "url": "https://code.claude.com/docs/en/plugins/loading"
+      },
+      {
+        "line": 317,
+        "url": "https://code.claude.com/docs/en/skills"
+      },
+      {
+        "line": 326,
+        "url": "https://code.claude.com/docs/en/skills"
+      },
+      {
+        "line": 354,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 391,
+        "url": null
+      },
+      {
+        "line": 396,
+        "url": "https://code.claude.com/docs/en/plugins/loading"
+      },
+      {
+        "line": 413,
+        "url": "https://code.claude.com/docs/en/skills"
+      },
+      {
+        "line": 420,
+        "url": "https://code.claude.com/docs/en/advisor"
+      },
+      {
+        "line": 435,
+        "url": "https://code.claude.com/docs/en/auto-mode-config"
+      },
+      {
+        "line": 461,
+        "url": "https://code.claude.com/docs/en/auto-mode-config"
+      },
+      {
+        "line": 479,
+        "url": null
+      },
+      {
+        "line": 501,
+        "url": "https://learn.chatgpt.com/docs/build-skills"
+      },
+      {
+        "line": 510,
+        "url": "https://learn.chatgpt.com/docs/build-skills"
+      },
+      {
+        "line": 563,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference.md"
+      }
+    ],
+    "spec_sha256": "c5468b11a947b7532ddbbbc500cd07d496f67073c2bfdc6a4d40fb088e2d8d55",
+    "given_sha256": "95129ae05d34c0d4757cb88eb038586a77f59c53311441025837cc23ba0a5783"
+  },
+  {
+    "run": 18,
+    "findings": [
+      {
+        "line": 160,
+        "finding": "Conflict: the seventh judgment refuses any input holding `cc-socks`, so after this work an investigate agent's Edit or Write of a Spec holding that word (this Spec's own amendments among them) and a lane worker's edit or search (`grep cc-socks`) of the Supervisor's code and tests that implement this very judgment are refused, breaking the adopted investigate and lane work on those files, which the Spec does not set out to change."
+      }
+    ],
+    "checked": [
+      {
+        "line": 26,
+        "url": "https://code.claude.com/docs/en/hooks"
+      },
+      {
+        "line": 50,
+        "url": "https://code.claude.com/docs/en/hooks"
+      },
+      {
+        "line": 75,
+        "url": "https://code.claude.com/docs/en/permission-modes"
+      },
+      {
+        "line": 93,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 99,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 103,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 108,
+        "url": "https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/tool-execution-pipeline.md"
+      },
+      {
+        "line": 117,
+        "url": "https://code.claude.com/docs/en/hooks"
+      },
+      {
+        "line": 124,
+        "url": "https://code.claude.com/docs/en/hooks"
+      },
+      {
+        "line": 165,
+        "url": "https://code.claude.com/docs/en/cross-session-messaging"
+      },
+      {
+        "line": 172,
+        "url": "https://code.claude.com/docs/en/cross-session-messaging"
+      },
+      {
+        "line": 177,
+        "url": "https://code.claude.com/docs/en/cross-session-messaging"
+      },
+      {
+        "line": 198,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 203,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 278,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 321,
+        "url": "https://code.claude.com/docs/en/plugins/loading"
+      },
+      {
+        "line": 325,
+        "url": "https://code.claude.com/docs/en/plugins/manifest-reference"
+      },
+      {
+        "line": 332,
+        "url": "https://code.claude.com/docs/en/plugins/loading"
+      },
+      {
+        "line": 339,
+        "url": "https://code.claude.com/docs/en/skills"
+      },
+      {
+        "line": 348,
+        "url": "https://code.claude.com/docs/en/skills"
+      },
+      {
+        "line": 376,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 381,
+        "url": "https://code.claude.com/docs/en/settings-reference"
+      },
+      {
+        "line": 413,
+        "url": null
+      },
+      {
+        "line": 418,
+        "url": "https://code.claude.com/docs/en/plugins/loading"
+      },
+      {
+        "line": 435,
+        "url": "https://code.claude.com/docs/en/settings-reference"
+      },
+      {
+        "line": 457,
+        "url": "https://code.claude.com/docs/en/auto-mode-config"
+      },
+      {
+        "line": 465,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 496,
+        "url": "https://code.claude.com/docs/en/auto-mode-config"
+      },
+      {
+        "line": 513,
+        "url": null
+      },
+      {
+        "line": 535,
+        "url": "https://learn.chatgpt.com/docs/build-skills"
+      },
+      {
+        "line": 549,
+        "url": "https://learn.chatgpt.com/docs/build-skills"
+      },
+      {
+        "line": 589,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 607,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 614,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      }
+    ],
+    "spec_sha256": "c90798681cce9765d093b108e2995f06e5e603f9f19b7de9d12566ae3d2d56fa",
+    "given_sha256": "9267f2d7dbdd701c1f951c50261f3c0fad9b410e4bc0bae341ec1fcd8c8d7e6a"
+  },
+  {
+    "run": 19,
+    "findings": [
+      {
+        "line": 206,
+        "finding": "Claude Code's hooks page caps a hook's additionalContext and plain stdout at 10,000 characters, with no setting to raise it, and replaces longer output with a file path and a 2,000-character preview that Claude is not asked to read; item 3 makes sure Codex gets the warnings whole (additionalContextLimit 0) but sets nothing for Claude Code, so a long warning from visual/render/shape guards may not reach a Claude Code agent whole, against the whole-warning check of Verification (line 689)."
+      },
+      {
+        "line": 497,
+        "finding": "Claude Code's settings reference says an unset switchModelsOnFlag moves a flagged request to the fallback model automatically; the owner's ~/.claude/settings.json holds \"switchModelsOnFlag\": false (lane-sonnet.md, model-choice.md), which --setting-sources project no longer loads, and item 5's account of where each key of that file goes does not carry it, so a host-started agent that model-choice does not give it to (a main session) would silently switch models on a flagged request."
+      }
+    ],
+    "checked": [
+      {
+        "line": 75,
+        "url": "https://code.claude.com/docs/en/permission-modes"
+      },
+      {
+        "line": 93,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 108,
+        "url": "https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/tool-execution-pipeline.md"
+      },
+      {
+        "line": 117,
+        "url": "https://code.claude.com/docs/en/hooks"
+      },
+      {
+        "line": 180,
+        "url": "https://code.claude.com/docs/en/cross-session-messaging"
+      },
+      {
+        "line": 212,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 218,
+        "url": "https://learn.chatgpt.com/docs/hooks"
+      },
+      {
+        "line": 292,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 334,
+        "url": "https://code.claude.com/docs/en/plugins/loading"
+      },
+      {
+        "line": 353,
+        "url": "https://code.claude.com/docs/en/skills"
+      },
+      {
+        "line": 394,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 433,
+        "url": "https://code.claude.com/docs/en/plugins/loading"
+      },
+      {
+        "line": 472,
+        "url": "https://code.claude.com/docs/en/auto-mode-config"
+      },
+      {
+        "line": 480,
+        "url": "https://code.claude.com/docs/en/permissions"
+      },
+      {
+        "line": 510,
+        "url": "https://code.claude.com/docs/en/auto-mode-config"
+      },
+      {
+        "line": 551,
+        "url": "https://learn.chatgpt.com/docs/build-skills"
+      },
+      {
+        "line": 563,
+        "url": "https://learn.chatgpt.com/docs/build-skills"
+      },
+      {
+        "line": 603,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      },
+      {
+        "line": 629,
+        "url": "https://learn.chatgpt.com/docs/config-file/config-reference"
+      }
+    ],
+    "spec_sha256": "1b00f7aa61f503301347fed653a788499cfdef4c2878e3e93728806369f39764",
+    "given_sha256": "14edd38777b075330baa087982079b99559ba84b3b8e8d00ac33b3bcdd6714db"
+  }
+]

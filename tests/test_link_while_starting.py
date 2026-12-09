@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 ROOT = next(parent for parent in Path(__file__).resolve().parents if (parent / "AGENTS.md").is_file())
-sys.path[:0] = [str(ROOT / part) for part in ("scripts", "harness/barecheck/scripts", "tests")]
+sys.path[:0] = [str(ROOT / part) for part in ("scripts", "tests")]
 from git_fixtures import configure, isolate_git, reached_without_mark
 import investigate
 import investigation_links

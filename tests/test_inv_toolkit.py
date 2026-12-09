@@ -19,7 +19,7 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / part) for part in ("scripts", "harness/barecheck/scripts", "tests", "harness/farm")]
+sys.path[:0] = [str(ROOT / part) for part in ("scripts", "tests", "harness/farm")]
 from git_fixtures import configure, reached_without_mark  # noqa: E402
 from test_pr_landing import commit, git, write  # noqa: E402
 from test_supervisor import engine, session  # noqa: E402,F401
@@ -66,7 +66,7 @@ def repo(tmp_path, monkeypatch):
     return SimpleNamespace(root=root, told=told)
 
 
-def investigation(root, name, row, *, session="one", inv=True, agent_state="escalation", narrow=False, **extra):
+def investigation(root, name, row, *, session="one", inv=True, agent_state="discussing", narrow=False, **extra):
     directory = root / "_dev/explore" / name
     (directory / "herdr").mkdir(parents=True)
     (directory / f"{name}.md").write_text(spec_text(name, narrow), encoding="utf-8")
@@ -121,13 +121,7 @@ def test_every_text_the_harness_types_into_an_agents_tab_begins_with_a_bracketed
     root = repo.root
     investigation(root, "alpha", FIRST)
     status = status_of(root, "alpha")
-    message = dict(failed=False, reasons=[], sentences=[], blocked=None, news=False, spec_sha256="x")
     texts = [
-        states.review_message(root, "alpha", status["spec"], dict(message, failed=True, reasons=["gone"]), False),
-        states.review_message(root, "alpha", status["spec"], dict(message, sentences=["one"]), True),
-        states.review_message(root, "alpha", status["spec"], message, True),
-        states.review_message(root, "alpha", status["spec"], message, False, status),
-        states.review_message(root, "alpha", status["spec"], dict(message, blocked="held"), False, status),
         states.row_message(root, "alpha", FIRST, "more", []),
         links.link_message("alpha", "beta"),
         links.landing_message(root, "alpha", "beta", "abc"),
@@ -139,11 +133,8 @@ def test_every_text_the_harness_types_into_an_agents_tab_begins_with_a_bracketed
     monkeypatch.setattr(I, "bind_session", lambda *a, **k: None)
     I.tell(SimpleNamespace(name="alpha", text="hi"), root)
     texts.append(sent[-1][sent[-1].index("--text") + 1])
-    directory = root / "_dev/explore/alpha"
-    with I.investigation_lock.locked(directory):
-        states.end_go_ahead(directory, "alpha", status)
     assert states.refused(root, "alpha", "a cause")
-    for kept in status_of(root, "alpha")["messages"] + status["messages"]:
+    for kept in status_of(root, "alpha")["messages"]:
         texts.append(Path(kept["file"]).read_text())
     import kept as kept_items
     texts.append(kept_items.message(root, {"lane": "l", "investigation": "alpha"}, {"decision": "decide"}))
@@ -160,28 +151,21 @@ def test_the_supervisor_answers_records_and_refuses_each_tool(engine, repo):
     investigation(root, "beta", SECOND, session="two")
 
     listed = ask(engine, root, "alpha")
-    assert not listed["refused"] and "/inv TOOL" in listed["text"] and tools.MANUAL_NOW in listed["text"]
+    assert not listed["refused"] and "/inv TOOL" in listed["text"]
     for tool in tools.TOOLS:
         assert f"- {tool}" in listed["text"]
 
-    answer = ask(engine, root, "alpha", "auto")
-    assert answer["text"] == tools.auto_text("alpha") and status_of(root, "alpha")["inv"]["auto"] is True
-    refused = ask(engine, root, "alpha", "nonsense")
-    assert refused["refused"] and refused["text"].endswith(tools.auto_text("alpha"))  # Given back while automatic.
-    answer = ask(engine, root, "alpha", "manual")
-    assert not answer["refused"] and status_of(root, "alpha")["inv"]["auto"] is False
-    assert "`/inv discussed`" in answer["text"] and answer["text"].endswith(tools.MANUAL_NOW)
-
-    for words in (["discussed"], ["discussed"], ["split", "gamma"], ["merge", "beta"], ["send", "main"],
+    for words in (["discussed"], ["adopt"], ["split", "gamma"], ["merge", "beta"], ["send", "main"],
                   ["send", "beta"], ["send", "beta"], ["narrow"]):
         answer = ask(engine, root, "alpha", *words)
         assert not answer["refused"], answer["text"]
     record = status_of(root, "alpha")["inv"]
-    assert record["allowances"] == [{"kind": "discussed"}, {"kind": "split", "new": "gamma"},
-                                    {"kind": "merge", "other": "beta"}, {"kind": "send", "target": "main"},
-                                    {"kind": "send", "target": "beta"}]
+    # `/inv discussed` and `/inv adopt` record nothing (docs/specs/review-rethink.md items 2 and 3).
+    assert record["allowances"] == [{"kind": "split", "new": "gamma"}, {"kind": "merge", "other": "beta"},
+                                    {"kind": "send", "target": "main"}, {"kind": "send", "target": "beta"}]
     assert record["narrow"] is True
-    assert "discussed` now" in ask(engine, root, "alpha", "discussed")["text"]
+    assert ask(engine, root, "alpha", "discussed")["text"].startswith("Before anything else, read the whole")
+    assert ask(engine, root, "alpha", "adopt")["adopt"] is True and repo.told == []
     assert "spin-off --new gamma" in ask(engine, root, "alpha", "split", "gamma")["text"]
     assert "merge --with beta" in ask(engine, root, "alpha", "merge", "beta")["text"]
     assert "send --to main --text TEXT" in ask(engine, root, "alpha", "send", "main")["text"]
@@ -189,16 +173,16 @@ def test_the_supervisor_answers_records_and_refuses_each_tool(engine, repo):
     assert "_dev/explore/alpha/" in ask(engine, root, "alpha", "narrow")["text"]
 
     for words in (["split"], ["merge", "alpha"], ["send", "lane", "absent"], ["send", "nobody"], ["send", "lane"],
-                  ["auto", "now"]):
+                  ["discussed", "now"], ["adopt", "now"], ["auto"]):
         answer = ask(engine, root, "alpha", *words)
-        assert answer["refused"] and tools.MANUAL_NOW in answer["text"], words
+        assert answer["refused"] and answer["text"].startswith("Refused: "), words
     assert status_of(root, "alpha")["inv"] == record
 
-    # Taken in discussing and discussed; `send` and `split` until the investigation ends.
+    # Taken in discussing; `send` and `split` until the investigation ends.
     data = status_of(root, "alpha")
     (root / "_dev/explore/alpha/status.json").write_text(json.dumps(dict(data, agent_state="adopted")))
     assert ask(engine, root, "alpha", "discussed")["refused"]
-    assert ask(engine, root, "alpha", "auto")["refused"]
+    assert ask(engine, root, "alpha", "adopt")["refused"]
     assert not ask(engine, root, "alpha", "split", "delta")["refused"]
     assert not ask(engine, root, "alpha", "send", "main")["refused"]
     data = status_of(root, "alpha")
@@ -219,127 +203,56 @@ def test_only_the_agents_session_is_answered_also_after_it_moved(engine, repo):
     engine.register(dict(runtime="claude", session_id="two"), 30)
 
     # Another investigation's agent is refused.
-    other = ask(engine, root, "alpha", "auto", pid=31)
+    other = ask(engine, root, "alpha", "narrow", pid=31)
     assert other["refused"] and "claude:two is not the agent's session" in other["text"]
-    assert status_of(root, "alpha")["inv"]["auto"] is False
+    assert status_of(root, "alpha")["inv"]["narrow"] is False
 
     # The process that held the agent's session moved to another one within it (/clear).
     engine.register(dict(runtime="claude", session_id="cleared"), 10)
-    assert not ask(engine, root, "alpha", "auto", pid=12)["refused"]
+    assert not ask(engine, root, "alpha", "discussed", pid=12)["refused"]
 
     # The agent's session in another process, as after /resume moved it to the background.
     engine.register(dict(runtime="claude", session_id="one"), 40)
-    assert not ask(engine, root, "alpha", "manual", pid=41)["refused"]
+    assert not ask(engine, root, "alpha", "discussed", pid=41)["refused"]
     # The session the tab's process holds now is no longer reached from the agent's.
-    refused = ask(engine, root, "alpha", "auto", pid=12)
+    refused = ask(engine, root, "alpha", "narrow", pid=12)
     assert refused["refused"] and "claude:cleared is not the agent's session" in refused["text"]
-    assert status_of(root, "alpha")["inv"]["auto"] is False
+    assert status_of(root, "alpha")["inv"]["narrow"] is False
 
     # Nothing is answered for a caller the Supervisor cannot tell.
-    assert ask(engine, root, "alpha", "auto", pid=999)["refused"]
+    assert ask(engine, root, "alpha", "discussed", pid=999)["refused"]
 
 
 def test_an_investigation_started_before_this_work_records_nothing_and_has_no_gate(engine, repo, monkeypatch):
     root = repo.root
     session(engine)
     investigation(root, "old", FIRST, inv=False)
-    answer = ask(engine, root, "old", "auto")
+    answer = ask(engine, root, "old", "split", "new")
     assert answer["refused"] and "started before" in answer["text"]
     assert "inv" not in status_of(root, "old")
-    monkeypatch.setattr(states, "start_review", lambda root, directory, name, status: status.update(state="checking"))
-    result = states.state(SimpleNamespace(name="old", state="discussed"), root)
-    assert result["state"] == "checking"  # No allowance was asked for.
+    assert not ask(engine, root, "old", "discussed")["refused"]
+    assert ask(engine, root, "old", "adopt")["adopt"] is True and "inv" not in status_of(root, "old")
+    monkeypatch.setattr(states, "adoption_request", lambda root, name, status: {"kind": "adopt"})
+    assert states.adopt(root, "old")["state"] == "adopting"  # No allowance was asked for.
     assert states.form_breaks(root, "old", status_of(root, "old"), spec_text("old", narrow=True).encode()) == []
 
 
-def test_a_new_investigation_starts_with_reviews_not_automatic(repo, monkeypatch):
+def test_a_new_investigation_starts_with_no_allowance_and_its_role_names_the_owners_adopt(repo, monkeypatch):
     root = repo.root
     monkeypatch.setattr(I, "herdr_call", lambda script, argv, cwd: {"tab_id": "t", "pane_id": "p",
                                                                     "attempt_id": "a"})
     monkeypatch.setattr(I, "bind_session", lambda *a, **k: None)
     I.launch(root, "fresh", FIRST, "understanding", [], {"provider": "claude", "model": "m", "effort": "high"},
              {"session": "main", "runtime": "claude"})
-    assert status_of(root, "fresh")["inv"] == {"auto": False, "allowances": [], "narrow": False}
+    status = status_of(root, "fresh")
+    assert status["inv"] == {"allowances": [], "narrow": False} and status["agent_state"] == "discussing"
     assert "## Narrow path" not in (root / "_dev/explore/fresh/fresh.md").read_text()
-    brief = (root / "_dev/explore/fresh/brief.md").read_text()
-    assert "only on the owner's `/inv discussed` or `/inv auto`" in brief
-    assert "by yourself when, rereading" not in brief
+    brief = " ".join((root / "_dev/explore/fresh/brief.md").read_text().split())
+    assert "the owner's `/inv adopt` starts the adoption" in brief
+    assert "/inv auto" not in brief and "review" not in brief.lower().replace("review-rethink", "")
 
 
 # ---------------------------------------------------------------- item 5
-
-
-def test_discussed_is_refused_then_accepted_once_and_reviews_go_on_while_automatic(repo, monkeypatch):
-    root = repo.root
-    investigation(root, "alpha", FIRST)
-    started = []
-
-    def start_review(root, directory, name, status):
-        started.append(name)
-        status.update(state="checking", bare_pid=None)
-
-    monkeypatch.setattr(states, "start_review", start_review)
-    args = SimpleNamespace(name="alpha", state="discussed")
-    with pytest.raises(I.Refused, match="/inv discussed"):
-        states.state(args, root)
-    assert started == []
-
-    def allow(*kinds):
-        data = status_of(root, "alpha")
-        for kind in kinds:
-            tools.add(data, kind)
-        data["agent_state"] = "escalation"
-        (root / "_dev/explore/alpha/status.json").write_text(json.dumps(data))
-
-    allow("discussed")
-    assert states.state(args, root)["state"] == "checking" and started == ["alpha"]
-    assert status_of(root, "alpha")["inv"]["allowances"] == []
-    allow()
-    with pytest.raises(I.Refused, match="/inv discussed"):
-        states.state(args, root)
-    # `discussing` stays free.
-    assert states.state(SimpleNamespace(name="alpha", state="discussing"), root)["state"] == "escalation"
-
-    # The adoption of a Spec the last completed review found nothing in waits for the owner's word too.
-    data = status_of(root, "alpha")
-    content = states.review_text(root, "alpha", data)
-    (root / "_dev/explore/alpha/bare-history.json").write_text(json.dumps(
-        [{"run": 1, "findings": [], "checked": [], "spec_sha256": hashlib.sha256(content).hexdigest()}]))
-    with pytest.raises(I.Refused, match="/inv discussed"):
-        states.state(args, root)
-    allow("discussed")
-    monkeypatch.setattr(states, "adoption_request", lambda root, name, status: {"kind": "adopt"})
-    assert states.state(args, root)["state"] == "adopting"
-    assert status_of(root, "alpha")["inv"]["allowances"] == []
-
-    # While reviews are automatic, no allowance is needed nor used.
-    investigation(root, "beta", SECOND)
-    data = status_of(root, "beta")
-    data["inv"]["auto"] = True
-    (root / "_dev/explore/beta/status.json").write_text(json.dumps(data))
-    assert states.state(SimpleNamespace(name="beta", state="discussed"), root)["state"] == "checking"
-
-
-def test_bare_by_hand_is_refused_the_same_way_and_uses_the_same_allowance(repo, monkeypatch):
-    root = repo.root
-    investigation(root, "alpha", FIRST)
-    data = status_of(root, "alpha")
-    del data["herdr"]
-    (root / "_dev/explore/alpha/status.json").write_text(json.dumps(data))
-    monkeypatch.setattr(I, "bare_check", lambda directory, spec, content: (
-        {"state": "failed", "failed": ["stand-in"], "attempts": 0}, []))
-    with pytest.raises(I.Refused, match="/inv discussed"):
-        I.bare(SimpleNamespace(name="alpha"), root)
-    data = status_of(root, "alpha")
-    tools.add(data, "discussed")
-    (root / "_dev/explore/alpha/status.json").write_text(json.dumps(data))
-    I.bare(SimpleNamespace(name="alpha"), root)
-    assert status_of(root, "alpha")["inv"]["allowances"] == []
-    data = status_of(root, "alpha")
-    data.update(state="idle", bare_pid=None, bare_group=None)
-    (root / "_dev/explore/alpha/status.json").write_text(json.dumps(data))
-    with pytest.raises(I.Refused, match="/inv discussed"):
-        I.bare(SimpleNamespace(name="alpha"), root)
 
 
 def test_spin_off_merge_and_send_are_refused_without_the_owners_line(repo, monkeypatch, tmp_path):
@@ -380,31 +293,6 @@ def test_spin_off_merge_and_send_are_refused_without_the_owners_line(repo, monke
         investigation_merge.merge(SimpleNamespace(name="alpha", other="beta"), root)
     with pytest.raises(I.Refused, match="/inv send main"):
         investigation_send.send(SimpleNamespace(name="alpha", to=["main"], text="again"), root)
-
-
-# ---------------------------------------------------------------- item 6
-
-
-def test_texts_that_name_discussed_say_the_owners_line_unless_reviews_are_automatic(repo):
-    root = repo.root
-    investigation(root, "alpha", FIRST)
-    status = status_of(root, "alpha")
-    message = dict(failed=True, reasons=["gone"], sentences=[], blocked=None, news=False, spec_sha256="x")
-    manual = states.review_message(root, "alpha", status["spec"], message, False, status)
-    assert "once the cause is dealt with, tell the owner; the owner's `/inv discussed`" in manual.replace(
-        "Once", "once")
-    assert "Run `" not in manual
-    status["inv"]["auto"] = True
-    automatic = states.review_message(root, "alpha", status["spec"], message, False, status)
-    assert automatic.endswith(f"Run `{states.do('alpha')} discussed` once the cause is dealt with.")
-    meanings = dict((state, (actor, end)) for state, _, actor, end in states.STATE_MEANINGS)
-    assert "/inv discussed" in meanings["discussing"][0] and "/inv discussed" in meanings["discussing"][1]
-    readme = (ROOT / "README.md").read_text()
-    state, meaning, actor, end = states.STATE_MEANINGS[0]
-    assert f"| `{state}` | {meaning} | {actor} | {end} |" in readme
-    skill = (ROOT / "skills/investigate/SKILL.md").read_text()
-    assert "a main session runs `discussing` or `discussed` only on the owner's word" not in skill
-    assert "`discussed` and `spin-off` run only after the owner's `/inv` line" in skill
 
 
 # ---------------------------------------------------------------- items 9 and 10
@@ -465,7 +353,7 @@ def test_a_merge_copies_merges_the_rows_moves_follow_ups_and_links_and_ends_the_
                for old in (FIRST, SECOND))
     assert status["row_state"] == records.row_states(root)[new["id"]][-1][0]
     assert states.row_gain(root, status) is None  # What the agent knows is read against the new row.
-    assert states.current(root, "alpha", status) == "escalation"
+    assert states.current(root, "alpha", status) == "discussing"
 
     assert status["follow_ups"] == [{"id": FOLLOW, "text": "later"}]
     assert f"- {FOLLOW}: later" in (alpha / "alpha.md").read_text()
@@ -497,7 +385,7 @@ def test_a_merge_of_investigations_sharing_a_row_or_out_of_discussing_is_refused
     (root / "_dev/explore/alpha/status.json").write_text(json.dumps(data))
     with pytest.raises(I.Refused, match="share an idea row"):
         investigation_merge.merge(SimpleNamespace(name="alpha", other="beta"), root)
-    with pytest.raises(I.Refused, match="discussing or discussed"):
+    with pytest.raises(I.Refused, match="a merge takes two investigations in discussing"):
         investigation_merge.merge(SimpleNamespace(name="alpha", other="gamma"), root)
     assert len(status_of(root, "alpha")["inv"]["allowances"]) == 2
 

@@ -118,7 +118,7 @@ def send(args, root: Path) -> dict:
     # Both investigations' locks, taken in the order of their names.
     with ExitStack() as held:
         for each in sorted({name, *([other] if other else [])}):
-            held.enter_context(I.accepting_bare(I.run_path(root, each)))
+            held.enter_context(I.accepting(I.run_path(root, each)))
         status = I.read_json(directory / "status.json")
         if states.current(root, name, status) == "ended":
             raise T.Refused(f"investigation {name} has ended")
@@ -182,7 +182,7 @@ def lane_send(args, root: Path) -> dict:
             missed.append(f"{label}: deliver.py exited {done.returncode}: {done.stdout.strip()[-300:]}")
     directory = I.run_path(root, name)
     if not sent and (directory / "status.json").is_file():
-        with I.accepting_bare(directory):
+        with I.accepting(directory):
             status = I.read_json(directory / "status.json")
             if T.under(status):
                 T.add(status, "send", f"lane {lane}")

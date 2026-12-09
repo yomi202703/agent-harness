@@ -1,6 +1,7 @@
 """Guards for docs/specs/precondition-gate.md: a link between investigations of two
 served repositories, what a Spec of another repository holds back, how its
-landing is told, and the one review that follows it.
+landing is told, and how each holds back the owner's `/inv adopt`
+(docs/specs/review-rethink.md items 3 and 6).
 
 Each test makes its repositories in a temporary directory and names them in a
 list of served repositories of its own; the Supervisor is a stand-in that
@@ -8,7 +9,6 @@ records what it is asked.
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -19,7 +19,7 @@ from types import SimpleNamespace
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / part) for part in ("scripts", "harness/barecheck/scripts", "tests", "harness/farm")]
+sys.path[:0] = [str(ROOT / part) for part in ("scripts", "tests", "harness/farm")]
 from git_fixtures import configure, reached_without_mark  # noqa: E402
 from test_inv_toolkit import FIRST, SECOND, THIRD, investigation, spec_text, status_of  # noqa: E402
 from test_landing_guard import (  # noqa: E402,F401
@@ -29,7 +29,6 @@ from test_pr_landing import commit, git, write  # noqa: E402
 import investigate as I  # noqa: E402
 import investigation_links as links  # noqa: E402
 import investigation_merge  # noqa: E402
-import investigation_review  # noqa: E402
 import investigation_states as states  # noqa: E402
 import investigation_tools as tools  # noqa: E402
 import records  # noqa: E402
@@ -78,15 +77,6 @@ def foreign(root, name):
     return {"root": str(root), "name": name}
 
 
-def clean_review(root, name, started="2026-01-02T00:00:00+00:00"):
-    """The last completed review of NAME found nothing in its Spec as it stands."""
-    status = status_of(root, name)
-    content = states.review_text(root, name, status)
-    (root / "_dev/explore" / name / "bare-history.json").write_text(json.dumps([
-        {"run": 1, "findings": [], "checked": [], "spec_sha256": hashlib.sha256(content).hexdigest(),
-         "started_at": started}]))
-
-
 def land(root, name):
     """The Spec of NAME is on main."""
     write(root, f"docs/specs/{name}.md", f"# {name}\n")
@@ -100,22 +90,13 @@ def end_messages(root, name):
     (root / "_dev/explore" / name / "status.json").write_text(json.dumps(data))
 
 
-def discussed(root, name):
-    return states.state(SimpleNamespace(name=name, state="discussed"), root)
+def adopt(root, name):
+    """The owner's `/inv adopt`, as the Supervisor hands it to the agent's `tool`."""
+    return states.adopt(root, name)
 
 
-@pytest.fixture
-def reviews(monkeypatch):
-    """A review that starts is only recorded; a review started now would be given what the last was."""
-    started = []
-
-    def start_review(root, directory, name, status):
-        started.append(name)
-        status.update(state="checking", bare_pid=None)
-
-    monkeypatch.setattr(states, "start_review", start_review)
-    monkeypatch.setattr(states, "given_now", lambda *args: True)
-    return started
+def adoptions(asked):
+    return [each for each in asked if each["kind"] == "adopt"]
 
 
 # ------------------------------------------------------------ items 1 and 2
@@ -245,51 +226,33 @@ def test_a_new_investigation_under_an_ended_name_takes_its_links_out_of_both_rec
 # ----------------------------------------------------------------- item 3
 
 
-def test_a_linked_spec_of_another_repository_that_lands_first_is_waited_for(pair, reviews, monkeypatch):
+def test_a_linked_spec_of_another_repository_that_lands_first_is_waited_for(pair, monkeypatch):
     north, south = pair.north, pair.south
     investigation(north, "alpha", FIRST)
     investigation(south, "beta", FIRST)
     link(north, "alpha", "beta", repository=str(south), first="beta")
-    clean_review(north, "alpha")
-    data = status_of(north, "alpha")
-    tools.add(data, "discussed")
-    (north / "_dev/explore/alpha/status.json").write_text(json.dumps(data))
 
-    result = discussed(north, "alpha")
-    assert result["state"] == "escalation" and result["waited_for"] == [{"name": "beta", "repository": str(south)}]
-    assert f"docs/specs/beta.md of the repository {south}" in result["note"]
-    assert reviews == [] and not [each for each in pair.asked if each["kind"] == "adopt"]
-
-    # At the end of a review that found nothing.
-    data = status_of(north, "alpha")
-    data.update(agent_state="checking", state="checking")
-    (north / "_dev/explore/alpha/status.json").write_text(json.dumps(data))
-    states.after_review(north, north / "_dev/explore/alpha", "alpha", {"state": "completed", "failed": []}, [])
-    assert not [each for each in pair.asked if each["kind"] == "adopt"]
-    kept = [each for each in status_of(north, "alpha")["messages"] if each["kind"] == "review"]
-    assert kept and f"docs/specs/beta.md of the repository {south}" in Path(kept[0]["file"]).read_text()
+    result = adopt(north, "alpha")
+    assert result["state"] == "discussing" and result["waited_for"] == [{"name": "beta", "repository": str(south)}]
+    assert f"docs/specs/beta.md of the repository {south}" in result["held"]
+    assert not adoptions(pair.asked) and states.current(north, "alpha", status_of(north, "alpha")) == "discussing"
 
     # An order the other way round waits for nothing, and the Spec is adopted.
     link(north, "alpha", "beta", repository=str(south), first="alpha")
     requested = []
     monkeypatch.setattr(states, "adoption_request",
                         lambda root, name, status: requested.append(name) or {"kind": "adopt"})
-    data = status_of(north, "alpha")
-    data["agent_state"] = "escalation"
-    tools.add(data, "discussed")
-    (north / "_dev/explore/alpha/status.json").write_text(json.dumps(data))
-    assert discussed(north, "alpha")["state"] == "adopting"
+    assert adopt(north, "alpha")["state"] == "adopting"
     assert requested == ["alpha"]
 
 
 # ------------------------------------------------------------ items 4 and 5
 
 
-def test_the_landing_of_a_spec_of_another_repository_gives_one_allowance_and_one_review(pair, reviews):
+def test_the_landing_of_a_spec_of_another_repository_is_told_once_and_holds_adopt_until_acted_on(pair, monkeypatch):
     north, south = pair.north, pair.south
     for name, session in (("alpha", "one"), ("noorder", "two"), ("lastly", "three"), ("held", "four")):
         investigation(north, name, FIRST, session=session)
-        clean_review(north, name)
     investigation(north, "later", SECOND, session="five")
     investigation(south, "beta", FIRST, session="six")
     link(north, "alpha", "beta", repository=str(south), first="beta")
@@ -303,44 +266,45 @@ def test_the_landing_of_a_spec_of_another_repository_gives_one_allowance_and_one
     for name in ("alpha", "noorder", "lastly", "held"):
         kept = [each for each in status_of(north, name)["messages"] if each["kind"] == "landing"]
         assert len(kept) == 1 and kept[0]["spec"] == "docs/specs/beta.md" and kept[0]["repository"] == str(south)
-        gave = "one `discussed` allowance" in Path(kept[0]["file"]).read_text()
-        assert gave == (name == "alpha") == tools.holds(status_of(north, name), "discussed")
-    assert reviews == []
+        told = Path(kept[0]["file"]).read_text()
+        # No allowance is given and no review follows: the owner's `/inv adopt` starts the adoption.
+        assert "allowance" not in told and "`discussed`" not in told and "`/inv adopt` in this tab then starts" in told
+        assert status_of(north, name)["inv"] == tools.fresh()
     # Told once, also when the follow runs again.
     assert links.tell_landed(south, "beta", "lane-1", "m1", []) == []
     assert len(status_of(north, "alpha")["messages"]) == 1
 
-    # While the message has not ended, `discussed` is held back and says to run it itself.
-    news = discussed(north, "alpha")
-    assert news["state"] == "news" and f"{states.do('alpha')} discussed" in news["note"]
-    assert "tell the owner" not in news["note"] and reviews == []
-    assert tools.holds(status_of(north, "alpha"), "discussed")
-    # Once it has ended, `discussed` starts one review and does not adopt the Spec.
+    # While the message has not ended, `/inv adopt` is held back and nothing of it is kept.
+    asked = []
+    monkeypatch.setattr(states, "ask_to_send", lambda root, name: asked.append(name))
+    news = adopt(north, "alpha")
+    assert news["state"] == "discussing" and news["held"].startswith("news comes to you first")
+    assert asked == ["alpha"] and not adoptions(pair.asked)
+    assert status_of(north, "alpha")["inv"] == tools.fresh()
+    # Once it has ended, the next `/inv adopt` starts the adoption; the one still waited for is held.
     end_messages(north, "alpha")
-    assert discussed(north, "alpha")["state"] == "checking"
-    assert reviews == ["alpha"] and not [each for each in pair.asked if each["kind"] == "adopt"]
-    assert not tools.holds(status_of(north, "alpha"), "discussed")
-    assert status_of(north, "alpha")["agent_state"] == "checking"
+    monkeypatch.setattr(states, "adoption_request", lambda root, name, status: {"kind": "adopt", "investigation": name})
+    assert adopt(north, "alpha")["state"] == "adopting"
+    assert [each["investigation"] for each in adoptions(pair.asked)] == ["alpha"]
+    assert status_of(north, "alpha")["agent_state"] == "adopting"
+    end_messages(north, "held")
+    held = adopt(north, "held")
+    assert held["state"] == "discussing" and "docs/specs/later.md" in held["held"], held
+    assert [each["investigation"] for each in adoptions(pair.asked)] == ["alpha"]
 
 
-def test_the_landing_of_a_spec_of_the_same_repository_given_from_its_lane_is_read_by_one_more_review(pair, reviews):
+def test_the_landing_of_a_spec_of_the_same_repository_given_from_its_lane_holds_adopt_until_acted_on(pair, monkeypatch):
     north = pair.north
     investigation(north, "alpha", FIRST)
-    clean_review(north, "alpha")
     write(north, "_dev/explore/links.json", json.dumps({"links": [{"names": ["alpha", "gamma"], "first": "gamma"}]}))
     investigation(north, "gamma", SECOND, session="two")
     land(north, "gamma")
     assert links.tell_landed(north, "gamma", "lane-2", "m2", []) == []
+    monkeypatch.setattr(states, "ask_to_send", lambda root, name: None)
+    assert adopt(north, "alpha")["state"] == "discussing" and not adoptions(pair.asked)
     end_messages(north, "alpha")
-    assert tools.holds(status_of(north, "alpha"), "discussed")
-    # A review started now would be given what the last was (`given_now`), and still one starts.
-    assert discussed(north, "alpha")["state"] == "checking" and reviews == ["alpha"]
-    assert not [each for each in pair.asked if each["kind"] == "adopt"]
-
-    # A review that started after the landing finds the Spec clean again.
-    clean_review(north, "alpha", started="2999-01-01T00:00:00+00:00")
-    assert states.not_clean(north / "_dev/explore/alpha", status_of(north, "alpha"),
-                            states.review_text(north, "alpha", status_of(north, "alpha"))) is None
+    monkeypatch.setattr(states, "adoption_request", lambda root, name, status: {"kind": "adopt", "investigation": name})
+    assert adopt(north, "alpha")["state"] == "adopting" and len(adoptions(pair.asked)) == 1
 
 
 def test_an_investigation_is_told_of_each_landing_once_when_two_specs_have_one_file_name(pair):
@@ -409,72 +373,3 @@ def test_the_follow_of_a_repository_reports_an_unserved_link_and_still_writes_th
     assert integrate.follow_remote(repo, config) == []
     kept = [each for each in status_of(other, "partner")["messages"] if each["kind"] == "landing"]
     assert len(kept) == 1 and kept[0]["repository"] == str(repo) and kept[0]["spec"] == "docs/specs/guarded.md"
-
-
-# ----------------------------------------------------------------- item 6
-
-
-def test_the_review_is_given_the_specs_of_linked_investigations_of_other_repositories(pair):
-    north, south = pair.north, pair.south
-    investigation(north, "alpha", FIRST)
-    investigation(south, "beta", FIRST, session="two")
-    land(north, "earlier")
-    directory = north / "_dev/explore/alpha"
-    content = states.review_text(north, "alpha", status_of(north, "alpha")).decode()
-    without = investigation_review.given(directory, "docs/specs/alpha.md", content.encode())
-    assert "linked" not in without.files and "Linked Specs" not in without.prompt
-    link(north, "alpha", "beta", repository=str(south), first="beta")
-
-    name = f"{Path(os.path.realpath(south)).name}--beta.md"
-    # A draft with no text in `## Scope` is not given.
-    scope = (south / "_dev/explore/beta/beta.md").read_text()
-    assert "## Scope\n\n1. The work." in scope
-    (south / "_dev/explore/beta/beta.md").write_text(scope.replace("1. The work.", ""))
-    assert "linked" not in investigation_review.specs(north, "alpha", {})
-    (south / "_dev/explore/beta/beta.md").write_text(scope)
-    draft = investigation_review.given(directory, "docs/specs/alpha.md", content.encode())
-    assert draft.files["linked"] == [(name, scope.encode())]
-    assert "- linked/" + name + " (draft)" in draft.prompt
-    assert draft.files["adopted"] == without.files["adopted"] and draft.files["drafts"] == without.files["drafts"]
-
-    # In a lane: from the lane's worktree.
-    worktree = pair.tmp / "lane-worktree"
-    (worktree / "docs/specs").mkdir(parents=True)
-    (worktree / "docs/specs/beta.md").write_text("# beta in a lane\n")
-    data = status_of(south, "beta")
-    data["agent_state"] = "adopted"
-    data["worktree"] = str(worktree)
-    (south / "_dev/explore/beta/status.json").write_text(json.dumps(data))
-    stands = {}
-    assert investigation_review.specs(north, "alpha", stands)["linked"] == [(name, b"# beta in a lane\n")]
-    assert stands == {name: "in a lane"}
-
-    # Landed: as the selected main of its repository holds it.
-    (worktree / "docs/specs/beta.md").unlink()
-    write(south, "docs/specs/beta.md", "# beta landed\n")
-    commit(south, "Land beta")
-    (south / "docs/specs/beta.md").write_text("# beta, not yet committed\n")
-    landed = investigation_review.given(directory, "docs/specs/alpha.md", content.encode())
-    assert landed.files["linked"] == [(name, b"# beta landed\n")]
-    assert landed.files["adopted"] == without.files["adopted"]
-    assert f"- linked/{name} (landed)" in landed.prompt
-    prompt = " ".join(landed.prompt.split())
-    for words in ("those of investigations of other repositories", "landed, in a lane or a draft",
-                  "None of them is ordered with the Specs of `adopted`",
-                  "rests on what one of them does not say, or contradicts it without saying that what it holds "
-                  "changes"):
-        assert words in prompt
-    assert landed.sha256 != without.sha256 and landed.sha256 != draft.sha256
-
-
-def test_the_review_lists_where_a_linked_spec_stands_beside_another_investigation_of_its_repository(pair):
-    north, south = pair.north, pair.south
-    investigation(north, "alpha", FIRST)
-    investigation(north, "beside", SECOND, session="two")
-    investigation(south, "beta", FIRST, session="three")
-    link(north, "alpha", "beta", repository=str(south), first="beta")
-    content = states.review_text(north, "alpha", status_of(north, "alpha"))
-    given = investigation_review.given(north / "_dev/explore/alpha", "docs/specs/alpha.md", content)
-    name = f"{Path(os.path.realpath(south)).name}--beta.md"
-    assert [each for each, _ in given.files["linked"]] == [name]
-    assert f"- linked/{name} (draft)" in given.prompt
