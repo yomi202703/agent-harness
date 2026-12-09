@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261207-020648",
+  "relation": true,
   "question": "Does the investigate agent set the state that holds back the adoption of its Spec, and what are the two states it works in called?",
   "choice": "No. The agent's texts no longer tell it to set the state that holds the adoption back; it runs only `discussed`, and `stopped` on the owner's word. A review that finds nothing in the Spec as it stands still starts the adoption by itself, and the investigation still returns to the state of the discussion by itself when a review ends or news comes. The two states are named `discussing` (formerly `escalation`) and `discussed` (formerly `checking`); the state command still takes the old names, and an investigation that holds an old name goes on in the new one.",
   "rejected": [

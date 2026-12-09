@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261210-003718",
+  "question": "Which implementation specification was adopted?",
+  "choice": "Adopt docs/specs/review-rethink.md as the implementation authority; SHA-256 1883f563b4fe133378bb742d09d50dc69645cf7947fec433812e1e926a9d5c84.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-12-10; actor=agent-harness; model=UNKNOWN; basis=investigation review-rethink, adopted on the owner's /inv adopt; note=review-rethink; kind=spec"
+}
