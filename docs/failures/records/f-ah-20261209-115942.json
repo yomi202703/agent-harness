@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261209-115942",
+  "premise": "Answering a lane worker's needs-decision item with \"park the lane until its Preconditions land; build nothing\" keeps the lane stopped until those Preconditions land.",
+  "source": "UNKNOWN",
+  "broke": "kotodane lane 571aa993-1 was answered on 2026-12-09 through `supervisor.py answer --id 9edcd251c4f0af8e0a11` with \"(A) Park the lane until ... leave-herdr and ... t-ah-a9c21aa1... have both landed ...; build nothing\"; its worker committed only an Execution note (93b186085481) and the lane then stopped at \"the round is ready; make the lane tests\" (item 1022f43d462967578779), the step before its PR opens, with nothing of the Spec built.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-09; actor=investigate agent native-window (kotodane); model=claude-opus-5-5; kind=farm-behaviour; observed=2026-12-09; git=6981faca0; run=kotodane lane 571aa993-1 park answer 2026-12-09"
+}
