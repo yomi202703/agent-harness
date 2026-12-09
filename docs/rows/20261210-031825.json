@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-bffabe7099a522b9ba50a9cebcdc4113",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Keep the Supervisor and the farm working through changes to the tree they run from: a lane whose PR changes the farm's own code finishes its landing step (f-ah-20261209-194544), and a repository taken out of _dev/farm/repositories and deleted while the Supervisor runs does not end the Supervisor (f-ah-20261210-030539). The owner, 2026-12-10, asked whether to gather these two failures into an idea: 「ok」.",
+  "summary_date": "2026-12-10",
+  "failures": [
+    "f-ah-20261209-194544",
+    "f-ah-20261210-030539"
+  ]
+}
