@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261210-003838",
+  "subject": "d-ah-20261210-003837",
+  "type": "supersedes",
+  "object": "d-ah-20261208-041615",
+  "description": "docs/specs/narrow-path.md's landing of a Spec's narrow-path items is at an adoption that the owner's `/inv adopt` starts, with no review of the Spec before it.",
+  "extent": "partial",
+  "provenance": "date=2026-12-10; actor=owner; model=claude-sonnet-5-5; basis=investigation review-rethink, docs/specs/review-rethink.md item 7 and its Preconditions, owner 2026-12-09 「2a」, the narrow path resting on the owner's `/inv adopt`, and 「1・3・4は推奨で」; kind=authority"
+}

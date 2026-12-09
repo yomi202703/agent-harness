@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261207-192952",
+  "relation": true,
   "question": "When do the items of a Spec's narrow-path section land on main, and who starts their landing?",
   "choice": "At the adoption, together. The items stay in the Spec while it is discussed and reviewed; once a review finds nothing and the adoption starts, the Supervisor runs each item's script, checks the result and merges the items on main before the lane opens, with no agent taking part and no word of the owner per item. The review of the Spec is the judgement of whether each item may land that way.",
   "rejected": [

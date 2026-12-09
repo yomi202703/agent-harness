@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261210-003837",
+  "question": "When do the items of a Spec's `## Narrow path` reach main, and on what does an investigation's adoption rest, now that no review session reads a Spec before its adoption?",
+  "choice": "An investigation's Spec is adopted on the owner's `/inv adopt` alone, with no review between its `/inv discussed` and its adoption: `/inv discussed` prints to the investigate agent a check of its own Spec, read whole, and changes no state. The items of a Spec's `## Narrow path` reach main at that adoption, which the owner's `/inv adopt` starts, landed by the Supervisor by one PR it merges before the Spec's lane opens. The Authority section of `harness/global/CLAUDE.md` says so, and `harness/generated/AGENTS.md` is rendered from it. The adoption's admission no longer requires a completed review that found nothing, so the decision unit of an admission names the investigation and the owner's `/inv adopt` as its basis.",
+  "rejected": [
+    "keep the adoption after a review that found nothing and let narrow-path items reach main only then - the owner stopped the separate review because what it finds does not repay its cost (2026-12-09), so no review is left for an adoption to follow",
+    "land narrow-path items at `/inv discussed` - `/inv discussed` changes no state and starts nothing, and the owner chose that the adoption starts on `/inv adopt`",
+    "have the investigate agent judge whether it may be adopted - the owner decided that no agent judges whether a hole overturns a premise or may be left, and that the adoption is the owner's word"
+  ],
+  "unknown-then": "Whether the Specs adopted without a review leave holes in the lane that the review would have found in the Spec, and so whether the lane's cost rises by more than the review's cost saved.",
+  "retrigger": "A lane stops or is rebuilt for a hole in its Spec that a review of that Spec would have found, or the owner asks again for a separate review before adoption.",
+  "confirmation": "`grep -c \"at the Spec's adoption on the owner's \\`/inv adopt\\`\" harness/global/CLAUDE.md` prints 1",
+  "provenance": "date=2026-12-10; actor=owner; model=claude-sonnet-5-5; basis=investigation review-rethink, docs/specs/review-rethink.md item 7 and its Preconditions, owner 2026-12-09 「2a」, the narrow path resting on the owner's `/inv adopt`, and 「1・3・4は推奨で」; kind=authority"
+}

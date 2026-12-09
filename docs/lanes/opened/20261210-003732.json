@@ -1,0 +1,11 @@
+{
+  "lane": "f4959883-1",
+  "worktree": "~/harness/investigate-review-rethink",
+  "contract": "contracts/f4959883-1.toml",
+  "contract_sha256": "412ebec69385eae0cdce005f6a60ceaebc797e47cf99e499c692c69a8187f77d",
+  "base_commit": "54b5e7f93cf4e7a7d9db9b45fc524a378fc9de8c",
+  "opened_at": "2026-12-09T15:37:32Z",
+  "row_id": "t-ah-f49598837e15ff90a82cba478a539ba9",
+  "spec": "docs/specs/review-rethink.md",
+  "admitted": "c3649700750551125934092ce04dd5e8c142cb67"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261210-003837",
+  "subject": "d-ah-20261210-003837",
+  "type": "supersedes",
+  "object": "d-ah-20261108-070047",
+  "description": "the Authority section says that the items of a Spec's `## Narrow path` reach main at an adoption on the owner's `/inv adopt`, where it said they reach main at an adoption that follows a review that found nothing in the Spec.",
+  "extent": "partial",
+  "provenance": "date=2026-12-10; actor=owner; model=claude-sonnet-5-5; basis=investigation review-rethink, docs/specs/review-rethink.md item 7 and its Preconditions, owner 2026-12-09 「2a」, the narrow path resting on the owner's `/inv adopt`, and 「1・3・4は推奨で」; kind=authority"
+}
