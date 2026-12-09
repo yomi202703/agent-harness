@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-6459328a7b4f2ce8ef25c706a6c6fa5e",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/tool-approval.md: At the switch of Follow-up t-ah-a9c21aa1c32af73c7eb0ae9cf0f8156d, also take out of the user's settings the keys scripts/harnessctl.py install wrote for the harness (in ~/.claude/settings.json: env AGENT_HARNESS_GIT_GUARD and CLAUDE_AUTOCOMPACT_PCT_OVERRIDE, and disableSkillShellExecution; in ~/.codex/config.toml: shell_environment_policy.set AGENT_HARNESS_GIT_GUARD), keeping every key of the owner's, and remove ~/.local/bin/git, the copy of harness/git-guard/git; the install stops writing them. The permissions.ask commands and autoMode of ~/.claude/settings.json stay: they are the owner's own, no install writes them, and the Supervisor reads the permission settings of the agents it starts from that file (tool-approval item 5). A session the Supervisor did not start then runs git without the harness's guard. (owner, 2026-12-08: 「1」; 2026-12-09: 「OK」, to keeping permissions.ask, replacing t-ah-d462980266791e5dde39a0508a198730, after f-ah-20261209-115026)",
+  "summary_date": "2026-12-09"
+}
