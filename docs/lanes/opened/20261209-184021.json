@@ -1,0 +1,11 @@
+{
+  "lane": "ac318269-1",
+  "worktree": "~/harness/investigate-precondition-gate",
+  "contract": "contracts/ac318269-1.toml",
+  "contract_sha256": "bc8f579c984e71d400faadf6c1b5838d8571b52fe8e6cd975b8d044b9b79a056",
+  "base_commit": "0e2bbeb72d8de9381d18f05e4e02cba68d6f60d5",
+  "opened_at": "2026-12-09T09:40:21Z",
+  "row_id": "t-ah-ac318269ed6e070ea1429e3076c640f5",
+  "spec": "docs/specs/precondition-gate.md",
+  "admitted": "23d56b2ea6f5a97ace7b9a7b47461b27948b3ffa"
+}

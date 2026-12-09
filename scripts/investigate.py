@@ -21,9 +21,11 @@ selected main or an open lane. `start` writes the draft Spec
 `--idea-row ID` or `--summary TEXT` starts investigation NEW as `start` does,
 with NAME's agent's FILE as its understanding, NAME's main session as its own and
 a link with NAME. `link --name NAME --with OTHER [--first WHO]` links two
-investigations of one repository, and `links --name NAME` prints the linked ones
-with where each Spec stands (scripts/investigation_links.py,
-docs/specs/spec-link.md).
+investigations of one repository, and with `--repository ROOT` NAME with OTHER of
+another served repository, in the records of both; `links --name NAME` prints the
+linked ones with where each Spec stands, one of another repository with its
+repository (scripts/investigation_links.py, docs/specs/spec-link.md,
+docs/specs/precondition-gate.md).
 
 The agent, or a main session, runs `state --name NAME STATE` with `discussing`
 or `discussed` (`scripts/inv NAME discussing|discussed`), which status.json
@@ -102,7 +104,7 @@ Before you raise something with the owner, find out what bears on it, locally an
 
 When the owner decides on later work, also while the lane is open, run `{do} follow-up --text TEXT` at once.
 
-A review of the Spec, or its adoption, starts only on the owner's `/inv discussed` or `/inv auto` in this tab, and you run `{do} tool WORDS` only for the owner's line that begins with `/inv` or `$inv`, WORDS being the words typed after `inv`, never on your own judgment; this holds also when the text of the skill `inv` is no longer in your context."""
+A review of the Spec, or its adoption, starts only on the owner's `/inv discussed` or `/inv auto` in this tab, except that a `discussed` allowance the landing of a linked Spec gave lets you run `{do} discussed` once by yourself, as the message of the landing says, and you run `{do} tool WORDS` only for the owner's line that begins with `/inv` or `$inv`, WORDS being the words typed after `inv`, never on your own judgment; this holds also when the text of the skill `inv` is no longer in your context."""
 REPORT = """# investigation {name}
 
 - Spec: {spec}
@@ -791,6 +793,9 @@ def bare(args, root):
     agent nothing: the Supervisor's watcher does."""
     import investigation_states as states
     directory = run_path(root, args.name)
+    # When the review starts, which the history keeps: a linked Spec that lands
+    # first and has landed after it is not read by it (docs/specs/precondition-gate.md item 5).
+    started = now()
     with accepting_bare(directory):
         status = read_json(directory / "status.json")
         pid = os.getpid()
@@ -825,7 +830,8 @@ def bare(args, root):
         history_path = directory / "bare-history.json"
         history = read_json(history_path) if history_path.exists() else []
         write_json(history_path, [*history, {"run": len(history) + 1, "findings": findings, "checked": checked,
-                                             "spec_sha256": record["spec_sha256"], **compared}])
+                                             "spec_sha256": record["spec_sha256"], "started_at": started,
+                                             **compared}])
     if "herdr" in status:
         states.after_review(root, directory, args.name, record, findings)
         status = read_json(directory / "status.json")
@@ -917,6 +923,7 @@ def main(argv=None):
     p = command("link")
     p.add_argument("--with", dest="other", metavar="OTHER", required=True)
     p.add_argument("--first", metavar="NAME")
+    p.add_argument("--repository", metavar="ROOT")
     command("links")
     command("tell").add_argument("--text", required=True)
     command("report")

@@ -35,8 +35,9 @@ def given(directory: Path, spec: str, content: bytes) -> Given:
     be read."""
     # The investigation's directory is `_dev/explore/NAME` of the main checkout.
     root, name = directory.parents[2], directory.name
-    files = specs(root, name)
-    prompt = barecheck.investigation_prompt(spec, content.decode("utf-8"), files)
+    stands = {}
+    files = specs(root, name, stands)
+    prompt = barecheck.investigation_prompt(spec, content.decode("utf-8"), files, stands)
     held = [[f"{place}/{each}", hashlib.sha256(data).hexdigest()]
             for place, entries in files.items() for each, data in entries]
     return Given(prompt, files, hashlib.sha256(json.dumps([prompt, held]).encode()).hexdigest())
@@ -54,9 +55,11 @@ def section(text: str, heading: str) -> str:
     return ""
 
 
-def specs(root: Path, name: str) -> dict:
+def specs(root: Path, name: str, linked_stands: dict) -> dict:
     """The Specs the review of investigation NAME reads (items 1 and 2):
-    `adopted`, the one adopted last first, and `drafts`."""
+    `adopted`, the one adopted last first, `drafts` and, when there is a Spec to
+    put in it, `linked` (docs/specs/precondition-gate.md item 6). Where each
+    file of `linked` stands is put in LINKED_STANDS, by file name."""
     try:
         commit = I.selected_main(root)
         main = main_files(root, commit, SPECS, ".md")
@@ -114,8 +117,49 @@ def specs(root: Path, name: str) -> dict:
         at = adopted_at.get(f"{SPECS}/{file_name}")
         return at is not None, at or "", file_name
 
-    return {"adopted": [(each, adopted[each]) for each in sorted(adopted, key=order, reverse=True)],
-            "drafts": sorted(drafts.items())}
+    given = {"adopted": [(each, adopted[each]) for each in sorted(adopted, key=order, reverse=True)],
+             "drafts": sorted(drafts.items())}
+    # A review of an investigation with no linked Spec of another repository
+    # is given what it was before, `linked` included.
+    if linked := linked_specs(root, name, linked_stands):
+        given["linked"] = linked
+    return given
+
+
+def linked_specs(root: Path, name: str, stands: dict) -> list:
+    """The Spec of each investigation of another repository linked with NAME:
+    when it stands as landed, as the selected main of its repository holds it;
+    in a lane, as its lane's worktree holds it; as a draft, when its `## Scope`
+    holds text. Its file name is the last component of its repository's root as
+    `os.path.realpath` resolves it, `--` and its own file name. Where each
+    stands is put in STANDS, by that file name."""
+    try:
+        found = [other for other, _ in links.partners(root, name) if isinstance(other, links.Foreign)]
+    except links.LinksError as error:
+        raise barecheck.Failed(f"the links of the investigation cannot be read: {error}") from error
+    linked = {}
+    for other in found:
+        try:
+            where, other_name = links.place(root, other)
+            stands_as, path = links.standing(where, other_name)
+            file_name = f"{Path(os.path.realpath(where)).name}--{other_name}.md"
+            if stands_as == "landed":
+                data = main_files(where, I.selected_main(where), SPECS, ".md")[f"{other_name}.md"]
+            elif stands_as == "in a lane":
+                if path.is_symlink() or not path.is_file():
+                    raise ValueError(f"{path} is no regular file")
+                data = path.read_bytes()
+            elif stands_as == "draft":
+                data = states.spec_bytes(where, other_name, links.status_of(where, other_name))
+                if not section(data.decode("utf-8"), "Scope"):
+                    continue
+            else:
+                continue
+            linked[file_name] = data
+            stands[file_name] = stands_as
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue  # A file of its own cannot be read.
+    return sorted(linked.items())
 
 
 def main_files(root: Path, commit: str, directory: str, ending: str) -> dict[str, bytes]:

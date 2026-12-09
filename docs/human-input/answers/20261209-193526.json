@@ -1,0 +1,5 @@
+{
+  "input": "ee7fc0677b7c53233fa0",
+  "answer": "Lane tests made in _dev/explore/precondition-gate/lane-tests/: six entries in tests.json, one per Test: item of the Spec's Verification, each quoting its item as its ground (13 pytest cases in test_lane_gate.py, run on a clone of the lane commit with its own served list and Supervisor store). The official run passed 6 of 6; run against main before this lane, all 13 cases fail. No failure to sort.",
+  "closed_at": "2026-12-09T19:35:26.964235+09:00"
+}
