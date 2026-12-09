@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261209-115026",
+  "premise": "scripts/harnessctl.py install writes the permissions.ask commands (the rm -rf forms and one java command) into ~/.claude/settings.json, so they are a harness key to take out of the user's settings at the switch.",
+  "source": "tool-approval's Follow-up t-ah-d462980266791e5dde39a0508a198730 (idea row text) and its Spec item 2, written by the tool-approval investigate agent on 2026-12-08",
+  "broke": "on 2026-12-09, git grep over the tree outside _dev for the ask entries (`Bash(rm -rf`, \"ask\", rm -rf) in scripts/harnessctl.py, scripts/render_harness.py, harness/config and harness/supervisor found no file that declares or writes them; harness/config/settings.toml says permissions stay out of what install writes; the 17 entries stand only in ~/.claude/settings.json.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-09; actor=investigate agent tool-approval; model=claude-opus-5-5; kind=own-report; observed=2026-12-09; git=5b1b5d234; run=tool-approval grep for permissions.ask writer 2026-12-09"
+}
