@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-91113a8927f97ddd67da5e478f6cc340",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Have the guidance for writing a Spec's ## Verification say that end-to-end tests and property-based tests are adopted actively. Today the form text (VERIFICATION_HOLDS in scripts/todo_v3.py, docs/specs/real-env-tests.md item 6) asks for `Test:` and `Owner:` items that say what is checked, as behaviour seen in use, and where; it names neither kind. The owner, 2026-12-10: 「あとあれだ. verificationについて、e2e, propertybasedtestingを積極的に採用する。みたいな文言を入れた方が良いと思う.書き方の話ね.」",
+  "summary_date": "2026-12-10"
+}
