@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-41fc2374a2f3a10087b41910954d5572",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Owner brainstorm (2026-12-11, rough): add type checking, linting and regression testing to verification by reusing existing PBT and E2E rather than building a new verification system; split into a fast check while working and a full check at completion, run one after another to avoid parallel load; keep a reproduction test for each bug found; forbid agents from disabling or weakening checks, enforced by required checks and review rather than prompts alone. The owner wrote it for a TypeScript stack (tsc, ESLint, Vitest, Playwright); full text in _dev/explore/static-verify-material/brainstorm.md.",
+  "summary_date": "2026-12-11"
+}
