@@ -8,9 +8,21 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 
-def wait(directory, key):
+def report(directory, payload, observed_at):
+    try:
+        from harness.supervisor.supervisor import submit
+        tasks = payload.get('background_tasks')
+        if not isinstance(tasks, list):
+            return
+        running = [dict(id=t.get('id'), type=t.get('type')) for t in tasks if t.get('status') == 'running']
+        submit(dict(op='background', session_id=payload['session_id'], background=running,
+                    observed_at=observed_at), directory)
+    except Exception:
+        pass
+
+
+def wait(directory, key, parent):
     from harness.supervisor.supervisor import addressed_path, private_directory, take_waiter_lock
-    parent = os.getppid()
     path = addressed_path(directory, key, '.notice')
     private_directory(path.parent)
     with addressed_path(directory, key, '.lock').open('a') as lock:
@@ -33,12 +45,16 @@ def wait(directory, key):
 def main():
     if os.environ.get('AGENT_SUPERVISOR_USAGE_READ'):
         return 0
+    started = time.time()
+    parent = os.getppid()
     try:
         from harness.supervisor.supervisor import session_key, state_directory
         payload = json.load(sys.stdin)
         if payload.get('agent_id'):
             return 0
-        return wait(state_directory(), session_key('claude', payload['session_id']))
+        directory = state_directory()
+        report(directory, payload, started)
+        return wait(directory, session_key('claude', payload['session_id']), parent)
     except Exception:
         return 0
 

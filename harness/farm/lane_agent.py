@@ -383,6 +383,7 @@ class Carrier:
                 return False
             counted = self.record().get("escalations")
             self.set(escalations=status.get("escalations", 0))
+            sent = time.time()
             outcome, output = self.turns.send(self.root, self.name, herdr, text, lock)
             if outcome == "unsent" and self.agent(herdr) == self.turns.GONE:
                 outcome = "gone"
@@ -394,6 +395,7 @@ class Carrier:
             self.to_main(outcome, result)
             return True
         self.turn = self.turns.Turn(herdr, delivered=True)
+        self.set(since=sent, background=None)
         if then:
             self.set(state=then)
         return True
@@ -440,17 +442,41 @@ class Carrier:
             self.again(data, queued, record, testing)
             return True
         if self.turn is None:
-            herdr = self.status().get("herdr") or {}
-            self.turn = self.turns.Turn(herdr, delivered=state in ("delivered", "again"))
+            self.turn = self.taken_over(record, state)
         if state == "held" and time.time() >= (record.get("reset") or 0):
             if self.deliver(kept.message(self.root, data, queued), "again"):
                 return True
         found = self.turn.poll()
         if found == self.turns.GONE:
             self.to_main("gone")
-        elif found == "ended":
+        elif found == "ended" and not self.left_running():
             self.turn_ended(data, queued, state, testing)
         return True
+
+    def taken_over(self, record: dict, state: str):
+        herdr = self.status().get("herdr") or {}
+        waiting = record.get("background")
+        if not waiting:
+            return self.turns.Turn(herdr, delivered=state in ("delivered", "again"))
+        seq, now = waiting.get("seq"), self.turns.observe(herdr)[1]
+        restarted = isinstance(seq, int) and isinstance(now, int) and now < seq
+        return self.turns.Turn(herdr, delivered=restarted or bool(waiting.get("underway")), base=seq)
+
+    def left_running(self) -> bool:
+        status = self.status()
+        herdr = status.get("herdr") or {}
+        running, reported = self.turns.background_work(herdr, self.record().get("since", 0))
+        since = reported or time.time()
+        if not running:
+            self.set(since=since, background=None)
+            return False
+        self.pass_over(status, since, seq=self.turn.seq)
+        return True
+
+    def pass_over(self, status: dict, since: float, *, seq: int | None = None, underway: bool = False) -> None:
+        self.turn = self.turns.Turn(status.get("herdr") or {}, delivered=underway, base=seq)
+        self.set(since=since, background={"seq": self.turn.base, "underway": underway},
+                 escalations=status.get("escalations", 0))
 
     def turn_ended(self, data: dict, queued: dict, state: str, testing: bool) -> None:
         if (self.queue_item() or {}).get("status") != "pending":
@@ -471,7 +497,7 @@ class Carrier:
             if failure and failure[0] == "limit":
                 self.set(state="held", reset=failure[1])
             elif not self.deliver(kept.message(self.root, data, queued), "again"):
-                self.set(redeliver=True)
+                self.set(redeliver=True, busy=self.turns.observe(herdr)[1])
             else:
                 self.set(redeliver=False)
         elif state == "again":
@@ -479,7 +505,15 @@ class Carrier:
 
     def again(self, data: dict, queued: dict, record: dict, testing: bool) -> None:
         status = self.status()
-        if status.get("escalations", 0) > record.get("escalations", 0):
+        herdr = status.get("herdr") or {}
+        free = self.agent(herdr) in self.turns.FREE
+        running, reported = self.turns.background_work(herdr, record.get("since", 0), wait=free)
+        if running and not free and self.turns.observe(herdr)[1] == record.get("busy"):
+            return
+        if running:
+            self.pass_over(status, reported or time.time(), underway=not free)
+            self.set(redeliver=False)
+        elif status.get("escalations", 0) > record.get("escalations", 0):
             self.set(state="asked", redeliver=False, escalations=status.get("escalations", 0))
         elif testing:
             self.set(state="testing", redeliver=False)

@@ -1,0 +1,11 @@
+{
+  "lane": "1313785f-1",
+  "worktree": "~/harness/investigate-busy-wait",
+  "contract": "contracts/1313785f-1.toml",
+  "contract_sha256": "6622b20edbe7db010ea5b606728fce0fc4e36a017669a85ff11c9c7dff872e8d",
+  "base_commit": "116046c7e2eee729813c3e6b0b604022326ce817",
+  "opened_at": "2026-12-10T16:43:19Z",
+  "row_id": "t-ah-1313785fc44aa07da01bf91bb6d6741e",
+  "spec": "docs/specs/busy-wait.md",
+  "admitted": "7a468d2a03a7b206cdca28f31f6dec7025e303db"
+}
