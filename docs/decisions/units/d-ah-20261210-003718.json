@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261210-003718",
+  "relation": true,
   "question": "Which implementation specification was adopted?",
   "choice": "Adopt docs/specs/review-rethink.md as the implementation authority; SHA-256 1883f563b4fe133378bb742d09d50dc69645cf7947fec433812e1e926a9d5c84.",
   "rejected": [

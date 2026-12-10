@@ -1,0 +1,11 @@
+{
+  "id": "t-ah-4598f0b0c27b43e991034ce5e64eb118",
+  "spec": "docs/specs/bare-discussed.md",
+  "status": "open",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Run the check of the owner's /inv discussed in a fresh (bare) agent instead of the investigate agent itself, without making adoption wait on it. The bare agent is given only the investigation's whole Spec and the repository, not the discussion, and reads the Spec to its end rather than grepping it; it asks the same three questions /inv discussed asks today (conflict with other Specs, work outside the scope, drift from the current implementation); it runs only on the owner's /inv discussed, never each round; its findings are shown to the owner and nothing is fixed without the owner's word; adoption does not need zero findings. This changes what docs/specs/review-rethink.md (landed 2026-12-10) settled: /inv discussed as the investigate agent's own prompt. The owner, 2026-12-10: 「もしかしてさ、invdiscussedはやっぱbareの方が良いかな？」, then, after the main session laid out a bare check run only on /inv discussed, given the whole Spec and the repository only, with the same three questions and findings shown to the owner without automatic fixes: 「思ったんだけど、別にadoptがbare0条件なら悪くないなぁって。agentが毎回指摘はしていたが.」 and 「0件条件を廃止し、それ以外を採用するという意味です間違えた」.",
+  "summary_date": "2026-12-10",
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude"
+}

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The provider table, and the provider, model and effort each workflow role runs.
 
-docs/specs/model-choice.md. Each of the three roles (`investigate`, `writer`,
-`reviewer`) is started on the provider, model and effort
+docs/specs/model-choice.md. Each of the four roles (`investigate`, `bare`,
+`writer`, `reviewer`) is started on the provider, model and effort
 `harness/config/models.toml` names, passed to the provider by name. This
 module:
 
@@ -50,16 +50,13 @@ import codex_client as cx  # noqa: E402
 sys.path.append(str(Path(__file__).resolve().parents[3] / "scripts"))
 from one_line_parser import OneLineParser  # noqa: E402
 
-ROLES = ("investigate", "writer", "reviewer")
-# A role taken out, whose table a models.toml committed before may still hold:
-# it is passed over, not refused (docs/specs/review-rethink.md item 5).
-RETIRED_ROLES = ("bare",)
+ROLES = ("investigate", "bare", "writer", "reviewer")
 KEYS = ("provider", "model", "effort")
 MODELS_PATH = "harness/config/models.toml"
 
 TRY_PROMPT = "Answer with one word: ok."
 # The Claude flags that keep the owner's settings and extensions out of a list
-# read and a try.
+# read, a try and a bare check (scripts/investigation_bare.py).
 CLAUDE_ISOLATING = ("--safe-mode", "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands")
 
 
@@ -97,14 +94,11 @@ def committed_text(root: Path) -> str:
 def parse_models(text: str) -> dict:
     """The file's tables by role. A table other than the roles, or a key
     other than provider, model and effort in a role's table, makes the whole
-    file unreadable: every role is refused, naming it. The table of a retired
-    role is passed over."""
+    file unreadable: every role is refused, naming it."""
     try:
         data = tomllib.loads(text)
     except tomllib.TOMLDecodeError as exc:
         raise ChoiceRefused(f"{MODELS_PATH} is not valid TOML: {exc}", "models_unreadable")
-    for name in RETIRED_ROLES:
-        data.pop(name, None)
     for name, table in data.items():
         if name not in ROLES:
             raise ChoiceRefused(f"{MODELS_PATH} holds {name!r}, which is not one of the roles "
@@ -614,9 +608,8 @@ class Provider:
     # {"version", "models"}, and one try of a (model, effort) -> its judged record.
     read_list: Callable[[str], dict]
     try_choice: Callable[[str, str], dict]
-    # Whether a check's process group and scratch can outlive the investigate agent's
-    # tab, so row_material.py waits on the tab's cleanup and keeps an orphaned group's scratch;
-    # it reads this for what reviews run before docs/specs/review-rethink.md left.
+    # Whether a bare check's process group and scratch can outlive the investigate agent's
+    # tab, so row_material.py waits on the tab's cleanup and keeps an orphaned group's scratch.
     leaves_review_process: bool = False
 
 

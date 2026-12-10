@@ -264,10 +264,10 @@ configures none.
 
 Each workflow role runs the provider, model and effort
 `harness/config/models.toml` names for it (docs/specs/model-choice.md). The
-roles are `investigate` (the investigate agent), and `writer` and `reviewer` (a
-lane round's workers). By default every role runs on Claude: `writer` on Sonnet
-and the other two on Opus, all at
-`high`. A role is moved by editing the file; it is read as
+roles are `investigate` (the investigate agent), `bare` (the bare check of an
+investigation's Spec, which the owner's `/inv discussed` starts), and `writer`
+and `reviewer` (a lane round's workers). By default every role runs on Claude:
+`writer` on Sonnet and the other three on Opus, all at `high`. A role is moved by editing the file; it is read as
 committed on the local `main` of the harness checkout whose scripts start the
 role, so an edit takes effect once it lands, and no flag, setting or environment
 variable moves one. A lane round keeps the choices it was allocated with. Every
@@ -291,11 +291,11 @@ wait for a lane notification.
 
 ## States of an investigation
 
-An investigation is what `scripts/investigate.py start` or `spin-off` starts: one Spec and one agent in its own tab. No review reads the Spec. The owner's `/inv discussed` in the agent's tab has the agent read its whole Spec, check it and tell the owner what it found, and changes nothing; the owner's `/inv adopt` is the one event that starts the adoption, and the items of its `## Narrow path`, which a Spec holds only after the owner's `/inv narrow`, land on main at the adoption, before its lane opens. What holds an adoption back (a Spec that breaks the form, news the agent has not acted on, a linked Spec that lands first and is waited for, a request the Supervisor cannot be handed) leaves the investigation in `discussing`, and the agent is told why. The owner's tools for the agent are those of the skill `inv` (`scripts/investigation_tools.py`). An investigation is given up by dropping its idea row. `scripts/investigation_states.py` holds this explanation.
+An investigation is what `scripts/investigate.py start` or `spin-off` starts: one Spec and one agent in its own tab. The owner's `/inv discussed` in the agent's tab starts a bare check of the Spec: a fresh agent that has not seen the discussion reads it for a conflict with an adopted Spec, for a difference from the implementation and for what outside sources say of it. Its findings come to the agent as a message that begins `[review] `, which the agent shows to the owner, changing the Spec only on the owner's word. It runs only when the owner asks, holds nothing back and is stopped when the Spec changes or the adoption starts. The owner's `/inv adopt` is the one event that starts the adoption, and the items of its `## Narrow path`, which a Spec holds only after the owner's `/inv narrow`, land on main at the adoption, before its lane opens. What holds an adoption back (a Spec that breaks the form, news the agent has not acted on, a linked Spec that lands first and is waited for, a request the Supervisor cannot be handed) leaves the investigation in `discussing`, and the agent is told why. The owner's tools for the agent are those of the skill `inv` (`scripts/investigation_tools.py`). An investigation is given up by dropping its idea row. `scripts/investigation_states.py` holds this explanation.
 
 | state | what it means | who acts | what ends it |
 | --- | --- | --- | --- |
-| `discussing` | The Spec is discussed and worked on in the tab, and nothing is adopted. An investigation starts here, and returns here when the adoption is refused. | the agent and the owner: on the owner's `/inv discussed` the agent reads its whole Spec, checks it and tells the owner what it found | the owner's `/inv adopt` starts the adoption, unless something holds it back, which the agent is told; or the idea row is dropped |
+| `discussing` | The Spec is discussed and worked on in the tab, and nothing is adopted. An investigation starts here, and returns here when the adoption is refused. | the agent and the owner: on the owner's `/inv discussed` a bare check of the Spec starts, by an agent that has not seen the discussion, and the agent shows the owner the findings its `[review] ` message brings | the owner's `/inv adopt` starts the adoption, unless something holds it back, which the agent is told; or the idea row is dropped |
 | `adopting` | The Supervisor first lands the Spec's narrow-path items on main, then admits the Spec and opens its lane. | the Supervisor | the lane opens, or the adoption is refused |
 | `adopted` | The lane is open. The Spec changes only through `amend`, and the agent is the lane's kept agent. | the lane | the lane closes |
 | `ended` | The lane has closed, or, before `adopted`, the investigation's idea row was dropped. | nobody | nothing; a new investigation starts with the owner's `/investigate` |

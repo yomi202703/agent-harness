@@ -1,0 +1,15 @@
+{
+  "id": "d-ah-20261211-002323",
+  "question": "Who makes the check of an investigation's Spec that the owner asks for with `/inv discussed`: the investigate agent that discussed it, or an agent that has not seen the discussion?",
+  "choice": "A bare agent, a fresh session that has not seen the discussion, on the role `bare` of `harness/config/models.toml`. The Supervisor starts one on the owner's `/inv discussed` and nothing else starts one. It gets the whole Spec, a clone of the selected main and the other Specs, asks Conflict, Current and Outside, and writes nothing. What it comes to reaches the investigate agent as a `[review] ` message, which the agent shows to the owner, changing the Spec only on the owner's word. It holds no adoption back, and it is stopped when the Spec changes or the adoption starts.",
+  "rejected": [
+    "the investigate agent keeps checking its own Spec - the owner found the agent's own review far too weak, where the separate one had found real holes",
+    "both the agent's own check and the bare check - the owner chose that the agent's check does not stay beside it",
+    "an adoption only after a bare check that found nothing - the owner dropped that condition, so the check holds nothing back",
+    "a check that starts by itself - the separate review was removed for its cost when it ran after every round the agent asked nothing in, so it runs only on the owner's word"
+  ],
+  "unknown-then": "UNKNOWN: the Spec docs/specs/bare-discussed.md records no uncertainty that was open when this was decided.",
+  "retrigger": "The owner changes who makes the check of `/inv discussed` or what it is given, or finds that what the bare check finds does not repay its cost.",
+  "confirmation": "`python3 -m pytest -q tests/test_bare_discussed.py`",
+  "provenance": "date=2026-12-11; actor=owner; model=claude-sonnet-5-5; basis=investigation bare-discussed, docs/specs/bare-discussed.md items 1 to 8 and its Preconditions, owner 2026-12-10 「いや。毎回指摘が出てたのは,正直悪いことではなかったんだよね。本当の穴も見つけていたし.ていうかやっぱagent自身のreviewは弱すぎるわ」, 「0件条件を廃止し、それ以外を採用するという意味です間違えた」, 「基本的に以前のbareと同じ」 and 「a, あと途中でspecが更新されてもbareが止まるようにしたい。」; kind=owner-choice"
+}

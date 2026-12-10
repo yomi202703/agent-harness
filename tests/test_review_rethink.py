@@ -1,6 +1,7 @@
-"""Guards for docs/specs/review-rethink.md items 1 to 8: no separate review;
-the owner's `/inv discussed` prints the check of the Spec and changes nothing,
-and the owner's `/inv adopt` is the one event that starts an adoption.
+"""Guards for docs/specs/review-rethink.md items 1 to 8: no review that holds
+an adoption back, and the owner's `/inv adopt` is the one event that starts one.
+What `/inv discussed` does is docs/specs/bare-discussed.md's, guarded in
+tests/test_bare_discussed.py.
 
 Each test makes its investigations in a temporary repository; the Supervisor's
 answer is the engine's, asked with the caller's process id as its socket would
@@ -63,43 +64,13 @@ def end_messages(root, name):
     (root / "_dev/explore" / name / "status.json").write_text(json.dumps(data))
 
 
-# ---------------------------------------------------------------- items 1 and 2
-
-
-def test_discussed_prints_the_check_naming_the_spec_and_changes_nothing(engine, repo):
-    root = repo.root
-    session(engine)
-    directory = investigation(root, "alpha", FIRST)
-    before = (directory / "status.json").read_bytes()
-    answer = ask(engine, root, "alpha", "discussed")
-    assert not answer["refused"] and not answer.get("adopt")
-    first = answer["text"].split(". ")[0]
-    assert "_dev/explore/alpha/alpha.md" in first
-    assert answer["text"] == tools.check_text("alpha", "_dev/explore/alpha/alpha.md")
-    questions = answer["text"].split("Questions\n\n")[1].split("\n\n")[0].splitlines()
-    assert [line.split(":")[0] for line in questions] == ["- Conflict", "- Current", "- Outside"]
-    assert questions[1] == ("- Current: Does what the Spec says or takes as given about the implementation "
-                            "differ from the implementation as it stands now?")
-    for words in ("- Conflict: Does the work, built as written", "- Outside: Does current official documentation",
-                  "List, search and read them.", f"`{states.do('alpha')} links`"):
-        assert words in answer["text"]
-    assert answer["text"].endswith("Tell the owner what you found, also when you found nothing, and stop.")
-    assert (directory / "status.json").read_bytes() == before
-    assert repo.told == [] and states.current(root, "alpha", status_of(root, "alpha")) == "discussing"
+# ---------------------------------------------------------------- items 1 and 5
 
 
 def test_the_review_and_its_commands_are_gone():
     for path in ("harness/barecheck", "scripts/investigation_review.py"):
         assert not (ROOT / path).exists(), path
-    models = (ROOT / "harness/config/models.toml").read_text()
-    assert "[bare]" not in models
-    sys.path.insert(0, str(ROOT / "harness/workers/scripts"))
-    import providers
-    assert providers.ROLES == ("investigate", "writer", "reviewer")
-    # A models.toml that still names the retired role parses.
-    assert set(providers.parse_models(models + '\n[bare]\nprovider = "codex"\nmodel = "m"\neffort = "e"\n')) \
-        == set(providers.ROLES)
-    for mode in ("state", "bare", "report"):
+    for mode in ("state", "report"):
         done = subprocess.run([sys.executable, str(ROOT / "scripts/investigate.py"), mode, "--name", "alpha"],
                               capture_output=True, text=True)
         assert done.returncode != 0 and "invalid choice" in done.stderr, mode
@@ -265,7 +236,7 @@ def test_a_refused_adoption_returns_to_discussing_and_a_dropped_row_ends(engine,
 # ---------------------------------------------------------------- item 8
 
 
-def test_an_investigation_from_before_this_work_is_discussing_prints_the_check_and_is_adopted(
+def test_an_investigation_from_before_this_work_is_discussing_takes_discussed_and_is_adopted(
         engine, repo, monkeypatch):
     root = repo.root
     session(engine)
@@ -274,8 +245,9 @@ def test_an_investigation_from_before_this_work_is_discussing_prints_the_check_a
     assert states.current(root, "alpha", status) == "discussing"
     assert states.pending_messages(status) == [] and not states.needs_watch(root, "alpha", status)
     answer = ask(engine, root, "alpha", "discussed")
-    assert not answer["refused"] and answer["text"] == tools.check_text("alpha", "_dev/explore/alpha/alpha.md")
-    assert status_of(root, "alpha") == status
+    assert not answer["refused"] and answer["text"] == tools.CHECK_STARTED
+    assert [each.name for each in repo.checks] == ["alpha"]
+    assert states.current(root, "alpha", status_of(root, "alpha")) == "discussing"
     monkeypatch.setattr(states, "adoption_request", lambda root, name, status: {"kind": "adopt", "investigation": name})
     assert not by_owner(engine, monkeypatch, root, "alpha", "adopt")["refused"]
     assert states.current(root, "alpha", status_of(root, "alpha")) == "adopting"
@@ -322,7 +294,7 @@ def test_the_texts_tell_of_four_states_and_the_owners_adopt_and_not_of_a_review(
         assert f"| `{state}` | {meaning} | {actor} | {end} |" in readme
     assert "| `discussed` |" not in readme and "`bare` (the investigation's" not in readme
     inv = (ROOT / "skills/inv/SKILL.md").read_text()
-    assert "`[adoption] `" in inv and "`[review] `" not in inv
+    assert "`[adoption] `" in inv
     skill = (ROOT / "skills/investigate/SKILL.md").read_text()
     assert "the owner's `/inv adopt` there is the one event that starts the adoption" in skill
     for gone in ("investigate.py report", "/inv auto", "`discussed` allowance", "`discussed`, `adopting`"):

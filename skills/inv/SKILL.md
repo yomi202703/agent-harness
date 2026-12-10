@@ -18,6 +18,6 @@ owner typed none. Do what it prints.
 Run it for no other message. Not when this text comes back after a compaction
 with no new line typed by the owner, and not for a text the harness types into
 your tab: such a text begins with a bracketed prefix (`[main session] `,
-`[adoption] `, `[link] `, `[row] `, `[lane] `, `[merge] `, `[send] `,
+`[adoption] `, `[review] `, `[link] `, `[row] `, `[lane] `, `[merge] `, `[send] `,
 `[investigation NAME] `) and so is no such line, even where it holds `/inv` or
 `$inv` elsewhere. Never pick a tool by yourself.

@@ -1,5 +1,5 @@
 """The owner's tools for an investigate agent (docs/specs/inv-toolkit.md,
-docs/specs/review-rethink.md items 2 and 3).
+docs/specs/review-rethink.md item 3, docs/specs/bare-discussed.md).
 
 The owner types `/inv TOOL` (`$inv TOOL` in Codex) in the agent's tab; the
 skill `inv` has the agent run `scripts/inv NAME tool WORDS`, which asks the
@@ -9,9 +9,12 @@ investigation's lock what the tool allows, and prints the tool's text. That
 WORDS are what the owner typed is stated by the skill and the role, and not
 checked: nothing here reads a conversation record or a prompt's text.
 
-`/inv discussed` prints the check of the Spec (`check_text`) and changes
-nothing. `/inv adopt` keeps nothing either: once the Supervisor has answered
-it, `investigate.py tool` starts the adoption or tells why it is held back.
+`/inv discussed` has the Supervisor start a bare check of the Spec, a fresh
+agent that has not seen the discussion (scripts/investigation_bare.py), and
+tells the agent that it has started, without waiting for it; its findings come
+back as a `[review] ` message. It is refused while one runs. `/inv adopt` keeps
+nothing: once the Supervisor has answered it, `investigate.py tool` starts the
+adoption or tells why it is held back.
 
 `status.json` records, under RECORD, the allowances not yet used (`split` with
 its NEW; `merge` with its OTHER; `send` with its TARGET) and whether `narrow`
@@ -35,7 +38,8 @@ UNTIL_ENDED = ("send", "split")
 # Taken for an investigation started before docs/specs/inv-toolkit.md too.
 UNRECORDED = ("discussed", "adopt")
 WHAT = {
-    "discussed": "the agent reads its whole Spec, checks it and tells you what it found; nothing changes",
+    "discussed": "a bare check of the Spec starts, by an agent that has not seen the discussion; its findings "
+                 "come back as a `[review] ` message",
     "adopt": "the adoption of the Spec starts, unless something holds it back, which the agent is told",
     "split NEW": "one part of this investigation is split off into investigation NEW",
     "merge OTHER": "investigation OTHER is merged into this one",
@@ -107,30 +111,6 @@ def do(name: str) -> str:
     return investigation_states.do(name)
 
 
-def check_text(name: str, spec: str) -> str:
-    """What the owner's `/inv discussed` prints to the agent: the check of the
-    Spec, the part "Investigation review" of the review's text and its
-    checklist cut, with a first and a last sentence added
-    (docs/specs/review-rethink.md item 2), with the question Current
-    (docs/specs/impl-gap.md). SPEC is the Spec's path."""
-    return (f"Before anything else, read the whole of your own Spec, {spec}, from its first line to its last, in as "
-            "many reads as that takes, not a search of it; the other Specs of the same system are the adopted Specs "
-            f"under docs/specs/ and the Specs of the investigations `{do(name)} links` names, of this repository or "
-            "another. List, search and read them.\n\n"
-            "Use the web to find what current official documentation and other outside sources say about the "
-            "tools, services and practices the Spec relies on.\n\n"
-            "A finding answers a question under Questions with yes. Nothing else is a finding: a gap, an ambiguity or "
-            "a disagreement within the current Spec is not one.\n\n"
-            "Questions\n\n"
-            "- Conflict: Does the work, built as written, break something of substance that the work of an adopted "
-            "Spec does, which the current Spec does not set out to change?\n"
-            "- Current: Does what the Spec says or takes as given about the implementation differ from the "
-            "implementation as it stands now?\n"
-            "- Outside: Does current official documentation or another outside source show a concern about, or an "
-            "improvement to, what the Spec relies on or sets out?\n\n"
-            "Tell the owner what you found, also when you found nothing, and stop.")
-
-
 def listing() -> str:
     width = max(len(tool) for tool in WHAT)
     return "The tools the owner types as `/inv TOOL` (`$inv TOOL` in Codex):\n" + "".join(
@@ -148,10 +128,17 @@ def narrow_text(name: str) -> str:
             f"directory, _dev/explore/{name}/, and its path is given relative to the top of the main checkout.")
 
 
-def tool_text(name: str, tool: str, value: str | None, status: dict | None = None) -> str:
+# What the owner's `/inv discussed` prints to the agent once the check has started.
+CHECK_STARTED = ("The owner's `/inv discussed` started a bare check of the Spec as it stands, by a fresh agent that has "
+                 "not seen your discussion. What it finds comes to you as a message that begins with `[review] `: show "
+                 "it to the owner, and change the Spec only on the owner's word. Do not wait for it. A change to the "
+                 "Spec while it runs stops it.")
+
+
+def tool_text(name: str, tool: str, value: str | None) -> str:
     command = do(name)
     if tool == "discussed":
-        return check_text(name, spec_shown(name, status or {}))
+        return CHECK_STARTED
     if tool == "adopt":
         return "The owner's `/inv adopt` starts the adoption of the Spec."
     if tool == "split":
@@ -174,15 +161,6 @@ def tool_text(name: str, tool: str, value: str | None, status: dict | None = Non
                 f"said and send it with `{command} send --to {value} --text TEXT`; it arrives prefixed "
                 f"`[investigation {name}] `.")
     return narrow_text(name)
-
-
-def spec_shown(name: str, status: dict) -> str:
-    """The path of the investigation's Spec as it stands, as the agent reads it:
-    its draft, or for one started before drafts, the Spec in its worktree."""
-    if status.get("draft"):
-        return status["draft"]
-    worktree = status.get("worktree")
-    return f"{worktree}/docs/specs/{name}.md" if worktree else f"docs/specs/{name}.md"
 
 
 def answered(text: str, refused: bool = False, **fields) -> dict:
@@ -288,15 +266,22 @@ def answer(root: Path, name: str, words: list[str], caller: str | None, accepts,
                 raise Refused(f"`/inv {tool}` takes no words after it")
         except I.Refused as error:
             return answered(f"Refused: {error}.", True)
-        if tool in UNRECORDED:
-            # Neither changes anything here (docs/specs/review-rethink.md items 2 and 3).
-            return answered(tool_text(name, tool, value, status), **({"adopt": True} if tool == "adopt" else {}))
+        if tool == "discussed":
+            import investigation_bare
+            try:
+                investigation_bare.start(root, name, directory, status)
+            except (I.Refused, OSError) as error:
+                return answered(f"Refused: {error}.", True)
+            return answered(tool_text(name, tool, value))
+        if tool == "adopt":
+            # Nothing is changed here (docs/specs/review-rethink.md item 3).
+            return answered(tool_text(name, tool, value), adopt=True)
         if tool == "narrow":
             status[RECORD]["narrow"] = True
         else:
             add(status, tool, value)
         I.write_json(directory / "status.json", status)
-        return answered(tool_text(name, tool, value, status))
+        return answered(tool_text(name, tool, value))
 
 
 # ---------------------------------------------------------------- the gates

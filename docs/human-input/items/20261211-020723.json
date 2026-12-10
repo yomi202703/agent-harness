@@ -1,0 +1,28 @@
+{
+  "id": "2889cf129be93423a07d",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-4598f0b0c27b43e991034ce5e64eb118"
+  ],
+  "lane": "4598f0b0-1",
+  "decision": "gh api repos/yomi202703/agent-harness/pulls -f title=bare-discussed (4598f0b0-1) -f head=lane/4598f0b0-1 -f base=main -f body=## What\n\nRow `t-ah-4598f0b0c27b43e991034ce5e64eb118`; Spec `docs/specs/bare-discussed.md`.\n\n## Check\n\nRound verdict: ok.\nAcceptance at `fc8c0874c4e5806e0be3da785d1bd78bccb05886`: {\"command\": \"~/.cache/agent-harness/venv/507f9817a21a269d/bin/python ~/harness/agent-harness/scripts/todo_v3.py acceptance --row t-ah-4598f0b0c27b43e991034ce5e64eb118\", \"commit\": \"fc8c0874c4e5806e0be3da785d1bd78bccb05886\", \"passed\": true, \"exit\": 0, \"output\": \"~/harness/agent-harness/_dev/farm/rounds/4598f0b0-1/round-1/acceptance.txt\", \"failed\": []}\n\n## Left out\n\nThe round's record holds no finding left unfixed.: unexpected end of JSON input\nThe lane is stopped until this item is answered; the answer starts its next round in the same round directory, and that round's workers are told this stop and the answer.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id 2889cf129be93423a07d --text W`.",
+  "evidence": {
+    "exit_code": 2,
+    "stop_state": null,
+    "refusal": {
+      "id": "herdr-ops:round",
+      "error": {
+        "code": "landing_input",
+        "message": "gh api repos/yomi202703/agent-harness/pulls -f title=bare-discussed (4598f0b0-1) -f head=lane/4598f0b0-1 -f base=main -f body=## What\n\nRow `t-ah-4598f0b0c27b43e991034ce5e64eb118`; Spec `docs/specs/bare-discussed.md`.\n\n## Check\n\nRound verdict: ok.\nAcceptance at `fc8c0874c4e5806e0be3da785d1bd78bccb05886`: {\"command\": \"~/.cache/agent-harness/venv/507f9817a21a269d/bin/python ~/harness/agent-harness/scripts/todo_v3.py acceptance --row t-ah-4598f0b0c27b43e991034ce5e64eb118\", \"commit\": \"fc8c0874c4e5806e0be3da785d1bd78bccb05886\", \"passed\": true, \"exit\": 0, \"output\": \"~/harness/agent-harness/_dev/farm/rounds/4598f0b0-1/round-1/acceptance.txt\", \"failed\": []}\n\n## Left out\n\nThe round's record holds no finding left unfixed.: unexpected end of JSON input",
+        "stop_state": "died"
+      }
+    },
+    "resume": null,
+    "starts_round": true
+  },
+  "created_at": "2026-12-11T02:07:23.626025+09:00",
+  "origin_writer": true,
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude"
+}

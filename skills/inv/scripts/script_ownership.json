@@ -1,7 +1,7 @@
 {
   "skill": "inv",
   "status": "reviewed-clear",
-  "reviewed_sha256": "a16edd71d59610b0d7a6484f18dd93aed6be1869f7474442742c6b52793b1787",
+  "reviewed_sha256": "2a9de214a53280e3b40f45e0ba1594b5c02035a3e70d42a571f74be328f23786",
   "caller_choices": [],
   "remaining_rules": []
 }

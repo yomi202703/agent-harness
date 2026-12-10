@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261210-154116",
+  "relation": true,
   "question": "Does the check that the owner's `/inv discussed` prints to an investigate agent ask whether the Spec differs from the implementation as it stands now?",
   "choice": "Yes. Under Questions the check holds Conflict, Current and Outside in that order, Current reading \"Does what the Spec says or takes as given about the implementation differ from the implementation as it stands now?\". It asks only about what the Spec under check says or takes as given; a gap between an adopted Spec and main that the Spec under check does not rest on is not a finding. The agent that makes the check is the investigate agent itself, which reads the repository.",
   "rejected": [
