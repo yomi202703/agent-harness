@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-8723c202253ec5f3f6c687f1e19134cb",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Let every /inv command work across the repositories investigate serves, not only within the investigated one. Today spin-off (/inv split NEW) can only start NEW in the same repository: it came from docs/specs/spec-link.md (2026-12-04) when links were within one repository, and docs/specs/precondition-gate.md later added link --repository without widening spin-off; no decision rejects a split into another repository. The owner, 2026-12-10, on an agent's reply that /inv split makes a new investigation only in agent-harness: 「なんでinvはagentharnessrepo限定なんだ？」, then 「ideaにして。　てかinvestigateができるrepoは、どこでも全てのinvを可能にしたい。」",
+  "summary_date": "2026-12-10"
+}
