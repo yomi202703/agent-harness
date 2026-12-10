@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-64b492b391b51da9e881332876b17d06",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Owner (2026-12-11): wants to think about text snapshot testing and ARIA snapshots (comparing a page's accessibility tree as text) as kinds of verification. Owner's words: 「Text Snapshot Testing、ARIA Snapshotについても考えたい」.",
+  "summary_date": "2026-12-11"
+}
