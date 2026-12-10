@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """A repository's shape, for the rules one git command decides.
 
-The always-loaded layer draws a repository's shape as a tree with an annotation
-on each line. Most of those annotations are prose a reader applies. Some are
+A repository's shape is drawn here, by `REQUIRED` below, and nowhere else; the
+always-loaded layer drew it until 2026-12-10 as a tree with an annotation on
+each line. Most of those annotations are prose a reader applies. Some are
 not: they name a file that is there or is not, a path that is ignored or is
 not, a change that is staged or is not. A five-seat panel inventoried n=143
 governance rules on 2026-10-01 and found n=21 that one command decides and no
@@ -30,7 +31,7 @@ working tree still has it is reported, and
 holds to the same names under `_dev/archive/plan/`, so a citation of
 `_dev/plan/X` is read at `_dev/archive/plan/X` (docs/specs/plan-retire.md).
 
-Every entry the shape tree draws is required on disk, empty if there is
+Every entry `REQUIRED` below names is required on disk, empty if there is
 nothing to put in it, gitignored entries included (d-ah-20261014-121625). That
 replaced "measured to hold everywhere" for presence: measured trees described
 what repositories happened to be, not the minimum they should be, and left
@@ -54,7 +55,7 @@ repository (docs/specs/team-repo.md).
 
 What an exchange with people leaves in a repository is kept by the day of the
 exchange (docs/specs/received-by-date.md item 4), in every repository. These
-entries are required, each of the kind the shape tree draws: `data/`,
+entries are required, each of the kind `REQUIRED` gives it: `data/`,
 `data/README.md` (a file), `data/received/`, `data/processed/` and `outputs/`;
 a linked worktree may lack one that git ignores. In a main checkout, not in a
 linked worktree: each entry of `data/` other than `README.md`, `received/` and
@@ -109,7 +110,7 @@ TEAM = "TEAM.md"
 # The one table TEAM.md holds starts with this header row (docs/specs/team-repo.md).
 TEAM_HEADER = "| name | role |"
 TEAM_DELIMITER = re.compile(r"\|\s*:?-+:?\s*\|\s*:?-+:?\s*\|")
-# Every entry the shape tree in harness/global/CLAUDE.md draws, in its order,
+# Every entry a repository holds, in its order,
 # except README.md, which the orientation rule below answers, and the source
 # directory, which keeps its existing name (d-ah-20261014-121625). A trailing
 # slash is a directory; anything else is a file. CLAUDE.md is drawn beside
