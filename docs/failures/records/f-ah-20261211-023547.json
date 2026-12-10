@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261211-023547",
+  "premise": "A kept test that starts a Supervisor of its own (`supervisor.py --state-dir TMP serve`) stops it, and every process it started, before it ends, so a test run in a lane's worktree leaves no process behind that holds the worktree.",
+  "source": "tests/test_agent_host_supervisor.py `test_a_codex_whose_schema_differs_from_the_kept_copy_starts_no_agent_is_raised_and_leaves_a_running_one` (line 277).",
+  "broke": "On 2026-12-11 the landing of lane cd1fc37b-1 (tool-approval) ended with exit 6: row_material.py kept ~/harness/investigate-tool-approval \"open by a running process (pid 62489)\". Pid 62489 was `~/harness/investigate-tool-approval/harness/supervisor/supervisor.py --state-dir .../pytest-7531/test_a_codex_whose_schema_diff0/state serve --config .../config.json`, parent pid 1, running for 2 h 11 min with its cwd in that worktree and two children (pids 62503 and 62552) of the same worktree's supervisor and agent_host, left by a pytest run of the lane.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-11; actor=main-session; model=claude-opus-5-5; basis=supervisor.py show of request ~/harness/agent-harness#827ca529fe58aac99899, ps and lsof of pid 62489; observed=2026-12-11; git=6b7b82240"
+}
