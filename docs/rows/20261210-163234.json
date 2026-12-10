@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-4ce6446271a1c51a4d7cd75f8bb90576",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/no-comments.md: Make a checker that refuses comments written from now on in every repository listed in _dev/farm/repositories (owner, 2026-12-10: 「すくりぷと作成をfollowupにして」, after 「流石に全repo適用かなぁ。だってもっとも大きなfailureは業務案件とかで出ているから」 and 「書く必要はない、禁止だけでいいと思う」). Settled in investigation no-comments: what is refused is a # comment other than the line-1 shebang, a docstring of a module, class or function, and an argparse description, epilog or help, in Python and shell files; no rule text is added to the global layer, the checker alone enforces it; the agent of no-comments recommended judging only what a change adds (a comment or docstring the file did not hold before the change), so the checker can run in every repository before each one's comments are removed.",
+  "summary_date": "2026-12-10"
+}
