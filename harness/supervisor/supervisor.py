@@ -747,6 +747,78 @@ class Supervisor:
             result['token_refused'] = refused
         return result
 
+    def register_hosted(self, key, runtime, native, process, *, agent_id, repository, name=None, queues_input=False):
+        """A session of an agent the host runs, registered by the Supervisor itself when the vendor names it,
+        bound to the vendor's process (docs/specs/leave-herdr.md item 8)."""
+        prior = self.s['sessions'].get(key, {})
+        changed = (prior.get('pid'), prior.get('start')) != (process['pid'], process['start'])
+        if changed and prior:
+            self.rebind_deliveries(key)
+        current = dict(prior, key=key, runtime=runtime, native=native, pid=process['pid'], start=process['start'],
+                       identity='confirmed', binding=prior.get('binding', 0) + int(changed or not prior),
+                       liveness='open', response='unknown', hosted=agent_id, queues_input=bool(queues_input),
+                       repository=repository, registered_at=self.clock(), observed_at=self.clock(), source='host')
+        current.pop('ended_instance', None)
+        current.pop('known_response', None)
+        current.pop('pane', None)
+        current.pop('cannot_wake', None)
+        if name:
+            current['name'] = name
+        self.s['sessions'][key] = current
+        self.trigger(key, 'binding:' + str(current['binding']))
+        self.end_other_bindings(key, process)
+        self.enroll(repository)
+        self.registry.save()
+
+    def observe_hosted(self, key, response):
+        """What the agent's own record says it is doing, where herdr says it of a session in a pane."""
+        session = self.s['sessions'][key]
+        if session.get('ended_instance'):
+            return
+        previous = session.get('known_response')
+        if (session.get('liveness'), session.get('response')) == ('open', response):
+            return
+        session.update(liveness='open', response=response, known_response=response, observed_at=self.clock())
+        if response == 'waiting' and previous in {'working', 'blocked'}:
+            session['response_epoch'] = session.get('response_epoch', 0) + 1
+            self.trigger(key, 'waiting:' + str(session['response_epoch']))
+        self.registry.save()
+
+    def close_hosted(self, key):
+        if self.s['sessions'][key].get('liveness') != 'closed':
+            self.close_session(key)
+            self.registry.save()
+
+    def hosted_taken(self, key, identity):
+        """The record shows an input taken: for the notice sent with it, that is the hand-off, and the time to
+        `show` counts from here (docs/specs/leave-herdr.md item 8)."""
+        for attempt in self.s['attempts'].values():
+            if (attempt['session'] == key and attempt.get('input_uuid') and identity.endswith(attempt['input_uuid'])
+                    and not attempt['working'] and attempt['phase'] in {'dispatching', 'submitted', 'timed_out'}):
+                attempt.update(working=True, taken_at=self.clock())
+                if attempt['phase'] == 'timed_out':
+                    attempt['phase'] = 'submitted'
+                self.route_healthy(key)
+                self.registry.save()
+
+    def hosted_turn_ended(self, key):
+        """The turn that took a notice ends at the vendor's `result` or `turn/completed`."""
+        for attempt in self.s['attempts'].values():
+            if (attempt['session'] == key and attempt.get('input_uuid') and attempt.get('working')
+                    and attempt['phase'] in {'dispatching', 'submitted'}):
+                if attempt['phase'] == 'submitted':
+                    attempt.update(phase='ended', ended_at=self.clock())
+                else:
+                    attempt['turn_ended_at'] = self.clock()
+                self.registry.save()
+
+    @staticmethod
+    def takes_now(session):
+        """Whether a notice can go to the session as it is: it waits, or its vendor holds a message until the
+        running turn ends."""
+        response = session.get('response')
+        return response == 'waiting' or bool(session.get('queues_input')) and response == 'working'
+
     def end_other_bindings(self, key, process):
         """A runtime process holds one session at a time: when it registers a
         new session id (Claude Code /clear or /resume), every other key bound to
@@ -1143,7 +1215,7 @@ class Supervisor:
             event_key = json.dumps([key, backup_event])
             if event_key in self.s['events']:
                 return None
-        if not backup_event and session.get('response') != 'waiting':
+        if not backup_event and not self.takes_now(session):
             return None
         choices = [d for d in self.s['deliveries'].values() if d['session'] == key and not d['confirmed']
             and not self.s['notices'][d['notice']]['resolved'] and d['state'] not in {'not_acted', 'closed_origin', 'resolved'}]
@@ -1233,7 +1305,7 @@ class Supervisor:
         if session.get('binding') != attempt['binding'] or session.get('liveness') == 'closed':
             self.result(attempt_id, {'result': 'nothing_sent', 'reason': 'binding changed before dispatch'})
             return False
-        if session.get('liveness') != 'open' or not attempt['backup'] and session.get('response') != 'waiting':
+        if session.get('liveness') != 'open' or not attempt['backup'] and not self.takes_now(session):
             # A normal wait, not a broken route (item 10). nothing_sent ends
             # the hand-off and frees the slot; only an item 10 trigger, such
             # as a return to waiting after a response or blocked, tries the
@@ -1377,8 +1449,12 @@ class Supervisor:
         for attempt in self.s['attempts'].values():
             if (attempt['phase'] == 'submitted' and not attempt['working'] and not attempt['backup']
                     and not self.s['deliveries'][attempt['delivery']]['confirmed']):
-                if watched:
-                    attempt['watched'] += elapsed
+                # A hosted session that is in a turn holds the message in its own queue: that time is no
+                # wake that failed.
+                session = self.s['sessions'].get(attempt['session']) or {}
+                held = attempt['route'] == 'host' and session.get('response') != 'waiting'
+                if watched or attempt['route'] == 'host':
+                    attempt['watched'] += 0 if held else elapsed
                 if attempt['watched'] >= self.settings['wake_seconds']:
                     attempt['phase'] = 'timed_out'
             elif attempt['phase'] == 'wake_fault' and watched:
@@ -1486,6 +1562,27 @@ class Supervisor:
         return investigation_tools.answer(Path(message['repository']), message['investigation'], words, caller,
                                           self.holds_session, why)
 
+    def backup_for(self, s, repository, event, fresh=False):
+        """The next notice for the session S as the backup path hands it: {attempt, text}, or {} when there is
+        none. The session is the caller `human_input_stale.py` runs in, or a hosted one."""
+        repository = queue_home(repository) or str(Path(repository).resolve())
+        self.read_queue(repository)
+        for notice in self.s['notices'].values():
+            if (notice['repository'] == repository and notice['legacy'] and notice['record'].get('status') == 'pending'
+                    and notice['record'].get('type') in {'ESCALATION', 'LANDED'}):
+                self.delivery(notice, s['key'])
+        # identify just matched the caller to this binding's live runtime pid
+        # and start time, so the instance is open even while herdr is
+        # unreadable or not yet fetched after a restart (items 4, 10, 11).
+        if s.get('liveness') == 'unknown':
+            s['liveness'] = 'open'
+        # The backup answered this input, so it is usable again (items 5, 13).
+        self.fault('backup', 'unavailable')
+        attempt = self.reserve(s['key'], backup_event=event, fresh=fresh)
+        if attempt and self.dispatching(attempt['id']):
+            return dict(attempt=attempt['id'], text=attempt['text'])
+        return {}
+
     def handle(self, message, pid=None):
         op = message.get('op')
         if op == 'whoami':
@@ -1530,23 +1627,8 @@ class Supervisor:
                 # An unidentified caller is answered, not refused: a refusal
                 # is left to a backup that cannot be used (items 11 and 13).
                 return dict(unidentified=str(error))
-            repository = queue_home(message['repository']) or str(Path(message['repository']).resolve())
-            self.read_queue(repository)
-            for notice in self.s['notices'].values():
-                if (notice['repository'] == repository and notice['legacy'] and notice['record'].get('status') == 'pending'
-                        and notice['record'].get('type') in {'ESCALATION', 'LANDED'}):
-                    self.delivery(notice, s['key'])
-            # identify just matched the caller to this binding's live runtime pid
-            # and start time, so the instance is open even while herdr is
-            # unreadable or not yet fetched after a restart (items 4, 10, 11).
-            if s.get('liveness') == 'unknown':
-                s['liveness'] = 'open'
-            # The backup answered this input, so it is usable again (items 5, 13).
-            self.fault('backup', 'unavailable')
-            attempt = self.reserve(s['key'], backup_event=event or message['input_id'],
-                                   fresh=bool(message.get('fresh')))
-            if attempt and self.dispatching(attempt['id']):
-                result = dict(attempt=attempt['id'], text=attempt['text'])
+            result = self.backup_for(s, message['repository'], event or message['input_id'],
+                                     bool(message.get('fresh')))
         elif op == 'printed':
             attempt = self.s['attempts'][message['attempt']]
             if self.identify(pid)['key'] != attempt['session']:
@@ -1859,6 +1941,8 @@ class Resident:
         self.lists_ready = asyncio.Event()
         # The agents started through hosts (harness/agent_host, docs/specs/agent-host.md).
         self.agents = None
+        self.hosted = None
+        self.page = None
 
     @property
     def lists(self):
@@ -2024,7 +2108,10 @@ class Resident:
     async def send_one(self, session, work, text):
         """Whether the notice was sent."""
         try:
-            await asyncio.to_thread(send_notice, self.engine.directory, session, work, text)
+            if session.get('hosted') and self.hosted is not None:
+                await self.hosted.send_once(session['hosted'], text)
+            else:
+                await asyncio.to_thread(send_notice, self.engine.directory, session, work, text)
         except Exception as exc:
             self.serve_error(f'notice to {session["key"]} failed: {type(exc).__name__}: {exc}')
             return False
@@ -2342,6 +2429,10 @@ class Resident:
             os.chmod(temporary, 0o600)
             os.replace(temporary, path)
             return dict(result='submitted', accepted=True)
+        if attempt['route'] == 'host':
+            if self.hosted is None:
+                return dict(result='nothing_sent', reason='this Supervisor runs no agent hosts')
+            return await self.hosted.wake(attempt)
         if attempt['route'] not in {'herdr', 'codex'}:
             return dict(result='nothing_sent', reason='unsupported runtime or target')
         module = load_module('wake_' + attempt['route'], ROOT / f'harness/supervisor/wake_{attempt["route"]}.py')
@@ -2470,7 +2561,7 @@ class Resident:
                         e.enroll(facts['cwd'])
                     e.observe(key, dict(facts, binding=session['binding']))
             for key, session in e.s['sessions'].items():
-                if key not in seen:
+                if key not in seen and not session.get('hosted'):
                     e.observe(key, dict(binding=session.get('binding'), reason='agent_not_found or unobservable'))
             e.attach_workers()
             for key, session in e.s['sessions'].items():
@@ -2492,7 +2583,8 @@ class Resident:
             read = observations
         except (OSError, ValueError, subprocess.SubprocessError, asyncio.TimeoutError) as error:
             for session in e.s['sessions'].values():
-                session.update(liveness='unknown', response='unknown')
+                if not session.get('hosted'):
+                    session.update(liveness='unknown', response='unknown')
             e.fault('herdr', 'watch', str(error))
             e.watching = False
         finally:
@@ -2623,23 +2715,27 @@ class Resident:
                 await self.lists_ready.wait()
             began = time.perf_counter()
             try:
-                # The caller waits for this reply, so its chain is in the table.
-                await self.hold_table()
-                try:
-                    if str(message.get('op', '')).startswith('agent_'):
-                        # Only `serve` writes a host's FIFO: every other caller hands its input over here.
-                        if self.agents is None:
-                            raise ValueError('this Supervisor runs no agent hosts')
-                        result = await self.agents.handle(message)
-                    else:
+                if str(message.get('op', '')).startswith('agent_'):
+                    # Only `serve` writes a host's FIFO: every other caller hands its input over here. An agent's
+                    # start takes seconds, so no process table is held for it.
+                    if self.hosted is None:
+                        raise ValueError('this Supervisor runs no agent hosts')
+                    result = await self.hosted.handle(message)
+                elif str(message.get('op', '')).startswith('page_'):
+                    result = await self.page_request(message)
+                else:
+                    # The caller waits for this reply, so its chain is in the table.
+                    await self.hold_table()
+                    try:
                         with self.stalls.part('handle'):
                             result = self.engine.handle(message, pid)
-                finally:
-                    self.release_table()
+                    finally:
+                        self.release_table()
             finally:
                 handled = time.perf_counter() - began
             response = dict(ok=True, **result)
-            if message.get('op') not in {'audit', 'identity', 'whoami', 'model_lists', 'inv_tool'}:
+            if message.get('op') not in {'audit', 'identity', 'whoami', 'model_lists', 'inv_tool', 'agent_list',
+                                         'agent_events', 'agent_info', 'page_view'}:
                 self.mark('request', message.get('op'))
         except (OSError, ValueError, KeyError, TypeError, RuntimeError, asyncio.TimeoutError,
                 subprocess.SubprocessError) as error:
@@ -2744,6 +2840,27 @@ class Resident:
         paths += [e.directory / 'inbox' / 'event.json']
         self.files.watch(paths if self.config.get('file_notifications', True) else [])
 
+    def start_page(self):
+        """The chat page's own process (docs/specs/leave-herdr.md item 2): started when `serve` runs without
+        --config, and otherwise only when the config names a page of its own."""
+        from harness.supervisor import page_process
+        try:
+            self.page = page_process.PageProcess.of(self.config, self.engine.directory,
+                                                    None if self.config else main_root(ROOT))
+        except ValueError as error:
+            self.serve_error(f'page: {error}')
+
+    async def page_request(self, message):
+        """`page_url`, a URL with a one-use code that opens the page; `page_view`, what the page lists."""
+        if message['op'] == 'page_url':
+            if self.page is None:
+                raise ValueError('this Supervisor serves no page')
+            return dict(url=await asyncio.to_thread(self.page.url))
+        if message['op'] == 'page_view':
+            from harness.supervisor import page_view
+            return page_view.view(self)
+        raise ValueError('unsupported operation')
+
     def start_agents(self, loop):
         """The agents the hosts hold, taken back after this start (docs/specs/agent-host.md item 7). Like a
         scheduled job, they run by default when `serve` runs without --config, and otherwise only when the
@@ -2757,7 +2874,9 @@ class Resident:
         self.agents = agent_service.AgentService(
             root, agent_service.default_factories(settings), settings_path=ROOT / 'harness/config/settings.toml',
             grace=settings.get('grace'), loop=loop)
-        self.spawn('agents', self.agents.recover())
+        from harness.supervisor.hosted import Hosted
+        self.hosted = Hosted(self, self.agents)
+        self.spawn('agents', self.hosted.recover())
 
     async def run(self):
         """The main pass task, timed hold by hold (supervisor-stall item 3)."""
@@ -2785,6 +2904,7 @@ class Resident:
         loop = asyncio.get_running_loop()
         self.files = FileNotifications(lambda: loop.call_soon_threadsafe(self.notified))
         self.start_agents(loop)
+        self.start_page()
         try:
             self.start_lock_watch()
             self.begin_pass('start')
@@ -2843,6 +2963,12 @@ class Resident:
                     with part('fetch'):
                         await self.fetch()
                     self.last_herdr = now
+                if self.hosted is not None:
+                    with part('hosted'):
+                        self.hosted.sync()
+                if self.page is not None:
+                    with part('page'):
+                        self.page.keep(now)
                 with part('tick'):
                     e.tick(e.watching and not gap)
                 with part('schedule_monitor'):
@@ -2895,7 +3021,10 @@ def wake_kind(session):
 
     Every Claude Code session in herdr that is not a worker takes the waiter
     route, whether or not herdr names an agent in its pane: a session in a
-    herdr pane counts as in herdr (docs/specs/escalation.md item 8)."""
+    herdr pane counts as in herdr (docs/specs/escalation.md item 8). A
+    session of an agent the host runs takes its host (leave-herdr item 8)."""
+    if session.get('hosted'):
+        return 'host'
     if session.get('worker'):
         return {'claude': 'herdr', 'codex': 'codex'}.get(session['runtime'], 'unsupported')
     in_herdr = session.get('agent') or session.get('pane')
@@ -3120,6 +3249,7 @@ def main(argv=None):
     commands.add_parser('whoami')
     show = commands.add_parser('show')
     show.add_argument('key')
+    commands.add_parser('page', help='print a URL, good for one use, that opens the chat page')
     from harness.agent_host import cli as agent_cli
     agent_cli.add_parser(commands)
     args = parser.parse_args(argv)
@@ -3145,6 +3275,13 @@ def main(argv=None):
     if args.op == 'audit':
         print(json.dumps(audit(directory), indent=2))
         return 0
+    if args.op == 'page':
+        try:
+            print(rpc({'op': 'page_url'}, directory, timeout=20)['url'])
+            return 0
+        except (OSError, ValueError) as error:
+            print(f'Supervisor: {error}', file=sys.stderr)
+            return 1
     if args.op in {'whoami', 'show'}:
         message = {'op': args.op}
         if args.op == 'show':

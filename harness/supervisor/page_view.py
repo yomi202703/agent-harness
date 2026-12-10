@@ -1,0 +1,222 @@
+"""What the chat page lists, as the Supervisor holds it (docs/specs/leave-herdr.md item 5).
+
+By repository: each investigation with its investigate agent, each open lane
+with the writer and reviewer of each round and its round, stage and reason for
+stopping, and the main sessions; beside them the notices for the owner. An
+agent the host keeps has an `id`, and the page shows its conversation; one that
+runs in herdr is listed with its state and has none.
+
+An agent's `state` is one of `working`, `waiting` (free for input), `asking`
+(a request waits for the owner), `limit` (stopped at a usage limit), `ended`
+and `unknown`.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[2]
+MARKER = '.agent-harness.json'
+NOTICES_KEPT = 100
+
+
+def read_json(path, default=None):
+    try:
+        return json.loads(Path(path).read_text())
+    except (OSError, ValueError):
+        return default
+
+
+def agent_state(runtime):
+    if runtime.status in ('closed', 'ended'):
+        return 'ended'
+    if runtime.status != 'attached':
+        return 'unknown'
+    if runtime.state['requests']:
+        return 'asking'
+    if runtime.state['turn_open']:
+        return 'working'
+    return 'limit' if runtime.state.get('limit') else 'waiting'
+
+
+def session_state(session):
+    """The state of a session in a herdr pane, from the registry."""
+    if not session:
+        return 'unknown'
+    if session.get('liveness') == 'closed':
+        return 'ended'
+    return {'working': 'working', 'waiting': 'waiting', 'blocked': 'asking'}.get(session.get('response'), 'unknown')
+
+
+def hosted_row(runtime):
+    start = runtime.agent.start
+    harness = start.get('harness') or {}
+    return dict(id=runtime.agent.id, name=harness.get('name') or runtime.state.get('title') or runtime.agent.id,
+                role=harness.get('role') or start.get('role'), vendor=start.get('vendor'), state=agent_state(runtime),
+                status=runtime.status, created=start.get('created'), lane=harness.get('lane'),
+                round=harness.get('round'), investigation=harness.get('investigation'),
+                repository=harness.get('repository') or start.get('cwd'), title=runtime.state.get('title'))
+
+
+def repositories(resident, hosted):
+    found = set(resident.engine.s.get('queues', {}))
+    found.update(str(Path(each).resolve()) for each in resident.config.get('queues', []))
+    found.update(row['repository'] for row in hosted if row['repository'])
+    if not resident.config:
+        try:
+            sys.path.append(str(ROOT / 'harness/farm'))
+            import home
+            from harness.supervisor.supervisor import main_root
+            checkout = main_root(ROOT)
+            found.add(str(checkout))
+            found.update(str(each) for each in home.listed(checkout))
+        except Exception:
+            pass
+    return sorted((path for path in found if Path(path).is_dir()), key=lambda p: (Path(p).name, p))
+
+
+def investigations(engine, root, hosted):
+    rows = []
+    for path in sorted(Path(root).glob('_dev/explore/*/status.json')):
+        status = read_json(path, {})
+        name = path.parent.name
+        if not isinstance(status, dict) or status.get('agent_state') in (None, 'ended'):
+            continue
+        herdr = status.get('herdr') or {}
+        agent = next((a for a in hosted if a['id'] == herdr.get('host_agent')), None)
+        if agent is None:
+            session = None
+            ledger = read_json(herdr.get('ledger'), {}) if herdr.get('ledger') else {}
+            for entry in ledger.get('created', []):
+                value = (entry.get('agent_session') or {}).get('value')
+                if entry.get('attempt_id') == herdr.get('attempt_id') and value:
+                    session = engine.s['sessions'].get(f"{entry['agent_session'].get('agent')}:{value}")
+            agent = dict(id=None, name=name, role='investigate', vendor=status.get('provider'),
+                         state='ended' if herdr.get('host_agent') else session_state(session),
+                         where='ended' if herdr.get('host_agent') else 'herdr')
+        rows.append(dict(name=name, state=status.get('agent_state'), agent=dict(agent, name=name)))
+    return rows
+
+
+def round_record(root, lane):
+    """The newest round record of a lane, a continued round directory's among them."""
+    found = []
+    rounds = Path(root) / '_dev/farm/rounds'
+    for directory in [rounds / lane, *sorted(rounds.glob(f'{lane}-c*'))]:
+        for path in directory.glob('round-*.json'):
+            try:
+                found.append((path.stat().st_mtime, path))
+            except OSError:
+                pass
+    return read_json(max(found)[1], {}) if found else {}
+
+
+def stop_reason(engine, root, lane, record):
+    """Why the lane is stopped: the pending item the Supervisor holds for it, else what its round recorded."""
+    items = [n for n in engine.s['notices'].values()
+             if n.get('repository') == root and n['record'].get('lane') == lane and not n.get('resolved')
+             and n['record'].get('type') == 'ESCALATION' and n['record'].get('status', 'pending') == 'pending']
+    if items:
+        newest = max(items, key=lambda n: n.get('detected', 0))
+        return newest['record'].get('decision') or newest['record'].get('request')
+    if record.get('stop_state'):
+        question = record.get('question') or {}
+        error = record.get('error') or {}
+        return question.get('line') or ': '.join(str(x) for x in (error.get('code'), error.get('message')) if x) \
+            or record['stop_state']
+    return None
+
+
+def lanes(engine, root, hosted):
+    try:
+        sys.path.append(str(ROOT / 'scripts'))
+        import records
+        opened = [each for each in records.lanes(Path(root)) if not each.get('closed_at') and each.get('lane')]
+    except Exception:
+        opened = []
+    workers = [w for w in engine.s['work'].values() if w.get('kind') == 'worker']
+    named = {each['lane']: each for each in opened}
+    for agent in hosted:
+        if agent['repository'] == root and agent['lane']:
+            named.setdefault(agent['lane'], dict(lane=agent['lane']))
+    rows = []
+    for lane, opened_record in sorted(named.items()):
+        record = round_record(root, lane)
+        agents = [a for a in hosted if a['repository'] == root and a['lane'] == lane]
+        for worker in workers:
+            if worker.get('lane') != lane or not worker.get('session'):
+                continue
+            session = engine.s['sessions'].get(worker['session'])
+            if session and session.get('hosted'):
+                continue
+            agents.append(dict(id=None, name=worker.get('name') or worker.get('role'), role=worker.get('role'),
+                               round=worker.get('loop_round') or worker.get('round'), where='herdr',
+                               vendor=(session or {}).get('runtime'), state=session_state(session)))
+        rows.append(dict(lane=lane, row=opened_record.get('row'), round=record.get('round'), stage=record.get('stage'),
+                         stop_state=record.get('stop_state'), reason=stop_reason(engine, root, lane, record),
+                         agents=sorted(agents, key=lambda a: (str(a.get('round')), str(a.get('role'))))))
+    return rows
+
+
+def notices(resident, hosted):
+    """The notices for the owner: the Supervisor's pending items whose recipient is the owner, and what the
+    agent hosts raised with the owner. Each names the agent it points to when one can be told."""
+    engine = resident.engine
+
+    def pointed(repository, lane=None, session=None):
+        held = (engine.s['sessions'].get(session) or {}).get('hosted') if session else None
+        if held:
+            return held
+        alive = [a for a in hosted if a['repository'] == repository and a['state'] != 'ended']
+        for wanted in ([a for a in alive if lane and a['lane'] == lane],
+                       [a for a in alive if a['role'] == 'main']):
+            if wanted:
+                return max(wanted, key=lambda a: a.get('created') or 0)['id']
+        return None
+
+    found = []
+    for notice in engine.s['notices'].values():
+        record = notice['record']
+        if notice.get('resolved') or record.get('status', 'pending') != 'pending' \
+                or record.get('recipient', 'owner') != 'owner':
+            continue
+        found.append(dict(id=notice['key'], at=notice.get('detected'), repository=notice.get('repository'),
+                          kind=record.get('type'), lane=record.get('lane'),
+                          text=record.get('decision') or record.get('request') or record.get('type'),
+                          agent=pointed(notice.get('repository'), record.get('lane'), notice.get('origin'))))
+    if resident.agents is not None:
+        try:
+            raised = (resident.agents.root / 'owner-notices.jsonl').read_text().splitlines()[-NOTICES_KEPT:]
+        except OSError:
+            raised = []
+        for line in raised:
+            try:
+                each = json.loads(line)
+            except ValueError:
+                continue
+            row = next((a for a in hosted if a['id'] == each.get('agent')), None)
+            found.append(dict(id=f"agent:{each.get('agent')}:{each.get('at')}", at=each.get('at'),
+                              repository=(row or {}).get('repository'), kind='agent host', lane=None,
+                              text=each.get('reason'), agent=each.get('agent')))
+    return sorted(found, key=lambda n: n.get('at') or 0, reverse=True)[:NOTICES_KEPT]
+
+
+def view(resident):
+    runtimes = list(resident.agents.runtimes.values()) if resident.agents is not None else []
+    hosted = [hosted_row(r) for r in runtimes]
+    shown = []
+    for root in repositories(resident, hosted):
+        mine = [a for a in hosted if a['repository'] == root]
+        found_investigations = investigations(resident.engine, root, hosted)
+        found_lanes = lanes(resident.engine, root, hosted)
+        placed = {i['agent']['id'] for i in found_investigations if i['agent']['id']}
+        placed.update(a['id'] for lane in found_lanes for a in lane['agents'] if a['id'])
+        mains = [a for a in mine if a['role'] == 'main' and a['status'] != 'closed']
+        others = [a for a in mine if a['id'] not in placed and a['role'] != 'main' and a['status'] != 'closed']
+        startable = (Path(root) / MARKER).is_file()
+        if not (startable or mine or found_investigations or found_lanes):
+            continue
+        shown.append(dict(path=root, name=Path(root).name, startable=startable, mains=mains,
+                          investigations=found_investigations, lanes=found_lanes, others=others))
+    return dict(repositories=shown, notices=notices(resident, hosted), agents=hosted)

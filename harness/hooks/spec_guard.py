@@ -53,7 +53,10 @@ Where it is registered, and how the investigate agent is known there:
     by its session id in the ledger entry of `_dev/explore/NAME/herdr/`, and its
     main checkout by `CLAUDE_PROJECT_DIR`. A session started in a linked
     worktree is not looked at, as an investigation that had a worktree before
-    that Spec landed keeps it.
+    that Spec landed keeps it. An investigate agent the host runs
+    (docs/specs/leave-herdr.md item 8) is known by the session id, investigation
+    and repository of its `start.json` under `outputs/agents/` of the main
+    checkout of the repository holding this hook.
   - Codex: only in the session of a Codex investigate agent, by the launch
     arguments harness/workers/scripts/providers.py makes, as
     `spec_guard.py --investigation NAME --main CHECKOUT`
@@ -163,12 +166,45 @@ def started_in(payload: dict) -> Path | None:
     return None
 
 
+def hosted_agents(repo: Path = HOOK_REPO) -> Path:
+    """`outputs/agents/` of the main checkout of the repository holding this
+    hook. Read without running git, as this is asked of every write."""
+    marker = repo / ".git"
+    if marker.is_file():
+        try:
+            gitdir = Path(marker.read_text(encoding="utf-8").partition("gitdir:")[2].strip())
+        except (OSError, UnicodeDecodeError):
+            gitdir = Path()
+        if gitdir.parent.name == "worktrees" and gitdir.parent.parent.name == ".git":
+            repo = gitdir.parent.parent.parent
+    return repo / "outputs" / "agents"
+
+
+def hosted_investigate_agent(session: str) -> tuple[Path, str] | None:
+    """(main checkout, NAME) when the host runs this session as the investigate
+    agent of investigation NAME there."""
+    for record in hosted_agents().glob("*/start.json"):
+        try:
+            text = record.read_text(encoding="utf-8")
+            if session not in text:
+                continue
+            start = json.loads(text)
+            harness = start.get("harness") or {}
+            if start.get("session_id") == session and harness.get("role") == "investigate":
+                return Path(os.path.realpath(harness["repository"])), str(harness["investigation"])
+        except (OSError, ValueError, AttributeError, TypeError, KeyError):
+            continue
+    return None
+
+
 def investigate_agent(payload: dict) -> tuple[Path, str] | None:
     """(main checkout, NAME) when this session is the investigate agent of
     investigation NAME there."""
     session = payload.get("session_id")
     if not isinstance(session, str) or not session:
         return None
+    if hosted := hosted_investigate_agent(session):
+        return hosted
     main = started_in(payload)
     if main is None:
         return None

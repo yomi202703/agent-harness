@@ -270,6 +270,19 @@ def stop_test_run(main: Path, lane: str) -> None:
             current["testing"] = None
 
 
+def close_hosted(name: str, herdr: dict) -> str | None:
+    """Close an investigate agent the host runs. Returns why it was left running, or None."""
+    sys.path.append(str(ROOT))
+    from harness.supervisor import supervisor
+    try:
+        listed = supervisor.rpc({"op": "agent_list"}, timeout=30)["agents"]
+        if any(a["id"] == herdr["host_agent"] and a["status"] != "closed" for a in listed):
+            supervisor.rpc({"op": "agent_close", "id": herdr["host_agent"]}, timeout=90)
+    except (OSError, ValueError, KeyError) as error:
+        return f"investigate agent {name} was not closed: {error}"
+    return None
+
+
 def close_tab(main: Path, name: str) -> str | None:
     """Close the investigation agent's tab, its ledger entry first bound to the
     agent's live session so an agent resumed in another pane, or after a reboot,
@@ -277,6 +290,8 @@ def close_tab(main: Path, name: str) -> str | None:
     sys.path.insert(0, str(ROOT / "scripts"))
     import investigate
     herdr = status_of(main, name).get("herdr") or {}
+    if herdr.get("host_agent"):
+        return close_hosted(name, herdr)
     ledger = herdr.get("ledger")
     if not ledger or not Path(ledger).is_file():
         return None

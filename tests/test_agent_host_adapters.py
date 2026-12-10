@@ -70,7 +70,7 @@ def test_the_claude_code_argv_and_environment_hold_what_the_sdks_own_transport_b
     keyword = dict(model='sonnet', effort='high', permission_mode='acceptEdits', cwd=started['cwd'], setting_sources=['project'],
                    settings=json.dumps(claude_module.settings_of(started)), env=dict(started['env']),
                    system_prompt={'type': 'preset', 'preset': 'claude_code'}, cli_path=CLAUDE,
-                   permission_prompt_tool_name='stdio')
+                   permission_prompt_tool_name='stdio', extra_args={'prompt-suggestions': None})
     own_argv, own_env = own_transport_run(tmp_path / 'own', keyword, serve_environment)
     # Every flag the SDK's transport builds is in the argv, in its place; the host adds none of its own.
     assert without_settings(argv) == without_settings(own_argv) and settings_in(argv) == settings_in(own_argv)
@@ -163,3 +163,15 @@ async def disconnects_and_ends(tmp_path, stand_in):
                     os.kill(pid, 9)
                 except ProcessLookupError:
                     pass
+
+
+def test_a_claude_code_turn_the_owner_interrupts_ends_interrupted_not_failed():
+    """Claude Code 2.1.337 ends an interrupted turn with an error result whose terminal_reason is aborted_streaming."""
+    adapter = claude_module.ClaudeAdapter()
+    state = adapter.new_state()
+    adapter.fold(dict(s='out', line=json.dumps(dict(type='system', subtype='session_state_changed', state='running'))),
+                 state)
+    line = json.dumps(dict(type='result', subtype='error_during_execution', is_error=True, result=None,
+                           terminal_reason='aborted_streaming', stop_reason='tool_use'))
+    ended = [event for event in adapter.fold(dict(s='out', line=line), state) if event['kind'] == 'turn_ended']
+    assert [event['outcome'] for event in ended] == ['interrupted']

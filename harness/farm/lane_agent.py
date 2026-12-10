@@ -456,7 +456,8 @@ class Carrier:
         S.hand_over(dict(kind="kept-main", repository=str(self.root), id=self.id))
 
     def agent(self, herdr: dict) -> str:
-        return self.turns.observe(herdr)[0] if herdr.get("ledger") else self.turns.GONE
+        known = herdr.get("ledger") or herdr.get("host_agent")
+        return self.turns.observe(herdr)[0] if known else self.turns.GONE
 
     def step(self) -> bool:
         data = kept.load(self.root, self.lane)

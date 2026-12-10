@@ -7,10 +7,15 @@ What it does is told by the text of a user message:
     sleep:SECONDS       a tool call that takes that long, interruptible, then the end of the turn
     ask:TOOL:ARGUMENT   a call put to the owner (`can_use_tool`); the turn goes on when it is answered
     limit:SECONDS       a rate limit that rejects, resetting in that many seconds, and an error result
+    /clear              `conversation_reset`, then a new session id
+
+As the real CLI does: a message with a `uuid` is reported `started` by `command_lifecycle`, one with
+`priority` `later` waits for the running turn to end, and one with `shouldQuery` false makes no model turn.
 
 STAND_IN_DIR holds what it records: `argv.json`, `env.json`, `log.jsonl` (every line in) and, when its
 standard input ends, `stdin-eof`. A file `withdraw` in STAND_IN_DIR makes it withdraw every call put to
-the owner with `control_cancel_request`.
+the owner with `control_cancel_request`. While a file `unseen` is there, a message with `priority` `later`
+is read and never reported taken.
 """
 import json
 import os
@@ -29,6 +34,7 @@ SESSION = SESSION or str(uuid.uuid4())
 lock = threading.Lock()
 pending = {}          # request_id -> dict(event, request, answer)
 interrupt = threading.Event()
+turns = threading.Lock()     # held while a turn runs
 MODELS = [dict(value=name, resolvedModel=name, supportedEffortLevels=['low', 'medium', 'high'])
           for name in ('sonnet', 'haiku', 'opus')]
 
@@ -56,6 +62,48 @@ def result(text, is_error=False, reason='completed'):
     emit(dict(type='result', subtype='success' if not is_error else 'error_during_execution', is_error=is_error,
               result=text, session_id=SESSION, terminal_reason=reason))
     state('idle')
+
+
+def taken(identity, value):
+    if identity:
+        emit(dict(type='command_lifecycle', command_uuid=identity, state=value, session_id=SESSION))
+
+
+def serve_message(message):
+    content = message['message']['content']
+    text = content if isinstance(content, str) else ''.join(b.get('text', '') for b in content)
+    identity = message.get('uuid')
+    if message.get('priority') == 'later' and (DIRECTORY / 'unseen').exists():
+        return
+    taken(identity, 'queued')
+    if message.get('priority') == 'later':
+        with turns:
+            run_message(message, text, identity)
+    elif turns.acquire(blocking=False):
+        try:
+            run_message(message, text, identity)
+        finally:
+            turns.release()
+    else:
+        run_message(message, text, identity)
+
+
+def run_message(message, text, identity):
+    global SESSION
+    taken(identity, 'started')
+    if message.get('shouldQuery') is False:
+        state('running')
+        emit(dict(type='system', subtype='init', session_id=SESSION, model='stand-in'))
+        result('')
+    elif text == '/clear':
+        state('running')
+        old, SESSION = SESSION, str(uuid.uuid4())
+        emit(dict(type='conversation_reset', session_id=old, new_conversation_id=str(uuid.uuid4())))
+        emit(dict(type='system', subtype='init', session_id=SESSION, model='stand-in'))
+        result('')
+    else:
+        turn(text)
+    taken(identity, 'completed')
 
 
 def turn(text):
@@ -156,9 +204,7 @@ def main():
                 held['answer'] = body.get('response')
                 held['event'].set()
         elif kind == 'user':
-            content = message['message']['content']
-            text = content if isinstance(content, str) else ''.join(b.get('text', '') for b in content)
-            threading.Thread(target=turn, args=(text,), daemon=True).start()
+            threading.Thread(target=serve_message, args=(message,), daemon=True).start()
     (DIRECTORY / 'stdin-eof').write_text('1')
 
 

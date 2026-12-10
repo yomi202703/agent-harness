@@ -7,7 +7,8 @@
 
 What a turn does is told by the text of its input, as stand_in_claude.py's:
 `echo:TEXT`, `sleep:SECONDS`, `ask:COMMAND` (a server request for approval) and `limit:SECONDS`.
-STAND_IN_DIR holds `log.jsonl`, every line in. STAND_IN_SCHEMA_DIFFERENCE names a file whose schema
+STAND_IN_DIR holds `log.jsonl`, every line in; a file `herdr-hooks` there makes `hooks/list` name the
+user's hooks of the herdr integration and one other. STAND_IN_SCHEMA_DIFFERENCE names a file whose schema
 `generate-json-schema` gives differently. A file `resolve` in STAND_IN_DIR makes it resolve every
 open server request with `serverRequest/resolved`.
 """
@@ -144,6 +145,18 @@ def serve():
             threading.Thread(target=run_turn, args=(turn_id, state['thread'], text), daemon=True).start()
         elif method == 'turn/steer':
             emit(dict(id=identity, result=dict(turnId=params.get('expectedTurnId'))))
+        elif method == 'hooks/list':
+            hooks = [] if not (DIRECTORY / 'herdr-hooks').exists() else [
+                dict(key='/user/hooks.json:session_start:0:0', source='user', eventName='sessionStart', enabled=True,
+                     command='python3 /x/harness/hooks/human_input_stale.py'),
+                dict(key='/user/hooks.json:session_start:1:0', source='user', eventName='sessionStart', enabled=True,
+                     command='python3 /x/harness/hooks/supervisor_signal.py codex'),
+                dict(key='/user/hooks.json:pre_tool_use:0:0', source='user', eventName='preToolUse', enabled=True,
+                     command='python3 /x/other_hook.py')]
+            emit(dict(id=identity, result=dict(data=[dict(cwd=(params.get('cwds') or [''])[0], errors=[],
+                                                          warnings=[], hooks=hooks)])))
+        elif method == 'thread/inject_items':
+            emit(dict(id=identity, result={}))
         elif method == 'turn/interrupt':
             interrupt.set()
             emit(dict(id=identity, result={}))
