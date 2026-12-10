@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-c7ca13e072cb3ee2fdd7fd2d909cad1e",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/no-comments.md: Run the comment-removal script that investigation no-comments adds to agent-harness (it removes the comments, docstrings and argparse description, epilog and help of the repository named by --root) in each of MSprimary, TDF, sonylife/demo, ivy and lab_msad_damage, each through that repository's own change (owner, 2026-12-10: 「このrepoで全部対応するでもいいけどね」, then choosing that the script is built here and run in the other repositories as follow-ups). Measured 2026-12-10 on tracked .py outside _dev/: MSprimary 112 files, 2072 comments, 733 docstrings; TDF 193, 1795, 853; demo 74, 1206, 355; ivy 68, 1985, 169; lab_msad_damage 2, 7, 7.",
+  "summary_date": "2026-12-10"
+}
