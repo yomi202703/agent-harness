@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261211-033501",
+  "premise": "A test that runs scripts/setup_repo.py on a repository in its own temporary directory touches nothing outside that directory, and the Supervisor stays up whatever step it is given, so a lane's test run cannot stop the Supervisor.",
+  "source": "tests/test_main_skill.py `test_new_sets_up_the_path_given_and_not_the_repository_it_is_run_from` (line 233) in lane worktree ~/harness/investigate-main-skill (lane of row t-ah-3e2c65ef1ab5858f70d7b854f0684e65); harness/supervisor/farm.py `piece`, `entry_raised` and `escalate`.",
+  "broke": "On 2026-12-11 at 03:34 JST a run of that test registered step 5589 (`follow.py follow-main --repo .../pytest-8251/test_new_sets_up_the_path_give0/direct/new`) in the live Supervisor's registry (~/.local/state/agent-harness/supervisor). By the time the Supervisor (pid 7371, started minutes earlier) launched it, the temporary repository was gone: the launch raised FileNotFoundError for the cwd, writing its ESCALATION raised FileNotFoundError on `.../direct/new/docs` in `queue_lock`, and the farm raised `Fatal: farm: launch of entry 5589: the refusal or ESCALATION was not written`, ending the Supervisor without a stop. The registry also holds step 2366 (adopt-worktree, escalated) of another test's temporary repository (pytest-4090).",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-11; actor=main-session; model=claude-opus-5-5; basis=serve.err and registry.sqlite3 steps 5589 and 2366 of the Supervisor's state directory, the test's source in the lane worktree; observed=2026-12-11; git=c5b86f33d"
+}
