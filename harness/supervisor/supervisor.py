@@ -35,6 +35,7 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import claude_sessions  # noqa: E402
 import store as registry_store  # noqa: E402
 sys.path.append(str(ROOT / 'harness/farm'))
 if str(ROOT) not in sys.path:
@@ -318,6 +319,7 @@ def limit_reset(read):
 AGENT_CASES = {
     'gone': '{what} did not arrive, as the agent is gone',
     'unsent': '{what} did not arrive, as it could not be sent',
+    'moved': '{what} did not arrive, as the agent\'s conversation was moved to a background session',
     'unstarted': '{what} was sent and the agent was not seen to start on it (its tab shows whether it arrived)',
     'silent': 'the agent ended its turns without answering it',
     'step': 'the step carrying it to the agent failed',
@@ -685,8 +687,16 @@ class Supervisor:
         key = session_key(message['runtime'], message['session_id'])
         table = self.table()
         runtime = runtime_name(message['runtime'])
-        process = next((p for p in ancestors(pid, table) if p.get('start') and
-                        (p['name'] == runtime or p['name'].startswith(runtime + '-'))), None)
+        chain = list(ancestors(pid, table))
+        process = None
+        if runtime == 'claude' and message.get('claude_pid'):
+            # Claude Code's own pid, used only when the hook's ancestry holds it: a
+            # session it runs under its daemon is bound to its own process, whose
+            # name `ps` gives as no `claude`, never to the daemon
+            # (docs/specs/session-carry.md item 3).
+            process = next((p for p in chain if p.get('start') and str(p['pid']) == str(message['claude_pid'])), None)
+        process = process or next((p for p in chain if p.get('start') and
+                                   (p['name'] == runtime or p['name'].startswith(runtime + '-'))), None)
         prior = self.s['sessions'].get(key, {})
         if pid is None and prior.get('identity') == 'confirmed':
             known = table.get(prior.get('pid'))
@@ -703,6 +713,8 @@ class Supervisor:
         if prior.get('registered_at', 0) > stamp:
             return {'ignored': 'old registration'}
         current = dict(prior, key=key, runtime=runtime, native=message['session_id'])
+        if runtime == 'claude' and 'config_dir' in message:
+            current['config_dir'] = str(claude_sessions.directory(message['config_dir']))
         refused = None
         if token:
             launch = self.s['launches'].get(token)
@@ -740,6 +752,7 @@ class Supervisor:
             current.update(identity='identity_pending', liveness='unknown', response='unknown')
         current.update(observed_at=stamp, registered_at=stamp, source=message.get('source', 'SessionStart'))
         self.s['sessions'][key] = current
+        self.link_background(key)
         self.enroll(current.get('repository'))
         self.attach_workers()
         result = {'session': key, 'identity': current['identity']}
@@ -822,13 +835,109 @@ class Supervisor:
     def end_other_bindings(self, key, process):
         """A runtime process holds one session at a time: when it registers a
         new session id (Claude Code /clear or /resume), every other key bound to
-        that same instance has ended, so one caller is never two sessions."""
+        that same instance has ended, so one caller is never two sessions. Each
+        went on as `key`, which the lineage keeps."""
         for other in self.s['sessions'].values():
             if (other['key'] != key and other.get('pid') == process['pid']
                     and other.get('start') == process['start']):
                 other.update(ended_instance=dict(pid=other['pid'], start=other['start'], by=key),
                              pid=None, start=None, identity='ended')
                 self.close_session(other['key'])
+                self.went_on(other['key'], key, 'process')
+
+    # ---- the lineage (docs/specs/session-carry.md item 1)
+    #
+    # {session: {session it went on as: {how, at}}}, kept in the registry apart
+    # from the sessions it forgets. The key is made with its first entry, so a
+    # pass that adds and deletes none writes nothing.
+
+    def went_on(self, earlier, later, how):
+        self.s.setdefault('lineage', {}).setdefault(earlier, {})[later] = dict(how=how, at=self.clock())
+
+    def reached(self, key):
+        """`key` and every session the lineage reaches from it, at any remove."""
+        lineage, seen, left = self.s.get('lineage') or {}, set(), [key]
+        while left:
+            each = left.pop()
+            if each not in seen:
+                seen.add(each)
+                left.extend(lineage.get(each, ()))
+        return seen
+
+    def link_background(self, key=None):
+        """Link each open Claude session Claude Code runs in the background, or
+        the one `key` names, to the session whose conversation was moved to it
+        (docs/specs/session-carry.md item 3): the one registered Claude session
+        bound to the process whose `sessions/PID.json` has `parkedJobId` equal
+        to its own `jobId`. With none or several, nothing is written."""
+        sessions = self.s['sessions']
+        linked = {later for ends in (self.s.get('lineage') or {}).values()
+                  for later, entry in ends.items() if entry['how'] == 'background'}
+        for session in [sessions[key]] if key else list(sessions.values()):
+            if (session['key'] in linked or session.get('liveness') == 'closed' or session.get('identity') != 'confirmed'
+                    or 'config_dir' not in session):
+                continue
+            job = (claude_sessions.background(session) or {}).get('jobId')
+            if not job:
+                continue
+            found = [other['key'] for file in claude_sessions.parked(session['config_dir'], job)
+                     for other in sessions.values()
+                     if other['key'] != session['key'] and other.get('runtime') == 'claude'
+                     and claude_sessions.same_process(file, other.get('pid'), other.get('start'))]
+            if len(found) == 1:
+                self.went_on(found[0], session['key'], 'background')
+
+    def open_investigation_sessions(self):
+        """The sessions the herdr ledgers of the investigations not ended name,
+        in the repositories this Supervisor watches; None when one of those
+        files is there and cannot be read."""
+        held = set()
+        for repository in list(self.s.get('queues', {})):
+            for path in (Path(repository) / '_dev/explore').glob('*/status.json'):
+                try:
+                    status = json.loads(path.read_text(encoding='utf-8'))
+                    if status.get('agent_state') == 'ended' or not (status.get('herdr') or {}).get('ledger'):
+                        continue
+                    ledger = json.loads(Path(status['herdr']['ledger']).read_text(encoding='utf-8'))
+                    for entry in ledger.get('created', []):
+                        session = entry.get('agent_session') or {}
+                        runtime = session.get('agent') or entry.get('kind')
+                        if session.get('value') and runtime_name(runtime) in {'claude', 'codex'}:
+                            held.add(session_key(runtime, session['value']))
+                except FileNotFoundError:
+                    continue  # Removed with its investigation, or not yet written.
+                except (OSError, ValueError, AttributeError, TypeError):
+                    return None
+        return held
+
+    def forget_lineage(self):
+        """Delete each chain of lineage entries once every session it names has
+        left `sessions` and no investigation still going on names one of them: a
+        background session Claude Code stopped and started again is still
+        reached from the agent's."""
+        lineage = self.s.get('lineage')
+        if not lineage:
+            return
+        chain_of = {}
+        for earlier, ends in lineage.items():
+            for later in ends:
+                one = chain_of.setdefault(earlier, {earlier})
+                other = chain_of.setdefault(later, {later})
+                if one is not other:
+                    one |= other
+                    for each in other:
+                        chain_of[each] = one
+        chains = {id(chain): chain for chain in chain_of.values()}.values()
+        left = [chain for chain in chains if not any(each in self.s['sessions'] for each in chain)]
+        if not left:
+            return
+        held = self.open_investigation_sessions()
+        if held is None:
+            return
+        for chain in left:
+            if not chain & held:
+                for each in chain:
+                    lineage.pop(each, None)
 
     def close_session(self, key):
         session = self.s['sessions'][key]
@@ -1193,7 +1302,8 @@ class Supervisor:
 
     def forget_closed_sessions(self):
         """A closed session leaves once no unresolved notice is addressed to it
-        and no lane names it as its origin (supervisor-stall item 17)."""
+        and no lane names it as its origin (supervisor-stall item 17). Its key
+        stays in the lineage until `forget_lineage` deletes its chain."""
         waited = ({d['session'] for d in self.s['deliveries'].values()}
                   | {n.get('origin') for n in self.s['notices'].values()}
                   | {w.get('origin') for w in self.s['work'].values() if w.get('kind') == 'lane'})
@@ -1530,20 +1640,26 @@ class Supervisor:
         for label, keys in links.items():
             for other in keys or [None]:
                 lines.append(f'{label}: {value(other)}')
+        entries = sorted((entry['at'], earlier, later, entry['how'])
+                         for earlier, ends in (self.s.get('lineage') or {}).items() for later, entry in ends.items()
+                         if session['key'] in (earlier, later))
+        lines += [f'lineage: {earlier} went on as {later} ({how}, {local_time(at)})'
+                  for at, earlier, later, how in entries] or [f'lineage: {value(None)}']
         return '\n'.join(lines)
 
     def holds_session(self, agent, caller):
         """Whether CALLER is the agent's session AGENT, in whatever process now
-        holds it, or a session its registry shows the process that held AGENT
-        moved to within that process (Claude Code `/clear`, `/branch`, `/resume`:
-        `end_other_bindings`), at any remove (docs/specs/inv-toolkit.md item 2)."""
-        seen, key = set(), agent
-        while key and key not in seen:
-            if key == caller:
-                return True
-            seen.add(key)
-            key = ((self.s['sessions'].get(key) or {}).get('ended_instance') or {}).get('by')
-        return False
+        holds it, or a session the lineage reaches from AGENT at any remove,
+        whether or not the sessions between are still registered
+        (docs/specs/inv-toolkit.md item 2, docs/specs/session-carry.md item 2):
+        one the process that held it moved to within that process (Claude Code
+        `/clear`, `/branch`, `/resume`, a Codex chat switch), or the background
+        session its conversation was moved to."""
+        return bool(agent) and caller in self.reached(agent)
+
+    def in_background(self, key):
+        """Whether Claude Code runs the session in the background."""
+        return bool(claude_sessions.background(self.s['sessions'].get(key) or {}))
 
     def inv_tool(self, message, pid):
         """`scripts/inv NAME tool WORDS`: answered only for the agent's session of
@@ -1560,7 +1676,7 @@ class Supervisor:
         if not isinstance(words, list) or not all(isinstance(w, str) for w in words):
             raise ValueError('words must be a list of strings')
         return investigation_tools.answer(Path(message['repository']), message['investigation'], words, caller,
-                                          self.holds_session, why)
+                                          self.holds_session, why, self.in_background)
 
     def backup_for(self, s, repository, event, fresh=False):
         """The next notice for the session S as the backup path hands it: {attempt, text}, or {} when there is
@@ -2278,7 +2394,9 @@ class Resident:
                     e.fault(str(path), 'inbox')
                 except (OSError, ValueError, KeyError, TypeError) as error:
                     e.fault(str(path), 'inbox', str(error))
+        e.link_background()
         e.forget_closed_sessions()
+        e.forget_lineage()
         e.registry.save()
 
     def lane_closed_on_main(self, work):
@@ -2589,7 +2707,9 @@ class Resident:
             e.watching = False
         finally:
             self.release_table()
+        e.link_background()
         e.forget_closed_sessions()
+        e.forget_lineage()
         e.registry.save()
         if read is not None:
             await self.follow_panes(read)

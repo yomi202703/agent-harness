@@ -1,0 +1,22 @@
+{
+  "id": "7629b85187bc032cf985",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-a5f71cd77735b2a994f84946a86bad23"
+  ],
+  "lane": "a5f71cd7-1",
+  "decision": "needs-decision: [key=tool-approval-base] Lane a5f71cd7-1: items 1,2,3,5,6 and their tests are committed (11a1b8d7b, 2f7ddc837, notes ee531f9fc; check.py 60/60; live Claude and Codex checks passed), but item 4 (spec-guard by launch) is not done: it is written on tool-approval's harness/agent_host/guards.py and --codex, and lane cd1fc37b-1 was still in review round 3, not on main. Will you bring main into this lane once cd1fc37b-1 has merged, so I can then do item 4, its test and the live spec-guard check? I recommend this; building it now without that code would depart from the Spec. A trial merge with cd1fc37b-1 at 7040f53df conflicts only in tests/EVIDENCE.jsonl.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id 7629b85187bc032cf985 --text W`.",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/a5f71cd7-1/round-1.json",
+    "resume": 12,
+    "starts_round": true
+  },
+  "created_at": "2026-12-11T01:48:50.844465+09:00",
+  "origin_writer": true,
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude",
+  "kept": "session-carry"
+}

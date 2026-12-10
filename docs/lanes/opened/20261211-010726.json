@@ -1,0 +1,11 @@
+{
+  "lane": "a5f71cd7-1",
+  "worktree": "~/harness/investigate-session-carry",
+  "contract": "contracts/a5f71cd7-1.toml",
+  "contract_sha256": "81e0dd724574084cfcf7c649a0ab1af70bf32f6b9cb164ac878e75b8a36a80d7",
+  "base_commit": "32a81c49aba91d12049f93b2ffe7304e3269bc4f",
+  "opened_at": "2026-12-10T16:07:26Z",
+  "row_id": "t-ah-a5f71cd77735b2a994f84946a86bad23",
+  "spec": "docs/specs/session-carry.md",
+  "admitted": "615a09464e5e8d3006f781b9fe3e7ab32e7bb294"
+}

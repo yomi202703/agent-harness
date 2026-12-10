@@ -228,9 +228,9 @@ def test_only_the_agents_session_is_answered_also_after_it_moved(engine, repo):
     # The agent's session in another process, as after /resume moved it to the background.
     engine.register(dict(runtime="claude", session_id="one"), 40)
     assert not ask(engine, root, "alpha", "adopt", pid=41)["refused"]
-    # The session the tab's process holds now is no longer reached from the agent's.
-    refused = ask(engine, root, "alpha", "narrow", pid=12)
-    assert refused["refused"] and "claude:cleared is not the agent's session" in refused["text"]
+    # The session the tab's process holds now, of another process, is still reached from the agent's
+    # (docs/specs/session-carry.md item 2).
+    assert not ask(engine, root, "alpha", "adopt", pid=12)["refused"]
     assert status_of(root, "alpha")["inv"]["narrow"] is False
 
     # Nothing is answered for a caller the Supervisor cannot tell.

@@ -65,16 +65,19 @@ def claude_role_settings(*, available_model: str | None = None, worker_env: dict
     return settings
 
 
-def claude_args(model: str, effort: str, *, worker: bool = True) -> list[str]:
+def claude_args(model: str, effort: str, *, worker: bool = True, hooks: dict | None = None) -> list[str]:
     # The observed default is auto mode. The model id and the effort level are
     # `--model` and `--effort`, passed as given. The denied tools are one `=`
     # word: the spaced form takes every later word, the prompt among them.
     # A lane worker also carries the worker env and denies Monitor, Agent and
     # Workflow; the investigate agent (`worker=False`) keeps every tool but
     # Workflow, which CLAUDE_CODE_DISABLE_WORKFLOWS removes, and carries its
-    # own env.
+    # own env. `hooks` are those this launch alone registers, which every
+    # session of it runs beside the user settings' own.
     settings = claude_role_settings(available_model=model,
                                     worker_env=CLAUDE_WORKER_ENV if worker else CLAUDE_INVESTIGATE_ENV)
+    if hooks:
+        settings["hooks"] = hooks
     argv = ["--settings", json.dumps(settings)]
     if worker:
         argv.append("--disallowedTools=" + ",".join(CLAUDE_DENIED_TOOLS))

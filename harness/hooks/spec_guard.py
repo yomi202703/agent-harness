@@ -57,7 +57,12 @@ Where it is registered, and how the investigate agent is known there
     that Spec landed keeps it. An investigate agent the host runs
     (docs/specs/leave-herdr.md item 8) is known by the session id, investigation
     and repository of its `start.json` under `outputs/agents/` of the main
-    checkout of the repository holding this hook.
+    checkout of the repository holding this hook. The `--settings` a Claude
+    investigate agent in a herdr pane is launched with register the guard once
+    more, its command holding `--investigation NAME --main CHECKOUT`
+    (docs/specs/session-carry.md item 4): every call of every session of that
+    launch, one its conversation was moved to in the background included, is
+    judged by those two, with no question to the Supervisor.
   - Codex: for every agent, by harness/config/codex-hooks.json, which runs it
     with `--codex`. There a call is `Bash`, whose `cwd` is the folder the call
     runs in, or `apply_patch`, whose every file added, updated, deleted or moved
@@ -655,10 +660,10 @@ def draft_after(payload: dict, draft: str, *, codex: bool = False) -> tuple[bool
     return draft in files, files.get(draft)
 
 
-def codex_agent(argv: list[str]) -> tuple[Path, str] | None:
-    """(main checkout, NAME) of the arguments in the guard's command of a
-    Codex investigate agent. Read by hand: a parser's usage error exits 2,
-    which would refuse the call."""
+def named_agent(argv: list[str]) -> tuple[Path, str] | None:
+    """(main checkout, NAME) of the arguments in the guard's command of an
+    investigate agent. Read by hand: a parser's usage error exits 2, which
+    would refuse the call."""
     given = dict(zip(argv[::2], argv[1::2]))
     name, tree = given.get("--investigation"), given.get("--main")
     return (Path(os.path.realpath(tree)), name) if name and tree else None
@@ -672,10 +677,8 @@ def main() -> int:
     if not isinstance(payload, dict):
         return 0
     given = sys.argv[1:]
-    flagged = given[:1] == ["--codex"]
-    named = codex_agent(given[1:] if flagged else given)
-    codex = flagged or named is not None
-    agent = named or investigate_agent(payload)
+    codex = given[:1] == ["--codex"]
+    agent = named_agent(given[1:] if codex else given) or investigate_agent(payload)
     if agent:
         tree, name = agent
         hit = find_violation(payload, outside_own(tree, name), codex=codex)

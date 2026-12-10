@@ -3,6 +3,8 @@ import importlib.util
 from pathlib import Path
 import subprocess
 
+from harness.supervisor import claude_sessions
+
 
 def wake(target):
     spec = importlib.util.spec_from_file_location('supervisor_wake_facts', Path(__file__).with_name('supervisor.py'))
@@ -15,6 +17,10 @@ def wake(target):
                  f.get('start') == target.get('start') and f.get('ready')]
         if len(match) != 1:
             return dict(result='nothing_sent', accepted=False, reason='worker target replaced or unobservable')
+        if claude_sessions.moved_away(target):
+            # Nothing is typed into a pane whose conversation was moved to a background session
+            # (docs/specs/session-carry.md item 5).
+            return dict(result='nothing_sent', accepted=False, reason='conversation moved to a background session')
         if match[0]['status'] == 'blocked':
             return dict(result='nothing_sent', accepted=False, reason='agent_blocked', observation=match[0])
         if match[0]['status'] not in {'idle', 'done'}:

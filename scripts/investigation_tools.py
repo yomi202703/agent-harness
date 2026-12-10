@@ -215,13 +215,14 @@ def valid_target(root: Path, name: str, target: str) -> None:
 
 
 def answer(root: Path, name: str, words: list[str], caller: str | None, accepts,
-           unidentified: str | None = None) -> dict:
+           unidentified: str | None, in_background) -> dict:
     """The Supervisor's answer to `inv NAME tool WORDS`: {text, refused}, and
     `adopt` for the owner's `/inv adopt`, which `investigate.py tool` then
     carries out. `caller` is the asking session's key, None with `unidentified`
     when it could not be told; `accepts(agent, caller)` says whether CALLER is
-    the agent's session AGENT, in whatever process holds it or one its process
-    moved to."""
+    the agent's session AGENT, in whatever process holds it or one its
+    conversation went on in; `in_background(caller)` whether Claude Code runs
+    CALLER in the background."""
     import investigation_states as states
     name = I.component(name)
     directory = I.run_path(root, name)
@@ -234,6 +235,9 @@ def answer(root: Path, name: str, words: list[str], caller: str | None, accepts,
             why = ("the asking session cannot be told" + (f" ({unidentified})" if unidentified else "")
                    if caller is None else f"the agent's session of investigation {name} is not recorded yet"
                    if agent is None else f"{caller} is not the agent's session of investigation {name}")
+            if caller is not None and agent is not None and in_background(caller):
+                why = ("this conversation was moved to a background session the Supervisor could not link to the "
+                       f"agent's, so {why}")
             return answered(f"Refused: {why}. Only the investigation's agent is answered, for the owner's `/inv` line "
                             "in its tab.", True)
         tool, rest = (words[0], list(words[1:])) if words else (None, [])

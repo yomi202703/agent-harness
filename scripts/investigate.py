@@ -668,6 +668,9 @@ def tell(args, root):
     with _turn.sending(root, args.name) as lock:
         if herdr.get("attempt_id"):
             bind_session(herdr["ledger"], herdr["attempt_id"])
+        if _turn.moved(herdr):
+            raise Refused(f"nothing was sent, as the conversation of investigation {args.name}'s agent was moved "
+                          "to a background session")
         result = subprocess.run([sys.executable, str(HERDR_OPS / "deliver.py"), "--target", args.name,
                                  "--created-file", herdr["ledger"], "--text", "[main session] " + args.text],
                                 cwd=root, stdin=subprocess.DEVNULL, capture_output=True, text=True, env=env,
