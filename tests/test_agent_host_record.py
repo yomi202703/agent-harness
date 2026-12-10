@@ -1,4 +1,3 @@
-"""The host and its FIFO (docs/specs/agent-host.md items 2 and 3), with stand-in vendors that make no model call."""
 import errno
 import hashlib
 import json
@@ -13,8 +12,8 @@ import time
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from agent_host_fixtures import ECHO, ROOT, eventually, kill_hosts, serving  # noqa: E402
-from harness.agent_host import agentdir, fifo  # noqa: E402
+from agent_host_fixtures import ECHO, ROOT, eventually, kill_hosts, serving
+from harness.agent_host import agentdir, fifo
 
 
 @pytest.fixture(autouse=True)
@@ -47,7 +46,6 @@ def test_the_record_holds_every_line_in_and_out_in_order_with_its_stream_also_wh
         writer.attach()
         writer.send(b'one\nerr:to-stderr\ntwo\n')
         eventually(lambda: len(outs(agent)) >= 5)
-        # No Supervisor: the writer's end and its lock go.
         writer.close()
         before = len([o for o in outs(agent) if 'tick' in o])
         eventually(lambda: len([o for o in outs(agent) if 'tick' in o]) >= before + 3)
@@ -59,7 +57,6 @@ def test_the_record_holds_every_line_in_and_out_in_order_with_its_stream_also_wh
         ins = [e['line'] for e in entries if e['s'] == 'in']
         assert ins == ['one', 'err:to-stderr', 'two', 'quit']
         assert [e['line'] for e in entries if e['s'] == 'err'] == ['to-stderr']
-        # Each answer follows the line it answers, and every entry names its stream and has its time.
         answers = [json.loads(e['line']) for e in entries if e['s'] == 'out' and 'sha' in json.loads(e['line'])]
         assert [a['sha'] for a in answers] == [sha('one'), sha('err:to-stderr'), sha('two')]
         assert all(isinstance(e['t'], float) and e['s'] in ('start', 'in', 'out', 'err', 'drop', 'exit') for e in entries)
@@ -67,7 +64,6 @@ def test_the_record_holds_every_line_in_and_out_in_order_with_its_stream_also_wh
         first_in = next(e for e in entries if e.get('line') == 'one')
         first_out = next(e for e in entries if e['s'] == 'out' and 'sha' in e['line'])
         assert position[first_in['at']] < position[first_out['at']]
-        # The record ends with the vendor's status, and the host is gone.
         assert entries[-1] == dict(entries[-1], s='exit', status=3, closing=False)
         eventually(lambda: not agent.host_alive())
     finally:
@@ -102,7 +98,6 @@ def test_a_vendor_that_reads_nothing_holds_back_no_other_agent_and_no_control_so
         stalled = serve.start_agent('third', env={'STAND_IN_STALL': '1'})
         free = serve.start_agent('third')
         started = time.monotonic()
-        # More than the FIFO, the host's wait for the vendor and the vendor's pipe can hold.
         for _ in range(8):
             serve.agent(stalled, 'send_input', text='y' * (2 << 20))
         assert time.monotonic() - started < 20
@@ -113,7 +108,7 @@ def test_a_vendor_that_reads_nothing_holds_back_no_other_agent_and_no_control_so
         def send(index):
             try:
                 serve.agent(free, 'send_input', text=f'concurrent-{index}')
-            except Exception as error:   # noqa: BLE001
+            except Exception as error:
                 errors.append(error)
         threads = [threading.Thread(target=send, args=(i,)) for i in range(30)]
         for thread in threads:
@@ -163,7 +158,6 @@ def test_a_serve_killed_mid_line_leaves_a_part_the_next_serve_waits_the_hosts_an
     left = int(cut.stdout.strip())
     assert 0 < left <= 65536
     assert cut.returncode == -signal.SIGKILL
-    # The lock of the killed serve went with it; a second serve holding it writes nothing.
     first = fifo.Writer(agent)
     first.take_lock()
     second = fifo.Writer(agent)
@@ -175,7 +169,6 @@ def test_a_serve_killed_mid_line_leaves_a_part_the_next_serve_waits_the_hosts_an
     writer = fifo.Writer(agent)
     answer = writer.attach()
     assert answer['bytes'] == left and answer['s'] == 'drop'
-    # Nothing was written before the answer, and the part never reached the vendor.
     assert all(e.get('s') != 'in' for e in agent.read(size)[0])
     writer.send(b'after\n')
     eventually(lambda: [o for o in outs(agent) if 'sha' in o])

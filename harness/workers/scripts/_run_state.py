@@ -1,8 +1,3 @@
-"""Durable run events, scan transactions and advisory locks (local filesystem).
-
-Call mutation helpers under state.lock. Complete events are append-only;
-recovery repairs only a torn last record, using the fsynced scan journal.
-"""
 from __future__ import annotations
 
 from contextlib import contextmanager
@@ -26,7 +21,6 @@ def status_key(position, line):
 
 
 def status_lines(path, worker):
-    """Read complete new spans only; cursor identity comes from the opened file."""
     cursor = worker.setdefault("cursor", {"epoch": 0, "offset": 0})
     try:
         with Path(path).open("rb") as fh:
@@ -51,7 +45,7 @@ def status_lines(path, worker):
 
 
 class RunIdentityMismatch(ValueError):
-    """The directory is already owned by another run identity."""
+    pass
 
 
 class LockBusy(Exception):
@@ -97,7 +91,6 @@ def atomic_json(path, value):
 
 @contextmanager
 def lock(path, blocking=True, owner=None):
-    """Never unlink lock files: doing so lets two processes lock different inodes."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a+") as fh:
@@ -149,7 +142,6 @@ def validate_identity(state, run_id):
 
 @contextmanager
 def admission_source(path):
-    """Name the authoritative file that refused directory admission."""
     try:
         yield
     except OSError as exc:
@@ -163,11 +155,6 @@ def is_ledger(value):
 
 
 def admit_ledger(ledger_path, ledger, claim=False):
-    """Under ledger.lock, refuse a different run before any worker allocation.
-
-    The owner record covers arbitrary future ledger filenames. Discover named
-    ledgers and durable wait state without rewriting or recovering them.
-    """
     directory = run_dir(ledger_path)
     run_id = ledger["run_id"] if ledger else None
     owners = []
@@ -185,7 +172,6 @@ def admit_ledger(ledger_path, ledger, claim=False):
                     raise ValueError("unsupported wait state version")
                 owners.append((state["run_id"], str(directory / name)))
     for path in directory.iterdir():
-        # Known ledger names are authoritative, even when unreadable.
         if not path.is_file() or not (path.name == "ledger.json" or path.name.endswith("-ledger.json")):
             continue
         with admission_source(path):
@@ -238,7 +224,6 @@ def event_log(directory, repair=False):
 
 
 def stored_state(directory, run_id):
-    """Validate the authoritative state before recovery or reading event history."""
     directory = Path(directory)
     journal = read_json(directory / "wait-journal.json")
     state = journal["state"] if journal else read_json(directory / "wait-state.json", initial_state(run_id))
@@ -247,7 +232,6 @@ def stored_state(directory, run_id):
 
 
 def close_answered_questions(directory, state):
-    """An answer record, independent of delivery, closes exactly its revision."""
     changed = False
     for answer in answers(directory, state["run_id"]):
         key = answer["question_key"]
@@ -259,7 +243,6 @@ def close_answered_questions(directory, state):
 
 
 def snapshot(directory, run_id, *, reconcile_answers=True):
-    """Disk-only consistent transaction view; does not repair or create files."""
     state, journal = stored_state(directory, run_id)
     events = event_log(directory)
     if journal:
@@ -293,14 +276,12 @@ def recover(directory):
 
 
 def commit(directory, state, events):
-    """Publish intent, persist events, then advance cursors/ack/questions."""
     directory = Path(directory)
     atomic_json(directory / "wait-journal.json", {"state": state, "events": events})
     recover(directory)
 
 
 def load(directory, run_id):
-    # Validate before journal recovery: a wrong-ledger call must not mutate state.
     stored_state(directory, run_id)
     recover(directory)
     state, events = snapshot(directory, run_id, reconcile_answers=False)
@@ -326,7 +307,6 @@ def answers(directory, run_id):
 
 
 def record_answer(directory, run_id, question, text):
-    """Under state.lock, commit exact caller input before any pane send."""
     sequence = 1 + max((a["sequence"] for a in answers(directory, run_id)
                         if a["question_key"] == question["question_key"]), default=0)
     value = {"run_id": run_id, "answer_id": uuid.uuid4().hex, "answer": text,
@@ -339,14 +319,11 @@ def record_answer(directory, run_id, question, text):
 
 
 def end_rest(worker):
-    """Forget a worker's rest and the time counted towards one: it returned, its
-    wait ended, or its answer was sent (docs/specs/worker-alive.md item 2)."""
     for key in ("quiet_since", "quiet_wall", "rest"):
         worker.pop(key, None)
 
 
 def restart_rest(directory, attempt_id):
-    """The time towards a rest starts again, after an answer was sent (row T9)."""
     directory = Path(directory)
     with lock(directory / "state.lock"):
         state, _ = load(directory, read_json(directory / "ledger.json")["run_id"])
@@ -357,8 +334,6 @@ def restart_rest(directory, attempt_id):
 
 
 def process_holds(path):
-    """Whether another process holds a lock on `path`, read without taking it,
-    which would refuse a round that is starting."""
     source = Path(__file__).resolve().parents[2] / "supervisor/store.py"
     spec = importlib.util.spec_from_file_location("supervisor_store", source)
     store = importlib.util.module_from_spec(spec)
@@ -367,7 +342,6 @@ def process_holds(path):
 
 
 def latest_round(round_dir):
-    """The record of the newest round of a lane's round directory, or None."""
     found = {}
     for path in Path(round_dir).glob("round-*.json"):
         number = re.fullmatch(r"round-(\d+)\.json", path.name)
@@ -377,11 +351,6 @@ def latest_round(round_dir):
 
 
 def wait_ended(directory, attempt_id):
-    """Why the round of run directory `directory` waits for this attempt no
-    longer, or None while it does (docs/specs/worker-alive.md, "ends"): its
-    process ended or was removed, the report accepted, the worker gone, or a
-    needs-decision question. Reads only; a status line wait_any has not read
-    yet counts."""
     directory = Path(directory).resolve()
     if not process_holds(directory.parent / "round.lock"):
         return "the round's process has ended"
@@ -415,7 +384,7 @@ def close_question(directory, run_id, key, event_id):
         state, _ = load(directory, run_id)
         current = state["open_questions"].get(key)
         if current is None:
-            return  # idempotent close
+            return
         if current["event_id"] != event_id:
             raise ValueError("a newer question occupies this key, which the old answer cannot close")
         del state["open_questions"][key]
@@ -423,13 +392,12 @@ def close_question(directory, run_id, key, event_id):
 
 
 def emit_batch(verb, result, directory):
-    """No lossy event reduction: a full batch or explicit immutable detail pointer."""
     envelope = {"id": f"herdr-ops:{verb}", "result": result}
     full = json.dumps(envelope, ensure_ascii=False, separators=(",", ":")) + "\n"
     if len(full.encode()) <= C.STDOUT_CAP:
         C.emit_result(verb, result)
     path = Path(directory) / f"detail-{verb}-{uuid.uuid4().hex}.json"
-    atomic_json(path, envelope)  # fail before printing an apparently complete batch
+    atomic_json(path, envelope)
     C.emit_result(verb, {"kind": result.get("kind", "pending"), "overflow": True,
                         "detail_path": str(path), "event_count": len(result.get("events", [])),
                         "last_seq": result.get("last_seq"), "events": []})
@@ -440,7 +408,6 @@ JUDGMENTS_HEADING = ("Lane review judgments (the main session's; they accumulate
 
 
 def lane_judgments(path):
-    """Every judgment the controller kept for this lane (docs/specs/lane-review.md Finished 4)."""
     if not path:
         return []
     try:
@@ -457,8 +424,6 @@ def judgments_text(judgments):
 
 
 def lane_answers(path):
-    """The main session's answers to the lane's escalations, as the controller
-    kept them for the brief (docs/specs/escalation.md item 6)."""
     if not path:
         return []
     try:

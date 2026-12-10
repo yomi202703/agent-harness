@@ -1,20 +1,3 @@
-"""What the Supervisor's `serve` does with its agents (docs/specs/agent-host.md items 2 to 8).
-
-`AgentService` starts an agent through a host, reads the record on from the
-offset it has handled, folds it into events through the agent's adapter,
-turns operations into lines for the host's FIFO, takes its agents back after
-its own restart, resumes an agent whose process ended with its host, and
-closes an agent by the word to close. It names no vendor: it reads what the
-adapter declares.
-
-An agent comes back in one of two ways. A host that is alive is taken up
-again: the record is folded from its start into the adapter's state, the FIFO
-is opened under `writer.lock` after the host's answer to SIGUSR1, and the
-adapter attaches to a vendor that may be mid-turn, taking up the vendor's open
-requests once each by id. A host that is gone, with a record that has no exit
-line or whose vendor exited without the word to close, is started again with
-the vendor's resume form and `start.json`.
-"""
 from __future__ import annotations
 
 import asyncio
@@ -30,13 +13,11 @@ from . import agentdir, fifo
 from .adapter import GO_ON, Link, NeedsOwner, Refused
 
 ROLES = ('owner', 'worker')
-# Go-on messages sent to a worker in a row, with no turn completed between, before it is raised with the owner.
 GO_ON_LIMIT = 3
 POLL = 0.03
 
 
 class Runtime:
-    """One agent, as this Supervisor holds it."""
 
     def __init__(self, service, agent, adapter):
         self.service = service
@@ -47,27 +28,23 @@ class Runtime:
         self.offset = 0
         self.writer = fifo.Writer(agent, service.loop)
         self.link = Link(agent=agent, start=agent.start, write=self.write_line)
-        self.status = 'new'          # new, attached, resuming, ended, unattached, closed
-        self.live = False            # the record up to now has been read; what comes is news
+        self.status = 'new'
+        self.live = False
         self.pump_task = None
         self.timer = None
         self.closing = False
         self.raised = list(agent.cursor.get('raised', []))
-        # What an earlier Supervisor had handled of the record: folding it again rebuilds the state, but what was
-        # done about it then is not done again.
         self.handled = agent.cursor.get('offset', 0)
         self.operations = asyncio.Lock()
-        self.turns = 0               # turns the record shows ended, and how the last one did
+        self.turns = 0
         self.last_outcome = None
 
-    # --- lines to the host ----------------------------------------------------------------------
 
     def write_line(self, line):
         if '\n' in line:
             raise ValueError('a line has no newline inside it')
         self.writer.send(line.encode('utf-8') + b'\n')
 
-    # --- the cursor -----------------------------------------------------------------------------
 
     def save(self, **changes):
         cursor = self.agent.cursor
@@ -103,15 +80,10 @@ class AgentService:
         self.tasks = set()
         self.watcher = None
         self.notices = []
-        # Called with (runtime, event) for each event as it is read, so the Supervisor can register a session when
-        # the vendor names it (docs/specs/leave-herdr.md item 8).
         self.on_event = None
 
-    # --- adapters -------------------------------------------------------------------------------
 
     def raise_with_owner(self, reason, runtime=None):
-        """Something only the owner can settle. It is kept in the agent's cursor, and in `owner-notices.jsonl` of the
-        agents root, and shown by `agent list` and `agent events`; the owner's channel for it is leave-herdr's."""
         notice = dict(at=self.clock(), agent=runtime.agent.id if runtime else None, reason=str(reason))
         self.notices.append(notice)
         if runtime is not None:
@@ -142,7 +114,6 @@ class AgentService:
         task.add_done_callback(self.tasks.discard)
         return task
 
-    # --- starting an agent ----------------------------------------------------------------------
 
     async def start_agent(self, vendor, cwd, role='worker', model=None, effort=None, permission_mode='default',
                           prompt=None, env=None, settings=None, codex_config=None, composed=False,
@@ -156,11 +127,9 @@ class AgentService:
         start = dict(vendor=vendor, role=role, model=model, effort=effort, permission_mode=permission_mode,
                      cwd=str(Path(cwd).resolve()), env=dict(env or {}), settings=settings or {},
                      codex_config=codex_config or {}, session_id=None, created=self.clock())
-        # What a role of the harness's is started with and which one it is (docs/specs/leave-herdr.md items 8, 9).
         start.update({key: value for key, value in dict(
             disallowed_tools=disallowed_tools, sandbox=sandbox, approval_policy=approval_policy,
             herdr_argv=herdr_argv, harness=harness, resume_from=resume_from, fork=fork or None).items() if value})
-        # Judged before anything is made: an argv that cannot be built, or a mode that is refused, leaves no directory.
         try:
             adapter.declare(start)
             launch = adapter.launch(start)
@@ -182,8 +151,6 @@ class AgentService:
         return agent.id
 
     async def run_host(self, runtime, launch):
-        # The host notes the start of its vendor after it has opened its FIFO, so its note, not its lock or a record
-        # an earlier host wrote, tells that the FIFO can be opened.
         before = runtime.agent.record_size()
         runtime.agent.spawn_host(launch.argv, launch.env, launch.cwd, grace=self.grace)
         alive = await self.wait(lambda: runtime.agent.host_alive() and any(
@@ -202,15 +169,12 @@ class AgentService:
             await asyncio.sleep(interval)
 
     async def attach(self, runtime, before=0):
-        """Open the FIFO under the lock, wait for the host's answer, then attach the adapter to the vendor the
-        record shows started after `before` starts."""
         runtime.writer.take_lock()
         runtime.writer.reopen()
         await runtime.writer.handshake()
         runtime.link.start = runtime.agent.start
         if runtime.pump_task is None:
             runtime.pump_task = self.spawn(self.pump(runtime))
-        # The adapter attaches to the process the record shows, so the pump has read its start first.
         if not await self.wait(lambda: runtime.state['started'] > before, 15):
             raise fifo.HostGone(f'{runtime.agent.id}: the record shows no start of the vendor')
         runtime.writer.on_gone = lambda: self.gone(runtime)
@@ -225,7 +189,6 @@ class AgentService:
         else:
             runtime.status = 'unattached'
 
-    # --- the record -----------------------------------------------------------------------------
 
     def ingest(self, runtime, entry):
         for event in runtime.adapter.fold(entry, runtime.state):
@@ -237,7 +200,6 @@ class AgentService:
     def react(self, runtime, event):
         kind = event['kind']
         if kind in ('session', 'session_reset'):
-            # After a `/clear` the old id leaves `start.json` at once, and the new one is written when it comes.
             identity = event.get('id') if kind == 'session' else None
             start = runtime.agent.start
             if start.get('session_id') != identity and (kind == 'session' or event['at'] >= runtime.handled):
@@ -260,18 +222,15 @@ class AgentService:
         if self.on_event is not None:
             try:
                 self.on_event(runtime, event)
-            except Exception as error:  # the record goes on being read whatever the listener does
+            except Exception as error:
                 self.raise_with_owner(f'handling {kind} failed: {error}', runtime)
 
     async def watch_hosts(self):
-        """A host killed with its vendor leaves no exit line in the record, so a lock that nobody holds any more
-        is how an agent whose process ended with its host is found while this Supervisor runs."""
         while True:
             await asyncio.sleep(max(self.poll * 10, 0.2))
             for runtime in list(self.runtimes.values()):
                 if runtime.status == 'attached' and runtime.live and not runtime.closing \
                         and not runtime.agent.host_alive():
-                    # The host's last lines are read first: an exit line with the word to close is no death.
                     entries, end = runtime.agent.read(runtime.offset)
                     for entry in entries:
                         self.ingest(runtime, entry)
@@ -298,7 +257,6 @@ class AgentService:
         runtime.offset = end
         return entries
 
-    # --- taking agents back, resuming -----------------------------------------------------------
 
     async def recover(self):
         if self.watcher is None:
@@ -306,7 +264,7 @@ class AgentService:
         for agent in agentdir.list_agents(self.root):
             try:
                 await self.adopt(agent)
-            except Exception as error:  # one agent that cannot be taken back does not stop the others
+            except Exception as error:
                 runtime = self.runtimes.get(agent.id)
                 if runtime is not None:
                     self.raise_with_owner(f'taking it back failed: {error}', runtime)
@@ -314,7 +272,7 @@ class AgentService:
 
     async def adopt(self, agent):
         if not agent.file(agentdir.RECORD).exists():
-            return    # closed: its record is gzipped
+            return
         start = agent.start
         adapter = self.adapter(start.get('vendor'))
         runtime = Runtime(self, agent, adapter)
@@ -340,7 +298,6 @@ class AgentService:
         await self.dead(runtime, control)
 
     async def dead(self, runtime, control):
-        """The host is gone, and the record shows no exit with the word to close."""
         if control is None:
             await self.resume(runtime, fresh=True)
         elif not runtime.adapter.can_resume:
@@ -350,14 +307,12 @@ class AgentService:
             await self.resume(runtime)
 
     async def process_ended(self, runtime):
-        """The vendor exited with no word to close: the host exited with it."""
         if not runtime.adapter.can_resume:
             self.raise_with_owner('the process ended and the adapter declares no resume', runtime)
             return
         await self.resume(runtime)
 
     async def resume(self, runtime, fresh=False):
-        """A new host with the vendor's resume form and `start.json` (item 8)."""
         runtime.status = 'resuming'
         runtime.live = False
         cut_off = bool(runtime.state['turn_open'])
@@ -366,7 +321,6 @@ class AgentService:
         try:
             start = runtime.agent.start
             if not start.get('guards'):
-                # One made before the guards were declared gets them now, saved; any other keeps what it holds.
                 runtime.adapter.declare(start)
                 runtime.agent.save_start(start)
             launch = runtime.adapter.launch(start, resume=not fresh and bool(start.get('session_id')))
@@ -381,8 +335,6 @@ class AgentService:
         await self.go_on(runtime)
 
     async def go_on(self, runtime):
-        """An owner's session waits for the owner's next input, and the turn without an end was marked as cut off
-        by the fold. A worker is sent one message to go on, without the last message again."""
         if runtime.role == 'owner':
             return
         cursor = runtime.agent.cursor
@@ -394,16 +346,12 @@ class AgentService:
         await self.send_composed(runtime, GO_ON)
 
     async def send_composed(self, runtime, text):
-        """A message the Supervisor composes. What only the owner can settle was raised with them by `run`, and no
-        caller waits for this one."""
         try:
             await self.run(runtime, 'send_input', text=text, composed=True)
         except NeedsOwner:
             pass
 
     async def run(self, runtime, op, **arguments):
-        """One operation through the agent's adapter, one at a time; an error answer is not retried but raised with
-        the owner. A `control` request waits for no other operation and holds none back."""
         async with (contextlib.nullcontext() if op == 'control' else runtime.operations):
             try:
                 return await runtime.adapter.operate(runtime.link, runtime.state, op, **arguments)
@@ -412,14 +360,12 @@ class AgentService:
                 raise
 
     def gone(self, runtime):
-        """The host's FIFO has no reader any more."""
         if runtime.live and not runtime.closing and runtime.status == 'attached':
             if not runtime.agent.host_alive():
                 runtime.status = 'ended'
                 if runtime.adapter.can_resume:
                     self.spawn(self.process_ended(runtime))
 
-    # --- usage limits ---------------------------------------------------------------------------
 
     def cancel_timer(self, runtime):
         if runtime.timer is not None:
@@ -435,8 +381,6 @@ class AgentService:
         runtime.timer = self.loop.call_later(delay, lambda: self.spawn(self.at_reset(runtime, reset_at)))
 
     async def at_reset(self, runtime, reset_at):
-        """At a usage limit's reset the same is done for every agent stopped at it: one go-on message; the owner
-        can cancel it for an owner's session."""
         cursor = runtime.agent.cursor
         if reset_at in cursor.get('limit_handled', []) or reset_at in cursor.get('limit_cancelled', []):
             return
@@ -456,7 +400,6 @@ class AgentService:
         runtime.save(limit_cancelled=cursor.get('limit_cancelled', []) + [limit['reset_at']])
         self.cancel_timer(runtime)
 
-    # --- operations -----------------------------------------------------------------------------
 
     def get(self, agent_id):
         runtime = self.runtimes.get(agent_id)
@@ -487,11 +430,8 @@ class AgentService:
     def listing(self):
         return [r.summary() for r in self.runtimes.values()]
 
-    # --- closing --------------------------------------------------------------------------------
 
     async def close_agent(self, agent_id, quiet=False):
-        """The word to close is SIGTERM to the host, which closes the vendor's input, waits a bounded time and
-        ends it. The record is gzipped; nothing is removed."""
         runtime = self.get(agent_id)
         runtime.closing = True
         self.cancel_timer(runtime)
@@ -503,7 +443,6 @@ class AgentService:
             except ProcessLookupError:
                 pass
             await self.wait(lambda: not agent.host_alive(), (self.grace or 30) + 15)
-        # What the host wrote last is read before the pump ends.
         entries, end = agent.read(runtime.offset)
         for entry in entries:
             self.ingest(runtime, entry)
@@ -522,8 +461,6 @@ class AgentService:
         return dict(closed=agent.id)
 
     async def stop(self):
-        """This Supervisor ends: every adapter detaches and every lock is released, and no host or vendor is
-        touched."""
         for runtime in self.runtimes.values():
             self.cancel_timer(runtime)
             if runtime.pump_task is not None:
@@ -537,7 +474,6 @@ class AgentService:
             task.cancel()
         await asyncio.gather(*self.tasks, return_exceptions=True)
 
-    # --- the requests of control.sock -----------------------------------------------------------
 
     async def handle(self, message):
         op = message['op']
@@ -565,7 +501,6 @@ class AgentService:
 
 
 def load_adapter(spec):
-    """An adapter named by a config entry: a Python file and the class in it (isolated tests' stand-ins)."""
     module_spec = importlib.util.spec_from_file_location('agent_host_adapter_' + Path(spec['python']).stem, spec['python'])
     module = importlib.util.module_from_spec(module_spec)
     module_spec.loader.exec_module(module)
@@ -573,7 +508,6 @@ def load_adapter(spec):
 
 
 def default_factories(config=None):
-    """The adapters of this work, built when first wanted, and any the config names."""
     config = config or {}
 
     def claude():

@@ -1,5 +1,3 @@
-"""The Supervisor and its agents (docs/specs/agent-host.md items 4, 6, 7, 8 and 5's choice check), with stand-in vendors
-that make no model call: a Claude Code that speaks stream-json to the real SDK and a `codex app-server`."""
 import json
 import os
 from pathlib import Path
@@ -10,9 +8,9 @@ import time
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from agent_host_fixtures import ROOT, THIRD, eventually, serving  # noqa: E402
-from harness.agent_host import adapter as agent_adapter  # noqa: E402
-from harness.supervisor import supervisor as S  # noqa: E402
+from agent_host_fixtures import ROOT, THIRD, eventually, serving
+from harness.agent_host import adapter as agent_adapter
+from harness.supervisor import supervisor as S
 
 VENDORS = ('claude', 'codex')
 THIRD_CONFIG = dict(adapters=dict(third=dict(python=THIRD, **{'class': 'ThirdAdapter'})))
@@ -23,7 +21,6 @@ def ask_text(vendor):
 
 
 def user_messages(serve, vendor):
-    """What the stand-in vendor was sent as a user's input, in order."""
     found = []
     for line in serve.log_lines():
         if vendor == 'claude' and line.get('type') == 'user':
@@ -35,7 +32,6 @@ def user_messages(serve, vendor):
 
 
 def answers_to(serve, vendor, request):
-    """The lines the stand-in vendor was sent as the answer to a request it made."""
     found = []
     for line in serve.log_lines():
         if vendor == 'claude' and line.get('type') == 'control_response' and line['response']['request_id'] == request:
@@ -50,7 +46,6 @@ def outcomes(serve, agent):
 
 
 def turn_open(serve, agent_id):
-    """The Supervisor has seen a turn start that nothing has ended: killing the host now cuts it off."""
     kinds = serve.kinds(agent_id)
     return kinds.count('turn_started') > kinds.count('turn_ended')
 
@@ -60,7 +55,6 @@ def kill_host(agent):
 
 
 def wait_attached_again(serve, agent_id, starts):
-    """A new host runs and the agent is attached to it."""
     agent = serve.directory_of(agent_id)
     eventually(lambda: serve.listing(agent_id)['status'] == 'attached' and agent.host_alive()
                and len([e for e in agent.read(0)[0] if e['s'] == 'start']) > starts, 40)
@@ -75,7 +69,6 @@ def test_a_turn_running_while_the_supervisor_is_killed_and_started_again_is_foll
         serve.start()
         eventually(lambda: serve.listing(agent)['status'] == 'attached', 40)
         eventually(lambda: outcomes(serve, agent) == ['completed'], 30)
-        # One turn, one input: the restart sent the vendor nothing.
         assert [m['text'] for m in user_messages(serve, vendor)] == ['sleep:4']
         assert serve.listing(agent)['host_alive']
 
@@ -119,7 +112,6 @@ def test_a_request_withdrawn_while_the_supervisor_was_down_is_not_handled(tmp_pa
 
 
 def test_the_requests_a_claude_code_still_holds_are_fed_to_the_sdk_once_each_by_their_id(tmp_path):
-    """`pending_permission_requests` of the initialize answer and the record give the same request: it is one."""
     from harness.agent_host import agentdir, claude
     agent = agentdir.AgentDir(tmp_path / 'a')
     agent.create(dict(vendor='claude', cwd=str(tmp_path)))
@@ -184,9 +176,7 @@ def test_a_worker_whose_host_was_killed_is_sent_one_go_on_message_and_is_raised_
         messages = user_messages(serve, vendor)
         assert [m['text'] for m in messages] == ['sleep:30'] + [agent_adapter.GO_ON] * 3
         if vendor == 'claude':
-            # A message the Supervisor composes carries client_composed: true; the owner's does not.
             assert [m['composed'] for m in messages] == [False, True, True, True]
-        # The fourth is not sent: the Supervisor raises it with the owner.
         eventually(lambda: turn_open(serve, agent_id), 30)
         starts = len([e for e in agent.read(0)[0] if e['s'] == 'start'])
         kill_host(agent)
@@ -255,13 +245,11 @@ def test_a_third_adapter_declaring_other_operations_and_no_resume_runs_with_no_c
         serve.agent(agent_id, 'ping')
         serve.agent(agent_id, 'send_input', text='hello')
         eventually(lambda: len([e for e in serve.events(agent_id)['events'] if e['kind'] == 'message' and e['role'] == 'assistant']) == 2)
-        # An operation the adapter does not declare is refused, one the other adapters declare among them.
         for undeclared in ('interrupt', 'steer', 'set_model'):
             with pytest.raises(S.Refused, match='does not declare'):
                 serve.agent(agent_id, undeclared)
         starts = len([e for e in agent.read(0)[0] if e['s'] == 'start'])
         kill_host(agent)
-        # Its ended process is raised with the owner instead of resumed.
         eventually(lambda: serve.listing(agent_id)['raised'])
         assert 'no resume' in serve.listing(agent_id)['raised'][-1]['reason']
         time.sleep(1)
@@ -284,7 +272,6 @@ def test_a_codex_whose_schema_differs_from_the_kept_copy_starts_no_agent_is_rais
             serve.start_agent('codex', prompt='echo:second')
         assert [a['id'] for a in serve.call('agent_list')['agents']] == [running]
         assert 'differs from the kept copy' in serve.call('agent_list')['notices'][-1]['reason']
-        # The running agent goes on.
         serve.agent(running, 'send_input', text='echo:third')
         eventually(lambda: outcomes(serve, running) == ['completed', 'completed'])
         assert serve.listing(running)['host_alive']

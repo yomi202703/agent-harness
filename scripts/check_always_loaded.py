@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""Validate size and decision-pointer rules for always-loaded documents.
-
-Usage:
-    python3 scripts/check_always_loaded.py [--decisions-root PATH] FILE...
-
-Exit 0 means every named file passed, exit 1 means a repository rule fired,
-and exit 2 means the requested files could not be evaluated.
-"""
 
 from __future__ import annotations
 
@@ -17,8 +9,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_decision_records import unit_file  # noqa: E402
-from one_line_parser import OneLineParser  # noqa: E402
+from check_decision_records import unit_file
+from one_line_parser import OneLineParser
 
 
 FILE_CAP = 32_768
@@ -57,11 +49,6 @@ def _candidate_roots(start: Path) -> list[Path]:
 
 
 def _frozen_ledger(root: Path) -> str | None:
-    """Read concrete Markdown ledger paths from the frozen-prose README section.
-
-    Repository-relative paths and README-relative paths are supported. Wildcard
-    ADR inventories do not designate a single frozen ledger.
-    """
     readme = root / "README.md"
     if not readme.exists():
         return None
@@ -104,24 +91,10 @@ def _valid_root(path: Path) -> bool:
 
 
 def _preview(text: str) -> str:
-    """Render the literal first 40 characters on one diagnostic line."""
     return text[:40].replace("\r", "\\r").replace("\n", "\\n")
 
 
 def _bullets(text: str) -> list[str]:
-    """Return top-level bullets, including continuation and nested lines.
-
-    A bullet ends where Markdown ends the list item: at the next top-level
-    bullet, at a heading, at a fence, or at a blank line whose next non-blank
-    line is not indented. Until 2026-10-05 it ran to the next `- ` wherever
-    that was, so the last bullet of one section carried the heading, the table
-    and the paragraph of the next, and the role table was measured twice --
-    once as a block and once inside the language-policy bullet above it. The
-    two together sat under the cap by a margin smaller than one table row,
-    which the fourth governance role needed (d-ah-20261005-013713). What
-    follows a bullet after a blank line is still measured: `_unbulleted_blocks`
-    collects it as a block of its own.
-    """
     lines = text.splitlines(keepends=True)
     fenced = _fenced(lines)
     result: list[str] = []
@@ -148,7 +121,6 @@ def _bullets(text: str) -> list[str]:
 
 
 def _fenced(lines: list[str]) -> list[bool]:
-    """Per line, whether it is a fence line or inside one."""
     out, inside = [], False
     for line in lines:
         if line.lstrip().startswith("```"):
@@ -160,28 +132,6 @@ def _fenced(lines: list[str]) -> list[bool]:
 
 
 def _unbulleted_blocks(text: str) -> list[str]:
-    """Rule-bearing blocks that are not dash bullets.
-
-    Both per-bullet rules -- a decision pointer, and the byte cap -- stopped at
-    the first line that was not a top-level `- `. A rule written as a table row,
-    a numbered item or an indented paragraph was not inspected at all, and the
-    layer's own role table is five such lines. Nothing said a rule may not be
-    written that way, so the gap was reachable by writing ordinary Markdown
-    rather than by evading anything (d-ah-20261001-231540).
-
-    Headings carry no rule, and a fenced block is a literal -- the repository
-    shape tree is one, and requiring a decision pointer inside it would mean
-    writing one into the diagram. Everything else between blank lines is a
-    block, measured and pointed at exactly as a bullet is.
-
-    One exemption, found by running the rule against the root `AGENTS.md` of
-    this repository: a block whose last line ends in a colon is a lead-in to the
-    list below it, and the rules are in that list, each with its own pointer.
-    Requiring one on the lead-in too would put the same id on two adjacent lines
-    to say nothing new. The exemption is narrow on purpose -- a block ending in
-    a colon that is followed by no list is still exempt, and that is the hole
-    this reading accepts.
-    """
     lines = text.splitlines(keepends=True)
     fenced = _fenced(lines)
     blocks: list[str] = []
@@ -195,11 +145,6 @@ def _unbulleted_blocks(text: str) -> list[str]:
                 blocks.append("".join(current))
                 current = []
             if line.startswith("- "):
-                # A bullet ends an unbulleted block and is checked by _bullets;
-                # its own continuation lines belong to it, not to a new block.
-                # Until 2026-10-05 this advanced the variable of a `for` loop,
-                # which the loop reassigned, so every continuation line came
-                # back as a block and a wrapped bullet needed its pointer twice.
                 while index + 1 < len(lines) and lines[index + 1].strip() \
                         and not fenced[index + 1] \
                         and not lines[index + 1].startswith("- ") \
@@ -217,7 +162,6 @@ def _unbulleted_blocks(text: str) -> list[str]:
 def check_files(
     paths: list[Path], decisions_root: Path | None = None
 ) -> Result:
-    """Check all paths without printing."""
     violations: list[str] = []
     errors: list[str] = []
     diagnostics: list[str] = []
@@ -246,8 +190,6 @@ def check_files(
                 f"{path}: file first 40 characters {file_preview!r} is "
                 f"{file_size} UTF-8 bytes (limit {FILE_CAP})"
             )
-            # Size is deliberately checked before decoding. An over-cap binary
-            # file is still a rule violation rather than an evaluation error.
             continue
 
         try:
@@ -337,11 +279,10 @@ def check_files(
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = OneLineParser(description=__doc__)
+    parser = OneLineParser()
     parser.add_argument(
         "--decisions-root",
         type=Path,
-        help="decisions root containing units/ and relations/",
     )
     parser.add_argument("paths", nargs="*", type=Path, metavar="FILE")
     return parser

@@ -1,4 +1,3 @@
-"""Setup of a repository whose .gitignore is an allow-list (docs/specs/allowlist-setup.md)."""
 
 from fnmatch import fnmatchcase
 import os
@@ -11,9 +10,8 @@ from git_fixtures import reached_without_mark, unmarked
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-import setup_repo  # noqa: E402
+import setup_repo
 
-# jev-radar's .gitignore at 0f6d2f9, before its setup.
 JEV_RADAR_IGNORE = """\
 # Allow-list: everything is ignored, then only what may be tracked comes back.
 /*
@@ -83,7 +81,6 @@ def test_setup_tracks_the_governance_files_under_an_allow_list(tmp_path):
     assert done.returncode == 1
 
 
-# ---- generated .gitignore files ----------------------------------------------
 
 ROOT_PATTERNS = (
     '/*',
@@ -93,19 +90,15 @@ ROOT_PATTERNS = (
     *(f'!/{p}' for p in ('docs/', 'docs/lanes/', 'docs/specs/', 'tests/', 'tests/EVIDENCE.jsonl', 'AGENTS.md',
                          'README.md', '.gitignore', 'contracts/', 'other/', 'other.txt', 'tests/other.py')),
 )
-# Where the generator may write a .gitignore below the root, and what in it.
 BELOW = ('docs', 'docs/lanes', 'docs/decisions', 'docs/failures', 'tests')
 BELOW_PATTERNS = ('*', '/*', 'lanes/', 'opened/', 'units/', 'records/', 'README.md', 'EVIDENCE.jsonl',
                   '**/.env', '!opened/')
-# Paths no setup file stands at, to see what stays ignored.
 OTHERS = ('other.txt', 'other/file', 'data/probe', 'outputs/probe', '_dev/explore/probe', 'tests/.env',
           'tests/other.py', 'tests/__pycache__/x', 'docs/.env', 'docs/other.md', 'docs/lanes/other',
           'docs/lanes/opened/.env', 'docs/decisions/units/unit.md', 'contracts/lane.toml', 'source/__pycache__/x')
 
 
 def own_rule(files, path, is_dir):
-    """The (file's directory, pattern) that decides `path` itself, whatever its
-    parents, for the forms of pattern generated here; None when none matches."""
     parts = path.split('/')
     for depth in range(len(parts) - 1, -1, -1):
         base = '/'.join(parts[:depth])
@@ -127,7 +120,6 @@ def own_rule(files, path, is_dir):
 
 
 def excluding(root, files, path):
-    """Each prefix of `path` that a pattern matching it excludes, with that rule."""
     parts = path.split('/')
     found = {}
     for end in range(1, len(parts) + 1):
@@ -151,8 +143,6 @@ def is_git_guard(path):
 
 
 def test_re_including_drawn_entries_over_generated_ignore_files(tmp_path, monkeypatch):
-    # Setup runs without the mark. Every copy of the guard is taken off PATH
-    # too: each starts Python for each of the thousands of calls made here.
     reached_without_mark(monkeypatch)
     monkeypatch.setenv('PATH', os.pathsep.join(
         entry for entry in os.environ['PATH'].split(os.pathsep) if not is_git_guard(Path(entry) / 'git')))
@@ -190,7 +180,6 @@ def test_re_including_drawn_entries_over_generated_ignore_files(tmp_path, monkey
         context = f'seed {seed}: {files}'
 
         before = ignored_among(root, paths)
-        # The matcher the assertions below rest on agrees with git.
         assert before == {path for path in paths if excluding(root, files, path)}, context
         try:
             setup_repo.include_drawn(root, entries)

@@ -1,21 +1,4 @@
 #!/usr/bin/env python3
-"""Tell the sessions a Supervisor leaves behind when it ends other than by a stop
-(docs/specs/farm-rebuild.md item 6).
-
-`serve` starts this in a session and process group of its own, with none of its
-descriptors, as soon as it holds `supervisor.lock`. It waits in a blocking shared
-`flock` on that file, with no timer and no polling. When it gets the lock the
-Supervisor has ended; it releases the lock at once and sends one notice, naming
-the `start` command and carrying the Supervisor's process id and start time, the
-last 20 lines of `serve.err` and the registry's step entries, to the origin
-session of each row whose lane the Supervisor held or whose request it had taken
-and not finished, through the wake route the registry records for that session.
-It starts nothing. A read or a route that fails is written to `serve.err` and not
-tried again. `serve` ending on SIGTERM or SIGINT first sends this SIGTERM, so a
-stop tells nobody.
-
-Usage: lock_watch.py --state-dir DIR --pid PID --start START
-"""
 import fcntl
 import json
 import sys
@@ -25,15 +8,14 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
-import store  # noqa: E402
+import store
 sys.path.append(str(Path(__file__).resolve().parents[2] / "scripts"))
-from one_line_parser import OneLineParser  # noqa: E402
+from one_line_parser import OneLineParser
 
 START = 'python3 ~/harness/agent-harness/harness/supervisor/supervisor.py start'
 
 
 def origins(directory):
-    """(origin session key, repository, row) for each lane held or request taken and unfinished."""
     connection = store.Store(directory, readonly=True)
     try:
         requests = connection.all('requests')
@@ -51,7 +33,6 @@ def origins(directory):
             continue
         item = None
         if request.get('row') is None and request.get('kind') == 'answer':
-            # An answer request names its item, whose row is the one to tell.
             item = next((i for i in records.input_items(Path(request['repository']))
                          if i.get('id') == request.get('id')), None)
             request = dict(request, row=((item or {}).get('rows') or [None])[0])
@@ -81,7 +62,7 @@ def send(directory, state, origin, text):
 
 
 def main(argv=None):
-    parser = OneLineParser(description=__doc__)
+    parser = OneLineParser()
     parser.add_argument('--state-dir', required=True, type=Path)
     parser.add_argument('--pid', required=True)
     parser.add_argument('--start', required=True)

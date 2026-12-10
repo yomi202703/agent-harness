@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Render, install, audit, sync, and roll back the shared agent harness."""
 
 from __future__ import annotations
 
@@ -30,24 +29,19 @@ from mutation_guard import (
     mutation_lock,
 )
 sys.path.append(str(Path(__file__).resolve().parent))
-from one_line_parser import OneLineParser  # noqa: E402
+from one_line_parser import OneLineParser
 
 
 GOOD_STATUSES = {"ok-link", "ok-copy", "ok-merge", "ok-disabled", "ok-policy", "not-managed"}
 MCP_BEGIN = "# BEGIN agent-harness managed MCP"
 MCP_END = "# END agent-harness managed MCP"
 MIN_CODEX_VERSION = (0, 144, 4)
-# Commands this repository's own code runs; `probe --check-binaries` reports
-# each one that is not on PATH (docs/specs/fold-repos.md).
 REQUIRED_COMMANDS = (
     "herdr", "claude", "codex", "git", "gh", "node", "npm",
     "pdftoppm", "python3",
 )
-# Where xlsx_visual.py looks for soffice when it is not on PATH.
 SOFFICE_APP = Path("/Applications/LibreOffice.app/Contents/MacOS/soffice")
 ENV_REFERENCE = re.compile(r"\{env:([A-Za-z_][A-Za-z0-9_]*)\}")
-# The mark harness/git-guard/git judges by. Its one declaration is the [env]
-# table of harness/config/claude-settings.json (docs/specs/main-guard.md item 3).
 GUARD_MARK = "AGENT_HARNESS_GIT_GUARD"
 CODEX_SET_HEADER = re.compile(
     r"(?m)^[ \t]*\[[ \t]*shell_environment_policy[ \t]*\.[ \t]*set[ \t]*\][ \t]*(?:#.*)?$"
@@ -109,8 +103,6 @@ def merge_hooks(settings: dict[str, Any], fragment: dict[str, Any]) -> dict[str,
 
 
 def settings_key_matches(settings: dict[str, Any], key: str, declared: Any) -> bool:
-    """Whether a key of the template stands in a live file: a table holds every
-    entry the template names, and any other value is the template's."""
     if isinstance(declared, dict):
         held = settings.get(key)
         return isinstance(held, dict) and all(
@@ -122,10 +114,6 @@ def settings_key_matches(settings: dict[str, Any], key: str, declared: Any) -> b
 def merge_settings(
     settings: dict[str, Any], declared: dict[str, Any]
 ) -> dict[str, Any]:
-    """Write the template's keys, leaving every other key as it is. Of a table
-    (`env`, `enabledPlugins`) the entries the template names are written and the
-    owner's others stay (docs/specs/tool-approval.md item 4).
-    """
     result = json.loads(json.dumps(settings))
     for key, value in declared.items():
         if isinstance(value, dict):
@@ -161,14 +149,6 @@ def replace_managed_mcp_block(text: str, block: str) -> str:
 
 
 def place_codex_mark(text: str, value: str) -> str:
-    """Codex configuration text whose [shell_environment_policy.set] holds the mark.
-
-    Every other key stays as it is. It raises when the mark cannot be placed so
-    that it reaches Codex's commands: the table is written in a TOML form this
-    does not edit, or the policy's include_only patterns leave the mark out.
-    Codex applies include_only after `set`, and reads `*` and `?` in a pattern,
-    ignoring case (measured with `codex sandbox`, codex-cli 0.173.0).
-    """
     def refuse(reason: str) -> SkillError:
         return SkillError(
             f"cannot place {GUARD_MARK} in Codex's [shell_environment_policy.set]: {reason}"
@@ -222,7 +202,6 @@ def place_codex_mark(text: str, value: str) -> str:
 
 
 def codex_with_mark(text: str, claude_settings: dict[str, Any]) -> str:
-    """`text` with the mark Claude's declared env carries, if it declares one."""
     value = claude_settings.get("env", {}).get(GUARD_MARK)
     return place_codex_mark(text, value) if value else text
 
@@ -235,7 +214,6 @@ def parse_semantic_version(text: str) -> tuple[int, int, int] | None:
 
 
 def missing_local_command_paths(command: str, home: Path) -> list[Path]:
-    """Return missing explicit local files referenced by a shell command."""
     try:
         tokens = shlex.split(command)
     except ValueError:
@@ -321,16 +299,11 @@ class HarnessManager:
                 self.repo / "harness" / "global" / "CLAUDE.md",
                 self.home / ".claude" / "CLAUDE.md",
             ),
-            # Stands in front of git for agent sessions (docs/specs/main-guard.md);
-            # removing this link puts the real git back for every caller.
             SurfaceEntry(
                 "bin/git",
                 self.repo / "harness" / "git-guard" / "git",
                 self.home / ".local" / "bin" / "git",
             ),
-            # statusline.py imports quota_common as a sibling, which resolves
-            # only because the dest is a symlink and Python takes sys.path[0] from
-            # the resolved script dir. Keep the sources in one directory.
             SurfaceEntry(
                 "claude/statusline",
                 self.repo / "harness" / "quota" / "statusline.py",
@@ -447,8 +420,6 @@ class HarnessManager:
 
     @property
     def managed_state_path(self) -> Path:
-        # These destinations are per-user, not per renderer overlay. One shared
-        # ownership record prevents a machine-name change from orphaning entries.
         return self.state_root / "managed" / "surfaces.json"
 
     def _desired_managed_paths(
@@ -470,16 +441,6 @@ class HarnessManager:
     def _managed_path_allowed(
         self, path: Path, previously_managed: Iterable[Path] = ()
     ) -> bool:
-        """Is this a directory the harness itself puts files in?
-
-        `previously_managed` carries the parents of paths recorded in managed
-        state. Without it the roots came only from entries that still exist, so
-        removing the last entry under a directory removed the authority to
-        clean that directory: whatever the harness had installed there could
-        never be retired. Widening to what was managed before
-        keeps the guard's meaning, since the harness had to have placed a file
-        there for it to be in the record at all.
-        """
         roots = [
             *self.skills.targets.values(),
             self.home / ".claude" / "agents",
@@ -505,8 +466,6 @@ class HarnessManager:
         stale_paths: list[Path] = []
         for raw_path, expected in previous_managed.get("paths", {}).items():
             path = Path(raw_path)
-            # An earlier install linked Codex's hooks.json to its render; the
-            # file is merged below now, and the link is replaced there.
             if raw_path in desired_paths or path == self.codex_hooks_path:
                 continue
             if not self._managed_path_allowed(path, managed_roots):
@@ -525,8 +484,6 @@ class HarnessManager:
             if lexists(entry.dest) and not replace:
                 raise SkillError(f"collision: {entry.dest}, so rerun with --replace")
 
-        # The owner's own hooks stay in Codex's hooks.json, beside the herdr
-        # integration's; trusting them stays the owner's (no hooks.state here).
         codex_hooks_path = self.codex_hooks_path
         if (codex_hooks_path.is_symlink() and not replace
                 and str(codex_hooks_path) not in previous_managed.get("paths", {})):
@@ -699,8 +656,6 @@ class HarnessManager:
                         backup=txdir / 'backups/native' / str(index),
                         manifest=manifest, manifest_path=txdir / 'manifest.json', mode=0o600,
                     )
-            # Keep previous ownership until the same projection observes no
-            # remaining native changes, including retired and moved aliases.
             drift = [row for row in skill_policy.audit_native(context) if row['status'] != 'ok-policy']
             if drift:
                 raise SkillError('native policy did not converge: ' + json.dumps(drift))
@@ -742,14 +697,12 @@ class HarnessManager:
             raise
 
     def check_codex_mark(self) -> None:
-        """Fail before any change when the mark cannot reach Codex's commands."""
         _, claude_settings, _, codex_mcp, _ = self._mutable_expected()
         path = skill_policy.client('codex').path(self.home)
         text = path.read_text(encoding="utf-8") if path.is_file() else ""
         codex_with_mark(replace_managed_mcp_block(text, codex_mcp), claude_settings)
 
     def _discard_journal(self, group: dict) -> None:
-        """A committed group's journal has no further use: the tree is in git."""
         for key in ("skill_transaction", "surface_transaction"):
             if group.get(key):
                 shutil.rmtree(self.state_root / "transactions" / group[key], ignore_errors=True)
@@ -773,8 +726,6 @@ class HarnessManager:
         if path.read_text() != original:
             raise SkillError('registry changed while preparing the skill operation')
         self.check_codex_mark()
-        # Durable recovery record precedes the first source mutation, including
-        # constructor/render/validation failures and process death in those stages.
         group = self._prepare_group(registry_edit={
             'path': str(path), 'before': original, 'after': proposed, 'skill': skill,
             'command': self._rerun(command),
@@ -788,8 +739,6 @@ class HarnessManager:
             raise
 
     def _rerun(self, command: str) -> str:
-        # The rerun advice is a pasteable command carrying the global options,
-        # so it renders the same profile.
         return ' '.join(shlex.quote(str(part)) for part in (
             'python3', self.repo / 'scripts' / 'harnessctl.py',
             '--repo', self.repo, '--home', self.home, '--state-root', self.state_root,
@@ -828,8 +777,6 @@ class HarnessManager:
         try:
             skill_tx, skill_messages = self.skills.install(
                 replace=replace,
-                # The edited skill cannot claim a foreign discovery entry, such
-                # as one created while it was OFF; other skills keep replace.
                 keep_foreign=frozenset({edit['skill']} if 'skill' in edit else ()),
                 rerun=edit.get('command') or self._rerun(' '.join(
                     ['install', *(['--replace'] if replace else []), *(['--retire-legacy'] if retire_legacy else [])]
@@ -863,8 +810,6 @@ class HarnessManager:
             raise
 
     def _global_hooks_config(self, action: dict, *args: str) -> subprocess.CompletedProcess:
-        # An explicit file keeps rollback bound to the original mutation even
-        # if global selectors or candidate file existence have since changed.
         return subprocess.run(
             ['git', 'config', '--file', action['config_file'], *args], cwd=self.repo,
             text=True, capture_output=True, check=False,
@@ -892,20 +837,9 @@ class HarnessManager:
         return list(zip(fields[::2], fields[1::2]))
 
     def _remove_global_hooks(self, *, dry_run: bool, group: dict) -> list[str]:
-        """Unset the global core.hooksPath that names a removed hooks directory.
-
-        The directories are this tree's `scripts/git-hooks-global`, which a
-        past install pointed the setting at, and the read-only copy
-        `global_hooks.py` once made. A value that names neither, a relative
-        one included, is left as it is. The copy is then removed whenever it
-        exists, whatever the setting names (docs/specs/git-hooks.md item 8).
-        Only a value unset by this group is journaled and restorable.
-        """
         removed = self.repo / "scripts" / "git-hooks-global"
         copy = global_hooks_copy()
         messages: list[str] = []
-        # Git's --global write target can change when ~/.gitconfig appears.
-        # Pin the actual file once, then use that same file for every action.
         explicit = os.environ.get('GIT_CONFIG_GLOBAL')
         if explicit is not None:
             if not explicit:
@@ -921,9 +855,6 @@ class HarnessManager:
                 config_file = xdg
         action = {'config_file': str(config_file.resolve())}
         values = self._global_hooks_values(action)
-        # Git's effective global state can also come from its other global
-        # file, or an included one; a setting not held by the pinned file
-        # alone is foreign and stays.
         global_values = []
         foreign = False
         for path in dict.fromkeys(str(path.resolve()) for path in global_files):
@@ -972,16 +903,12 @@ class HarnessManager:
         return ['RESTORED global core.hooksPath']
 
     def recover_incomplete_groups(self) -> list[str]:
-        """Restore mutations left by a process that died before group commit."""
         messages: list[str] = []
         groups_dir = self.state_root / "groups"
         if not groups_dir.is_dir():
             return messages
         for path in sorted(groups_dir.glob("*.json")):
             group = read_json(path, {})
-            # Version-0 groups were written only after both child transactions
-            # committed. Their missing status therefore means committed, not
-            # interrupted. Recovery applies only to the new prepared-first form.
             if "status" not in group:
                 continue
             if group.get("status") in {"committed", "rolled-back", "failed-restored"}:
@@ -1068,7 +995,6 @@ class HarnessManager:
                 else "drift",
             }
         )
-        # A row per declared key, not one for the file, so that it names which.
         for key, declared in claude_settings.items():
             status = (
                 "ok-merge" if settings_key_matches(settings, key, declared) else "drift"
@@ -1112,7 +1038,6 @@ class HarnessManager:
             raise SkillError("skill validation failed: " + json.dumps(errors))
 
     def adopt_skill_state(self, names, *, from_target="claude", dry_run=False):
-        """Preserve runtime-only protected data through the common group journal."""
         if dry_run:
             return self.skills.adopt_state(names, from_target=from_target, dry_run=True)
         group = self._prepare_group()
@@ -1231,10 +1156,6 @@ class HarnessManager:
         bad = [row for row in self.audit() if row["status"] not in GOOD_STATUSES]
         failures.extend(f"{row['target']}/{row['name']}={row['status']}" for row in bad)
         if check_binaries:
-            # The commands this repository's own code runs, and the fixed paths
-            # it runs some of them from (docs/specs/fold-repos.md); the
-            # fresh-machine setup in harness/global/reference/HARNESS.md
-            # installs them.
             for command in REQUIRED_COMMANDS:
                 if not shutil.which(command):
                     failures.append(f"{command} executable is not installed")
@@ -1275,18 +1196,11 @@ class HarnessManager:
 
 
 def global_hooks_copy() -> Path:
-    """The read-only copy of the global hooks that `global_hooks.py` once made."""
     default = Path.home() / ".local" / "share" / "agent-harness" / "git-hooks-global"
     return Path(os.environ.get("AGENT_HARNESS_GLOBAL_HOOKS") or default)
 
 
 def move_leak_denylist(repo: Path, dry_run: bool) -> list[str]:
-    """Carry the machine's untracked denylist to where leak_scan.sh now reads it.
-
-    leak-check moved from skills/leak-check/ to harness/leak-check/
-    (docs/specs/skill-to-harness.md). The denylist is untracked, so the merge
-    that moved the scanner leaves it behind; the install moves it.
-    """
     old_dir = repo / "skills" / "leak-check"
     old, new = old_dir / ".leak-denylist", repo / "harness" / "leak-check" / ".leak-denylist"
     if not old.is_file() or lexists(new) or not new.parent.is_dir():
@@ -1335,7 +1249,6 @@ def git_sync(repo: Path, action: str, dry_run: bool) -> list[str]:
 
 
 def reconcile_after_pull(manager: HarnessManager, dry_run: bool) -> list[str]:
-    """Install the pulled tree, retire removed entries, and prove live parity."""
     messages: list[str] = []
     if dry_run:
         _, planned = manager.install(
@@ -1360,7 +1273,7 @@ def reconcile_after_pull(manager: HarnessManager, dry_run: bool) -> list[str]:
 
 
 def parser() -> argparse.ArgumentParser:
-    result = OneLineParser(description=__doc__)
+    result = OneLineParser()
     result.add_argument(
         "--repo", type=Path, default=Path(__file__).resolve().parents[1]
     )
@@ -1373,15 +1286,15 @@ def parser() -> argparse.ArgumentParser:
     install.add_argument("--retire-legacy", action="store_true")
     install.add_argument("--dry-run", action="store_true")
     sub.add_parser("audit")
-    switch = sub.add_parser("skill", help="set one common ON/OFF state and reconcile every target")
+    switch = sub.add_parser("skill")
     switch.add_argument("name")
     switch.add_argument("state", choices=("on", "off"))
     switch.add_argument("--dry-run", action="store_true")
-    register = sub.add_parser("register", help="register and install a completed skill on every target")
+    register = sub.add_parser("register")
     register.add_argument("name")
     register.add_argument("--requires", action="append", default=[])
     register.add_argument("--dry-run", action="store_true")
-    adopt = sub.add_parser("adopt-state", help="preserve runtime-only protected data in canonical sources")
+    adopt = sub.add_parser("adopt-state")
     adopt.add_argument("names", nargs="+")
     adopt.add_argument("--from-target", default="claude")
     adopt.add_argument("--dry-run", action="store_true")
@@ -1503,6 +1416,5 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    # Its git goes beyond what the git guard lists (docs/specs/main-guard.md item 4).
     os.environ.pop("AGENT_HARNESS_GIT_GUARD", None)
     raise SystemExit(main())

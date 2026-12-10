@@ -1,9 +1,3 @@
-"""A resume launched by the client runs in the caller's cwd, not the process's.
-
-`codex exec resume` takes no -C and runs in the process cwd (measured
-2026-10-03 on 0.159.3, again 2026-11-09 on 0.167.0), so the client itself
-must start the process there.
-"""
 from __future__ import annotations
 
 import json
@@ -12,7 +6,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import codex_client as client  # noqa: E402
+import codex_client as client
 
 
 def test_resume_starts_process_in_caller_cwd(tmp_path, monkeypatch):

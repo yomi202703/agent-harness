@@ -1,4 +1,3 @@
-"""Guard for `records.py carry` leaving `LANDED` items in the store (docs/specs/landed-path.md item 1)."""
 import json
 import subprocess
 import sys

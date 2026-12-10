@@ -1,5 +1,3 @@
-"""A message recorded for an investigation whose `start` or `spin-off` is still
-starting its agent stays (docs/specs/spec-link.md item 1)."""
 import json
 from pathlib import Path
 import subprocess
@@ -20,7 +18,7 @@ from git_fixtures import unmarked
 @pytest.mark.parametrize("fails", [False, True])
 def test_a_link_made_while_the_agent_starts_keeps_its_message(tmp_path, monkeypatch, fails):
     isolate_git(monkeypatch, tmp_path)
-    reached_without_mark(monkeypatch)  # investigate.py removes the mark as it starts.
+    reached_without_mark(monkeypatch)
     repo = tmp_path / "repo"
     other = repo / "_dev/explore/other"
     other.mkdir(parents=True)

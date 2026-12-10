@@ -1,17 +1,3 @@
-"""The Supervisor's registry connection, shared by `serve`, every step's launch
-and every command that hands a request over (docs/specs/farm-rebuild.md items 5
-and 6).
-
-The registry is one SQLite file in WAL mode with four tables: `registry`, the
-one JSON row `serve` rewrites, and `steps`, `requests` and `workers` (the items
-and answers of live round workers, docs/specs/worker-alive.md), each a key
-(`INTEGER PRIMARY KEY AUTOINCREMENT`) and one JSON object, so a later change to
-what an entry or a request holds changes no table's columns. Every connection
-opens it with `synchronous=FULL` and `fullfsync=ON` and begins each write with
-`BEGIN IMMEDIATE`; every connection but `serve`'s sets `wal_autocheckpoint=0`.
-A write that still finds the registry held fails with SQLite's error and is not
-tried again.
-"""
 from __future__ import annotations
 
 import fcntl
@@ -32,8 +18,6 @@ SCHEMA = (
     'CREATE TABLE IF NOT EXISTS requests (key INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL)',
     'CREATE TABLE IF NOT EXISTS workers (key INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL)',
 )
-# struct flock (sys/fcntl.h). A lock another process holds with `flock` can be
-# read with F_GETLK without taking it.
 FLOCK = '@qqihh' if sys.platform == 'darwin' else '@hhqqi4x'
 
 
@@ -50,8 +34,6 @@ def private_directory(path) -> Path:
 
 
 class Store:
-    """One connection. `serve` passes `serve=True` and keeps SQLite's default
-    checkpointing; every other writer never checkpoints."""
 
     def __init__(self, directory, *, serve=False, readonly=False):
         self.directory = Path(directory)
@@ -76,7 +58,6 @@ class Store:
 
     @contextmanager
     def transaction(self):
-        """One write transaction; a nested one joins the outer."""
         if self.depth:
             self.depth += 1
             try:
@@ -96,7 +77,6 @@ class Store:
             self.depth = 0
             self.db.execute('COMMIT')
 
-    # The JSON row of `serve`.
 
     def read_state(self):
         row = self.db.execute('SELECT data FROM registry WHERE id=1').fetchone()
@@ -106,7 +86,6 @@ class Store:
         with self.transaction():
             self.db.execute('INSERT OR REPLACE INTO registry VALUES(1, ?)', (data,))
 
-    # `steps`, `requests` and `workers`: a key and one JSON object each.
 
     def add(self, table, value) -> int:
         with self.transaction():
@@ -122,9 +101,6 @@ class Store:
                 self.db.execute(f'SELECT key, data FROM {table} ORDER BY key')]
 
     def update(self, table, key, change):
-        """Read the object inside the write transaction, give it to `change`
-        and write it back with only that change; None when it is gone, which a
-        drop removed, and nothing is written."""
         with self.transaction():
             current = self.get(table, key)
             if current is None:
@@ -139,8 +115,6 @@ class Store:
 
 
 def locked(path) -> bool:
-    """Whether another process holds a lock on `path`, read with F_GETLK
-    without waiting and without taking it."""
     try:
         stream = Path(path).open('rb')
     except FileNotFoundError:
@@ -153,13 +127,10 @@ def locked(path) -> bool:
 
 
 def lock_held(directory) -> bool:
-    """Whether a Supervisor holds `supervisor.lock`."""
     return locked(Path(directory) / 'supervisor.lock')
 
 
 def wake(directory):
-    """Set the times of `registry.wake`, which wakes the Supervisor; it does not
-    create the file, which only `serve` does."""
     os.utime(Path(directory) / WAKE)
 
 
@@ -171,14 +142,10 @@ def serve_err_tail(directory, lines=20) -> str:
 
 
 class NotHandedOver(ValueError):
-    """The request's row was not written, so the request was not handed over."""
+    pass
 
 
 def hand_over(directory, request) -> str:
-    """Write a request as one row of the request table; once it has committed it
-    counts as handed over. Then set the times of `registry.wake` and say whether
-    a Supervisor holds its lock. When the write fails, NotHandedOver carries
-    SQLite's error and says the request was not handed over."""
     directory = Path(directory)
     try:
         store = Store(directory)

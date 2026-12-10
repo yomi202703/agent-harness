@@ -1,4 +1,3 @@
-"""Guards for the owner's status-view guarantees (docs/specs/status-view.md)."""
 from datetime import datetime, timezone
 import importlib.util
 import json
@@ -17,7 +16,6 @@ def put(root, path, data):
     return target
 
 
-# The stores the view reads as one file per record (local-main-pr-only item 2).
 STORES = {'docs/TODO.jsonl': 'docs/rows', 'docs/human-input.jsonl': 'docs/human-input/items',
           'contracts/lanes.jsonl': 'docs/lanes/opened'}
 
@@ -67,8 +65,6 @@ def request(identity='question', **extra):
 
 
 def test_ledgers_nested_inside_a_run_are_not_workers(view, repo):
-    # A run keeps its ledger in RUN/ (pending.py) or RUN/round-N/ (round.py);
-    # copies in worker scratch or outside-check material are not workers.
     put(repo, 'workers/run/ledger.json', {'created': [{'name': 'real', 'spawn_state': 'running'}]})
     put(repo, 'workers/lane/round-1/ledger.json', {'created': [{'name': 'round', 'spawn_state': 'running'}]})
     put(repo, 'workers/run/round-1/w-x/scratch/pytest/test0/ledger.json',
@@ -96,7 +92,6 @@ def test_line_separator_inside_a_string_keeps_the_record(view, repo):
 
 
 def test_saved_worker_error_overrides_last_pane_status(view, repo):
-    # wait_any.py scan stores WORKER_BLOCKED in error and leaves pane_status.
     put(repo, 'workers/run/ledger.json', {'created': [{'name': 'w', 'attempt_id': 'a', 'spawn_state': 'running'}]})
     put(repo, 'workers/run/wait-state.json', {'workers': {'a': {'pane_status': 'working', 'error': 'WORKER_BLOCKED'}}})
     assert [w['state'] for w in view.collect(repo, now=NOW)['sections']['moving']['workers']] == ['blocked']
@@ -113,8 +108,6 @@ def test_text_audit_drops_other_session_blocks(view, repo):
 
 
 def test_workers_found_under_owner_named_ledger_and_run_rounds(view, repo):
-    # run-owner.json names a ledger of any --created-file name (_run_state.py),
-    # and round.py --round-dir "$RUN/rounds" keeps one in RUN/rounds/round-N/.
     ledger = put(repo, 'workers/run/custom-run.json', {'run_id': 'r', 'created': [
         {'name': 'custom', 'spawn_state': 'running'}]})
     put(repo, 'workers/run/run-owner.json', {'run_id': 'r', 'created_file': str(ledger)})
@@ -145,8 +138,6 @@ def test_foreign_overlap_id_not_named(view, repo):
 
 
 def test_foreign_worker_status_path_not_exposed(view, repo):
-    # Another session's or an unassigned worker shows only name and state
-    # (4a), so its missing status file is not listed as unreadable.
     put(repo, 'workers/run/ledger.json', {'created': [
         {'name': 'peer', 'spawn_state': 'running', 'session': 'other', 'report': str(repo / 'PRIVATE/a.md')},
         {'name': 'loose', 'spawn_state': 'running', 'status_file': str(repo / 'PRIVATE/b.status')}]})
@@ -156,8 +147,6 @@ def test_foreign_worker_status_path_not_exposed(view, repo):
 
 
 def test_foreign_unreadable_investigation_not_exposed(view, repo):
-    # An unreadable investigation owned by another session through its row
-    # feeds only that session's counts (4a), so its path is not listed.
     lines(repo, 'docs/TODO.jsonl', [{'id': 'row', 'status': 'open', 'session': 'other',
                                     'spec': 'docs/specs/PRIVATE.md'}])
     target = repo / '_dev/explore/PRIVATE/status.json'
@@ -179,8 +168,6 @@ def registry_steps(repo, *entries):
 
 
 def test_a_lane_is_read_from_its_records_and_the_registry(view, repo):
-    # docs/specs/farm-rebuild.md item 12: the lane's state comes from its open and close
-    # records, and which step it is running from the Supervisor's registry, read only.
     lines(repo, 'docs/TODO.jsonl', [{'id': 'row', 'status': 'open'}])
     lines(repo, 'contracts/lanes.jsonl', [{'lane': '123456-1', 'row_id': 'row'},
                                           {'lane': '123457-1', 'row_id': 'row'}])

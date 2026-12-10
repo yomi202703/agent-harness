@@ -1,4 +1,3 @@
-"""Farm bindings for Spec rows; all v3 data operations stay in todo_v3."""
 from pathlib import Path
 import re
 import sys
@@ -17,16 +16,10 @@ def enabled(repo):
 def binding(repo, contract, entry=None):
     if not enabled(repo):
         return None
-    # A branch lane's row and Spec are its branch's until it lands
-    # (docs/specs/branch-lanes.md item 5).
     rows, specs = V3.load(V3.row_tree(Path(repo), contract.row_id))
     identity, path = contract.row_id, contract.spec
     historical = not identity and not path and entry is not None
     if historical:
-        # Lanes already open at migration retain their anchored contracts and
-        # their landing authority (section 10.8). Bind only an unambiguous
-        # annotated archived row carried into v3, as ready_rows does; any other
-        # legacy lane lands as before, never assigned to unrelated new work.
         text = V3.records.locate(Path(repo), entry.contract).read_text()
         mentioned = set(re.findall(rf"\b{V3.records.ROW_ID}\b", text))
         archive = V3.rows_from(V3.read_utf8(Path(repo) / V3.ARCHIVE))
@@ -46,8 +39,6 @@ def binding(repo, contract, entry=None):
 
 
 def check_open(repo, contract, tree=None):
-    """With `tree`, the existing worktree a branch lane opens in, whose branch
-    holds the row and its Spec (docs/specs/branch-lanes.md item 4)."""
     tree = Path(tree or repo)
     if enabled(repo) and (not contract.row_id or not contract.spec):
         raise ValueError("new v3 lanes require row_id and spec in the generated contract")
@@ -71,12 +62,6 @@ def check_lane(repo, lane, contract, entry):
 
 
 def preflight(repo, contract, entry, head, args):
-    """Check the controller outcome before anything is pushed.
-
-    Run in the farm's temporary detached checkout of the judged head that
-    builds the lane's record commit (local-main-pr-only item 4): that
-    checkout's HEAD must be the judged head `head`.
-    """
     bound = binding(repo, contract, entry)
     if bound is None:
         return None
@@ -84,13 +69,10 @@ def preflight(repo, contract, entry, head, args):
     current = V3.git(Path(repo), "rev-parse", "--verify", "HEAD").stdout.decode().strip()
     if current != head:
         raise ValueError("the lane's records are built in a checkout whose HEAD is the judged head")
-    # No answered request is required: the farm merges the finished lane's PR
-    # (docs/specs/automerge.md).
     if not args.outcome or not args.note or not args.note.strip():
         raise ValueError("v3 landing needs a controller --outcome and --note to reconcile")
     if args.outcome == "DONE":
         tree = V3.row_tree(Path(repo), row["id"])
-        # Known before the push, so refuse rather than publish an unrecordable DONE.
         rows, _ = V3.load(tree)
         unmet = [d for d in row["depends_on"] if next(r for r in rows if r["id"] == d)["status"] != "done"]
         if unmet:
@@ -99,12 +81,6 @@ def preflight(repo, contract, entry, head, args):
 
 
 def finish(repo, contract, entry, commit, args, *, lane):
-    """Write the controller outcome as state records in the farm's temporary
-    checkout of the judged head; it commits nothing: they become the lane's
-    record commit (local-main-pr-only item 4), and `commit` is the judged
-    head the reconciliation names. Reconciliation is idempotent: its retry
-    check is the row's state record.
-    """
     bound = binding(repo, contract, entry)
     if bound is None:
         return

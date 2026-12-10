@@ -1,14 +1,3 @@
-"""Shared plumbing for the harness/workers scripts (formerly herdr-ops).
-
-Every CLI script prints exactly one JSON object on stdout in herdr's own shape:
-`{"id": "herdr-ops:<verb>", "result": {...}}` on exit 0, or
-`{"id": "herdr-ops:<verb>", "error": {"code": ..., "message": ...}}`
-on failure. Errors also print an ERROR line on stderr. Exit 2 is usage.
-Validated review summaries retain all fields within 4096 bytes; other output
-is capped at 1024 bytes with overflow saved to a detail file. The orchestrator
-reads what to do from the envelope and not from a table in a reference file
-(sweep of 2026-10-05). Nothing here talks to a pane the caller did not name.
-"""
 from __future__ import annotations
 
 import _worker_failure as F
@@ -28,7 +17,7 @@ import uuid
 from typing import NoReturn
 
 sys.path.append(str(Path(__file__).resolve().parents[3] / "scripts"))
-from one_line_parser import hold_one_line  # noqa: E402
+from one_line_parser import hold_one_line
 
 HERDR_BIN = os.environ.get("HERDR_BIN_PATH") or "herdr"
 
@@ -37,7 +26,6 @@ def now_iso() -> str:
     return _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds")
 
 
-# Trace writes are best-effort and never share stdout with the CLI envelope.
 _trace_path = None
 _run_started = None
 _sleep_count = 0
@@ -45,7 +33,6 @@ _sleep_ms = 0.0
 
 
 def set_trace_path(anchor: str | None = None) -> None:
-    """Set the fallback from a --created-file or --report, once per script."""
     global _trace_path
     override = os.environ.get("HERDR_OPS_TRACE")
     _trace_path = override if override is not None else (
@@ -110,7 +97,6 @@ def _output_trace(line: str, exit_code: int, code: str | None = None) -> None:
         trace("end", duration_ms=(time.monotonic() - _run_started) * 1000, exit=exit_code)
 
 
-# ---------------------------------------------------------------- output
 
 STDOUT_CAP = 1024
 PROTOCOL_TEMPLATE = (
@@ -135,7 +121,6 @@ WRITER_PROTOCOL = (
 
 
 def protocol(report: str) -> str:
-    # Scratch under the run directory is what scratch.py removes (d-ah-20261013-205244).
     return PROTOCOL_TEMPLATE.format(report=report, scratch=os.path.join(os.path.dirname(report), "scratch"))
 
 
@@ -193,17 +178,12 @@ SEND_BACK = Path(__file__).resolve().parent / "send_back.py"
 
 
 def send_back(report: str, attempt_id: str) -> str:
-    """The one line of a Spec brief about what goes back to the round; the
-    command's --help and refusals say the rest (docs/specs/lane-review-text.md
-    items 2 and 6)."""
     return ("Send back your report, a question that needs my decision, or that you cannot go on, only through "
             f"`python3 {SEND_BACK} --report {report} --attempt-id {attempt_id}`; run it with --help first.\n")
 
 
 def compose_brief(report: str, task: str, writer: bool, attempt_id: str, spec_task: bool = False) -> str:
     if spec_task:
-        # The attempt line, the task (the Spec and the round's texts), then the
-        # instructions (docs/specs/lane-review-text.md item 5).
         import _spec
         return (f"Worker attempt: {attempt_id}.\n" + task + "\n" + _spec.V3.WRITER_PREFACE + "\n\n"
                 + send_back(report, attempt_id) + SPEC_SCOPE_RULE + "\n\n"
@@ -213,11 +193,6 @@ def compose_brief(report: str, task: str, writer: bool, attempt_id: str, spec_ta
     ) + task
 
 
-# d-ah-20261010-161500 R1/R3 as amended by d-ah-20261013-124703 (partly
-# superseded by d-ah-20261203-135445, itself partly by d-ah-20261203-224914): the round's
-# reviewer is a writer in the lane worktree that fixes what it finds and asks
-# about what it cannot fix (docs/specs/lane-review-text.md); the read-only
-# reviewer stays for callers outside the round.
 FIXING_REVIEWER = (
     "You are the fixing reviewer: a writer in the lane worktree. " + WRITER_PROTOCOL + "\n"
     "Read `git diff {base}..{branch}` and the commit messages in that range. "
@@ -243,9 +218,6 @@ def compose_reviewer_brief(report: str, task: str, base: str, branch: str, attem
     scope = SPEC_SCOPE_RULE if spec_task else SCOPE_RULE
     review = SPEC_REVIEW_RULE if spec_task else REVIEW_RULE
     if fixing:
-        # The attempt line, the task (the Spec, the round's texts and the
-        # handed items), then the instructions; the report's shape is
-        # send_back.py's (docs/specs/lane-review-text.md items 2, 5 and 6).
         return (f"Worker attempt: {attempt_id}.\n" + task + "\n" + send_back(report, attempt_id) + scope + "\n\n"
                 + FIXING_REVIEWER.format(base=base, branch=branch) + review)
     return f"Worker attempt: {attempt_id}.\n" + protocol(report) + "\n" + publication(report, attempt_id) + scope + "\n\n" + (
@@ -273,9 +245,6 @@ def compose_reviewer_brief(report: str, task: str, base: str, branch: str, attem
         if prior_findings is not None else "")
 
 
-# Prefer the fields consumed by smoke_live and the documented recipe. If even
-# these exceed the physical cap, deterministic pruning leaves the full record
-# in detail_path. No bounded line can preserve arbitrarily many scalar fields.
 _OUTPUT_FIELDS = frozenset((
     "id", "code", "attempts", "prompts", "wait_s", "start_s", "writer", "writers",
     "branch", "worktree", "base_commit", "report", "bytes", "waited_ms", "closed",
@@ -287,12 +256,10 @@ _OUTPUT_FIELDS = frozenset((
 
 
 def output_line(envelope: dict, verb: str) -> str:
-    """One bounded JSON line; overflow is losslessly saved beside the trace."""
     def encode(value):
         return json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n"
 
     full = encode(envelope)
-    # A validated review is already bounded to 1500 bytes; preserve all findings.
     cap = 4096 if verb == "review_summary" else STDOUT_CAP
     if len(full.encode("utf-8")) <= cap:
         return full
@@ -331,9 +298,7 @@ def output_line(envelope: dict, verb: str) -> str:
     reduced["bytes_suppressed"] = 0
     if verb == "measure":
         reduced["truncated"] = True
-    # Prune largest low-priority fields first, with stable path tie-breaking.
     while True:
-        # Iterate to a fixed point because the counter itself affects line size.
         for _ in range(5):
             reduced["bytes_suppressed"] = len(full.encode()) - len(encode(reduced).encode())
         line = encode(reduced)
@@ -369,11 +334,6 @@ def emit_result(verb: str, obj: dict) -> NoReturn:
 
 
 def error_diagnostic(verb: str, error: dict) -> str:
-    """Keep machine stdout intact and put the error on one stderr line.
-
-    Worker messages and exceptions can contain newlines; they must not forge
-    additional diagnostics. Return the same text for hook permission reasons.
-    """
     message = " ".join(str(error.get("message", "")).splitlines())
     diagnostic = f"ERROR: herdr-ops:{verb}: {error['code']}: {message}"
     print(diagnostic, file=sys.stderr, flush=True)
@@ -381,9 +341,6 @@ def error_diagnostic(verb: str, error: dict) -> str:
 
 
 class ArgumentParser(argparse.ArgumentParser):
-    """Usage errors share the JSON and ERROR failure contract, whose stderr
-    line is the one line of a wrong command line (docs/specs/error-text.md
-    item 7)."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -396,7 +353,7 @@ class ArgumentParser(argparse.ArgumentParser):
 
 def emit_error(verb: str, code: str, message: str, exit_code: int = 1, extra: dict | None = None) -> NoReturn:
     error = {"code": code, "message": message, **(extra or {})}
-    error.pop("next", None)  # a record written before errors lost next
+    error.pop("next", None)
     error_diagnostic(verb, error)
     line = output_line({"id": f"herdr-ops:{verb}", "error": error}, verb)
     sys.stdout.write(line)
@@ -406,31 +363,18 @@ def emit_error(verb: str, code: str, message: str, exit_code: int = 1, extra: di
 
 
 def require_herdr_env() -> None:
-    """Stop unless this process runs inside a herdr pane (HERDR_ENV=1).
-
-    The verb in the error envelope is the calling script's basename.
-    """
     if os.environ.get("HERDR_ENV") != "1":
         verb = os.path.splitext(os.path.basename(sys.argv[0]))[0]
         emit_error(verb, "not_in_herdr", "HERDR_ENV is not 1; run this from inside a herdr pane")
 
 
-# ---------------------------------------------------------------- herdr CLI
 
 
 def _herdr_process(argv: list[str], timeout_s: float) -> subprocess.CompletedProcess:
-    """The herdr CLI as a process. Tests of logic replace this one function."""
     return subprocess.run([HERDR_BIN, *argv], capture_output=True, text=True, timeout=timeout_s, check=False)
 
 
 def _run_herdr(argv: list[str], timeout_s: float) -> dict:
-    """Run the herdr CLI and parse one JSON object from stdout, else stderr.
-
-    Returns {"exit", "json", "stdout", "stderr"}. `json` is always a dict:
-    a parse failure on both streams becomes {"error": {"code": "unparseable"}}
-    and a subprocess timeout becomes {"error": {"code": "timeout"}} with exit None.
-    stdout is read whole; it is never piped through a pager or `head`.
-    """
     try:
         proc = _herdr_process(argv, timeout_s)
     except subprocess.TimeoutExpired:
@@ -465,7 +409,6 @@ def _run_herdr(argv: list[str], timeout_s: float) -> dict:
 
 
 class HerdrCallError(OSError):
-    """A herdr transport/launch failure, distinct from local run files."""
     failure_event = F.TRANSIENT_FAILURE
 
 
@@ -484,8 +427,6 @@ def run_herdr(argv: list[str], timeout_s: float) -> dict:
 
 
 def read_screen(pane_id: str, lines: int = 400) -> str | None:
-    """The pane's text, which `herdr pane read` prints as it is, not as JSON;
-    None when the pane could not be read."""
     try:
         call = run_herdr(["pane", "read", pane_id, "--source", "recent-unwrapped", "--lines", str(lines)], 15)
     except HerdrCallError:
@@ -494,8 +435,6 @@ def read_screen(pane_id: str, lines: int = 400) -> str | None:
 
 
 def save_screen(pane_id: str, path: str, lines: int = 400, text: str | None = None) -> str | None:
-    """Keep a worker's last screen on disk; a stop with no report or status
-    line otherwise leaves no cause once its tab closes (f-ah-20261021-194815)."""
     if text is None:
         text = read_screen(pane_id, lines)
     if text is None:
@@ -515,13 +454,11 @@ def error_code(call: dict) -> str | None:
     return None
 
 
-# ---------------------------------------------------------------- socket
 
 _socket_seq = 0
 
 
 def socket_call(method: str, params: dict | None, timeout_s: float) -> dict:
-    """One request on the herdr Unix socket. `params` is always sent, `{}` at least."""
     global _socket_seq
     _socket_seq += 1
     path = os.environ.get("HERDR_SOCKET_PATH")
@@ -542,12 +479,6 @@ def socket_call(method: str, params: dict | None, timeout_s: float) -> dict:
     return json.loads(line) if line else {}
 
 
-# ---------------------------------------------------------------- run ledger
-#
-# Runs live under one known root so a delegating agent that restarted or was
-# compacted can find the workers it left running (pending.py). A run directory
-# anywhere else still works; pending.py just cannot find it without
-# `--created-file`. `cleaned_at` is set by cleanup.py and ends a run's listing.
 
 
 def runs_root() -> str:
@@ -576,7 +507,6 @@ def load_ledger(path: str) -> dict | None:
 
 
 def _write_ledger(path: str, ledger: dict) -> None:
-    """tmp-then-rename in the same directory, so a reader never sees a torn file."""
     directory = os.path.dirname(os.path.abspath(path))
     os.makedirs(directory, exist_ok=True)
     tmp = os.path.join(directory, f".{os.path.basename(path)}.{os.getpid()}.tmp")
@@ -592,13 +522,6 @@ def write_ledger(path: str, ledger: dict) -> None:
 
 
 def register_worker(ledger_path: str, entry: dict) -> None:
-    """Send the Supervisor a worker's whole ledger entry (op: work).
-
-    The Supervisor reads no ledger: spawn.py sends the entry when it starts the
-    worker, and a tool that later writes a fact the Supervisor uses (its herdr
-    session id, or the pane a reboot restored it in) sends the entry again
-    (docs/specs/supervisor-stall.md item 9). Fail-open: an unavailable
-    Supervisor keeps it as a request row of its registry (`submit`)."""
     root = str(Path(__file__).resolve().parents[3])
     if root not in sys.path:
         sys.path.insert(0, root)
@@ -608,16 +531,6 @@ def register_worker(ledger_path: str, entry: dict) -> None:
         repository=entry.get('repository', entry.get('cwd')))))
 
 
-# ---------------------------------------------------------------- worker status file
-#
-# A worker appends one `<kind>: <text>` line per event to `<report>.status`,
-# beside the report. Two kinds are the delegating agent's turn and end the
-# single-worker wait (wait_report.py): `needs-decision` (the worker asked and
-# ended its turn) and `blocked` (it cannot continue). wait_any, a round's wait,
-# instead persists byte cursors, keys and an open set, surfaces all new status
-# lines and opens a question for `needs-decision` alone
-# (docs/specs/worker-alive.md item 6); a worker does not end its turn to wait
-# (docs/specs/escalation.md item 7).
 
 WAKE_KINDS = ("needs-decision", "blocked")
 
@@ -631,7 +544,6 @@ def read_status(report: str) -> list[str]:
 
 
 def read_lines(path: str) -> list[str]:
-    """The non-empty lines of a status file; none for a file not there."""
     if not os.path.isfile(path):
         return []
     with open(path, "r", encoding="utf-8", errors="replace") as fh:

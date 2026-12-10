@@ -1,27 +1,4 @@
 #!/usr/bin/env python3
-"""Validate failure records: each one a premise, its source, how it broke,
-the decision it realised and its provenance, and nothing else.
-
-Usage: python3 scripts/check_failure_records.py [--root <repo> | --dir <directory>]
-
-Agent-harness stores one file per record (docs/specs/local-main-pr-only.md
-item 2), recognised by its `records/` directory under docs/failures/:
-`records/<id>.json` holds a failure's six original fields and is never
-rewritten. `status/` and `events/` beside it stay record directories whose
-files are never rewritten or deleted, but nothing reads their contents
-(docs/specs/failure-merge.md). A repository with no record directory may keep
-one JSON object per line in failures.jsonl (original fields are immutable;
-any other key is not read), and one with neither keeps the markdown form and
-its append-only gate.
-
-Failures go to an idea row with `scripts/todo_v3.py merge --failure`, which
-adds them to one row or gathers rows and failures into a new one, and `split`
-divides those a row names; a failure is never processed by itself.
-`committed_failures` is the reader `todo_v3.py` uses for that. See harness/global/reference/governance-failures.md
-for the field meanings. No cause, fix, severity, owner or lesson belongs in a
-failure record. A repository without a failures directory passes; an existing
-empty directory fails because it validates no records.
-"""
 
 from __future__ import annotations
 
@@ -33,7 +10,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parent))
-from one_line_parser import OneLineParser  # noqa: E402
+from one_line_parser import OneLineParser
 
 FIELDS = ("id", "premise", "source", "broke", "decision", "provenance")
 FORBIDDEN_FIELDS = frozenset({"cause", "fix", "severity", "owner", "lesson"})
@@ -54,9 +31,6 @@ FAILURE_DIRS = ("docs/failures", "report/failures", "failures")
 JSON_NAME = "failures.jsonl"
 SKIP_NAMES = frozenset({"README.md"})
 
-# The one-file-per-record store: directories under the failures directory.
-# Only records/ is read; status/ and events/ are kept as record directories
-# until their files are removed together with these names.
 RECORDS_DIR = "records"
 STATUS_DIR = "status"
 EVENTS_DIR = "events"
@@ -83,8 +57,6 @@ class Record:
 
 
 def parse_record(path: Path, text: str | None = None) -> tuple[Record, list[Issue]]:
-    """A top-level markdown field list. Indented lines continue the field
-    above them; prose at column 0 is not part of the form."""
     issues: list[Issue] = []
     fields: dict[str, str] = {}
     field_lines: dict[str, int] = {}
@@ -176,11 +148,6 @@ def check_record(record: Record, namespace: re.Pattern[str] = ID_RE) -> list[Iss
 
 
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess | None:
-    # A hook in a linked worktree inherits GIT_DIR with no GIT_WORK_TREE, and git
-    # then takes the -C directory as the top level: every staged file of the
-    # tree resolved into docs/failures. Dropping both lets git find the worktree
-    # from the directory itself; GIT_INDEX_FILE stays, since a partial commit
-    # stages into a temporary index the hook has to read.
     env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE")}
     try:
         return subprocess.run(("git", "-C", str(root), *args), capture_output=True, text=True,
@@ -226,8 +193,6 @@ def parse_json(text: str, path: Path) -> tuple[list[dict], list[Issue]]:
 
 
 def record_problems(record) -> list[str]:
-    """Why one JSON failure record is invalid: its six original fields are
-    checked as the markdown form checks them; no other key is read."""
     if not isinstance(record, dict):
         return ["a failure record is a JSON object"]
     if any(not isinstance(record.get(k), str) or not record[k] for k in FIELDS):
@@ -239,7 +204,6 @@ def record_problems(record) -> list[str]:
 
 
 def record_store(directory: Path) -> bool:
-    """Whether this failures directory keeps one file per record."""
     return (directory / RECORDS_DIR).is_dir()
 
 
@@ -261,7 +225,6 @@ def _object(text: str, path: Path) -> tuple[dict | None, Issue | None]:
 
 
 def worktree_files(directory: Path):
-    """A reader of the store's files in the working tree: sub -> [(path, text)]."""
     def files(sub: str) -> list[tuple[Path, str]]:
         target = directory / sub
         if not target.is_dir():
@@ -272,8 +235,6 @@ def worktree_files(directory: Path):
 
 
 def git_files(root: Path, revision: str, rel: str):
-    """A reader of the store's files at a revision (`HEAD`, or "" for the
-    index), read in one `git cat-file --batch`: sub -> [(path, text)]."""
     cache: dict[str, list[tuple[Path, str]]] = {}
 
     def files(sub: str) -> list[tuple[Path, str]]:
@@ -309,10 +270,6 @@ def git_files(root: Path, revision: str, rel: str):
 
 
 def read_store(files) -> tuple[list[dict], list[Issue]]:
-    """(records, issues) of a store's `records/` directory.
-
-    `files` is a reader from worktree_files or git_files.
-    """
     issues: list[Issue] = []
     records: list[dict] = []
     for path, text in files(RECORDS_DIR):
@@ -331,8 +288,6 @@ def read_store(files) -> tuple[list[dict], list[Issue]]:
 
 
 def write_store(directory: Path, sub: str, record: dict, name: str | None = None) -> Path:
-    """Write one new file of the store under `<repo>/docs/failures/`; a
-    failure record is named by its id, every other one by the clock."""
     import records as store
     root = directory.parents[1]
     rel = f"{directory.relative_to(root).as_posix()}/{sub}"
@@ -345,8 +300,6 @@ def write_store(directory: Path, sub: str, record: dict, name: str | None = None
 
 
 def immutable_changes(before: list[dict], after: list[dict]) -> list[str]:
-    # A committed id held twice (a merge where both sides changed it) is kept
-    # when every staged line with that id keeps one of its committed variants.
     variants: dict = {}
     for r in before:
         variants.setdefault(r.get("id"), []).append(tuple(r.get(k) for k in FIELDS))
@@ -374,8 +327,6 @@ def staged_json(directory: Path, root: Path) -> list[Issue]:
         return [Issue(path, "committed failure records cannot be deleted")] if head and head.returncode == 0 else []
     unchanged = bool(head and head.returncode == 0 and head.stdout == index.stdout)
     after, issues = parse_json(index.stdout, path)
-    # A committed markdown record leaves the index only when the staged JSON
-    # keeps every field, whether or not the JSON itself changed.
     markdown = []
     listing = _git(root, "ls-tree", "--name-only", "HEAD", "--", directory.relative_to(root).as_posix() + "/")
     if listing and listing.returncode == 0:
@@ -387,13 +338,10 @@ def staged_json(directory: Path, root: Path) -> list[Issue]:
                 continue
             blob = _git(root, "show", "HEAD:" + name)
             if blob and blob.returncode == 0:
-                # parse_record's markdown continuation rules remain authoritative.
                 markdown.append(parse_record(Path(name), blob.stdout)[0].fields)
     if unchanged:
         return [Issue(path, message) for message in immutable_changes(markdown, after)]
     issues.extend(check_json_records(after, path))
-    # The committed copy's own defects (a reused id, a malformed line) are
-    # what a staged change repairs, so they do not refuse it.
     before = parse_json(head.stdout, path)[0] if head and head.returncode == 0 else []
     before.extend(markdown)
     issues.extend(Issue(path, message) for message in immutable_changes(before, after))
@@ -401,8 +349,6 @@ def staged_json(directory: Path, root: Path) -> list[Issue]:
 
 
 def staged_store(directory: Path) -> list[Issue]:
-    """The index's view of a one-file-per-record store: a rewrite or deletion
-    of a committed file under any store directory is refused."""
     root = _repo_root(directory)
     if root is None:
         return []
@@ -422,7 +368,6 @@ def staged_store(directory: Path) -> list[Issue]:
 
 
 def staged_rewrites(directory: Path) -> list[Issue]:
-    """Staged modifications and deletions of records already committed."""
     start = directory
     while not start.exists() and start != start.parent:
         start = start.parent
@@ -443,7 +388,6 @@ def staged_rewrites(directory: Path) -> list[Issue]:
             continue
         if path.suffix == ".md" and path.name not in SKIP_NAMES and status[0] in ("M", "D"):
             if status[0] == "D" and ID_RE.fullmatch(path.stem) and json_index and json_index.returncode == 0:
-                # staged_json checks that the replacement keeps every field.
                 continue
             issues.append(Issue(
                 path,
@@ -454,13 +398,10 @@ def staged_rewrites(directory: Path) -> list[Issue]:
 
 
 def validate_dir(directory: Path, *, staged_only: bool = True) -> tuple[list[Issue], int]:
-    """Every record under one failures directory. Returns the issues and the
-    number of records seen."""
     if not directory.is_dir():
         return staged_rewrites(directory.resolve()) if staged_only else [], 0
     directory = directory.resolve()
     if record_store(directory):
-        # The old shared files may still sit beside the store; nothing reads them.
         records, issues = read_store(worktree_files(directory))
         issues.extend(check_json_records(records, directory / RECORDS_DIR, store=True))
         if not records:
@@ -509,8 +450,6 @@ def find_dir(root: Path) -> Path | None:
 
 
 def observed_day(record: dict) -> str:
-    """The date reality contradicted the premise: provenance `observed=`,
-    else its `date=`, else the empty string."""
     provenance = record.get("provenance", "")
     match = OBSERVED_RE.search(provenance) if isinstance(provenance, str) else None
     if match:
@@ -520,13 +459,6 @@ def observed_day(record: dict) -> str:
 
 
 def committed_failures(root: Path, revision: str) -> list[dict]:
-    """Each failure record of `root` at `revision`, in the place and form this
-    checker reads there, as its six original fields; nothing else is read.
-
-    The failures directory is the first of FAILURE_DIRS that is a tree at the
-    revision; it holds `records/`, `failures.jsonl` or markdown records. A
-    record that is not valid in its form is left out, since it is not a
-    failure in that sense."""
     for rel in FAILURE_DIRS:
         kind = _git(root, "cat-file", "-t", f"{revision}:{rel}")
         if kind is not None and kind.returncode == 0 and kind.stdout.strip() == "tree":
@@ -561,14 +493,11 @@ def committed_failures(root: Path, revision: str) -> list[dict]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = OneLineParser(description="Validate failure records.")
+    parser = OneLineParser()
     where = parser.add_mutually_exclusive_group()
-    where.add_argument("--root", type=Path, default=None,
-                       help="a repository; its failures directory is looked up "
-                            f"({', '.join(FAILURE_DIRS)}). Default: this repository")
-    where.add_argument("--dir", type=Path, default=None, help="a failures directory itself")
-    parser.add_argument("--no-staged-only", action="store_false", dest="staged_only",
-                        help="skip the index-reading append-only guard")
+    where.add_argument("--root", type=Path, default=None)
+    where.add_argument("--dir", type=Path, default=None)
+    parser.add_argument("--no-staged-only", action="store_false", dest="staged_only")
     args = parser.parse_args(argv)
 
     directory: Path

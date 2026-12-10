@@ -1,66 +1,4 @@
 #!/usr/bin/env python3
-"""Start one live investigate agent in its own herdr tab, carry its
-investigation to a lane, and serve the agent while the lane runs.
-
-An investigation is started by `start`, after the owner's `/investigate NAME` in
-a main session, or by `spin-off`, on the owner's word in the tab of another
-investigation's agent. Its main session is the one that is told of it: the
-session that ran `start`, and for a split-off one the main session of the
-investigation it came from.
-
-`start` runs after the owner's `/investigate NAME` in a repository prepared
-with `scripts/setup_repo.py`. The session passes the typed arguments with
-`--args`. NAME is new: it is refused when `docs/specs/NAME.md` is held by the
-selected main or an open lane. `start` writes the draft Spec
-`_dev/explore/NAME/NAME.md` from the Spec template, with `status.json` and
-`brief.md` beside it, and starts the investigate agent the harness/workers way
-(`spawn.py` with the main checkout as its working directory, then the first
-`deliver.py`). The owner then talks to that agent in its tab.
-
-`spin-off --name NAME --new NEW --understanding FILE --words TEXT` with
-`--idea-row ID` or `--summary TEXT` starts investigation NEW as `start` does,
-with NAME's agent's FILE as its understanding, NAME's main session as its own and
-a link with NAME. `link --name NAME --with OTHER [--first WHO]` links two
-investigations of one repository, and with `--repository ROOT` NAME with OTHER of
-another served repository, in the records of both; `links --name NAME` prints the
-linked ones with where each Spec stands, one of another repository with its
-repository (scripts/investigation_links.py, docs/specs/spec-link.md,
-docs/specs/precondition-gate.md).
-
-An investigation is in one of four states, `discussing`, `adopting`, `adopted`
-and `ended`, which `scripts/investigation_states.py` holds with what each
-means (docs/specs/review-rethink.md). The agent runs no command to change
-them. On the owner's `/inv discussed` the Supervisor starts a bare check of the
-Spec, a fresh agent that has not seen the discussion, whose findings come back as
-a `[review] ` message; it runs as `bare`, which nothing else starts
-(scripts/investigation_bare.py, docs/specs/bare-discussed.md). The owner's
-`/inv adopt` starts the adoption, through `tool`, unless something holds it
-back. In `adopted` the
-kept agent runs `discussing` (`scripts/inv NAME discussing`) to mark a turn
-that ends with a question to the owner about a lane item. `watch`, `opened`
-and `item`, which the Supervisor runs, send the agent its messages
-(docs/specs/notice-route.md).
-
-An adoption merges nothing here: the Supervisor makes branch `investigate/NAME`
-in the worktree `investigate-NAME`, admits the draft there with `todo_v3.py
-admit` and opens the row's lane from that branch (harness/farm/adopt.py). Every
-investigation starts from an idea row (`--idea-row ID`), and the adoption
-admits the Spec into that row.
-
-The agent's tab stays until the lane closes. It answers what the lane asks,
-makes and runs the lane's tests (`lane-tests`), corrects the adopted Spec
-(`amend`) and records the owner's acceptance of what only the owner judges
-(`accept`), in harness/farm/lane_agent.py. `follow-up` records later work as an
-idea row at once.
-
-The owner's tools for the agent, typed as `/inv TOOL` in its tab, are
-`tool`, which the Supervisor answers, `merge` and `send`, with the Supervisor's
-steps `merge-step` and `lane-send` (scripts/investigation_tools.py,
-docs/specs/inv-toolkit.md).
-
-`tell --name NAME --text TEXT` delivers TEXT, prefixed `[main session] `, to
-the investigation's agent, using the ledger in `_dev/explore/NAME/status.json`.
-"""
 from __future__ import annotations
 
 import argparse
@@ -73,18 +11,16 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import investigation_lock  # noqa: E402
-import records  # noqa: E402
+import investigation_lock
+import records
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "harness/workers/scripts"))
-import providers  # noqa: E402
-from one_line_parser import OneLineParser  # noqa: E402
+import providers
+from one_line_parser import OneLineParser
 
 
 ROOT = Path(__file__).resolve().parents[1]
 HERDR_OPS = ROOT / "harness/workers/scripts"
 SPEC_TEMPLATE = Path(__file__).with_name("investigation-spec.md")
-# The Constraints items a Spec takes after the template's: they bind the lane,
-# so a new draft does not hold them.
 LANE_CONSTRAINTS = Path(__file__).with_name("investigation-lane-constraints.md")
 ROLE = """You are the agent of investigation {name} that discusses the Spec with the owner and refines it in {spec}.
 
@@ -131,14 +67,10 @@ def spec_path(root, name):
     return path
 
 
-# The Constraints bullet a Spec started before docs/specs/keep-investigate.md
-# does not take (its item 13).
 NEWER_CONSTRAINT = "- The Spec writes no illustrative example"
 
 
 def spec_constraints(older=False):
-    """`## Constraints` as a Spec takes it: the template's items, without
-    NEWER_CONSTRAINT when `older`, followed by those of LANE_CONSTRAINTS."""
     template = SPEC_TEMPLATE.read_text(encoding="utf-8")
     start = template.index("## Constraints\n")
     constraints = template[start:template.index("\n## ", start)].rstrip("\n") + "\n"
@@ -148,19 +80,14 @@ def spec_constraints(older=False):
 
 
 def render_spec(text, root, path, older=False):
-    """Prepare the Spec as the adoption and admission read it, with `## Constraints`
-    of `spec_constraints` in place of its own; `older` is for an investigation
-    that has a worktree of its own."""
     from todo_v3 import header_positions, relativize_own_home
     from todo_v3 import git as git_bytes
 
     if "\r\n" in text:
-        # Use the destination's Git attributes before inserting template lines.
         blob = git_bytes(root, "hash-object", "-w", f"--path={path}", "--stdin",
                          input=text.encode("utf-8")).stdout.decode().strip()
         text = git_bytes(root, "cat-file", "blob", blob).stdout.decode("utf-8")
 
-    # Apply the commit gate's path rewrite before the adoption reads the Spec.
     text = relativize_own_home(text, root)
     constraints = spec_constraints(older)
     headers = header_positions(text)
@@ -176,7 +103,6 @@ def now():
 
 
 def herdr_name(name):
-    """NAME, when harness/workers spawn.py accepts it as the agent's name."""
     sys.path.insert(0, str(HERDR_OPS))
     try:
         from spawn import NAME_RE
@@ -188,23 +114,15 @@ def herdr_name(name):
 
 
 def agent_launch(choice):
-    """The spawn.py arguments that start the investigate agent on its choice
-    (docs/specs/model-choice.md item 3). `--profile investigate` keeps every
-    tool and every permission open for Claude (owner, 2026-11-10;
-    `--permission-mode bypassPermissions`); spec_guard and leak-check still
-    refuse what they refuse."""
     return ["--kind", choice["provider"], "--model", choice["model"], "--effort", choice["effort"],
             "--profile", "investigate"]
 
 
 def failures_text(failures):
-    """Each failure record the work started from: its id, premise and broke."""
     return "".join(f"\n- {f['id']}\n  premise: {f['premise']}\n  broke: {f['broke']}\n" for f in failures)
 
 
 def row_failures(root, row):
-    """The failure records an idea row's `failures` names, in its order, as
-    the repository's main holds them (docs/specs/failure-merge.md)."""
     named = row.get("failures") or []
     if not named:
         return []
@@ -220,9 +138,6 @@ def row_failures(root, row):
 
 
 def brief_text(name, spec, understanding, failures=(), parent=None):
-    """The start brief (docs/specs/agent-texts.md item 1). `parent` names the
-    investigation this one was split off from, whose agent wrote the
-    understanding."""
     import investigation_states
     role = ROLE.replace("{do}", investigation_states.do(name)).replace("{name}", name).replace("{spec}", spec)
     started = ("\n\n# The failure records this work started from\n" + failures_text(failures).rstrip("\n")
@@ -241,7 +156,6 @@ def brief_text(name, spec, understanding, failures=(), parent=None):
 
 
 def git(cwd, *args):
-    """One git call's stdout; Refused on its failure."""
     result = subprocess.run(["git", *args], cwd=cwd, stdin=subprocess.DEVNULL,
                             capture_output=True, text=True)
     if result.returncode:
@@ -250,7 +164,6 @@ def git(cwd, *args):
 
 
 def selected_main(root):
-    """Resolve the repository's selected main to a commit."""
     import repo_policy
     try:
         config = repo_policy.settings(root, required=True)
@@ -260,8 +173,6 @@ def selected_main(root):
 
 
 def worktree_of(status):
-    """The investigation's worktree: the one its adoption made and recorded in
-    status.json, or that it had from its start."""
     path = status.get("worktree")
     if not isinstance(path, str) or not path:
         raise Refused("status.json records no investigation worktree")
@@ -269,7 +180,6 @@ def worktree_of(status):
 
 
 def herdr_call(script, argv, cwd):
-    """One harness/workers script's result object; Refused on its error envelope."""
     result = subprocess.run([sys.executable, str(HERDR_OPS / script), *argv], cwd=cwd,
                             stdin=subprocess.DEVNULL, capture_output=True, text=True)
     lines = [line for line in result.stdout.splitlines() if line.strip()]
@@ -284,8 +194,6 @@ def herdr_call(script, argv, cwd):
 
 
 def herdr_modules():
-    """harness/workers' _common and _reports. Its directory stays on sys.path,
-    after this tree's own, because _reports imports its siblings lazily."""
     if str(HERDR_OPS) not in sys.path:
         sys.path.append(str(HERDR_OPS))
     import _common
@@ -295,14 +203,6 @@ def herdr_modules():
 
 
 def bind_session(ledger_path, attempt_id, rebind=True):
-    """Keep the ledger entry of the investigation's agent on that agent's
-    session (docs/specs/deliver-pane.md items 1 to 4).
-
-    While the entry records no `agent_session` and its recorded pane holds the
-    agent it launched, the entry learns that agent's session. When it records
-    one and its recorded pane no longer holds it, the entry is rebound to the
-    one live herdr agent holding that session; with none or several, nothing changes and the
-    delivery that follows stops as before."""
     C, P, F = herdr_modules()
     entries = [e for e in (C.load_ledger(ledger_path) or {}).get("created", [])
                if e.get("attempt_id") == attempt_id]
@@ -348,7 +248,6 @@ def bind_session(ledger_path, attempt_id, rebind=True):
 
 
 def held_name(root, name, main):
-    """Why a name whose Spec already exists is refused (item 10), or None."""
     spec = f"docs/specs/{name}.md"
     advice = "a change to landed work takes a Spec of its own under a new name"
 
@@ -371,7 +270,6 @@ def held_name(root, name, main):
 
 
 def starting_session():
-    """The session `start` runs in, which the investigation's notices reach."""
     try:
         sys.path.insert(0, str(ROOT))
         from harness.supervisor.supervisor import caller_identity
@@ -382,7 +280,6 @@ def starting_session():
 
 
 def stopping_rows(root):
-    """The idea rows of investigations given up whose removal has not ended."""
     found = {}
     for path in (root / "_dev/explore").glob("*/status.json"):
         try:
@@ -395,9 +292,6 @@ def stopping_rows(root):
 
 
 def starting_checks(root):
-    """The refusals of a start that concern the repository and the session, and
-    the storing of row records an earlier run noted; returns the investigate
-    agent's choice."""
     import repo_policy
     config = root / repo_policy.CONFIG
     if not config.exists() and not config.is_symlink():
@@ -406,8 +300,6 @@ def starting_checks(root):
     if os.environ.get("HERDR_ENV") != "1":
         raise Refused("start must run inside a herdr pane (HERDR_ENV=1), as the harness/workers scripts do")
     herdr_modules()
-    # The investigate choice, as committed on the local main of this checkout.
-    # Refused here, before anything is made, when it is not offered.
     try:
         choice = providers.committed_choice("investigate", ROOT)
         providers.require_offered("investigate", choice)
@@ -415,7 +307,6 @@ def starting_checks(root):
         raise Refused(str(exc))
     import todo_v3
     try:
-        # Before a row is read (docs/specs/idea-flex.md item 7).
         todo_v3.complete_note(root)
     except todo_v3.V3Error as exc:
         raise Refused(str(exc)) from exc
@@ -423,7 +314,6 @@ def starting_checks(root):
 
 
 def new_name(root, word):
-    """NAME of a new investigation, which has no directory yet."""
     name = herdr_name(component(word))
     directory = run_path(root, name)
     if directory.exists() or directory.is_symlink():
@@ -432,9 +322,6 @@ def new_name(root, word):
 
 
 def idea_of(root, identity):
-    """The idea row an investigation starts from, and the name of the state
-    record it was read from: an addition after that one is sent to the agent
-    (docs/specs/idea-flex.md item 2)."""
     states = records.row_states(root)
     latest = {row: found[-1][1] for row, found in states.items()}
     idea = records.as_read(latest[identity], latest) if identity in latest else {}
@@ -452,7 +339,6 @@ def idea_of(root, identity):
 
 
 def free_name(root, name):
-    """Refuse a name whose Spec, branch or worktree already exists."""
     main = selected_main(root)
     if refusal := held_name(root, name, main):
         raise Refused(refusal)
@@ -467,11 +353,8 @@ def free_name(root, name):
 def start(args, root):
     import investigation_links
     choice = starting_checks(root)
-    # NAME is the first word of the owner's /investigate arguments as the
-    # session passes them (docs/specs/discard-words.md item 4).
     words = args.args.split()
     name = new_name(root, words[0] if words else "")
-    # FILE is outside _dev/explore/NAME/, which does not exist yet.
     understanding = args.understanding.read_text(encoding="utf-8")
     idea, row_state = idea_of(root, args.idea_row)
     failures = row_failures(root, idea)
@@ -482,20 +365,14 @@ def start(args, root):
 
 
 def launch(root, name, idea_row, understanding, failures, choice, session, parent=None, words=None, row_state=None):
-    """Make the investigation's directory and start its agent. `row_state` names
-    the state record of the idea row the agent starts from, `parent` the
-    investigation it is split off from, `words` the owner's words then, and
-    `session` is its main session."""
     import investigation_links
     from _worktree import WorktreeError, declared_links
     try:
         linked = [p.rstrip("/") for p in declared_links(root) if (root / p.rstrip("/")).exists()]
     except (WorktreeError, OSError):
         linked = []
-    # A link left by an ended investigation of this name goes first (T7).
     investigation_links.drop_name(root, name)
     directory = run_path(root, name)
-    # deliver.py writes the start brief beside the report, in a private directory.
     directory.mkdir(parents=True, mode=0o700)
     (directory / "herdr").mkdir(mode=0o700)
     draft = directory / f"{name}.md"
@@ -503,7 +380,6 @@ def launch(root, name, idea_row, understanding, failures, choice, session, paren
     ledger, report = directory / "herdr/ledger.json", directory / "report.md"
     relative = draft.relative_to(root).as_posix()
     import investigation_tools
-    # Started under docs/specs/inv-toolkit.md (item 4), in discussing.
     status = {"state": "running", "spec": f"docs/specs/{name}.md", "draft": relative, "started_at": now(),
               "idea_row": idea_row, "row_state": row_state, **choice, **session, "agent_state": "discussing",
               investigation_tools.RECORD: investigation_tools.fresh()}
@@ -512,7 +388,6 @@ def launch(root, name, idea_row, understanding, failures, choice, session, paren
     write_json(directory / "status.json", status)
 
     def record(**changes):
-        # A link or a landing may have kept a message since the file was made.
         with investigation_lock.locked(directory):
             write_json(directory / "status.json", {**read_json(directory / "status.json"), **changes})
 
@@ -520,8 +395,6 @@ def launch(root, name, idea_row, understanding, failures, choice, session, paren
     try:
         origin = []
         if parent is not None:
-            # Before the agent gets its start brief (T3). The tab's ledger entry
-            # names the main session, not the agent that runs this.
             investigation_links.add(root, parent, name)
             origin = ["--origin", f"{session['runtime']}:{session['session']}"]
         spawned = herdr_call("spawn.py", [
@@ -529,8 +402,6 @@ def launch(root, name, idea_row, understanding, failures, choice, session, paren
             "--cwd", str(root), *origin, *agent_launch(choice)], root)
         herdr.update(tab_id=spawned.get("tab_id"), pane_id=spawned.get("pane_id"),
                      attempt_id=spawned["attempt_id"])
-        # spec_guard knows the agent's session from the ledger this names, so
-        # record it before the launch.
         record(herdr=herdr)
         brief = directory / "brief.md"
         brief.write_text(brief_text(name, relative, understanding, failures, parent), encoding="utf-8")
@@ -544,9 +415,6 @@ def launch(root, name, idea_row, understanding, failures, choice, session, paren
 
 
 def spin_off(args, root):
-    """Split a part off investigation `--name` into investigation `--new`, on the
-    owner's word in that agent's tab (docs/specs/spec-link.md items 3 and 4).
-    What is refused is refused before a row is recorded."""
     import investigation_links
     import investigation_states
     import todo_v3
@@ -581,14 +449,12 @@ def spin_off(args, root):
         summary = args.summary
         if not summary.strip():
             raise Refused("--summary needs a text")
-        # `idea` records no second row of one text: it gives the one there is.
         for row in records.current_rows(root):
             if row.get("status") == "idea" and todo_v3.idea_text(row)[1] == summary:
                 idea, row_state = idea_of(root, row["id"])
                 failures = row_failures(root, idea)
                 untaken(row["id"])
     free_name(root, name)
-    # The owner's `/inv split NEW` in NAME's tab (docs/specs/inv-toolkit.md item 5).
     import investigation_tools
     with accepting(run_path(root, parent)):
         held = read_json(run_path(root, parent) / "status.json")
@@ -600,7 +466,6 @@ def spin_off(args, root):
     try:
         if summary is not None:
             with todo_v3.record_checkout(root) as tree:
-                # `idea` takes a row that only the main checkout stores, too.
                 known = {row["id"] for row in records.current_rows(root, tree)}
                 identity = todo_v3.idea(tree, summary)["id"]
                 landing = todo_v3.land_row(root, tree)
@@ -611,10 +476,9 @@ def spin_off(args, root):
                        for row in records.current_rows(root)):
                 raise Refused(f"the main checkout does not hold the row: {landing.get('main_not_followed')}")
             if row_state is None:
-                # Recorded here: the agent starts from the new row's first state.
                 row_state = records.row_states(root)[identity][0][0]
         result = launch(root, name, identity, understanding, failures, choice, who, parent, words, row_state)
-    except Exception as exc:  # A recorded row is named whatever failed after it.
+    except Exception as exc:
         if summary is None or identity is None:
             raise
         if run_path(root, name).is_dir():
@@ -627,10 +491,8 @@ def spin_off(args, root):
 
 @contextmanager
 def accepting(directory):
-    """The investigation's lock, refused while its removal holds it."""
     ending = directory / investigation_lock.ENDING
     refusal = f"investigation {directory.name} is ending; a new one starts with the owner's /investigate"
-    # Refuse starts while tab closure holds the directory lock.
     if ending.exists():
         raise InvestigationEnding(refusal)
     with investigation_lock.locked(directory):
@@ -640,7 +502,6 @@ def accepting(directory):
 
 
 def alive(pid):
-    """Whether a process (positive PID) or process group (negative PID) lives."""
     if not pid:
         return False
     try:
@@ -653,9 +514,6 @@ def alive(pid):
 
 
 def tell(args, root):
-    """Deliver the main session's TEXT to the investigation's agent, prefixed
-    `[main session] `. It does not wait for the agent to be free, and one
-    sending to the agent excludes every other."""
     status = read_json(run_path(root, args.name) / "status.json")
     herdr = status.get("herdr") or {}
     if herdr.get("host_agent"):
@@ -681,8 +539,6 @@ def tell(args, root):
 
 
 def tell_hosted(name, herdr, text):
-    """`tell` to an agent the host runs: the Supervisor sends it at once, into the running turn, and refuses at
-    once when the agent is gone (docs/specs/leave-herdr.md item 8)."""
     sys.path.insert(0, str(ROOT))
     from harness.supervisor import supervisor
     try:
@@ -696,11 +552,6 @@ def tell_hosted(name, herdr, text):
 
 
 def tool(args, root):
-    """`inv NAME tool WORDS`: ask the Supervisor on its socket, which answers
-    only the agent's session (docs/specs/inv-toolkit.md item 2). The owner's
-    `/inv adopt`, once answered so, starts the adoption here or is held back
-    (`adopt` of scripts/investigation_states.py, docs/specs/review-rethink.md
-    item 3)."""
     sys.path.insert(0, str(ROOT))
     from harness.supervisor import supervisor
     name = component(args.name)
@@ -737,7 +588,6 @@ def main(argv=None):
     subs = parser.add_subparsers(dest="mode", required=True)
     p = subs.add_parser("start", add_help=False)
     p.add_argument("--understanding", type=Path, required=True)
-    # The arguments of the owner's /investigate, as typed.
     p.add_argument("--args", metavar="TEXT", required=True)
     p.add_argument("--idea-row", metavar="ID", required=True)
 
@@ -759,8 +609,6 @@ def main(argv=None):
     p.add_argument("--repository", metavar="ROOT")
     command("links")
     command("tell").add_argument("--text", required=True)
-    # The kept agent's mark of a turn that ends with a question to the owner
-    # about a lane item, taken only in adopted (docs/specs/review-rethink.md item 5).
     command("discussing")
     p = command("follow-up")
     group = p.add_mutually_exclusive_group(required=True)
@@ -771,7 +619,6 @@ def main(argv=None):
     p.add_argument("--words", metavar="TEXT", required=True)
     command("accept").add_argument("--words", metavar="TEXT", required=True)
     command("lane-tests")
-    # The owner's tools (docs/specs/inv-toolkit.md).
     command("tool").add_argument("words", nargs=argparse.REMAINDER)
     command("merge").add_argument("--with", dest="other", metavar="OTHER", required=True)
     p = command("send")
@@ -781,8 +628,6 @@ def main(argv=None):
     p = command("lane-send")
     p.add_argument("--lane", required=True)
     p.add_argument("--text-file", required=True)
-    # The Supervisor's own steps. `bare` is the bare check's process, taken only
-    # for the check the owner's `/inv discussed` has recorded.
     command("bare").add_argument("--run", required=True)
     command("watch")
     command("opened").add_argument("--lane", required=True)
@@ -792,8 +637,6 @@ def main(argv=None):
         p.add_argument("--id", required=True)
     args = parser.parse_args(argv)
     try:
-        # The investigation's records live in the main checkout, which every
-        # mode finds from any worktree of the repository too.
         root = records.main_checkout(Path.cwd().resolve()).resolve()
         failed = False
         if args.mode == "start":
@@ -832,6 +675,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    # Its git goes beyond what the git guard lists (docs/specs/main-guard.md item 4).
     os.environ.pop("AGENT_HARNESS_GIT_GUARD", None)
     raise SystemExit(main())

@@ -1,29 +1,4 @@
 #!/usr/bin/env python3
-"""xlsx の各シートを LibreOffice でレンダリングし、ページ単位 PNG として staging する (Tier B)。
-
-レイアウト依存の帳票 / 商品図解 / フロー図など、セル + 図形 + 画像が組み合わさって初めて
-意味が通るシートを対象に、「人が Excel で見る姿そのもの」を画像化する。抽出テキストでは
-復元できない文脈 (重なり・矢印の向き・近接関係) を Claude Code の Read ツール経由で
-Vision に直接見せるためのフォールバック。
-
-パイプライン:
-  1. soffice --headless でシート → PDF (calc_pdf_Export)
-  2. PyMuPDF (fitz) で PDF → PNG (ページ毎)
-  3. {sheet_slug}/page_NN.png を staging + manifest 化
-
-シート単位 PDF 化 (--split-by-sheet) も可能だが、LibreOffice は cmdline から
-「特定シートだけ PDF 化」をサポートしない。そのため workbook 全体を一度 PDF 化し、
-生成された PDF 内のページレンジを見てシートとの対応を推定するか、シート以外を
-非表示にした一時 xlsx を作ってから変換するか、の二択になる。
-現状は「workbook 全体を 1 PDF」+「全ページ展開」。シート境界の正確な対応が必要なら
---per-sheet オプション (逐次変換) を使う。
-
-使い方:
-  python3 xlsx_visual.py <file.xlsx> --out-dir DIR
-  python3 xlsx_visual.py <file.xlsx> --out-dir DIR --per-sheet --sheets 'A,B'
-  python3 xlsx_visual.py <file.xlsx> --out-dir DIR --dpi 200
-"""
-import argparse
 import json
 import sys
 import shutil
@@ -31,7 +6,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 from typing import List, Optional
-from one_line_parser import OneLineParser  # noqa: E402
+from one_line_parser import OneLineParser
 
 
 SOFFICE_CANDIDATES = [
@@ -55,7 +30,6 @@ def find_soffice() -> str:
 
 
 def xlsx_to_pdf(xlsx_path: Path, out_pdf_dir: Path) -> Path:
-    """Convert xlsx → PDF via LibreOffice headless. Returns PDF path."""
     soffice = find_soffice()
     out_pdf_dir.mkdir(parents=True, exist_ok=True)
     subprocess.run(
@@ -74,20 +48,12 @@ def xlsx_to_pdf(xlsx_path: Path, out_pdf_dir: Path) -> Path:
 
 
 def pdf_to_pngs(pdf_path: Path, out_dir: Path, dpi: int = 150) -> List[Path]:
-    """Render every PDF page to PNG via poppler's `pdftoppm` (no Python deps).
-
-    Replaces the former PyMuPDF (fitz) path: that needed a C-extension that is
-    frequently absent (and was missing here). `pdftoppm` ships with poppler and
-    is a stable CLI. Returns PNG paths in reading order, named page_NN.png.
-    """
     out_dir.mkdir(parents=True, exist_ok=True)
     prefix = out_dir / "page"
     subprocess.run(
         ["pdftoppm", "-png", "-r", str(dpi), str(pdf_path), str(prefix)],
         check=True, capture_output=True,
     )
-    # pdftoppm emits page-1.png / page-01.png (zero-padded to page count);
-    # normalize to page_NN.png in reading order.
     produced = sorted(out_dir.glob("page-*.png"))
     paths: List[Path] = []
     for i, p in enumerate(produced, start=1):
@@ -99,17 +65,6 @@ def pdf_to_pngs(pdf_path: Path, out_dir: Path, dpi: int = 150) -> List[Path]:
 
 
 def _single_sheet_xlsx(src: Path, sheet_name: str, tmpdir: Path) -> Path:
-    """Produce a copy of `src` with only `sheet_name` listed in workbook.xml.
-
-    IMPORTANT: we do NOT use openpyxl here — on save it strips drawings/shapes
-    ("DrawingML support is incomplete and limited to charts and images only"),
-    which silently loses exactly the annotations this skill exists to capture.
-
-    Instead we operate at the zip level: rewrite `xl/workbook.xml` to keep
-    only the target `<sheet>` entry, and copy every other zip part byte-for-byte.
-    Orphan relationships / worksheet files for other sheets remain in the
-    archive but aren't referenced from workbook.xml, so LibreOffice ignores them.
-    """
     import zipfile
     from xml.etree import ElementTree as ET
     ns_s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
@@ -129,8 +84,6 @@ def _single_sheet_xlsx(src: Path, sheet_name: str, tmpdir: Path) -> Path:
         matched = False
         for s in list(sheets_el):
             if s.get("name") == sheet_name:
-                # Force visible even if the original marks it hidden, so LO
-                # definitely exports a page for it.
                 s.attrib.pop("state", None)
                 matched = True
             else:
@@ -138,14 +91,9 @@ def _single_sheet_xlsx(src: Path, sheet_name: str, tmpdir: Path) -> Path:
         if not matched:
             raise RuntimeError(f"sheet '{sheet_name}' not found in {src}")
 
-        # defined names that reference other sheets are now orphaned. LibreOffice
-        # tolerates them, but removing the whole <definedNames> block is safer
-        # because some printers choke on #REF! references.
         dn = root.find("{%s}definedNames" % ns_s)
         if dn is not None:
             root.remove(dn)
-        # calcChain references cells by sheet index — it becomes stale as soon
-        # as we drop sheets. Dropping it forces LO to recompute on open.
         new_wb = ET.tostring(root, encoding="UTF-8", xml_declaration=True)
 
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zout:
@@ -153,7 +101,6 @@ def _single_sheet_xlsx(src: Path, sheet_name: str, tmpdir: Path) -> Path:
                 if name == "xl/workbook.xml":
                     zout.writestr(name, new_wb)
                 elif name == "xl/calcChain.xml":
-                    # skip — stale after sheet removal
                     continue
                 else:
                     zout.writestr(name, zin.read(name))
@@ -169,15 +116,14 @@ def _safe(name: str) -> str:
 
 def render(xlsx_path: Path, out_dir: Path, dpi: int = 150,
            per_sheet: bool = False, sheets: Optional[List[str]] = None) -> dict:
-    """Top-level: render xlsx to PNGs. Returns manifest dict."""
     out_dir.mkdir(parents=True, exist_ok=True)
     result: dict = {
         "file": str(xlsx_path),
         "out_dir": str(out_dir),
         "mode": "per_sheet" if per_sheet else "workbook",
         "dpi": dpi,
-        "sheets": {},   # sheet_name → [png, ...]
-        "workbook_pages": [],  # only when mode == "workbook"
+        "sheets": {},
+        "workbook_pages": [],
     }
 
     if per_sheet:
@@ -204,13 +150,12 @@ def render(xlsx_path: Path, out_dir: Path, dpi: int = 150,
 
 
 def main():
-    p = OneLineParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = OneLineParser()
     p.add_argument("file")
-    p.add_argument("--out-dir", required=True, help="directory to stage PNGs into")
+    p.add_argument("--out-dir", required=True)
     p.add_argument("--dpi", type=int, default=150)
-    p.add_argument("--per-sheet", action="store_true",
-                   help="render one PDF per sheet (slower; accurate sheet→page mapping)")
-    p.add_argument("--sheets", help="comma-separated sheet names (requires --per-sheet)")
+    p.add_argument("--per-sheet", action="store_true")
+    p.add_argument("--sheets")
     args = p.parse_args()
 
     sheets = [s.strip() for s in args.sheets.split(",")] if args.sheets else None

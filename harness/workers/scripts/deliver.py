@@ -1,39 +1,4 @@
 #!/usr/bin/env python3
-"""Submit a prompt and confirm delivery, including fresh report/status evidence.
-
---task-file composes the worker protocol, publication command and role brief.
---writer requires an isolated assigned worktree; --reviewer adds the report
-format, with --fixing for a reviewer that fixes and commits within scope.
-For a Spec row the supplied Spec is the implementation instruction: the brief
-is the attempt line, the task, then the instructions, and send_back.py takes
-what the worker sends back (docs/specs/lane-review-text.md).
-For parallel assignments wait_any.py handles batches, re-arm and acknowledgement.
-
---resolve-key records the question revision, per-question sequence, stable
-answer id and exact text before sending. Recording failure sends nothing;
-repeating accepted text reuses its id. --answer-id replays that record without
-changing it. Receipts are evidence, not authority to reopen an answer. Recorded
-answers reach replacement briefs. An answer is the caller's nonempty text,
-recorded and delivered as written.
-The caller decides authority, never by approving permission with key presses.
-Codex delivery uses its thread; other agents receive agent prompt. A round's
-worker herdr shows blocked right before a text is sent to it is first sent the
-one key esc, which declines what its screen asks for, and the text once it is no
-longer blocked; one that stays blocked is not sent it. No other key is sent
-(docs/specs/worker-alive.md item 5). With --while-waited a text is sent only
-while the round still waits for the worker (error wait_ended). With
---only-working it is sent only to a worker herdr shows `working` right before
-the sending, and no key is sent (error not_working): a text an investigate
-agent sends to a lane's workers (docs/specs/inv-toolkit.md item 8).
-Recovery reads sealed reports before replaying unfinished work.
-
-An agent that was `done` has started when it is seen `working` or with a higher
-`state_change_seq`, or by fresh report files, within --timeout-ms; its own
-`done`, or that `done` become `idle` by a look, ends no wait. An error says
-`given`, that the text may have reached the agent (`nothing_sent` is its
-opposite, for a round's texts), and when it did not, `held`: `dialog` or `herdr`
-when only a dialog or a herdr that does not answer held it back, else null.
-"""
 from __future__ import annotations
 
 import os
@@ -42,13 +7,13 @@ import time
 import uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import _common as C  # noqa: E402
-import _run_state as R  # noqa: E402
-import _worker_failure as F  # noqa: E402
-import wait_any as A  # noqa: E402
-import review_summary as V  # noqa: E402
+import _common as C
+import _run_state as R
+import _worker_failure as F
+import wait_any as A
+import review_summary as V
 import _reports as P
-import _start as S  # noqa: E402
+import _start as S
 import _spec
 import providers
 
@@ -56,19 +21,12 @@ VERB = "deliver"
 DEFAULT_TIMEOUT_MS = 15000
 DEFAULT_PROMPT_TIMEOUT_MS = 30000
 ROUND_WORKERS = ("writer", "reviewer")
-# How often a `done` agent is read while it is given time to start.
 DONE_POLL_S = 0.1
-# Errors of a call that leave open whether the text was given to the agent: no
-# answer came, or none that can be read, as when the server closes the
-# connection (`EmptyResponse`).
 UNTOLD_CODES = {"timeout", "unparseable", "socket_error"}
-# Errors that say herdr does not answer or is not running.
 NO_ANSWER_CODES = UNTOLD_CODES | {"server_not_running", "server_down", "herdr_missing"}
 
 
 def may_have_sent(call: dict) -> bool:
-    """Whether the prompt of this call may have reached the agent: it succeeded,
-    or ended without a refusal that says nothing was sent."""
     code = C.error_code(call)
     return call["exit"] == 0 or code is None or code in UNTOLD_CODES or call.get("untold", False)
 
@@ -79,12 +37,8 @@ def queues_later_prompts(kind) -> bool:
 
 
 def send_prompt(target: str, text: str, timeout_ms: int, entry: dict | None = None) -> dict:
-    """A later prompt, by the route of the worker's provider: a thread queue
-    (Codex, which requires its thread) or herdr's agent prompt (typed keys)."""
     if entry and queues_later_prompts(entry.get("kind")):
         if not entry.get("codex_thread"):
-            # Typed Enter can leave Codex's composer unsent even while the
-            # worker is working, so its status cannot confirm this prompt.
             raise F.WorkerFailure(
                 F.TRANSIENT_FAILURE,
                 f"codex worker {target} is undeliverable without its thread id; no prompt sent",
@@ -92,8 +46,6 @@ def send_prompt(target: str, text: str, timeout_ms: int, entry: dict | None = No
             )
         call = S.queue(entry["codex_thread"], text, timeout_ms)
         if call["failure_event"] == F.TRANSIENT_FAILURE:
-            # A failed queue takes the pane's own verdict, gone or blocked, as
-            # herdr would give it of a typed prompt; anything else stays transient.
             observed = C.run_herdr(["agent", "get", target], 30)
             event = F.observation(observed)
             if event in (F.WORKER_GONE, F.WORKER_BLOCKED):
@@ -106,7 +58,6 @@ def send_prompt(target: str, text: str, timeout_ms: int, entry: dict | None = No
 
 
 def round_worker(entry: dict | None) -> bool:
-    """Whether the entry is a round's writer or reviewer, not an investigation's agent."""
     return bool(entry) and entry.get("role") in ROUND_WORKERS
 
 
@@ -115,9 +66,6 @@ def agent_status(call: dict) -> str | None:
 
 
 def unblock(observed: dict, target: str, delivery: "Delivery", timeout_ms: int) -> dict:
-    """The observation to send on: `observed`, or, for a blocked worker, the
-    first one after esc that no longer shows it blocked. Only herdr's status
-    decides; no screen is read and no other key is sent."""
     if agent_status(observed) != "blocked":
         return observed
     C.run_herdr(["agent", "send-keys", target, "esc"], 30)
@@ -134,7 +82,6 @@ def unblock(observed: dict, target: str, delivery: "Delivery", timeout_ms: int) 
 
 
 def record_start(created_file: str, attempt_id: str, **fields) -> None:
-    """Persist what the deferred start changed on this attempt's ledger entry."""
     with R.lock(R.run_dir(created_file) / "ledger.lock"):
         ledger = C.load_ledger(created_file)
         for entry in ledger.get("created", []):
@@ -144,7 +91,6 @@ def record_start(created_file: str, attempt_id: str, **fields) -> None:
 
 
 def report_stamp(report: str | None) -> list[int] | None:
-    """The report file's own size and mtime, or None: the status file never counts."""
     if not report or not os.path.isfile(report):
         return None
     info = os.stat(report)
@@ -152,8 +98,6 @@ def report_stamp(report: str | None) -> list[int] | None:
 
 
 def launch_brief(entry: dict, text: str) -> bool:
-    """Whether this run's text is the launch's brief: a deferred entry's text
-    becomes it; a submitted or running entry's brief is its brief_file."""
     if entry.get("spawn_state") == "deferred":
         return True
     with open(entry["brief_file"], "r", encoding="utf-8", newline="") as fh:
@@ -161,8 +105,6 @@ def launch_brief(entry: dict, text: str) -> bool:
 
 
 def launch(args, selected, text, delivery, measure, delivered) -> dict:
-    # Serialize the attempt's first delivery without holding ledger.lock across
-    # record_start. Concurrent calls cannot overwrite a submitted brief.
     directory = R.run_dir(args.created_file)
     with R.lock(directory / f"launch-{args.attempt_id}.lock"):
         ledger = C.load_ledger(args.created_file)
@@ -177,16 +119,10 @@ def launch(args, selected, text, delivery, measure, delivered) -> dict:
 
 def _launch(args, selected: dict, text: str, delivery: "Delivery", measure: dict, delivered,
             brief: bool) -> dict:
-    """Launch a deferred worker by a script run in its pane's shell, or observe
-    one already submitted (d-ah-20261009-190153, `_start.py`). Emits, except
-    for a text other than the launch's brief once the launch is confirmed:
-    then it returns the running entry, and that text is still to be sent."""
     error = delivery.error
     kind, pane = selected["kind"], args.target
     own_report = args.report or selected.get("report")
     if selected.get("spawn_state") == "deferred":
-        # herdr refuses a multi-line agent argument (f-ah-20261009-161132): the
-        # brief goes to a file and the command line carries one line naming it.
         brief_path = S.brief_file(args.created_file, args.attempt_id, selected.get("report"))
         line = S.bootstrap(brief_path)
         script = S.script_file(brief_path, args.attempt_id)
@@ -211,7 +147,6 @@ def _launch(args, selected: dict, text: str, delivery: "Delivery", measure: dict
                   exit_code=2, extra=measure)
         except ValueError as exc:
             error("agent_start_failed", f"{exc}; nothing sent", exit_code=2, extra=measure)
-        # The intent precedes any terminal input: from here on a rerun only observes.
         intent = {"spawn_state": "submitted", "launch_script": script, "launch_line": line,
                   "brief_file": brief_path, "submitted_at": C.now_iso(), "submitted_epoch": time.time() - 2,
                   "report_at_submit": report_stamp(own_report)}
@@ -240,14 +175,12 @@ def _launch(args, selected: dict, text: str, delivery: "Delivery", measure: dict
         prompts = 0
 
     def report_written():
-        # Only the report itself, written since the launch was submitted.
         stamp = report_stamp(own_report)
         return P.prepared(selected) and stamp != selected.get("report_at_submit")
 
     with C.stage("launch_observe"):
         seen = S.observe(pane, kind, selected["name"], line, report_written)
     if seen["state"] == "blocked" and not brief and round_worker(selected):
-        # A launched worker stopped at a question is sent this text as any other is.
         delivery.still_waited()
         unblock(seen["call"], pane, delivery, args.timeout_ms)
         with C.stage("launch_observe"):
@@ -259,12 +192,9 @@ def _launch(args, selected: dict, text: str, delivery: "Delivery", measure: dict
         fields = {"spawn_state": "running", "started": True, "launch_state": "confirmed",
                   "confirmed_by": seen["confirmed_by"],
                   **({"start_pid": seen["start_pid"]} if "start_pid" in seen else {})}
-        # Recorded before the thread lookup, so an interrupted or failed lookup
-        # still leaves a started entry: wait_any watches it and no rerun launches it again.
         record_start(args.created_file, args.attempt_id, **fields)
         selected.update(fields)
         if queues_later_prompts(kind) and seen["confirmed_by"] == "process_argv":
-            # Only a launch tied to its process names the pane's thread.
             with C.stage("codex_thread"):
                 thread = S.find_codex_thread(brief_path, selected["submitted_epoch"])
             record_start(args.created_file, args.attempt_id, codex_thread=thread)
@@ -292,14 +222,11 @@ def wait_working(target: str, timeout_ms: int) -> dict:
 
 
 class Delivery:
-    """Answer acceptance is write-ahead; receipts are best-effort evidence."""
     def __init__(self):
         self.sent = False
-        # `given`: the text may have reached the agent. `held`: why, when it
-        # did not, the send can simply wait.
         self.given = False
         self.held = None
-        self.waited = None  # (run directory, attempt) of a text sent only while waited for
+        self.waited = None
         self.resolution = {}
         self.receipt = None
 
@@ -310,7 +237,6 @@ class Delivery:
                             "held": None if self.given else self.held, **F.fields(event)})
 
     def still_waited(self):
-        """Refuse a text the round's wait for the worker no longer takes."""
         if self.waited:
             reason = R.wait_ended(*self.waited)
             if reason:
@@ -338,7 +264,7 @@ class Delivery:
                 R.atomic_json(self.receipt, {**self.resolution, "prompt_sent": self.sent,
                     "delivery_confirmed": confirmed, "recorded_at": C.now_iso()})
             except OSError:
-                pass  # Evidence cannot revoke or prevent an accepted answer.
+                pass
 
     def confirm(self):
         self.evidence(confirmed=True)
@@ -352,7 +278,6 @@ def main(argv: list[str] | None = None) -> None:
     except R.RunIdentityMismatch as exc:
         delivery.error("run_identity_mismatch", str(exc), exit_code=2)
     except F.WorkerFailure as exc:
-        # A deferred launch's idle-shell check reads the pane (_start.shell_idle).
         delivery.error(exc.error["code"], str(exc), event=exc.failure_event)
     except C.HerdrCallError as exc:
         delivery.held = "herdr"
@@ -365,10 +290,6 @@ SPEC_END = "\n</spec>\n"
 
 
 def with_prior_reports(task: str, paths) -> str:
-    """The task with the reports of earlier attempts named. In a task that opens
-    with the Spec in its tags they follow the Spec, the quotation and the linked
-    Specs, before the round's other texts (docs/specs/lane-review-text.md item
-    5); any other task they open."""
     block = ("## Prior attempt reports\n"
              "Read these reports before choosing an approach; they record what earlier "
              "attempts tried and reverted.\n" + "\n".join(f"- {path}" for path in paths) + "\n\n")
@@ -376,8 +297,6 @@ def with_prior_reports(task: str, paths) -> str:
     if not task.startswith("<spec ") or end < 0:
         return block + task
     at = end + len(SPEC_END)
-    # The quotation, then the linked Specs when there are any: each one
-    # paragraph that opens with an empty line.
     for opening in ("\n", "\nLinked Specs"):
         if not task.startswith(opening, at):
             break
@@ -442,7 +361,6 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
         if len(entries) != 1:
             error("question_not_found", "target/report must identify one ledger attempt", exit_code=2)
         selected = entries[0]
-        # A durable seal survives the boot change; its delivery sends nothing below.
         if P.predates_reboot(selected) and not P.complete(selected):
             error("reboot_recovery", "the worker predates a reboot; recover its round before delivery; nothing sent",
                   event=F.INFRASTRUCTURE_HELD, exit_code=2)
@@ -452,8 +370,6 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
     elif args.created_file:
         error("question_not_found", "ledger not found", exit_code=2)
     elif args.task_file:
-        # Spawn binds the report to an attempt only its ledger names; a brief composed
-        # without it would carry no id publish_report.py accepts (G7).
         error("report_identity_missing", "--task-file needs --created-file, whose ledger binds the report",
               exit_code=2)
     if args.reviewer and not all((args.base, args.branch, args.task_file, args.report)):
@@ -521,8 +437,6 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
                     if len(matches) == 1:
                         value = R.record_answer(directory, ledger["run_id"], matches[0], text)
                     else:
-                        # Repeating the same keyed answer reuses its identity;
-                        # changing an accepted answer is never a resend.
                         replaying = True
                         matches = [a for a in recorded if a["attempt_id"] in eligible
                                    and args.resolve_key in (a["question_key"], a["question_key"].split(":", 1)[-1])]
@@ -530,9 +444,6 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
                             error("question_not_found", "key must identify a question for this target", exit_code=2)
                         value = max(matches, key=lambda a: a["sequence"])
                         if value["answer"] != text:
-                            # A different answer supersedes the recorded one: a
-                            # new record with the next sequence, never an edit of
-                            # the old one, so replays carry it (f-ah-20261025-182101).
                             replaying = False
                             value = R.record_answer(directory, ledger["run_id"], {
                                 "question_key": value["question_key"], "event_id": value["question_event"],
@@ -544,19 +455,14 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
         except (OSError, ValueError, KeyError, TypeError) as exc:
             error("answer_record_failed", str(exc), exit_code=2)
 
-    # A ledger binds the attempt to its pane even if a later worker reuses a name.
     if selected:
         args.target = selected.get("pane_id") or args.target
     def restored(observed):
-        # A restored pane is this attempt's only while it holds the restored
-        # session; another agent there never receives the round's prompt.
         agent = ((observed.get("json") or {}).get("result") or {}).get("agent")
         if selected and selected.get("restored_session") and not P.matches_agent(selected, agent):
             error("reboot_recovery", "the restored pane no longer holds this worker's session; no further prompt sent",
                   event=F.INFRASTRUCTURE_HELD, exit_code=2)
     def completed_replay(prompts=0):
-        # A report published after the question means the worker finished; the
-        # wait stage seals it, so replay sends nothing even before the seal.
         if replaying and selected and P.prepared(selected):
             C.emit_result(VERB, {"prompts": prompts, **delivery.resolution, "confirmed_by":
                                  "worker_report" if P.complete(selected) else "published_report"})
@@ -569,16 +475,11 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
             error("wait_ended", "the worker's report is final; nothing sent")
     if selected and P.complete(selected):
         C.emit_result(VERB, {"prompts": 0, "confirmed_by": "worker_report", **delivery.resolution})
-    # A deferred entry is launched here; a submitted one was, by an earlier
-    # run, and its launch is only observed again, never submitted twice
-    # (d-ah-20261009-190153). A run whose text is not the launch's brief then
-    # sends that text as a later prompt once the launch is confirmed.
     lifecycle = selected.get("spawn_state") if selected else None
     deferred = lifecycle in ("deferred", "submitted")
     prior_seq = None
     prior_status = "idle" if lifecycle == "deferred" else lifecycle
     prompts = 0
-    # How close the brief came to its bound: bytes sent and the slowest prompt call.
     measure = {"brief_bytes": len(text.encode("utf-8")), "prompt_s": 0.0,
                "prompt_timeout_ms": args.prompt_timeout_ms}
     t0 = time.monotonic()
@@ -595,10 +496,9 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
         C.emit_result(VERB, result)
 
     if deferred:
-        # Returns only for a text other than the launch's brief, its launch confirmed.
         selected.update(launch(args, selected, text, delivery, measure, delivered))
     prior = C.run_herdr(["agent", "get", args.target], 30)
-    completed_replay()  # The worker may finish during a slow pane observation.
+    completed_replay()
     if args.only_working:
         restored(prior)
         delivery.still_waited()
@@ -606,7 +506,7 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
             error("not_working", f"herdr shows the worker {agent_status(prior) or 'unknown'}, not working; "
                   "nothing sent", exit_code=1)
     elif round_worker(selected):
-        restored(prior)  # another agent in a restored pane is sent no key either
+        restored(prior)
         delivery.still_waited()
         prior = unblock(prior, args.target, delivery, args.timeout_ms)
     prior_status = (((prior["json"].get("result") or {}).get("agent") or {}).get("agent_status"))
@@ -620,13 +520,9 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
     restored(prior)
 
     def moved(observation):
-        """The agent changed state after the prompt: it took the input, even
-        when a fast turn was over before any observation."""
         seq = (((observation.get("json") or {}).get("result") or {}).get("agent") or {}).get("state_change_seq")
         return isinstance(prior_seq, int) and isinstance(seq, int) and seq > prior_seq
 
-    # A completed pane can stay done throughout a fast new attempt. Snapshot
-    # disk evidence before sending, so old report/status files cannot confirm it.
     def evidence():
         if not args.report:
             return None
@@ -640,8 +536,6 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
 
     if (selected and queues_later_prompts(selected.get("kind")) and not selected.get("codex_thread")
             and selected.get("brief_file") and selected.get("submitted_epoch") is not None):
-        # A launch confirmed by its report, or one whose lookup ran out, still
-        # names its thread by the brief path; one probe, its rollout is written by now.
         with C.stage("codex_thread"):
             thread = S.find_codex_thread(selected["brief_file"], selected["submitted_epoch"], 0)
         if thread:
@@ -655,15 +549,15 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
             if not delivery.sent:
                 delivery.still_waited()
             elif R.wait_ended(*delivery.waited):
-                delivered("wait_ended")  # sent once already; not sent again
+                delivered("wait_ended")
         with C.stage("reprompt" if round_no > 1 else "prompt_send", round=round_no):
             sent = time.monotonic()
             given = delivery.given
-            delivery.given = True  # Until the call says nothing was sent.
+            delivery.given = True
             try:
                 prompt = send_prompt(args.target, text, args.prompt_timeout_ms, selected)
             except (F.WorkerFailure, C.HerdrCallError):
-                delivery.given = given  # Raised before anything was sent.
+                delivery.given = given
                 raise
             delivery.given = given or may_have_sent(prompt)
             if prompt["exit"] == 0:
@@ -674,9 +568,6 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
         completed_replay(prompts)
         delivery.check(prompt, f"agent prompt {round_no} failed", extra=measure)
         if prior_status == "done":
-            # herdr's `agent wait` would return at once on the `done` the agent
-            # showed before it could start, so it is read until it has, and the
-            # task is never sent a second time.
             with C.stage("wait_started", round=round_no):
                 deadline = time.monotonic() + args.timeout_ms / 1000
                 while True:
@@ -710,8 +601,6 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
                 delivered("state_change")
         if fresh_evidence():
             delivered("attempt_files")
-        # A timeout may miss a fast working -> done transition. Never repeat a
-        # task unless a fresh observation says the worker can accept input.
         observed = C.run_herdr(["agent", "get", args.target], 30)
         completed_replay(prompts)
         status = (((observed["json"].get("result") or {}).get("agent") or {}).get("agent_status"))
@@ -724,7 +613,6 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
                 delivered("state_change")
             if status in ("idle", "ready"):
                 if args.only_working:
-                    # No text goes to a screen herdr shows idle (docs/specs/inv-toolkit.md item 8).
                     unconfirmed(f"agent get observed {status!r} after the prompt; not sent again")
                 if round_no == 1:
                     restored(observed)

@@ -1,10 +1,3 @@
-"""Guards for docs/specs/bare-discussed.md: on the owner's `/inv discussed`, a
-fresh agent that has not seen the discussion checks the Spec.
-
-Each test makes its investigations in a temporary repository; the Supervisor's
-answer is the engine's. The check's process is the test's own, run once the
-tool has returned, and `claude` is a program the test writes.
-"""
 from __future__ import annotations
 
 import json
@@ -20,16 +13,15 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / part) for part in ("scripts", "tests", "harness/farm", "harness/workers/scripts")]
-from test_inv_toolkit import FIRST, SECOND, ask, investigation, repo, status_of  # noqa: E402,F401
-from test_pr_landing import commit, git, write  # noqa: E402
-from test_supervisor import engine, session  # noqa: E402,F401
-import investigate as I  # noqa: E402
-import investigation_bare as bare  # noqa: E402
-import investigation_states as states  # noqa: E402
+from test_inv_toolkit import FIRST, SECOND, ask, investigation, repo, status_of
+from test_pr_landing import commit, git, write
+from test_supervisor import engine, session
+import investigate as I
+import investigation_bare as bare
+import investigation_states as states
 
-SPAWN = bare.spawn  # The fixture `repo` replaces it.
+SPAWN = bare.spawn
 
-# `claude`, as a bare check runs it: it keeps what it was given and answers as MODE says.
 CLAUDE = """#!{python}
 import json, os, sys, time
 from pathlib import Path
@@ -70,7 +62,7 @@ def claude(tmp_path, monkeypatch):
     choice = {"provider": "claude", "model": "claude-opus-5-5", "effort": "high"}
     monkeypatch.setattr(bare.providers, "committed_choice", lambda role, root: dict(choice, role=role))
     monkeypatch.setattr(bare.providers, "require_offered", lambda role, choice: None)
-    monkeypatch.setattr(bare, "end_group", lambda: None)  # The group is the test run's.
+    monkeypatch.setattr(bare, "end_group", lambda: None)
     monkeypatch.setattr(bare, "LOOK_SECONDS", 0.05)
 
     def runs():
@@ -82,7 +74,6 @@ def claude(tmp_path, monkeypatch):
 
 
 def run_check(repo):
-    """The process of the check last started, run to its end."""
     check = repo.checks[-1]
     try:
         return bare.run(SimpleNamespace(name=check.name, run=check.run), repo.root)
@@ -92,13 +83,11 @@ def run_check(repo):
 
 
 def checked(root, name="alpha"):
-    """The messages the investigation's agent is to get of its bare checks."""
     return [Path(each["file"]).read_text() for each in states.pending_messages(status_of(root, name))
             if each["kind"] == "bare"]
 
 
 def while_it_runs(repo, claude, act):
-    """Run the check with a session that does not answer, doing `act` once it has begun."""
     claude.mode("waits")
     begun = len(claude.runs())
     failed = []
@@ -109,7 +98,7 @@ def while_it_runs(repo, claude, act):
             time.sleep(0.05)
         try:
             act()
-        except BaseException as error:  # Told to the test's own thread.
+        except BaseException as error:
             failed.append(error)
 
     thread = threading.Thread(target=later)
@@ -121,7 +110,6 @@ def while_it_runs(repo, claude, act):
         thread.join()
     assert not failed, failed
     assert time.monotonic() - started < 30, "the check was not stopped"
-    # The session was killed with it.
     with pytest.raises(ProcessLookupError):
         os.kill(claude.runs()[-1], 0)
     return result
@@ -134,7 +122,7 @@ def test_discussed_starts_one_bare_check_returns_at_once_and_refuses_a_second(en
     slow = tmp_path / "slow.py"
     slow.write_text("import time\ntime.sleep(60)\n")
     monkeypatch.setattr(states, "SCRIPT", slow)
-    monkeypatch.setattr(bare, "spawn", SPAWN)  # A real process, which outlives the answer.
+    monkeypatch.setattr(bare, "spawn", SPAWN)
     group = None
     try:
         answer = ask(engine, root, "alpha", "discussed")
@@ -143,7 +131,7 @@ def test_discussed_starts_one_bare_check_returns_at_once_and_refuses_a_second(en
         assert "bare check" in answer["text"] and "`[review] `" in answer["text"]
         for check_text in ("read the whole of your own Spec", "Questions\n", "- Conflict:", "- Outside:"):
             assert check_text not in answer["text"]
-        os.kill(group, 0)  # Still running.
+        os.kill(group, 0)
         second = ask(engine, root, "alpha", "discussed")
         assert second["refused"] and "a bare check of investigation alpha is running" in second["text"]
         assert status_of(root, "alpha")["bare_group"] == group and not checked(root)
@@ -151,7 +139,6 @@ def test_discussed_starts_one_bare_check_returns_at_once_and_refuses_a_second(en
     finally:
         if group:
             os.killpg(group, signal.SIGKILL)
-    # A check whose process is gone without a result has failed, and the next `/inv discussed` starts another.
     check = status_of(root, "alpha")["bare_check"]
     deadline = time.monotonic() + 10
     while bare.alive(directory, check) and time.monotonic() < deadline:
@@ -176,7 +163,6 @@ def test_the_bare_check_is_given_the_questions_the_numbered_spec_and_main_and_no
     directory = investigation(root, "alpha", FIRST)
     investigation(root, "beta", SECOND, session="two")
     spec = (directory / "alpha.md").read_text()
-    # What the discussion left beside the Spec.
     (directory / "brief.md").write_text("OWNER-WORDS-OUTSIDE-THE-SPEC\n")
     (directory / "report.md").write_text("THE-AGENTS-REPORT\n")
     (directory / "bare-answer.json").write_text(json.dumps({"findings": [{"finding": "AN-EARLIER-FINDING",
@@ -265,7 +251,6 @@ def test_adopt_starts_the_adoption_whatever_the_bare_check_did(engine, repo, cla
         adopt()
     else:
         assert not ask(engine, root, "alpha", "discussed")["refused"]
-        # The engine's store is its own thread's, so the adoption alone is started beside the check.
         assert while_it_runs(repo, claude, lambda: states.adopt(root, "alpha"))["stopped"]
         assert not checked(root)
     status = status_of(root, "alpha")
@@ -285,7 +270,6 @@ def test_a_change_to_the_spec_stops_the_bare_check_and_the_agent_is_told(engine,
     assert message == ("[review] The review was stopped because the Spec changed.\n"
                        "The owner's `/inv discussed` in this tab starts it again on the Spec as it then stands.\n")
     assert len(claude.runs()) == 1 and "bare_check" not in status_of(root, "alpha")
-    # The next one reads the Spec as it then stands.
     claude.mode("nothing")
     assert not ask(engine, root, "alpha", "discussed")["refused"]
     run_check(repo)

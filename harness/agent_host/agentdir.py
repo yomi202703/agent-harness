@@ -1,17 +1,3 @@
-"""An agent's directory, its record and the Supervisor's side of the host
-(docs/specs/agent-host.md items 2 and 3).
-
-    <agents root>/<agent id>/
-        start.json     what the agent was first started with
-        record.jsonl   every line in and out, with the host's own notes (record.jsonl.gz once closed)
-        in.fifo        the host's input, written only by the Supervisor's `serve`
-        host.pid       the host's process id; the host holds a lock on this file while it runs
-        writer.lock    held by the `serve` that writes the FIFO
-        cursor.json    what the Supervisor has handled of the record
-
-The Supervisor makes the agents root and each directory with mode 0700 and the
-FIFO with mode 0600, whatever the umask.
-"""
 from __future__ import annotations
 
 import fcntl
@@ -47,7 +33,6 @@ def new_agent_id():
 
 
 def write_json(path, value):
-    """Replace a small file whole: a reader sees the old or the new, never a part."""
     path = Path(path)
     temporary = path.with_name(path.name + f'.{os.getpid()}.tmp')
     temporary.write_text(json.dumps(value, indent=1, sort_keys=True))
@@ -67,7 +52,6 @@ class AgentDir:
         self.path = Path(path)
         self.id = self.path.name
 
-    # --- files ----------------------------------------------------------------------------------
 
     def file(self, name):
         return self.path / name
@@ -87,7 +71,6 @@ class AgentDir:
         write_json(self.file(CURSOR), value)
 
     def create(self, start):
-        """Make the directory, the FIFO and `start.json`, with their modes whatever the umask."""
         private_directory(self.path.parent)
         private_directory(self.path)
         fifo = self.file(FIFO)
@@ -98,7 +81,6 @@ class AgentDir:
         self.file(RECORD).touch(mode=0o600)
         os.chmod(self.file(RECORD), 0o600)
 
-    # --- the host -------------------------------------------------------------------------------
 
     def host_pid(self):
         try:
@@ -107,8 +89,6 @@ class AgentDir:
             return None
 
     def host_alive(self):
-        """A host holds an exclusive lock on its pid file for as long as it runs, so the lock tells a
-        live host from a process that took its number, and a vendor that inherited nothing from one."""
         try:
             descriptor = os.open(self.file(PID_FILE), os.O_RDWR)
         except OSError:
@@ -124,7 +104,6 @@ class AgentDir:
             os.close(descriptor)
 
     def spawn_host(self, argv, env, cwd, grace=None, log=None):
-        """Start the host as the leader of a session and process group of its own."""
         command = [sys.executable, str(HOST), '--dir', str(self.path)]
         if grace is not None:
             command += ['--grace', str(grace)]
@@ -137,7 +116,6 @@ class AgentDir:
             if log is None:
                 err.close()
 
-    # --- the record -----------------------------------------------------------------------------
 
     def record_size(self):
         try:
@@ -146,8 +124,6 @@ class AgentDir:
             return 0
 
     def read(self, offset=0):
-        """The whole lines of the record from `offset`: ([entry], offset after them). An entry is its
-        line's object with `at`, its offset, and `end`, the offset after it. A part of a line is not read."""
         entries = []
         try:
             with open(self.file(RECORD), 'rb') as stream:
@@ -172,7 +148,6 @@ class AgentDir:
         return entries, position
 
     def gzip_record(self):
-        """Compress the record when the agent is closed; nothing else is removed."""
         source, target = self.file(RECORD), self.file(RECORD_GZ)
         if not source.exists():
             return False
@@ -197,7 +172,6 @@ def list_agents(root):
 
 
 def last_control(entries):
-    """The last host note of the record about its vendor: start or exit."""
     for entry in reversed(entries):
         if entry.get('s') in ('start', 'exit'):
             return entry

@@ -1,11 +1,3 @@
-"""What a lane with a kept agent adds to a round (docs/specs/keep-investigate.md
-items 3 to 5, 7 and 15; rows T1 to T14, T19 and T21).
-
-round.py calls these. A round that must stop before its PR opens holds
-`lane_stop` in its record, which the Supervisor turns into an item; the answer
-to that item takes the same round up again with `round.py --go-on`. A lane with
-no kept record has no stage here: every function then changes nothing.
-"""
 from __future__ import annotations
 
 from pathlib import Path
@@ -16,13 +8,12 @@ ROOT = HERE.parents[2]
 for _path in (ROOT / "scripts", ROOT / "harness/farm"):
     if str(_path) not in sys.path:
         sys.path.append(str(_path))
-import _spec as S  # noqa: E402
-import kept  # noqa: E402
-import lane_tests as T  # noqa: E402
+import _spec as S
+import kept
+import lane_tests as T
 
 
 def lane(args) -> tuple[Path, dict | None]:
-    """(the main checkout, the lane's kept record or None)."""
     main = S.V3.records.main_checkout(Path(args.worktree))
     name = getattr(args, "lane", None)
     data = kept.load(main, name) if name else None
@@ -34,8 +25,6 @@ def git(worktree, *argv) -> str:
 
 
 def restore_if_marked(args) -> None:
-    """After a run was killed or the owner was shown the work, put the worktree
-    back before anything else."""
     main, data = lane(args)
     if data and data.get("restore"):
         T.restore(Path(args.worktree))
@@ -49,7 +38,6 @@ def place_references(args) -> None:
         T.place_references(main, data["investigation"], Path(args.worktree))
 
 
-# ------------------------------------------------------------- amendments
 
 
 def amendment_count(args) -> int:
@@ -58,7 +46,6 @@ def amendment_count(args) -> int:
 
 
 def amendment_text(amendments: list[dict]) -> str:
-    """What a worker is told of the amendments of its lane's Spec."""
     if not amendments:
         return ""
     parts = ["The owner amended the Spec while the lane ran. The Spec in the worktree is the amended one; "
@@ -80,8 +67,6 @@ def amendment_item(entry: dict) -> dict:
 
 
 def judge_amendments(args, record, items: list, previous_rows: list) -> None:
-    """An amendment is an open item until a fixing reviewer that started after
-    it has reported."""
     _, data = lane(args)
     if not data or not data["amendments"]:
         return
@@ -95,7 +80,6 @@ def judge_amendments(args, record, items: list, previous_rows: list) -> None:
 
 
 def note_returned(args, record, previous_rows: list) -> None:
-    """A lane test the reviewer returned as wrong (item 5)."""
     main, data = lane(args)
     if not data:
         return
@@ -107,13 +91,9 @@ def note_returned(args, record, previous_rows: list) -> None:
             current["returned"].update(returned)
 
 
-# ---------------------------------------------------------- the lane's stop
 
 
 def stop(args, record, data, kind: str, why: str, amended_from: int | None = None) -> None:
-    """Mark the round as stopped before its PR opens. `amended_from` is the count
-    of amendments at the stop this one follows, so one made since still counts
-    (row T4)."""
     commit = record["judged_commit"]
     name = data["investigation"]
     script = ROOT / "scripts/investigate.py"
@@ -150,7 +130,6 @@ def stop(args, record, data, kind: str, why: str, amended_from: int | None = Non
         current["hold"] = hold
         current["tests"] = "shown" if kind == kept.LOOK else "asked"
         if kind == kept.LOOK:
-            # The owner is shown the work from the worktree.
             current["restore"] = True
 
 
@@ -164,20 +143,18 @@ def judged_spec(args, name: str) -> str | None:
 
 
 def script_merge(worktree, commit: str, parents: list[str]) -> bool:
-    """A merge of main that a script made without a conflict."""
     if len(parents) != 2:
         return False
     if not git(worktree, "log", "-1", "--format=%s", commit).startswith("farm:"):
         return False
     try:
         merged = git(worktree, "merge-tree", "--write-tree", *parents).split()[0]
-    except ValueError:  # The parents conflict: no script made this merge.
+    except ValueError:
         return False
     return merged == git(worktree, "rev-parse", f"{commit}^{{tree}}").strip()
 
 
 def look_due(args, data) -> str | None:
-    """Why the owner is to look at the work now (item 15), or None."""
     name = data["investigation"]
     listed = judged_spec(args, name)
     if listed is None:
@@ -206,14 +183,12 @@ def number(record, items: list) -> list:
 
 
 def open_items(record, items: list) -> None:
-    """End the round with these open items."""
     record["open_items"] = number(record, items)
     record["done"] = False
     record["verdict"] = "changes-needed"
 
 
 def tested(args, record, main, data) -> None:
-    """A ready round in the state `made` (rows T6 to T10)."""
     name = data["investigation"]
     _, _, problems = T.load(main, name)
     if problems:
@@ -241,14 +216,11 @@ def tested(args, record, main, data) -> None:
 
 
 def end_of_round(args, record) -> None:
-    """Called once a round is judged, before a PR would open."""
     main, data = lane(args)
     if not data:
         return
     record.pop("lane_stop", None)
     if T.merge_head(Path(args.worktree)):
-        # No stop while a merge is in progress: a wanted correction stays wanted,
-        # and nothing here resets the worktree under the merge.
         return
     if data["stop"] == "wanted":
         return stop(args, record, data, kept.CORRECTION, "a correction of the Spec is wanted")
@@ -260,8 +232,6 @@ def end_of_round(args, record) -> None:
 
 
 def go_on(args, record) -> None:
-    """The item of the round's stop is answered: rows T3 to T5, T11 to T14 and
-    T22."""
     main, data = lane(args)
     stopped = record.get("lane_stop")
     if not data or not stopped:
@@ -274,29 +244,29 @@ def go_on(args, record) -> None:
     record.pop("lane_stop")
     record["gone_on"] = record.get("gone_on", 0) + 1
     if stopped["kind"] == kept.CORRECTION:
-        if amended:  # T21: beside what the round already left open.
+        if amended:
             return open_items(record, record.get("open_items", []) + [amendment_item(e) for e in amended])
-        end_of_round(args, record)  # T22
+        end_of_round(args, record)
         return
     if stopped["kind"] == kept.TESTS:
         _, _, problems = T.load(main, data["investigation"])
-        if problems:  # T3
+        if problems:
             return stop(args, record, data, kept.TESTS, "tests.json is missing or breaks the form: "
                         + "; ".join(problems), hold["amendments"])
-    if amended:  # T4, T11
+    if amended:
         with kept.locked(main, args.lane) as current:
             current["tests"], current["hold"], current["returned"] = "made", None, {}
         return open_items(record, [amendment_item(entry) for entry in amended])
-    if stopped["kind"] == kept.TESTS:  # T5
+    if stopped["kind"] == kept.TESTS:
         with kept.locked(main, args.lane) as current:
             current["returned"] = {}
         data["returned"] = {}
         return tested(args, record, main, data)
-    if T.digest(main, data["investigation"]) != hold["tests"]:  # T12
+    if T.digest(main, data["investigation"]) != hold["tests"]:
         return tested(args, record, main, data)
-    if data["accepted"] and data["accepted"][-1]["commit"] == hold["commit"]:  # T13
+    if data["accepted"] and data["accepted"][-1]["commit"] == hold["commit"]:
         T.restore(Path(args.worktree))
         with kept.locked(main, args.lane) as current:
             current["tests"], current["hold"], current["restore"] = "made", None, False
         return
-    stop(args, record, data, kept.LOOK, "the work is neither accepted nor the Spec amended")  # T14
+    stop(args, record, data, kept.LOOK, "the work is neither accepted nor the Spec amended")

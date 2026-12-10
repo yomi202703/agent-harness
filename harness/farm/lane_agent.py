@@ -1,13 +1,3 @@
-"""What the kept agent of a lane does with it, and what the Supervisor does for
-the agent (docs/specs/keep-investigate.md).
-
-`scripts/investigate.py` runs these: `amend`, `accept` and `lane-tests` are the
-agent's, or a main session's in its place; `run-tests` is the background run
-`lane-tests` starts; `opened` records the message that tells the agent its lane
-opened (row T48), which the watcher sends (docs/specs/notice-route.md), and
-`item` carries one item for the kept agent (rows T57 to T72), both run by the
-Supervisor.
-"""
 from __future__ import annotations
 
 from datetime import datetime
@@ -24,20 +14,18 @@ ROOT = HERE.parents[1]
 for _path in (HERE, ROOT / "scripts", ROOT / "harness/workers/scripts"):
     if str(_path) not in sys.path:
         sys.path.append(str(_path))
-import investigate as I  # noqa: E402
-import investigation_states as S  # noqa: E402
-import kept  # noqa: E402
-import lane_tests as T  # noqa: E402
-import records  # noqa: E402
-import todo_v3 as V  # noqa: E402
+import investigate as I
+import investigation_states as S
+import kept
+import lane_tests as T
+import records
+import todo_v3 as V
 
-# The farm's steps that carry an item or an agent, not the lane.
 AGENT_STEPS = ("kept-item", "investigate-watch", "investigate-opened")
 ROUND_STEPS = ("round", "deliver", "selected-main")
 
 
 def lane_of(root: Path, name: str) -> dict:
-    """The kept record of this investigation's open lane."""
     found = [data for data in kept.lanes_of(root) if data["investigation"] == name and not data.get("closed")]
     opened = {r["lane"] for r in records.lanes(root) if not r.get("closed_at")}
     data = next((d for d in found if d["lane"] in opened), None)
@@ -64,10 +52,6 @@ def evidence_of(item: dict) -> dict:
 
 
 def lane_now(root: Path, lane: str) -> tuple[str, object]:
-    """Where the lane stands: ("round", None) while a round of it runs,
-    ("answered", None) from an answer to the start of its round, ("stopped",
-    items) while it waits at items whose answer starts or resumes a round,
-    ("pr", None) with its PR open, else ("waiting", what it waits for)."""
     requests, steps = S.supervisor_rows()
     here = str(root.resolve())
     steps = [e for _, e in steps if e.get("lane") == lane and str(Path(e["repository"]).resolve()) == here
@@ -78,7 +62,6 @@ def lane_now(root: Path, lane: str) -> tuple[str, object]:
         return "answered", None
     running = [e for e in steps if e["name"] in ROUND_STEPS and e["status"] != "escalated"]
     if running:
-        # The step that reads main for an answered round counts as answered too.
         if any((e["status"] == "waiting" or e["name"] == "selected-main") and (e.get("ctx") or {}).get("answered")
                for e in running):
             return "answered", None
@@ -93,7 +76,6 @@ def lane_now(root: Path, lane: str) -> tuple[str, object]:
     return "waiting", waits
 
 
-# ----------------------------------------------------------------- amend
 
 
 def section_of(text: str, heading: str) -> str:
@@ -105,7 +87,6 @@ def has_heading(text: str, heading: str) -> bool:
 
 
 def notes_section(text: str) -> str:
-    """`## Execution notes` as the text holds it, or the empty string."""
     headers = V.header_positions(text)
     for index, (name, start, _) in enumerate(headers):
         if name == "Execution notes":
@@ -120,24 +101,17 @@ def with_notes(text: str, notes: str) -> str:
 
 
 def amended_text(root: Path, name: str, worktree: Path, path: str, given: str, current: str) -> str:
-    """The amended Spec as it is committed, without Execution notes and with
-    `## Constraints` put in place as an admission puts it; `Refused` when it
-    changes what an amendment may not, or breaks the Spec form."""
     text = V.relativize_own_home(V.without_notes(given) + "\n", worktree)
     text = I.render_spec(text, worktree, path, older=V.started_in_a_worktree(root, name))
     before = V.without_notes(current)
     if section_of(text, "Follow-ups") != section_of(before, "Follow-ups"):
         raise I.Refused("amend does not change ## Follow-ups: its items are idea rows by now")
-    # The narrow-path items landed at the adoption (docs/specs/narrow-path.md item 1).
     narrow = has_heading(before, "Narrow path")
     if (has_heading(text, "Narrow path") != narrow
             or section_of(text, "Narrow path") != section_of(before, "Narrow path")):
         raise I.Refused("amend does not change, add or remove ## Narrow path: its items landed at the adoption")
-    # An earlier Spec, one without `## Verification`, keeps its headings.
     if not V.has_verification(before) and V.has_verification(text):
         raise I.Refused(f"{path} gives this Spec a `## Verification`, so keep its headings")
-    # A Spec adopted in the form of the headings keeps it; one adopted before
-    # that form only keeps a `## Scope`.
     if not V.spec_form_breaks(before + "\n", name):
         breaks = V.spec_form_breaks(text, name)
     else:
@@ -180,14 +154,11 @@ def amend(args, root: Path) -> dict:
     worktree = worktree_of_lane(root, lane)
     path = f"docs/specs/{name}.md"
     os.environ.pop("AGENT_HARNESS_GIT_GUARD", None)
-    # The lock under which an answer is recorded, from the check to the commit.
     with V.queue_lock(root):
         where, detail = lane_now(root, lane)
         running = kept.load(root, lane).get("testing")
-        # A run whose process is gone without a result has ended.
         if running and alive(running.get("pid")):
             raise I.Refused("a run of the lane tests goes on, so run amend again after it")
-        # A merge of main in progress in the lane worktree is not committed over.
         merging = bool(T.merge_head(worktree))
         if where == "round" or merging:
             with kept.locked(root, lane) as current:
@@ -231,7 +202,6 @@ def amend(args, root: Path) -> dict:
                             relative], capture_output=True, env=T.environment())
             unit.unlink(missing_ok=True)
             raise
-        # The worktree's file keeps its own notes, uncommitted ones included.
         V.atomic_write(target, with_notes(text, notes_section(file_text)))
         commit = lane_git(worktree, "rev-parse", "HEAD").strip()
         difference = lane_git(worktree, "diff", f"{commit}~1", commit, "--", path)
@@ -243,7 +213,6 @@ def amend(args, root: Path) -> dict:
     return {"amended": True, "commit": commit, "decision": relative}
 
 
-# ---------------------------------------------------------------- accept
 
 
 def accept(args, root: Path) -> dict:
@@ -266,7 +235,6 @@ def accept(args, root: Path) -> dict:
     return {"accepted": commit}
 
 
-# ------------------------------------------------------------ lane tests
 
 
 def alive(pid) -> bool:
@@ -303,12 +271,9 @@ def lane_tests(args, root: Path) -> dict:
 
 
 def run_tests(args, root: Path) -> dict:
-    """The run itself, in a process group of its own. Ended by `kept.stop_test_run`,
-    it unwinds, so the test it runs, in a group of its own too, ends with it."""
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
     lane = args.lane
     data = kept.load(root, lane)
-    # The record names this process before a test starts.
     for _ in range(100):
         if (data.get("testing") or {}).get("pid") == os.getpid():
             break
@@ -329,13 +294,9 @@ def run_tests(args, root: Path) -> dict:
     return {"item": args.id, "result": text}
 
 
-# ---------------------------------------------------------------- opened
 
 
 def opened(args, root: Path) -> dict:
-    """Row T48: the lane's Spec takes the draft's place, and the message that
-    tells the agent it is the lane's kept agent is recorded and handed to the
-    Supervisor to send. A run again hands over the message already recorded."""
     import difflib
     name = I.component(args.name)
     lane = args.lane
@@ -377,11 +338,9 @@ def opened(args, root: Path) -> dict:
     return {"opened": lane, "message": recorded}
 
 
-# ------------------------------------------------- an item for the agent
 
 
 def item(args, root: Path) -> dict:
-    """Carry one item for the kept agent until it is answered (rows T57-T72)."""
     carrier = Carrier(root, args.lane, args.id)
     while carrier.step():
         time.sleep(carrier.turns.poll_seconds())
@@ -413,10 +372,6 @@ class Carrier:
                 data["items"].setdefault(self.id, {}).update(changes)
 
     def deliver(self, text: str, then: str | None, result: bool = False) -> bool:
-        """Send into the tab of a free agent. A delivery that fails in a case of
-        item 3 of docs/specs/notice-route.md is the main session's (rows T57 and
-        T68). `then` is the state after one the agent started on. False when it
-        waits: the agent is not free, or the sending was held back."""
         with self.turns.sending(self.root, self.name) as lock:
             status = self.status()
             herdr = status.get("herdr") or {}
@@ -426,9 +381,6 @@ class Carrier:
                 return True
             if agent not in self.turns.FREE:
                 return False
-            # The `escalation` commands counted before the turn this starts,
-            # kept with the item so a carrier that takes over within the turn
-            # sees one set in it (row T58).
             counted = self.record().get("escalations")
             self.set(escalations=status.get("escalations", 0))
             outcome, output = self.turns.send(self.root, self.name, herdr, text, lock)
@@ -447,12 +399,8 @@ class Carrier:
         return True
 
     def to_main(self, case: str, result: bool = False) -> None:
-        """Rows T67 and T68: it goes to the main session, whose notice says why,
-        by `case` (AGENT_CASES of harness/supervisor/supervisor.py), and that it
-        answers in the agent's place. `result` says that what did not arrive was
-        a result of the lane tests."""
         if case == "unsent" and self.turns.moved(self.status().get("herdr") or {}):
-            case = "moved"  # docs/specs/session-carry.md item 5
+            case = "moved"
         self.set(state="main", case=case, undelivered_result=result, redeliver=False)
         self.turn = None
         S.hand_over(dict(kind="kept-main", repository=str(self.root), id=self.id))
@@ -474,7 +422,6 @@ class Carrier:
             return False
         run = data.get("testing")
         if run and run.get("item") == self.id and not alive(run.get("pid")):
-            # A run whose process is gone without a result has ended.
             with kept.locked(self.root, self.lane) as current:
                 if (current.get("testing") or {}).get("pid") == run.get("pid"):
                     current["testing"] = None
@@ -490,14 +437,13 @@ class Carrier:
             self.deliver(kept.message(self.root, data, queued), "delivered")
             return True
         if record.get("redeliver"):
-            self.again(data, queued, record, testing)  # T61, which had to wait
+            self.again(data, queued, record, testing)
             return True
         if self.turn is None:
-            # Taken over: the last delivery has been taken in.
             herdr = self.status().get("herdr") or {}
             self.turn = self.turns.Turn(herdr, delivered=state in ("delivered", "again"))
         if state == "held" and time.time() >= (record.get("reset") or 0):
-            if self.deliver(kept.message(self.root, data, queued), "again"):  # T66
+            if self.deliver(kept.message(self.root, data, queued), "again"):
                 return True
         found = self.turn.poll()
         if found == self.turns.GONE:
@@ -516,24 +462,22 @@ class Carrier:
         self.turn = self.turns.Turn(herdr, delivered=False)
         self.set(escalations=counted)
         if asked:
-            self.set(state="asked")  # T58
+            self.set(state="asked")
         elif testing:
             if state in ("delivered", "asked", "again"):
-                self.set(state="testing")  # T59; T62 and T63 leave the state
+                self.set(state="testing")
         elif state in ("delivered", "asked"):
             failure = self.turns.turn_failure(herdr, status.get("provider"))
             if failure and failure[0] == "limit":
-                self.set(state="held", reset=failure[1])  # T60
-            elif not self.deliver(kept.message(self.root, data, queued), "again"):  # T61
+                self.set(state="held", reset=failure[1])
+            elif not self.deliver(kept.message(self.root, data, queued), "again"):
                 self.set(redeliver=True)
             else:
                 self.set(redeliver=False)
         elif state == "again":
-            self.to_main("silent")  # T67
+            self.to_main("silent")
 
     def again(self, data: dict, queued: dict, record: dict, testing: bool) -> None:
-        """Send the item once more, unless meanwhile the agent asked the owner
-        or a run of the lane tests began."""
         status = self.status()
         if status.get("escalations", 0) > record.get("escalations", 0):
             self.set(state="asked", redeliver=False, escalations=status.get("escalations", 0))
@@ -543,8 +487,6 @@ class Carrier:
             self.set(redeliver=False)
 
     def give_result(self, queued: dict, state: str, result: str) -> bool:
-        """Rows T64 and T65. The result is dropped only once it has reached the
-        agent or the main session."""
         if state == "main":
             S.hand_over(dict(kind="notice", repository=str(self.root), session=queued.get("session"),
                              runtime=queued.get("runtime"),
@@ -555,7 +497,7 @@ class Carrier:
                                 "delivered" if state == "testing" else None, result=True):
                 return True
             if self.record().get("state") == "main":
-                return True  # It follows the item there, in the next step.
+                return True
         with kept.locked(self.root, self.lane) as current:
             current["items"].get(self.id, {}).pop("result", None)
         return True

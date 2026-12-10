@@ -14,7 +14,6 @@ from git_fixtures import configure, reached_without_mark, unmarked
 
 @pytest.fixture(autouse=True)
 def without_mark(monkeypatch):
-    # row_material.py removes the mark as it starts.
     reached_without_mark(monkeypatch)
 
 
@@ -43,8 +42,6 @@ def test_stale_cleanup_never_stops_a_replacement_investigation(tmp_path, monkeyp
             yield identity
         if (path == directory and expected is None
                 and (directory / row_material.investigation_lock.ENDING).exists()):
-            # Another cleanup finished with the old directory, then a new
-            # row opened an investigation at the same name.
             directory.rename(tmp_path / "finished-investigation")
             ledger.parent.mkdir(parents=True)
             (directory / "status.json").write_text('{"idea_row": "new-row", "runtime": "codex"}')

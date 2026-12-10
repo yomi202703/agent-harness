@@ -1,9 +1,3 @@
-"""The files a conversation holds: which they are, and saving them.
-
-docs/specs/chatgpt-images.md items 3 and 4. A file is described by a plain
-dict (_ref) while the conversation graph is read; deliver() saves each one
-through the app's own services and puts the entry a read prints in its place.
-"""
 import base64
 import contextlib
 import fcntl
@@ -30,8 +24,6 @@ def _ref(**fields):
 
 
 def _key(ref):
-    """What makes two mentions one file: a file id wherever it stands; a
-    sandbox link only with the same path in the same answer message."""
     if ref["id"]:
         return ("id", ref["id"])
     if ref["sandbox_path"] is not None:
@@ -40,7 +32,6 @@ def _key(ref):
 
 
 def pointer_id(pointer):
-    """The file id of an asset pointer, or None when it is not one."""
     if not isinstance(pointer, str):
         return None
     for scheme in _POINTERS:
@@ -78,8 +69,6 @@ def _part_ref(part):
 
 
 def merge(refs):
-    """One ref per file, in order of first mention, each field the first one
-    any mention states."""
     found = {}
     for ref in refs:
         kept = found.setdefault(_key(ref), dict(ref))
@@ -90,8 +79,6 @@ def merge(refs):
 
 
 def prompt_files(msg):
-    """The files of a prompt: its metadata.attachments, and any image part
-    they do not name."""
     refs = []
     attachments = _metadata(msg).get("attachments")
     for item in attachments if isinstance(attachments, list) else []:
@@ -105,8 +92,6 @@ def prompt_files(msg):
 
 
 def generated_images(msg):
-    """The images a tool message generated: image parts whose
-    metadata.generation is not null."""
     if msg["author"]["role"] != "tool":
         return []
     return [_part_ref(part) for part in _image_parts(msg)
@@ -116,7 +101,6 @@ def generated_images(msg):
 
 
 def python_files(msg):
-    """The images and sounds a Python tool message displayed."""
     if msg["author"]["role"] != "tool" or msg["author"].get("name") != "python":
         return []
     result = _metadata(msg).get("aggregate_result")
@@ -131,8 +115,6 @@ def python_files(msg):
 
 
 def sandbox_paths(text):
-    """The paths of the Markdown links to `sandbox:` in `text`, decoded as
-    the app decodes them; code blocks and code spans hold no link."""
     paths = []
     for line, fenced, _nested in prompt_form.lines_of(text):
         if fenced:
@@ -170,34 +152,28 @@ def sandbox_paths(text):
 
 
 def answer_files(msg, text):
-    """The sandbox links of an answer message."""
     return [_ref(message_id=msg["id"], sandbox_path=path,
                  name=path.rsplit("/", 1)[-1] or None)
             for path in sandbox_paths(text)]
 
 
-# Saving. The files stand under one root, one directory per conversation and
-# in it one per file; each file's directory holds a record of the name it is
-# saved under. Record, partial and lock names begin with a dot, which no saved
-# name does.
 RECORD = ".saved"
 PARTIAL = ".partial-"
 STATE_TEMP = ".state-"
 LOCK = ".lock"
 NAME_MAX = 255
-CHUNK = 4 * 1024 * 1024      # bytes of a file per DevTools message
+CHUNK = 4 * 1024 * 1024
 LOCK_EVERY_S = 0.5
-RETRY_EVERY_S = 2            # the service's "retry" answer
+RETRY_EVERY_S = 2
 RETRIES = 5
 OVER = "the read's time was over"
 
 
 class NotSaved(Exception):
-    """Why one file is not saved."""
+    pass
 
 
 def _component(value):
-    """A directory name for `value`: itself when it is a plain id."""
     if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}", value or ""):
         return value
     return "x-" + hashlib.sha256(value.encode("utf-8", "surrogatepass")).hexdigest()
@@ -216,8 +192,6 @@ def _private_directory(path):
 
 
 def saved_state(directory):
-    """(name, size) when the file the directory's record names is there,
-    else None."""
     try:
         with open(os.path.join(directory, RECORD), encoding="utf-8") as handle:
             record = json.load(handle)
@@ -232,14 +206,11 @@ def saved_state(directory):
 
 
 def clean_name(stated):
-    """The last part of `stated`, without what a file name cannot hold and
-    without dots at its start; "" when nothing is left."""
     name = stated.rsplit("/", 1)[-1].replace("\0", "")
     return name.encode("utf-8", "ignore").decode("utf-8").lstrip(".")
 
 
 def ending_for(head):
-    """The ending `head`, a file's first bytes, shows, or ""."""
     if head.startswith(b"\x89PNG\r\n\x1a\n"):
         return ".png"
     if head.startswith(b"\xff\xd8\xff"):
@@ -254,12 +225,10 @@ def ending_for(head):
 
 
 def saved_name(stated, conversation_name, fallback, head):
-    """The name a file is saved under; `stated` is the service's."""
     name = clean_name(stated or conversation_name or "") or clean_name(fallback)
     stem, ending = os.path.splitext(name)
     if not ending:
         stem, ending = name, ending_for(head)
-    # A name too long for the file system keeps its ending.
     ending = ending.encode()[:NAME_MAX // 2].decode("utf-8", "ignore")
     stem = stem.encode()[:NAME_MAX - len(ending.encode())].decode("utf-8", "ignore")
     return stem + ending
@@ -373,15 +342,12 @@ def _route(conv, ref):
                  "query": {"message_id": ref["message_id"],
                            "sandbox_path": ref["sandbox_path"]}})
     if ref["id"]:
-        # The app writes `#` in a file id as `*` in this route.
         return ("/files/download/{file_id}",
                 {"path": {"file_id": ref["id"].replace("#", "*")}})
     raise NotSaved("the conversation gives no file id or sandbox path for it")
 
 
 def download(ws, conv, ref, directory, deadline, urls, exports_js, stated):
-    """Save `ref` in `directory`; (name, size). NotSaved says why not.
-    `stated` is filled with the name and size the service states."""
     route, parameters = _route(conv, ref)
     token = secrets.token_hex(8)
     args = {"urls": urls, "route": route, "parameters": parameters, "token": token}
@@ -424,7 +390,6 @@ def download(ws, conv, ref, directory, deadline, urls, exports_js, stated):
                           ref["id"] or stated.get("file_id") or "file", head)
         target = os.path.join(directory, name)
         if os.path.lexists(target):
-            # Absent by its record, so this is no file of ours to replace.
             raise NotSaved("something of its name is already in its directory")
         _write_record(directory, {"name": name, "size": size})
         os.rename(partial, target)
@@ -462,7 +427,6 @@ def _write_record(directory, value):
 
 
 def _remove_partials(directory):
-    """What a killed read left in the conversation's file directories."""
     for name in os.listdir(directory):
         inner = os.path.join(directory, name)
         if os.path.isdir(inner) and not os.path.islink(inner):
@@ -474,8 +438,6 @@ def _remove_partials(directory):
 
 @contextlib.contextmanager
 def _conversation_lock(directory, deadline):
-    """Hold the conversation's lock; yields False when `deadline` passes
-    first. flock releases it however the process ends."""
     path = os.path.join(directory, LOCK)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT, 0o600)
     try:
@@ -495,12 +457,6 @@ def _conversation_lock(directory, deadline):
 
 
 def deliver(ws, conv, turns, root, deadline, urls, exports_js):
-    """Save every file of `turns` by `deadline` (monotonic) and put each
-    one's entry in its place: name, mime_type, size and path or error.
-
-    A file that cannot be saved does not fail the read; stderr names it.
-    `urls` is a call that returns the app's script list.
-    """
     lists = [turn[side] for turn in turns
              for side in ("user_files", "assistant_files")]
     refs = {_key(ref): ref for ref in merge([r for files in lists for r in files])}

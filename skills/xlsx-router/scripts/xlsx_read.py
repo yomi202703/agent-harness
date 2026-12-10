@@ -1,39 +1,4 @@
 #!/usr/bin/env python3
-"""Read an xlsx_artifact.sh package, with its verdict preceding every slice.
-
-  xlsx_read.py data/book                         # inventory and complete gap lists
-  xlsx_read.py data/book --sheet Sheet1           # bounded HTML or JSONL slice
-  xlsx_read.py data/book --sheet Large --offset 100 --limit 50
-  xlsx_read.py data/book --sheet Large --section metadata --offset 0 --limit 4096
-  xlsx_read.py data/book --check-coverage         # require every sheet sampled
-  xlsx_read.py data/book --check-coverage --relationships findings.txt
-
-JSONL offsets/limits count records (limit <= 200); HTML and metadata use Unicode
-characters (limit <= 16384). Every slice has a 65536-character payload budget.
-JSONL is streamed, including skipped records; it is never loaded as a whole.
-Metadata slices expose the companion's merges, comments and shapes as well as
-its column index. Slice output contains source content for local interpretation;
-the default summary does not include cell values. Coverage means a primary-file
-slice was read, not that every cell or relationship was understood. --check-coverage
-refuses until all sheets have been sampled; for two or more sheets it then writes
-_manifest.md. Relationship text is always placed under a heuristic heading;
-without text it remains unassessed.
-
---register WORKBOOK is the wrapper interface: validate converter JSON from stdin,
-compare all sheet names with workbook.xml, then persist report.json. Exit 0 keeps
-a represented package (unsampled sheets are named on a NEXT line); exit 1 keeps a
-usable package whose converter exit or gap verdict (unsupported, unrepresented,
-count mismatch) needs attention; exit 2 is a refusal. Failures print ERROR and NEXT.
-
-An original workbook path instead reads one range of the original, for the gaps
-the package names (openpyxl, cached values):
-
-  xlsx_read.py foo.xlsx --sheet "003申込書" --range A1:V2
-  xlsx_read.py foo.xlsx --sheet "チェックシート" --range A5:H30 --include-merges --format json
-
-Without --sheet the first sheet is read; without --range its whole used range.
-Output past 65536 characters is refused; pass a narrower --range.
-"""
 from __future__ import annotations
 
 import argparse
@@ -44,12 +9,11 @@ from pathlib import Path
 import sys
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile, BadZipFile
-from one_line_parser import OneLineParser  # noqa: E402
+from one_line_parser import OneLineParser
 
 
 PAYLOAD_LIMIT = 65536
-CONTENT_INDENT = 6  # result -> slice -> content -> record
-# NEXT lines name runnable paths: the caller's working directory is the project, not this skill.
+CONTENT_INDENT = 6
 HERE = Path(__file__).resolve().parent
 READER = f"python3 {HERE / 'xlsx_read.py'}"
 RECONVERT = f"run {HERE / 'xlsx_artifact.sh'} on the original into a new directory, then read that package"
@@ -100,7 +64,6 @@ def validate(root, report):
         files.append(str(path))
     require(len(set(names)) == len(names) and len(set(files)) == len(files), "sheet names or output paths collide")
     manifest = package_file(root, "manifest.md")
-    # Only the opening verdict block, never defined names or cell-like formulas.
     verdict = []
     with manifest.open(encoding="utf-8") as stream:
         for line in stream:
@@ -155,7 +118,6 @@ def summary(root, report, verdict, state):
 
 
 def coverage_next(root, missing, multi):
-    # The reader manifest summarises across sheets, so only a multi-sheet package needs one.
     if missing:
         return (f"read every sheet: {READER} {root} --sheet <name> for each of "
                 + json.dumps(missing, ensure_ascii=False) + (", then --check-coverage" if multi else ""))
@@ -178,7 +140,6 @@ TOO_LARGE = ("one JSONL record exceeds the reader payload budget",
 
 
 def printed_size(record):
-    # The budget counts a record as main prints it: indent=2 at slice.content depth.
     text = json.dumps(record, ensure_ascii=False, indent=2)
     return len(text) + (text.count("\n") + 1) * CONTENT_INDENT + 2
 
@@ -190,7 +151,6 @@ def read_slice(path, kind, offset, limit):
             text = stream.read(limit) if reached else ""
             more = bool(stream.read(1))
             return text, offset + len(text), more
-        # A record can itself be large: cap each readline as well as the batch.
         for _ in range(offset):
             while True:
                 piece = stream.readline(PAYLOAD_LIMIT)
@@ -217,8 +177,6 @@ def read_slice(path, kind, offset, limit):
 
 
 def write_reader_manifest(root, report, result, relationships):
-    # Follows templates/manifest.md. Sheet names are JSON-quoted and pipes escaped
-    # so a name cannot break the table or start a new line.
     cell = lambda text: json.dumps(text, ensure_ascii=False).replace("|", "\\|")
     source = Path(report.get("source", ""))
     lines = [f"# Workbook: {source.name}", "", f"> 元ファイル: {source}",
@@ -297,7 +255,6 @@ def read_original(args):
 
 
 def rejected_register(root, incoming, refusal):
-    """Keep the converter's gap names and verdict when registration is refused."""
     gaps = {key: [g for g in incoming.get(key, []) if isinstance(g, dict)] if isinstance(incoming.get(key), list) else None
             for key in ("unsupported", "unrepresented")}
     kept = root / "converter-report.rejected.json"
@@ -313,17 +270,17 @@ def rejected_register(root, incoming, refusal):
 
 
 def main(argv=None):
-    parser = OneLineParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("package", help="artifact directory, or an original workbook for one range")
-    parser.add_argument("--sheet", help="exact sheet name from the inventory")
+    parser = OneLineParser()
+    parser.add_argument("package")
+    parser.add_argument("--sheet")
     parser.add_argument("--section", choices=("cells", "metadata"), default="cells")
-    parser.add_argument("--offset", type=int, default=0, help="zero-based record/character offset")
-    parser.add_argument("--limit", type=int, help="default 100 records or 16384 characters")
+    parser.add_argument("--offset", type=int, default=0)
+    parser.add_argument("--limit", type=int)
     parser.add_argument("--check-coverage", action="store_true")
-    parser.add_argument("--relationships", type=Path, help="local caller-written heuristic findings")
-    parser.add_argument("--range", dest="range_", help="original workbook only: cell range such as A1:H20")
-    parser.add_argument("--include-merges", action="store_true", help="original workbook only: merged ranges")
-    parser.add_argument("--format", choices=("tsv", "json"), default="tsv", help="original workbook only")
+    parser.add_argument("--relationships", type=Path)
+    parser.add_argument("--range", dest="range_")
+    parser.add_argument("--include-merges", action="store_true")
+    parser.add_argument("--format", choices=("tsv", "json"), default="tsv")
     parser.add_argument("--register", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--converter-exit", type=int, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
@@ -423,7 +380,6 @@ def main(argv=None):
             next_move = rejected_register(root, incoming, exc)
         print(f"ERROR: {exc}, so {next_move}", file=sys.stderr)
     except (OSError, ValueError, KeyError, TypeError, BadZipFile, ET.ParseError) as exc:
-        # Do not echo parse payloads: a malformed artifact can contain private data.
         next_move = RECONVERT
         if args.register and isinstance(incoming, dict):
             next_move = rejected_register(root, incoming, type(exc).__name__)

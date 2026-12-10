@@ -1,41 +1,6 @@
 #!/usr/bin/env python3
-"""The Supervisor's reads of a lane's PR and its main follow (docs/specs/farm-rebuild.md item 7),
-and the check of what a landing left behind (docs/specs/landing-guard.md item 3).
-
-  read-pr --lane LANE [--judged COMMIT]
-      read the lane's PR on its hosting service; the line printed is
-      {"state": ..., "number": N}. The farm asked for the merge of the PR in its
-      landing step; this read only tells whether the service has finished it.
-      --judged is accepted and ignored: a Supervisor started before
-      docs/specs/automerge.md still passes it.
-  follow-main [--lane LANE]
-      `integrate.follow_remote`, under `integrate.py`'s integration lock: local
-      main to the hosted main, the LANDED item of each lane whose close came
-      in, the close of those lanes and of LANE when given, and the removal of
-      the material of every row the commits brought in ended. A row whose
-      material was not removed is a line `row-material: ROW: not removed` on
-      standard output and exit 6. Without --lane it follows with no lane of
-      its own (docs/specs/landing-guard.md item 6). After the follow, under the
-      same lock, it runs `check` and prints its lines after its own; a finding
-      does not change the exit status (item 4).
-  check
-      read what a landing on main left behind and print one line, starting
-      `finding: `, for each of these that holds: local main is not the
-      selected main (hosted); the followed commit is missing or is not local
-      main; a lane whose close record local main holds still has its worktree,
-      `lane/` branch, remote branch (hosted), PR journal or state file; a row
-      has a leftover record; branches on the remote other than the main branch
-      point at commits the selected main holds (hosted). It fetches the
-      selected main as the follow does and changes nothing else. Exit 0 when
-      it prints nothing, 1 when it prints a line, 8 when the selected main
-      cannot be read.
-
-Each call to the hosting service's API is made once, with the 60-second limit
-`integrate.py` gives it. A failed call is a failed step.
-"""
 from __future__ import annotations
 
-import argparse
 from collections import Counter
 import importlib.util
 import json
@@ -44,14 +9,13 @@ import subprocess
 import sys
 from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parents[2] / "scripts"))
-from one_line_parser import OneLineParser  # noqa: E402
+from one_line_parser import OneLineParser
 
 HERE = Path(__file__).resolve().parent
 EXIT_BUSY = 4
 EXIT_UNCLOSED = 6
 EXIT_FINDINGS = 1
 EXIT_FETCH = 8
-# Every line `check` prints starts with this; the Supervisor reads them by it.
 FINDING = "finding: "
 LEFTOVER = Path("_dev/farm/controller/leftover")
 CONTROLLER = Path("_dev/farm/controller")
@@ -78,7 +42,6 @@ def _git(repo: Path, *args: str) -> subprocess.CompletedProcess:
 
 
 def _records_in(repo: Path, rev: str, directory: str) -> list[dict]:
-    """The JSON records under DIRECTORY in the tree of REV."""
     names = [n for n in _git(repo, "ls-tree", "-r", "--name-only", rev, "--", directory).stdout.splitlines()
              if n.endswith(".json")]
     if not names:
@@ -104,8 +67,6 @@ def _records_in(repo: Path, rev: str, directory: str) -> list[dict]:
 
 
 def findings(repo: Path, integrate) -> list[str]:
-    """The lines of the check (docs/specs/landing-guard.md item 3). Raises
-    `integrate.FetchFailed` when the selected main cannot be read."""
     config = integrate.repo_policy().settings(repo, required=True)
     home = integrate._records().main_checkout(Path(repo)).resolve()
     main = integrate.fetch_main(home, config)
@@ -156,7 +117,6 @@ def findings(repo: Path, integrate) -> list[str]:
 
 
 def left_lanes(integrate, home: Path, config: dict, local: str, heads: dict) -> list[str]:
-    """One line per lane whose close record local main holds and that still has its material."""
     if not local:
         return []
     records = integrate._records()
@@ -213,8 +173,6 @@ def follow_main(repo: Path, lane: str | None) -> int:
             return EXIT_BUSY
         problems = integrate.follow_remote(repo, config, also=[lane] if lane else [])
         report(lane, problems)
-        # The check of item 3, after the follow under the same lock; its lines
-        # come after the follow's own, whatever the follow met (item 4).
         try:
             lines = findings(repo, integrate)
         except (integrate.FetchFailed, ValueError, OSError) as exc:
@@ -239,7 +197,7 @@ def report(lane: str | None, problems: list[str]) -> None:
 
 
 def main(argv=None) -> int:
-    parser = OneLineParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = OneLineParser()
     parser.add_argument("command", choices=("read-pr", "follow-main", "check"))
     parser.add_argument("--repo", required=True, type=Path)
     parser.add_argument("--lane")
@@ -257,6 +215,5 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
-    # Its git goes beyond what the git guard lists (docs/specs/main-guard.md item 4).
     os.environ.pop("AGENT_HARNESS_GIT_GUARD", None)
     raise SystemExit(main())

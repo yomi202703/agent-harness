@@ -51,4 +51,4 @@ When repairing, consult `agent.py verify --help` for check selection and
 Consult [parallel.md](reference/parallel.md) for resource behavior,
 [faq.md](reference/faq.md) for underlying conditions, and
 [owner-view.md](reference/owner-view.md) when giving the owner screen instructions.
-When integrating code, consult the `scripts/client.py` API docstrings.
+When integrating code, read the API of `scripts/client.py` from its code.

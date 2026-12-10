@@ -1,34 +1,3 @@
-"""The Codex adapter (docs/specs/agent-host.md item 6).
-
-Codex runs as one `codex app-server` per agent holding one thread, spoken to
-over standard input and output as JSON-RPC: `initialize` (not again after a
-Supervisor restart), `thread/start`, `thread/resume`, `turn/start`,
-`turn/steer`, `turn/interrupt` and the answers to the server's requests. A
-usage limit is the turn error `usageLimitExceeded`, its reset from
-`account/rateLimits/updated`. Request ids go on past the highest in the
-record, and an error answer is not retried but raised with the owner.
-
-The approval policy is `never`. What Codex reads is left to it: the `config` of
-`thread/start` and `thread/resume` holds what `start.json` holds for it, and
-no `-c` is passed, which 0.175.0 deprecates and limits to legacy keys.
-`initialize` asks for `capabilities.experimentalApi`, without which the
-app-server refuses its background terminals and a question put to the owner.
-
-The guards (docs/specs/tool-approval.md item 2) are the `hooks` of that
-config, which `start.json` holds, with a `state` made for each call: it trusts
-each of them by the hash Codex computes and turns off the user's hooks of the
-herdr integration, which `hooks/list` names. The hashes are asked of a separate
-app-server, from an ephemeral thread started with the hooks and no turn, and
-cached in the Supervisor's state directory under the Codex version and the
-declaration. After the call, `hooks/list` of the thread must show them as they
-were declared, enabled and trusted, and the herdr hooks disabled; until it has,
-the thread is given no prompt, and when it does not the owner is told why.
-
-The adapter follows the Codex the hourly update installs: before it starts a
-Codex agent it compares the schema `codex app-server generate-json-schema`
-gives for what it uses with a kept copy, and on a difference it starts none and
-raises it with the owner, leaving running agents.
-"""
 from __future__ import annotations
 
 import asyncio
@@ -45,7 +14,6 @@ from . import agentdir, guards
 from .adapter import Adapter, Launch, NeedsOwner, Refused
 
 KEPT_SCHEMA = Path(__file__).resolve().with_name('codex_schema.json')
-# The schema files of what the adapter sends, reads and answers.
 USED_SCHEMA = (
     'v1/InitializeParams.json', 'v1/InitializeResponse.json',
     'v2/ThreadStartParams.json', 'v2/ThreadStartResponse.json',
@@ -72,14 +40,11 @@ USED_SCHEMA = (
 APPROVALS = ('item/commandExecution/requestApproval', 'item/fileChange/requestApproval',
              'item/permissions/requestApproval', 'applyPatchApproval', 'execCommandApproval')
 QUESTIONS = ('item/tool/requestUserInput', 'mcpServer/elicitation/request')
-# The methods that give a thread something to act on: none is sent to a thread whose guards have not been seen.
 PROMPTING = frozenset({'turn/start', 'turn/steer', 'review/start', 'thread/compact/start', 'thread/shellCommand',
                        'thread/sample', 'thread/goal/set', 'thread/inject_items',
                        'thread/approveGuardianDeniedAction'})
-# The name this adapter gives itself to the app-server it asks hashes of.
 HASH_CLIENT = 'agent-harness-hooks'
 HASH_TIMEOUT = 60
-# The ids this adapter gives its inputs, which tell the owner's apart from the harness's in the record.
 OWNER_INPUT = 'ah-owner-'
 COMPOSED_INPUT = 'ah-composed-'
 CONTROL_TIMEOUT = 180
@@ -101,8 +66,6 @@ def canonical(value):
 
 
 def schema_summary(directory):
-    """What the schema the installed Codex gives holds for what the adapter uses: a digest of each file and
-    the names of its properties."""
     found = {}
     for name in USED_SCHEMA:
         path = Path(directory) / name
@@ -141,11 +104,8 @@ class CodexAdapter(Adapter):
         self.codex = codex
         self.kept = Path(kept) if kept else KEPT_SCHEMA
 
-    # --- the schema -----------------------------------------------------------------------------
 
     def check_schema(self):
-        """Raise NeedsOwner when the schema the installed Codex gives differs from the kept copy. It is
-        generated afresh before each Codex agent is started: the hourly update may have changed the binary."""
         if not self.kept.exists():
             raise NeedsOwner(f'no kept copy of the Codex schema at {self.kept}')
         kept = json.loads(self.kept.read_text()).get('files', {})
@@ -159,10 +119,8 @@ class CodexAdapter(Adapter):
         self.kept.write_text(json.dumps(dict(codex=version, files=files), indent=1, sort_keys=True) + '\n')
         return version
 
-    # --- argv and environment -------------------------------------------------------------------
 
     def declare(self, start):
-        """Put the template's hooks into `start`, in place of any hooks its config held."""
         harness = start.get('harness') or {}
         investigation = harness.get('investigation') if harness.get('role') == 'investigate' else None
         try:
@@ -183,7 +141,6 @@ class CodexAdapter(Adapter):
         self.check_schema()
         return Launch(argv=[self.codex, 'app-server'], env=self.environment(start), cwd=start['cwd'])
 
-    # --- the record to events -------------------------------------------------------------------
 
     def new_state(self):
         state = super().new_state()
@@ -216,19 +173,16 @@ class CodexAdapter(Adapter):
                     state['init_id'] = identity
                 elif method in ('thread/start', 'thread/resume'):
                     state['thread_id_sent'] = identity
-                    # The owner replaced the conversation (`/clear`, `/new`, `/resume`): the old id is let go of at once.
                     if state.get('session') and params.get('threadId') != state['session']:
                         events.append(dict(kind='session_reset', old=state['session']))
                         state['session'] = None
                         state['title'] = None
                         state['thread_loaded'] = False
             elif identity is not None and not method:
-                # An answer to a request of the server's.
                 if identity in state['requests']:
                     state['requests'].pop(identity)
                     events.append(dict(kind='request_closed', request_id=identity, how='answered'))
             if method in ('turn/start', 'turn/steer'):
-                # What a turn was last started on, so what the owner set outlives this Supervisor.
                 for key, name in (('model', 'model'), ('effort', 'effort'), ('collaborationMode', 'collaboration')):
                     if params.get(key):
                         state[name] = params[key]
@@ -291,13 +245,12 @@ class CodexAdapter(Adapter):
         params = message.get('params') or {}
         if method == 'thread/started':
             thread = params.get('thread') or {}
-            # A subagent's thread is not this agent's conversation.
             if thread.get('id') and thread['id'] != state.get('session') and not thread.get('parentThreadId') \
                     and state.get('session') is None:
                 state['session'] = thread['id']
                 events.append(dict(kind='session', id=thread['id']))
         elif method and params.get('threadId') and state.get('session') and params['threadId'] != state['session']:
-            return events    # another thread of this server's: a subagent's, whose turns are not the agent's
+            return events
         elif method == 'thread/status/changed':
             kind = (params.get('status') or {}).get('type')
             events.append(dict(kind='state', state={'active': 'running', 'idle': 'idle'}.get(kind, kind)))
@@ -309,7 +262,6 @@ class CodexAdapter(Adapter):
             if state['turn_id'] in state['turn_inputs']:
                 events.append(dict(kind='input_taken', uuid=state['turn_inputs'][state['turn_id']]))
         elif method == 'item/started':
-            # A command is a tool use from when it starts, so a turn is followed while it runs.
             item = params.get('item') or {}
             if item.get('type') == 'commandExecution':
                 events.append(dict(kind='tool_use', id=item.get('id'), name='commandExecution',
@@ -400,7 +352,6 @@ class CodexAdapter(Adapter):
         chosen = full or windows
         return max((w.get('resetsAt') for w in chosen if w.get('resetsAt')), default=None)
 
-    # --- speaking ---------------------------------------------------------------------------------
 
     def line(self, state, method, params, expect=True):
         identity = state['next_id']
@@ -426,12 +377,10 @@ class CodexAdapter(Adapter):
         if answer is None:
             raise NeedsOwner(f'codex gave no answer to {method} in {timeout} seconds')
         if 'error' in answer:
-            # An error answer is not retried.
             raise NeedsOwner(f'codex answered {method} with an error: {json.dumps(answer["error"])[:300]}')
         return answer.get('result')
 
     async def ask(self, link, state, method, params, timeout=CONTROL_TIMEOUT):
-        """A request of the owner's, whose refusal is told to whoever asked and to nobody else."""
         answer = await self.answer_to(link, state, method, params, timeout)
         if answer is None:
             raise Refused(f'codex gave no answer to {method} in {timeout} seconds')
@@ -447,13 +396,9 @@ class CodexAdapter(Adapter):
             params['sandbox'] = start['sandbox']
         return params
 
-    # --- the guards -------------------------------------------------------------------------------
 
     async def guarded_thread(self, link, state, method, params, refused=NeedsOwner):
-        """`thread/start` or `thread/resume` with the guards in its config, and the thread's hooks seen to be
-        them before anything is given to it. An error answer is raised as `refused`."""
         if not link.start.get('guards'):
-            # An agent made before the guards were declared gets them, saved, here.
             start = link.agent.start
             self.declare(start)
             link.agent.save_start(start)
@@ -477,7 +422,6 @@ class CodexAdapter(Adapter):
         return result
 
     async def check_thread(self, link, state, thread, cache=None):
-        """Raise NeedsOwner unless the thread's own hook list shows the guards as declared."""
         hooks = link.start['codex_config']['hooks']
         try:
             if not thread:
@@ -514,7 +458,6 @@ class CodexAdapter(Adapter):
         return out.decode('utf-8', 'replace').strip()
 
     async def hook_hashes(self, start, hooks, cwd):
-        """({key: hash}, the file they are cached in or None). A cache entry that cannot be read is a miss."""
         env = self.environment(start)
         cache = None
         if self.guards.state is not None:
@@ -530,12 +473,10 @@ class CodexAdapter(Adapter):
                 cache.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
                 agentdir.write_json(cache, found)
             except OSError:
-                cache = None    # asked again next time
+                cache = None
         return found, cache
 
     async def ask_hashes(self, env, hooks, cwd):
-        """The hash Codex computes for each of `hooks`: what `hooks/list` gives, by the id of an ephemeral thread
-        started with them, with no `state` and no turn, in an app-server of its own."""
         try:
             process = await asyncio.create_subprocess_exec(
                 self.codex, 'app-server', env=env, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -586,7 +527,6 @@ class CodexAdapter(Adapter):
                 process.kill()
                 await process.wait()
 
-    # --- attaching and operating ----------------------------------------------------------------------
 
     async def attach(self, link, state):
         link.data.setdefault('model', state.get('model') or link.start.get('model'))
@@ -597,8 +537,6 @@ class CodexAdapter(Adapter):
                 clientInfo=dict(name='agent-harness', version='1'), capabilities=dict(experimentalApi=True)))
             link.write(json.dumps({'method': 'initialized'}))
         elif not state['initialized']:
-            # The Supervisor ended between its initialize and the answer: the answer is in the record
-            # or comes; `initialize` is not sent again.
             await asyncio.wait_for(self.until(lambda: state['initialized']), 60)
         if state['thread_id_sent'] is None:
             session = link.start.get('session_id') or link.start.get('resume_from')
@@ -610,7 +548,6 @@ class CodexAdapter(Adapter):
             return
         if not state['thread_loaded']:
             await asyncio.wait_for(self.until(lambda: state['thread_loaded']), 60)
-        # The Supervisor ended before it had seen the thread's hooks.
         if link.start.get('guards') and link.agent.cursor.get('hooks_checked') != state['thread_id_sent']:
             await self.check_thread(link, state, state.get('session'))
 
@@ -642,7 +579,6 @@ class CodexAdapter(Adapter):
             if not state.get('turn_id'):
                 raise Refused('no turn runs to steer')
             client, params = self.turn_params(link, state, arguments)
-            # A turn that ended meanwhile makes this fail, and the caller then starts one.
             await self.ask(link, state, 'turn/steer', dict(params, expectedTurnId=state['turn_id']), 60)
             return dict(uuid=client)
         if op == 'note':
@@ -662,8 +598,6 @@ class CodexAdapter(Adapter):
         return {}
 
     async def control(self, link, state, method, params):
-        """One method of the app-server's for the owner. `$thread` and `$turn` stand for this agent's thread and
-        running turn. A thread started or resumed here gets what the agent's first one got."""
         if not isinstance(method, str) or not method:
             raise Refused('a control request names a method')
         if params is not None:

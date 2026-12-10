@@ -1,8 +1,3 @@
-"""Guards for filing and validating failure records (t-ah-20261103-223933).
-
-A failure record is its six original fields (docs/specs/failure-merge.md).
-Every test uses a disposable repository, never the historical records.
-"""
 from __future__ import annotations
 
 import json
@@ -15,7 +10,7 @@ import pytest
 from git_fixtures import configure, unmarked
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-import check_failure_records as form  # noqa: E402
+import check_failure_records as form
 
 ID = "f-ah-20261103-000001"
 REL = "docs/failures/failures.jsonl"
@@ -115,7 +110,6 @@ def records(tree):
 
 
 def file_one(repo):
-    """File a valid body; check the printed path is its record file; return its id."""
     p = filer(repo)
     assert p.returncode == 0, p.stderr
     path, _, identity = p.stdout.strip().rpartition(" id ")
@@ -134,7 +128,6 @@ def test_defective_filing_costs_no_id_and_every_repository_gets_a_record_file(re
     markdown.write_text("markdown beside it\n")
     beside = file_one(repo)
     assert (repo / REL).read_bytes() == shared
-    # A failures directory holding neither failures.jsonl nor markdown.
     (repo / REL).unlink()
     markdown.unlink()
     alone = file_one(repo)
@@ -144,12 +137,9 @@ def test_defective_filing_costs_no_id_and_every_repository_gets_a_record_file(re
 
 def test_main_and_two_worktrees_allocate_distinct_ids(repo, tmp_path):
     prepare_filer(repo)
-    # Empty ledger directories do not survive checkout; pass their location
-    # explicitly in each worktree by creating the same empty fixture there.
     trees = [repo]
     for name in ("lane-one", "lane-two"):
         tree = tmp_path / name
-        # A configured repository takes a record from a linked worktree only on a lane's branch.
         git(repo, "worktree", "add", "-qb", f"lane/{name}", str(tree))
         prepare_filer(tree)
         trees.append(tree)

@@ -1,4 +1,3 @@
-"""Regression guards for local hosting review items 3:1 through 3:3."""
 import argparse
 import json
 from pathlib import Path
@@ -38,7 +37,7 @@ def local_repo(monkeypatch, tmp_path):
 
 
 def test_dropped_row_closes_local_pr_with_worktree_held(local_repo, monkeypatch, tmp_path):
-    reached_without_mark(monkeypatch)  # integrate.py and row_material.py remove the mark as they start.
+    reached_without_mark(monkeypatch)
     repo, config = local_repo
     write(repo, "docs/rows/20261120-100000.json", json.dumps(dict(id=ROW, status="idea")))
     base = commit(repo)
@@ -59,8 +58,6 @@ def test_dropped_row_closes_local_pr_with_worktree_held(local_repo, monkeypatch,
     pr = host.record_pr(BRANCH, "Ready lane", "", head, base, candidate, evidence={"judged": head})
     integrate.save_pr_journal(integrate.pr_journal(repo, LANE),
                               dict(lane=LANE, number=pr["number"], pr_head=head, judged=head))
-    # The owner drops the row through the authoritative store. A process
-    # outside the lane's workers keeps the worktree open during cleanup.
     write(repo, f"{records.STORE}/docs/rows/20261120-100002.json",
           json.dumps(dict(id=ROW, status="dropped")))
     material = integrate._load("row_material")
@@ -79,7 +76,7 @@ def test_dropped_row_closes_local_pr_with_worktree_held(local_repo, monkeypatch,
 
 
 def test_foreign_claude_project_leaves_landed_cleanup_free(local_repo, monkeypatch, tmp_path):
-    reached_without_mark(monkeypatch)  # integrate.py and row_material.py remove the mark as they start.
+    reached_without_mark(monkeypatch)
     repo, _ = local_repo
     config = dict(service="github", repository="example/repo", remote="origin", main_branch="main")
     write(repo, ".agent-harness.json", json.dumps(config))
@@ -144,7 +141,7 @@ def test_owner_merges_reviewed_non_record_local_session_pr(local_repo, monkeypat
     write(worktree, "fix.py", "value = 1\n")
     head = commit(worktree)
     with monkeypatch.context() as script:
-        reached_without_mark(script)  # open_pr.py removes the mark as it starts.
+        reached_without_mark(script)
         open_pr.draft(worktree)
         pr = open_pr.open_pr(worktree)
     assert git(repo, "rev-parse", "main") == base

@@ -1,5 +1,3 @@
-"""Guards of the chat page and of the sessions it starts (docs/specs/leave-herdr.md), on an isolated `serve`
-with the stand-in for Claude Code, which makes no model call."""
 import json
 import os
 from pathlib import Path
@@ -14,7 +12,7 @@ import urllib.request
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import agent_host_fixtures as F  # noqa: E402
+import agent_host_fixtures as F
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -26,7 +24,6 @@ def free_port():
 
 
 class Chat:
-    """An isolated Supervisor whose config names a page of its own, and a repository to start sessions in."""
 
     def __init__(self, tmp_path):
         self.serve = F.Serve(tmp_path)
@@ -47,7 +44,6 @@ class Chat:
         self.session = {}
 
     def request(self, path, body=None, headers=None):
-        """(status, answer, response headers)."""
         data = None if body is None else json.dumps(body).encode()
         request = urllib.request.Request(self.origin + path, data=data, headers=headers or {})
         try:
@@ -116,14 +112,12 @@ def test_the_page_answers_only_the_browser_that_opened_it_with_a_code(chat):
     assert status == 200
     assert "frame-ancestors 'none'" in sent['Content-Security-Policy'] and sent['X-Frame-Options'] == 'DENY'
     assert 'Access-Control-Allow-Origin' not in sent
-    # A page of another port of this address gets the cookie sent along, and neither the token nor its own origin.
     assert chat.request('/api/state', headers={'Cookie': chat.session['Cookie']})[0] == 401
     other = 'http://127.0.0.1:1'
     assert chat.request('/api/start', {'repository': str(chat.project)}, chat.post_headers(other))[0] == 403
     assert chat.request('/api/start', {'repository': str(chat.project)},
                         {**chat.post_headers(), 'Content-Type': 'text/plain'})[0] == 415
 
-    # The key opens one route, to no browser, and it gives a code and the agents.
     with_key = {'X-Agent-Harness-Key': key}
     assert chat.request('/api/native', headers={**with_key, 'Origin': chat.origin})[0] == 401
     assert chat.request('/api/native', headers={**with_key, 'Sec-Fetch-Site': 'same-origin'})[0] == 401
@@ -151,10 +145,8 @@ def test_a_session_started_from_the_page_is_registered_and_given_what_its_notice
 
     session = F.eventually(lambda: directory.start.get('session_id'), 20)
     assert [m['id'] for m in sessions()] == [agent]
-    # Starting it starts no turn of the model's.
     assert all(m.get('shouldQuery') is False for m in lines())
 
-    # A notice whose wake the session never takes goes with the owner's next message, ahead of it.
     (Path(chat.serve.environment['STAND_IN_DIR']) / 'unseen').write_text('')
     (chat.project / 'docs/human-input/items/20261210-000000-00001.json').write_text(json.dumps(dict(
         id='guard-item-1', type='ESCALATION', recipient='session', rows=[], decision='guard', origin_writer=True,
@@ -177,7 +169,6 @@ def test_a_session_started_from_the_page_is_registered_and_given_what_its_notice
     assert backup.get('shouldQuery') is False and 'origin' not in backup
     assert owner['origin'] == {'kind': 'human'} and not owner.get('client_composed')
 
-    # After /clear the record names the new session at once.
     F.eventually(lambda: sessions()[0]['state'] == 'waiting', 20)
     assert chat.post('/api/send', {'id': agent, 'text': '/clear'})[0] == 200
     F.eventually(lambda: directory.start.get('session_id') not in (None, session), 20)
@@ -194,7 +185,6 @@ def test_a_line_the_owner_types_reaches_claude_code_as_typed(chat):
         contents = [m['message']['content'] for m in chat.serve.log_lines() if m.get('type') == 'user']
         return [c if isinstance(c, str) else ''.join(b.get('text', '') for b in c) for c in contents]
 
-    # Commands the page has a function of its own for, ones the vendor offers no operation for, and `!`.
     for line in ('/permissions', '/logout', '/theme', '/rewind', '!ls'):
         status, answer, _ = chat.post('/api/send', {'id': agent, 'text': line})
         assert (status, answer) == (200, {'kind': 'sent'}), line
@@ -210,7 +200,6 @@ def test_the_supervisor_keeps_one_page_running_across_its_own_restarts(chat):
     assert chat.pid() == first
     os.kill(first, signal.SIGTERM)
     F.eventually(lambda: chat.pid() != first, 30)
-    # The new process has a new key: the browser opened before is refused, and a new code opens it.
     F.eventually(lambda: chat.request('/api/state', headers=chat.session)[0] == 401, 20)
     chat.open()
     assert chat.request('/api/state', headers=chat.session)[0] == 200

@@ -1,4 +1,3 @@
-"""Exercise shared switches and reject incomplete publication on real files."""
 
 import importlib.util
 import os
@@ -11,8 +10,6 @@ from unittest import mock
 
 from git_fixtures import MARK, configure, git_environment, unmarked
 
-# The evidence runner collects registered guards only; this fixture module has
-# no guards of its own and is therefore loaded explicitly by path.
 fixture_spec = importlib.util.spec_from_file_location(
     'sunset_harness_fixture', Path(__file__).with_name('test_harnessctl.py'))
 fixtures = importlib.util.module_from_spec(fixture_spec)
@@ -29,7 +26,6 @@ class SkillLifecycleTests(unittest.TestCase):
         fixture.setUp()
         self.addCleanup(fixture.tearDown)
         self.repo, self.home, self.state = fixture.repo, fixture.home, fixture.state
-        # harnessctl.py removes the mark as it starts; `audit` puts it back.
         env = unmarked(git_environment(fixture.root.parent))
         env['GIT_CONFIG_GLOBAL'] = os.environ['GIT_CONFIG_GLOBAL']
         self.enterContext(mock.patch.dict(os.environ, env, clear=True))
@@ -49,7 +45,6 @@ class SkillLifecycleTests(unittest.TestCase):
         return self.manager.install(replace=True, retire_legacy=True, dry_run=False)
 
     def audit(self):
-        # check_skill_lifecycle.py keeps the mark.
         with mock.patch.dict(os.environ, {MARK: '1'}):
             return lifecycle.check(self.manager.skills, live=True)
 
@@ -70,8 +65,6 @@ class SkillLifecycleTests(unittest.TestCase):
         registry = self.repo / 'registry.toml'
         on = registry.read_text()
         self.manager.set_skill_enabled('demo', False)
-        # No committed manifest records the disable: history pruned, or written
-        # before actions carried a kind, or the skill was registered OFF.
         shutil.rmtree(self.state / 'skills' / 'transactions', ignore_errors=True)
         shutil.rmtree(self.manager.skills.state_root / 'transactions', ignore_errors=True)
         foreign = self.manager.skills.targets['claude'] / 'demo'

@@ -11,6 +11,8 @@ brew "herdr"
 brew "gh"
 # The xlsx-router converter (node, npm)
 brew "node"
+# scripts/remove_comments.py (3.15.0 or newer)
+brew "shfmt"
 # pdftoppm: skills/xlsx-router/scripts/xlsx_visual.py
 brew "poppler"
 # python3 for every script; uv installs vulture, deadcode and ruff

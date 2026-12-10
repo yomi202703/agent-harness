@@ -1,12 +1,3 @@
-"""Normalize worker observations and own the round's recovery policy.
-
-A ledger-bound worker disappearing is never a bad caller target. Normalized
-observations cross process boundaries in failure_event; only persist_stop
-turns them into a durable stop state. A round has no retry: a worker gone or
-a transient failure stops it died (docs/specs/escalation.md item 5). A live
-worker herdr shows blocked, or cannot show, stops no round that waits for it
-(docs/specs/worker-alive.md).
-"""
 from __future__ import annotations
 
 import importlib.util
@@ -14,13 +5,10 @@ from pathlib import Path
 import time
 
 _INFRA = None
-# The monitor observes every 60 s and records a sleep only at its first
-# observation after wake, so a failure seen right after wake waits this long.
 SETTLE_S = 90
 
 
 def infrastructure():
-    """The monitor beside this tree, or None: a missing monitor is no outage."""
     global _INFRA
     if _INFRA is None:
         path = Path(__file__).resolve().parents[3] / "harness/infrastructure/monitor.py"
@@ -37,7 +25,6 @@ def excluded(since, until=None):
     monitor = infrastructure()
     until = time.time() if until is None else until
     try:
-        # A backward clock step after wake is an empty window, not an error.
         return monitor.work_excluded(since, max(since, until)) if monitor else 0.0
     except (OSError, ValueError):
         return 0.0
@@ -52,7 +39,6 @@ def active(now=None):
 
 
 def confirming(now=None):
-    """True while failed probes may still confirm an outage that starts earlier."""
     monitor = infrastructure()
     try:
         return bool(monitor) and monitor.confirming(time.time() if now is None else now)
@@ -61,7 +47,6 @@ def confirming(now=None):
 
 
 def recorded_through(at):
-    """False only while a running monitor has not yet observed after `at`."""
     monitor = infrastructure()
     try:
         return not monitor or monitor.observed_since(at) is not False
@@ -92,7 +77,6 @@ TRANSIENT_CODES = {"timeout", "socket_error", "server_down", "herdr_missing", "u
 
 
 def normalize(call=None, *, condition=None, bound=True):
-    """One adapter for CLI results, statuses, waiter events and controller loss."""
     if condition is not None:
         if condition in EVENTS:
             return condition
@@ -150,7 +134,7 @@ def child_event(error, returncode=1, script=None):
         return error["failure_event"]
     code = error.get("code")
     if not code or code == "child_failed":
-        return TRANSIENT_FAILURE  # a controller/process disappeared without an envelope
+        return TRANSIENT_FAILURE
     return normalize(condition=code)
 
 
@@ -165,18 +149,14 @@ def policy(event):
     if event == INFRASTRUCTURE_HELD:
         return "infrastructure_hold"
     if event in (WORKER_GONE, TRANSIENT_FAILURE, WORKER_BLOCKED):
-        # A start that a blocked agent refused is a failure like any other.
         return "died"
     return "terminal"
 
 
-# `exhausted` and `blocked` are no longer given; a record stored with one before
-# docs/specs/escalation.md or worker-alive.md is read as any other stopped round.
 STOP_STATES = ("blocked", "infrastructure_hold", "needs_decision", "died", "exhausted", "terminal")
 
 
 def exit_code(state):
-    """A stop for an answer to the worker's question exits 12; every other stop exits 2."""
     return 12 if state == "needs_decision" else 2
 
 
@@ -229,7 +209,6 @@ def combine(events):
 
 
 def refusal(error, event):
-    """Restore an already persisted state without treating it as a new event."""
     recorded = error.get("stop_state")
     if recorded in STOP_STATES and recorded == event:
         return child_event(error), recorded, exit_code(recorded)

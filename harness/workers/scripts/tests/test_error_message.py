@@ -1,17 +1,10 @@
-"""Guard for failure f-ah-20261005-013020: a refused request is one ERROR line.
-
-When the API refuses a request, codex puts the API's whole JSON error object,
-pretty-printed, inside the `error` event's `message` string (measured
-2026-10-04 on codex-cli 0.159.3). The report must carry the nested message on
-its ERROR line, with NEXT on the line right after it.
-"""
 import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import codex_client as client  # noqa: E402
+import codex_client as client
 
 API_MESSAGE = ("Invalid schema for response_format 'codex_output_schema': "
                "In context=(), 'allOf' is not permitted.")

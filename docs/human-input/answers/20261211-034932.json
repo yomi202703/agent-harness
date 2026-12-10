@@ -1,0 +1,5 @@
+{
+  "input": "601fd71e17fb50f1860f",
+  "answer": "Change it. The owner chose to fix the line (owner: a). The Spec is amended at 418cf7952: item 6 now has agent.py's help_text point to no docstring, item 5 keeps help_text but that line, and Verification wants agent.py --help as on main but for that one line, which names no docstring. Word it as SKILL.md now does (read the API of client.py from its code). Lane test help-texts is updated to match and fails until the line changes.",
+  "closed_at": "2026-12-11T03:49:32.699711+09:00"
+}

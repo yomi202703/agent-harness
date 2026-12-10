@@ -1,11 +1,3 @@
-"""The merge of investigation OTHER into NAME (docs/specs/inv-toolkit.md item 7).
-
-`scripts/inv NAME merge --with OTHER`, run by NAME's agent after the owner's
-`/inv merge OTHER` in its tab, hands the merge to the Supervisor, which carries
-it out as a step of its own (`investigate.py merge-step`) and reports it to the
-agent as a kept message. The step goes through STEPS in order; one that fails
-stops the merge, and the report says what was done and what was not.
-"""
 from __future__ import annotations
 
 import os
@@ -31,8 +23,6 @@ ROW_MATERIAL = I.ROOT / "harness/farm/row_material.py"
 
 
 def merge(args, root: Path) -> dict:
-    """The agent's command: refused, changing nothing, unless the owner has
-    allowed it and the two can be merged; otherwise handed to the Supervisor."""
     name, other = I.component(args.name), I.component(args.other)
     if name == other:
         raise T.Refused("an investigation is not merged into itself")
@@ -67,7 +57,6 @@ def merge(args, root: Path) -> dict:
             "note": "handed to the Supervisor, which carries the merge out and reports it to you as a message"}
 
 
-# ---------------------------------------------------------------- the step
 
 
 class Merge:
@@ -85,7 +74,7 @@ class Merge:
         for step in STEPS:
             try:
                 getattr(self, "step_" + step.replace("-", "_"))()
-            except Exception as error:  # A step that fails stops the merge.
+            except Exception as error:
                 failed = (step, f"{type(error).__name__}: {error}")
                 break
             self.done.append(step)
@@ -96,7 +85,6 @@ class Merge:
     def what(self, step: str) -> str:
         return WHAT[step].replace("OTHER", self.other).replace("NAME", self.name)
 
-    # ---- the steps
 
     def step_copy(self):
         target = self.directory / "merged" / self.other
@@ -124,8 +112,6 @@ class Merge:
             newest_name, newest = every[identity][-1]
             known = states.known_state(every.get(kept, []), before) if every.get(kept) else None
             self.gain = states.gain_between(known or {}, newest, latest)
-            # NAME holds the new row before the two rows end, so nothing of it
-            # ends or is removed.
             with I.accepting(self.directory):
                 status = I.read_json(self.directory / "status.json")
                 status.update(idea_row=identity, row_state=newest_name)
@@ -182,8 +168,6 @@ class Merge:
 
     def step_links(self):
         moved, stayed, thirds = [], [], []
-        # Every record that holds a link of OTHER is held, so that a link with an
-        # investigation of another repository is moved in both.
         roots = [(self.root, os.stat(self.root))]
         for third in links.foreign_roots(links.read(self.root), self.other):
             found = links.stat_of(third)
@@ -199,11 +183,10 @@ class Merge:
                     continue
                 third = links.ref_of(next(each for each in link["names"] if each != self.other))
                 if third == self.name:
-                    continue  # The link of NAME and OTHER goes.
+                    continue
                 thirds.append(third)
                 across = isinstance(third, links.Foreign)
                 if across:
-                    # The record of the other repository follows, whatever happens to this one's.
                     links.move_foreign(held.of(third.root), third.name, self.root, self.other, self.name)
                 if any(links.matches(each, self.name, third) for each in mine):
                     stayed.append(third)
@@ -239,9 +222,6 @@ class Merge:
                           + ".")
 
     def step_end(self):
-        # OTHER's row has ended; its material goes as a dropped row's does
-        # (item 7). Following main after the rows landed may have removed it
-        # already, which `remove` then finds nothing left of.
         if self.other_dir.is_dir():
             with I.accepting(self.other_dir):
                 status = I.read_json(self.other_dir / "status.json")
@@ -267,7 +247,6 @@ class Merge:
             f"{self.other}` in the tab of {self.name}'s agent; {self.other} has ended."), **who))
         self.lines.append(f"- {self.other}'s main session was told.")
 
-    # ---- the report
 
     def report(self, failed):
         if failed is None:
@@ -288,5 +267,4 @@ class Merge:
 
 
 def merge_step(args, root: Path) -> dict:
-    """The Supervisor's step of the merge."""
     return Merge(root, I.component(args.name), I.component(args.other)).run()

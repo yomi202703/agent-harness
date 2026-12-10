@@ -1,19 +1,3 @@
-"""Judge an investigate agent, send it a message and see its turns end
-(docs/specs/notice-route.md items 2 and 3; docs/specs/keep-investigate.md, the
-state table of an item for the kept agent). The agent is
-bound by its session, so one resumed in another pane, or after a reboot, is the
-same agent.
-
-It is *gone* when the Supervisor's registry shows that its session's process has
-ended and no other process has taken the session up; when the registry holds no
-process for it or cannot be read, when herdr answers and shows it in no pane. It is
-*free* when herdr shows it `idle` or `done`. From the look to the judgment of
-what came of it, one sending to an agent excludes every other (`sending`).
-
-An agent the host runs (`host_agent` in its record) is free when its own report
-says its turn has ended and gone when its record ends with its exit
-(docs/specs/leave-herdr.md item 8); the Supervisor says both and sends the text.
-"""
 from __future__ import annotations
 
 from contextlib import contextmanager
@@ -30,12 +14,9 @@ import time
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 GONE = "gone"
-# A session not gone that herdr, answering, shows in no pane it can be sent to.
 UNSHOWN = "unshown"
-# herdr did not answer, or showed no status.
 UNKNOWN = "unknown"
 FREE = ("idle", "done")
-# The runtimes whose usage the Supervisor can read.
 USAGE_PROVIDERS = ("claude", "codex")
 
 
@@ -57,8 +38,6 @@ def supervisor():
 
 
 def hosted_row(herdr: dict) -> dict | None:
-    """What the Supervisor holds of the agent the host runs, or None when it lists none; `OSError` when it does
-    not answer."""
     agents = supervisor().rpc({"op": "agent_list"}, timeout=30)["agents"]
     return next((a for a in agents if a["id"] == herdr["host_agent"]), None)
 
@@ -69,7 +48,6 @@ def observe_hosted(herdr: dict) -> tuple[str, int | None]:
     except (OSError, ValueError, KeyError):
         return UNKNOWN, None
     if row is None:
-        # A Supervisor started after the agent was closed lists it no more; its record is then compressed.
         directory = Path(herdr.get("host_directory") or "/nonexistent")
         return (GONE if (directory / "record.jsonl.gz").is_file() else UNKNOWN), None
     if row["status"] in ("closed", "ended"):
@@ -77,7 +55,6 @@ def observe_hosted(herdr: dict) -> tuple[str, int | None]:
     if row["status"] != "attached":
         return UNKNOWN, None
     status = "blocked" if row.get("open_requests") else "working" if row.get("turn_open") else "idle"
-    # herdr's sequence moves twice for a whole turn.
     return status, 2 * row.get("turns", 0)
 
 
@@ -103,8 +80,6 @@ def entry_of(herdr: dict) -> dict | None:
 
 
 def registered(session: dict | None) -> dict | None:
-    """What the Supervisor's registry holds of the session a ledger entry or
-    herdr names, or None when it holds nothing or cannot be read."""
     if not session:
         return None
     try:
@@ -122,9 +97,6 @@ def registered(session: dict | None) -> dict | None:
 
 
 def moved_session(session: dict | None) -> bool:
-    """Whether the conversation of the process this session is bound to was
-    moved to a background session, so nothing is typed into its pane
-    (docs/specs/session-carry.md item 5)."""
     record = registered(session)
     if not record:
         return False
@@ -134,16 +106,12 @@ def moved_session(session: dict | None) -> bool:
 
 
 def moved(herdr: dict) -> bool:
-    """`moved_session` of the session the agent's ledger entry records."""
     if herdr.get("host_agent"):
         return False
     return moved_session((entry_of(herdr) or {}).get("agent_session"))
 
 
 def session_ended(session: dict | None) -> bool | None:
-    """Whether the Supervisor's registry shows that the session's process has
-    ended and no other process has taken the session up; None when it holds no
-    process for the session or cannot be read."""
     record = registered(session)
     if record is None:
         return None
@@ -166,8 +134,6 @@ def session_ended(session: dict | None) -> bool | None:
 
 
 def observe(herdr: dict) -> tuple[str, int | None]:
-    """(status, state_change_seq) of the agent: herdr's status, or GONE, UNSHOWN
-    or UNKNOWN."""
     if herdr.get("host_agent"):
         return observe_hosted(herdr)
     investigate, common, failures = _modules()
@@ -188,7 +154,6 @@ def observe(herdr: dict) -> tuple[str, int | None]:
             agent = ((call.get("json") or {}).get("result") or {}).get("agent") or {}
             if call.get("exit") == 0 and agent:
                 status = agent.get("agent_status")
-                # A pane whose session herdr does not name is taken for the agent's.
                 if status not in failures.DEAD_STATUSES and (
                         not session or reports.session_identity(agent) in (session, None)):
                     if not session and moved_session(reports.session_identity(agent)):
@@ -208,17 +173,12 @@ def observe(herdr: dict) -> tuple[str, int | None]:
         return UNKNOWN, None
     if any(isinstance(a, dict) and reports.session_identity(a) == session
            and a.get("agent_status") not in failures.DEAD_STATUSES for a in agents):
-        return UNSHOWN, None  # Taken up, but in no one pane a message can go to.
-    # In no pane: the registry may know the process still runs.
+        return UNSHOWN, None
     return (UNSHOWN if ended is False else GONE), None
 
 
 @contextmanager
 def sending(root: Path, name: str):
-    """One sending to this investigation's agent excludes every other, from the
-    look at the agent to the judgment. Yields the lock's descriptor, which
-    `send` hands to deliver.py so a sender that is killed holds the others back
-    until its delivery has ended."""
     investigate, _, _ = _modules()
     with (investigate.run_path(root, name) / "send.lock").open("a") as stream:
         fcntl.flock(stream, fcntl.LOCK_EX)
@@ -226,8 +186,6 @@ def sending(root: Path, name: str):
 
 
 def envelope_of(output: str) -> dict:
-    """The result or error object of a deliver.py run, read whole from its
-    detail file when the line was cut."""
     try:
         found = json.loads(output.strip().splitlines()[-1])
         if found.get("detail_path"):
@@ -238,9 +196,6 @@ def envelope_of(output: str) -> dict:
 
 
 def judge(returncode: int, output: str) -> str:
-    """What came of a deliver.py run: `started`; `held`, nothing sent and the
-    message can wait; `unsent`, it could not be sent; or `unstarted`, it may
-    have reached the agent, which was not seen to start on it."""
     envelope = envelope_of(output)
     result, error = envelope.get("result"), envelope.get("error")
     if returncode == 0 and isinstance(result, dict):
@@ -252,9 +207,6 @@ def judge(returncode: int, output: str) -> str:
 
 
 def send(root: Path, name: str, herdr: dict, text: str, lock: int) -> tuple[str, str]:
-    """Send TEXT into the agent's tab with deliver.py, under `sending`; to an
-    agent the host runs, through the Supervisor.
-    Returns (outcome, output): `judge`'s word and what deliver.py printed."""
     if herdr.get("host_agent"):
         return send_hosted(herdr, text)
     if not herdr.get("ledger") or not herdr.get("attempt_id"):
@@ -264,10 +216,8 @@ def send(root: Path, name: str, herdr: dict, text: str, lock: int) -> tuple[str,
         message.write(text.rstrip("\n") + "\n")
         message.flush()
         try:
-            # Learns the session of an agent whose entry holds none yet, and
-            # follows it to the pane it was resumed in.
             investigate.bind_session(herdr["ledger"], herdr["attempt_id"])
-            if moved(herdr):  # Since the look that found it free.
+            if moved(herdr):
                 return "unsent", "the agent's conversation was moved to a background session"
             done = subprocess.run(
                 [sys.executable, str(HERE / "deliver.py"), "--target", name, "--created-file", herdr["ledger"],
@@ -280,9 +230,6 @@ def send(root: Path, name: str, herdr: dict, text: str, lock: int) -> tuple[str,
 
 
 class Turn:
-    """The turn in progress, or the next one. `delivered` says a message was
-    just taken in, so the agent's next rest ends that turn; otherwise a turn
-    must first be seen to start."""
 
     def __init__(self, herdr: dict, *, delivered: bool):
         self.herdr = herdr
@@ -290,23 +237,18 @@ class Turn:
         self.base = None if delivered else observe(herdr)[1]
 
     def poll(self) -> str | None:
-        """`ended` once the turn has ended, `gone` when the agent is gone,
-        else None."""
         status, seq = observe(self.herdr)
         if status == GONE:
             return GONE
         if status in ("working", "blocked"):
             self.started = True
         elif status in FREE:
-            # A whole turn between two reads moves the sequence twice; a
-            # `done` the owner has looked at moves it once.
             if self.started or (isinstance(seq, int) and isinstance(self.base, int) and seq - self.base >= 2):
                 return "ended"
         return None
 
 
 def usage_reset(provider: str) -> float | None:
-    """The reset time when the provider's usage limit is reached, else None."""
     if provider not in USAGE_PROVIDERS:
         return None
     try:
@@ -323,13 +265,11 @@ def usage_reset(provider: str) -> float | None:
         resets = [w["reset_at"] for w in read.get("windows", [])
                   if w.get("used_percent") == 100 and isinstance(w.get("reset_at"), (int, float))]
     except Exception:
-        return None  # An unreadable usage is no limit, as the Supervisor reads it.
+        return None
     return max(resets) if resets and max(resets) > time.time() else None
 
 
 def last_answer_error(herdr: dict) -> str | None:
-    """The error of the last answer in the agent's Claude Code transcript, as
-    `rate_limit` or `server_error`, or None."""
     entry = entry_of(herdr) or {}
     session = (entry.get("agent_session") or {}).get("value")
     if not session or "/" in session:
@@ -350,10 +290,6 @@ def last_answer_error(herdr: dict) -> str | None:
 
 
 def turn_failure(herdr: dict, provider: str | None) -> tuple[str, float | None] | None:
-    """What stopped the turn that just ended: ("limit", when it resets or
-    None), ("error", None), or None. A Claude Code agent's transcript says so;
-    for the others only a reached usage limit can be seen. The host's record
-    says it of an agent the host runs."""
     if herdr.get("host_agent"):
         try:
             row = hosted_row(herdr) or {}

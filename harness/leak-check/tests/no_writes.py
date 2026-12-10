@@ -1,18 +1,4 @@
 #!/usr/bin/env python3
-"""ACC-1..4 evidence on macOS; fixtures are authored before sandboxed scans.
-
-Run: python3 harness/leak-check/tests/no_writes.py [--large]
-The base scanner is read directly from the admitted revision. Compare stdout
-apart from the ERROR/NEXT additions required by script-owned-leak-check.md,
-and exact stderr/status. Compare the candidate's complete output with and
-without file writes denied.
-Both allow-default and deny-default outer profiles are exercised.
-The sandbox applies to every descendant; controls prove denied creation, write
-opens, truncation, rename, deletion and network access. stdout and
-stderr are inherited pipes. No file descriptor aliases receive exemptions.
-Fixtures and evidence files live in a temporary directory and
-are removed on success or failure; the evidence rows are also printed to stdout.
-"""
 import argparse
 import hashlib
 import json
@@ -26,7 +12,6 @@ import time
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[3]
-# Import the fixture helper without leaving a cache in the checkout.
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / 'tests'))
 from git_fixtures import git_environment
@@ -34,15 +19,11 @@ from git_fixtures import git_environment
 SCAN = ROOT / 'harness/leak-check/leak_scan.sh'
 BASE = '0b8044362ad291c316f4b22b988fb6e4c1faeb9c'
 SPEC_HASH = '81d4ad385f2e5831360dacc4b140a883c05b919b032819f5d1de71b2d654c2a5'
-# file-write-data permits device opening in Seatbelt. The controls below show
-# it does not grant device creation/deletion, or any ordinary filesystem write.
 PROFILE = '''(version 1)
 (allow default)
 (deny file-write*)
 (allow file-write-data (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper"))
 (deny network*)'''
-# Deny-default reproduces the refusal of nested sandbox_apply, with all
-# ordinary writes denied and reads allowed to isolate that boundary condition.
 DENY_DEFAULT_PROFILE = '''(version 1)
 (deny default)
 (allow process*)
@@ -65,8 +46,6 @@ def run(cmd, cwd, *, input=None, env=None, timeout=600):
 
 
 def selected_git():
-    """The git PATH selects, looking past harness/git-guard/git: a shim that
-    execs the guard is what the guard would hand the call back to."""
     for directory in ENV['PATH'].split(os.pathsep):
         found = shutil.which(os.path.join(directory or '.', 'git'))
         if found and b'agent-harness:git-guard-script' not in Path(found).read_bytes()[:256]:
@@ -93,8 +72,6 @@ def result(p):
 
 
 def historical_result(p):
-    # Only the newly required diagnostic lines, including recursive child
-    # diagnostics prefixed with their submodule path, may differ from BASE.
     stdout = b''.join(line for line in p.stdout.splitlines(keepends=True)
                       if not line.startswith((b'ERROR:', b'NEXT:'))
                       and not (line.startswith(b'    ') and
@@ -159,7 +136,6 @@ def sandbox_controls(path):
             p = run(['/usr/bin/sandbox-exec', '-p', profile, PYTHON, '-B', '-I', '-S', '-c', code], path)
             assert p.returncode != 0 and (b'Operation not permitted' in p.stderr or b'PermissionError' in p.stderr), (label, code, result(p))
         print(f'SANDBOX: {label}: {len(controls)} negative controls passed', flush=True)
-    # A passing scan under deny-default must take the nested-sandbox fallback.
     p = run(['/usr/bin/sandbox-exec', '-p', DENY_DEFAULT_PROFILE,
              '/usr/bin/sandbox-exec', '-p', PROFILE, '/usr/bin/true'], path)
     assert p.returncode == 71 and b'sandbox_apply: Operation not permitted' in p.stderr, result(p)
@@ -170,8 +146,6 @@ def sandbox_controls(path):
 
 def compatibility(work, baseline, evidence):
     r = repo(work / 'compat')
-    # Includes paths requiring NUL transport, Unicode and CR;
-    # ordinary detection, archives, binary skips, suppressions and declarations.
     names = ['safe.md', '日本語\tline\nname.md', 'return\r.md']
     for name in names:
         (r / name).write_text('safe text\n')
@@ -204,13 +178,12 @@ def compatibility(work, baseline, evidence):
                 assert result(p) == result(candidate), (label, args, denied, result(candidate), result(p))
                 evidence.record(f'compat-{label}-{i}-{denied}', p)
 
-    matrix('committed')  # auto fallback; staged empty
+    matrix('committed')
     (r / 'safe.md').write_text(LEAK_EMAIL)
     (r / names[1]).write_text('/home/' + 'fixture-person/project\n')
     git(r, 'add', '.')
     (r / 'safe.md').write_text('worktree is safe\n')
-    matrix('staged')  # index and worktree differ
-    # No-warning clean case and empty case in every mode.
+    matrix('staged')
     clean = repo(work / 'clean')
     (clean / 'safe.md').write_text('safe\n')
     git(clean, 'add', '.')
@@ -259,7 +232,6 @@ def submodules(work, baseline, evidence):
             assert result(p) == result(candidate), (args, result(candidate), result(p))
             assert b'[SUBMODULE]' in p.stdout
             evidence.record(f'recurse-{i}-{denied}', p)
-    # staged recursion, including a leak inside the recorded commit.
     (sub / 'safe.md').write_text(LEAK_EMAIL)
     git(sub, 'add', '.')
     git(sub, 'commit', '-qm', 'leak fixture')
@@ -282,7 +254,6 @@ def submodules(work, baseline, evidence):
                 assert b'OPERATIONAL-ERROR' in p.stdout
             evidence.record(f'failure-{label}-{denied}', p)
 
-    # Expected unavailable states, with readable siblings (avoid all-blind shortcut).
     shutil.move(sub / '.git', work / 'sub.git')
     expect('uninitialised', 'warn', 0)
     shutil.move(work / 'sub.git', sub / '.git')
@@ -290,7 +261,6 @@ def submodules(work, baseline, evidence):
     git(parent, 'update-index', '--cacheinfo', f'160000,{missing},sub')
     expect('absent-commit', 'warn', 0)
     git(parent, 'update-index', '--cacheinfo', f'160000,{oid},sub')
-    # Invalid .git is an operational failure, not unavailability.
     shutil.move(sub / '.git', work / 'sub.git')
     (sub / '.git').write_text('gitdir: missing-repository\n')
     expect('broken-repository', 'error', 2)
@@ -299,7 +269,6 @@ def submodules(work, baseline, evidence):
     (parent / 'safe.md').write_text('safe\n')
     (sub / '.git').unlink()
     shutil.move(work / 'sub.git', sub / '.git')
-    # Existing wrong-type object must not be confused with absent commit.
     blob = git(sub, 'rev-parse', 'HEAD:safe.md').strip().decode()
     git(parent, 'update-index', '--cacheinfo', f'160000,{blob},sub')
     expect('wrong-type-commit', 'error', 2)
@@ -316,15 +285,12 @@ def submodules(work, baseline, evidence):
     commit_path.write_bytes(b'corrupt object')
     expect('corrupt-commit', 'error', 2)
     commit_path.write_bytes(commit_saved)
-    # Recursive scanner error (invalid declaration) must propagate despite
-    # the parent having a successfully scanned ordinary file.
     (sub / '.leak-allowhome').write_text('/home\n')
     expect('recursive-scan', 'error', 2)
     (parent / 'safe.md').write_text(LEAK_EMAIL)
     expect('leak-and-recursive-scan', 'fail', 1)
     (parent / 'safe.md').write_text('safe\n')
     (sub / '.leak-allowhome').unlink()
-    # Real command failures and malformed probe responses via a read-only shim.
     shims = work / 'fault-shims'
     shims.mkdir()
     real_git = selected_git()
@@ -348,7 +314,6 @@ exec """ + real_git + ' "$@"\n')
     for fault in ('probe', 'malformed', 'tree', 'recursive-launch'):
         env = dict(ENV, PATH=str(shims) + ':' + ENV['PATH'], LEAK_TEST_FAULT=fault)
         expect('injected-' + fault, 'error', 2, env=env)
-    # Nested unavailability exercises warning precedence across recursion.
     (sub / 'safe.md').write_text('safe\n')
     git(sub, 'add', 'safe.md')
     git(sub, 'update-index', '--add', '--cacheinfo', f'160000,{missing},nested')
@@ -369,8 +334,6 @@ def missing_objects(work, evidence):
     records.write_bytes(git(r, 'ls-files', '-s', '-z'))
     obj = r / '.git/objects' / oid[:2] / oid[2:]
     obj.unlink()
-    # A real promisor setup: if lazy fetching starts, Git invokes our remote
-    # helper. The helper can only print its witness on inherited stderr.
     helper_dir = work / 'helpers'
     helper_dir.mkdir()
     helper = helper_dir / 'git-remote-witness'
@@ -380,14 +343,12 @@ def missing_objects(work, evidence):
     git(r, 'config', 'remote.origin.url', 'witness::fixture')
     git(r, 'config', 'remote.origin.promisor', 'true')
     env = dict(ENV, PATH=str(helper_dir) + ':' + ENV['PATH'])
-    # Control proves the missing object would fetch without the scanner guard.
     control_env = dict(env)
     control_env.pop('GIT_NO_LAZY_FETCH', None)
     control = run(['git', 'cat-file', '-p', oid], r, env=control_env)
     assert b'FETCH-STARTED' in control.stderr, result(control)
     print('FETCH: positive control invoked real promisor remote helper', flush=True)
     for ext in ('md', 'pdf'):
-        # Exercise both normal content and binary-data get_content sites.
         custom = work / f'missing-{ext}.records'
         custom.write_bytes(f'100644 blob {oid}\tabsent.{ext}\0'.encode())
         for fallback in (False, True):
@@ -398,7 +359,6 @@ def missing_objects(work, evidence):
                 (r / f'absent.{ext}').unlink(missing_ok=True)
                 if fallback:
                     (r / f'absent.{ext}').write_text(LEAK_EMAIL if leak else 'safe fallback\n')
-                # A leak sibling ensures fail outranks the missing object error.
                 (r / 'safe.md').write_text(LEAK_EMAIL if leak else 'safe\n')
                 sibling_oid = git(r, 'hash-object', '-w', 'safe.md').strip().decode()
                 custom.write_bytes(custom.read_bytes().split(b'\0')[0] + b'\0' +
@@ -409,13 +369,11 @@ def missing_objects(work, evidence):
                     assert b'OPERATIONAL-ERROR' in p.stdout and b'FETCH-STARTED' not in p.stderr
                     evidence.record(f'missing-{ext}-{fallback}-{leak}-{denied}', p)
     (r / 'absent.md').unlink(missing_ok=True)
-    # Tracked fallback needs a missing local blob, even with readable siblings.
     for denied in BOUNDARIES:
         p = scan(r, ['--tracked'], denied=denied, env=env)
         assert (verdict(p), p.returncode) == ('fail', 1), result(p)
         assert b'OPERATIONAL-ERROR' in p.stdout and b'FETCH-STARTED' not in p.stderr
         evidence.record(f'missing-tracked-{denied}', p)
-    # Poison all Git trace sinks and fsmonitor. Nothing may be opened for writing.
     clean = repo(work / 'poisoned')
     (clean / 'safe.md').write_text('safe\n')
     git(clean, 'add', '.')
@@ -464,7 +422,6 @@ def verify(work, *, include_large=False):
     baseline_dir = work / 'base'
     baseline_dir.mkdir()
     baseline = baseline_dir / 'leak_scan.sh'
-    # BASE predates the move from skills/ to harness/.
     baseline.write_bytes(git(ROOT, 'show', f'{BASE}:skills/leak-check/leak_scan.sh'))
     global_deny = SCAN.parent / '.leak-denylist'
     if global_deny.exists():
@@ -489,13 +446,11 @@ def verify(work, *, include_large=False):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser()
     parser.add_argument('--large', action='store_true')
     args = parser.parse_args()
     assert sys.platform == 'darwin', 'macOS Seatbelt is required for this evidence'
     assert hashlib.sha256((ROOT / 'docs/specs/leak-scan-no-writes.json').read_bytes()).hexdigest() == SPEC_HASH
-    # Keep even interrupted setup and evidence-save failures inside the cleanup
-    # boundary. No verification run leaves files outside the fixture directory.
     with tempfile.TemporaryDirectory(prefix='verify-') as directory:
         count = verify(Path(directory), include_large=args.large)
     print(f'PASS: {count} scans; temporary evidence cleaned', flush=True)

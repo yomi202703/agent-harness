@@ -1,23 +1,9 @@
 #!/usr/bin/env python3
-"""Rewrite absolute paths under this machine's own home into relative paths.
-
-`relativize_text` is imported by `scripts/todo_v3.py` (`relativize_own_home`)
-and `scripts/investigate.py`; the scanner itself stays write-free, and nothing
-rewrites paths at commit time.
-
-The own home is os.path.expanduser('~') at the time of the call, the value
-.leak-allowhome compares against; no home or user name is written here.
-A path below the checkout root (`top`) becomes the path from that root, the
-root itself becomes ~/<root from home>, the home itself becomes ~, and any
-other path under the home becomes ~/<rest>.
-"""
 from __future__ import annotations
 
 import os
 import re
 
-# The characters at which leak_scan.py stops capturing a home's user name; a
-# path component continues through every other character.
 STOP = ' \t\n\r"\'`=;|&<>,([{:/)]}\\'
 
 

@@ -1,5 +1,3 @@
-"""What the vendor adapters give their vendors (docs/specs/agent-host.md item 5): the argv and environment of Claude Code
-against the pinned SDK's own transport, the `config` of Codex's thread calls, and a real SDK's hold on a stand-in's input."""
 import asyncio
 import json
 import os
@@ -10,11 +8,11 @@ import sys
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from agent_host_fixtures import CLAUDE, CODEX, ROOT, eventually, kept_schema, serving  # noqa: E402
-from harness.agent_host import adapter as agent_adapter  # noqa: E402
-from harness.agent_host import claude as claude_module  # noqa: E402
-from harness.agent_host import service as agent_service  # noqa: E402
-from harness.supervisor import supervisor as S  # noqa: E402
+from agent_host_fixtures import CLAUDE, CODEX, ROOT, eventually, kept_schema, serving
+from harness.agent_host import adapter as agent_adapter
+from harness.agent_host import claude as claude_module
+from harness.agent_host import service as agent_service
+from harness.supervisor import supervisor as S
 
 TEMPLATE = {'permissions': {'allow': ['Read'], 'deny': ['Bash(rm:*)']}, 'env': {'FROM_TEMPLATE': 'yes'}}
 OWN_TRANSPORT = """
@@ -31,7 +29,6 @@ asyncio.run(main())
 
 
 def own_transport_run(directory, keyword, base):
-    """The pinned SDK's own transport starts the stand-in for the same options; what the stand-in saw is read."""
     directory.mkdir()
     environment = dict(base, STAND_IN_DIR=str(directory))
     done = subprocess.run([sys.executable, '-c', OWN_TRANSPORT, json.dumps(keyword)], env=environment, capture_output=True,
@@ -75,15 +72,12 @@ def test_the_claude_code_argv_and_environment_hold_what_the_sdks_own_transport_b
                    permission_prompt_tool_name='stdio', extra_args={'prompt-suggestions': None},
                    plugins=[{'type': 'local', 'path': started['plugin_dir']}])
     own_argv, own_env = own_transport_run(tmp_path / 'own', keyword, serve_environment)
-    # Every flag the SDK's transport builds is in the argv, in its place; the host adds none of its own.
     assert without_settings(argv) == without_settings(own_argv) and settings_in(argv) == settings_in(own_argv)
-    # Every variable it builds is in the environment, the same; the adapter adds the one that reports state.
     assert {k: v for k, v in env.items() if k not in own_env} == {claude_module.EMIT_STATE: '1'}
     assert {k: (env.get(k), v) for k, v in own_env.items() if env.get(k) != v and k not in ('PWD', 'STAND_IN_DIR')} == {}
     assert flag(argv, '--setting-sources') == 'project'
     settings = settings_in(argv)
     assert settings['crossSessionInbound'] == 'refuse'
-    # The permission settings are the owner's questions and nothing else, whatever the start passed.
     assert settings['permissions'] == {'ask': ['Bash(rm:*)']}
     guards = json.loads((ROOT / 'harness/config/claude-settings.json').read_text())
     assert settings['env'] == {**TEMPLATE['env'], **guards['env']}
@@ -179,7 +173,6 @@ async def disconnects_and_ends(tmp_path, stand_in):
 
 
 def test_a_claude_code_turn_the_owner_interrupts_ends_interrupted_not_failed():
-    """Claude Code 2.1.337 ends an interrupted turn with an error result whose terminal_reason is aborted_streaming."""
     adapter = claude_module.ClaudeAdapter()
     state = adapter.new_state()
     adapter.fold(dict(s='out', line=json.dumps(dict(type='system', subtype='session_state_changed', state='running'))),

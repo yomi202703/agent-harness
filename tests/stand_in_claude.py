@@ -1,22 +1,4 @@
 #!/usr/bin/env python3
-"""A stand-in for Claude Code's stream-json protocol, for the agent-host tests. It makes no model call.
-
-What it does is told by the text of a user message:
-
-    echo:TEXT           one assistant message and the end of the turn
-    sleep:SECONDS       a tool call that takes that long, interruptible, then the end of the turn
-    ask:TOOL:ARGUMENT   a call put to the owner (`can_use_tool`); the turn goes on when it is answered
-    limit:SECONDS       a rate limit that rejects, resetting in that many seconds, and an error result
-    /clear              `conversation_reset`, then a new session id
-
-As the real CLI does: a message with a `uuid` is reported `started` by `command_lifecycle`, one with
-`priority` `later` waits for the running turn to end, and one with `shouldQuery` false makes no model turn.
-
-STAND_IN_DIR holds what it records: `argv.json`, `env.json`, `log.jsonl` (every line in) and, when its
-standard input ends, `stdin-eof`. A file `withdraw` in STAND_IN_DIR makes it withdraw every call put to
-the owner with `control_cancel_request`. While a file `unseen` is there, a message with `priority` `later`
-is read and never reported taken.
-"""
 import json
 import os
 from pathlib import Path
@@ -32,9 +14,9 @@ for index, argument in enumerate(sys.argv):
         SESSION = argument.split('=', 1)[1]
 SESSION = SESSION or str(uuid.uuid4())
 lock = threading.Lock()
-pending = {}          # request_id -> dict(event, request, answer)
+pending = {}
 interrupt = threading.Event()
-turns = threading.Lock()     # held while a turn runs
+turns = threading.Lock()
 MODELS = [dict(value=name, resolvedModel=name, supportedEffortLevels=['low', 'medium', 'high'])
           for name in ('sonnet', 'haiku', 'opus')]
 

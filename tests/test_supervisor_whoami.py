@@ -1,4 +1,3 @@
-"""whoami's recorded identity and read-only, live-peer contract."""
 import copy
 import importlib.util
 import json
@@ -10,9 +9,8 @@ from types import SimpleNamespace
 import pytest
 
 from git_fixtures import configure, unmarked
-# Sibling guards are imported by name, also under --import-mode=importlib.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_supervisor import engine, session, ROOT, HERDR_PIN_STATUS, herdr_pin  # noqa: F401
+from test_supervisor import engine, session, ROOT, HERDR_PIN_STATUS, herdr_pin
 from harness.supervisor import supervisor as S
 
 
@@ -90,7 +88,6 @@ def git(root, *args):
 @pytest.mark.parametrize('role,number,offset', [('writer', 1, 0), ('reviewer', 1, 0),
                                               ('writer', 2, 4), ('reviewer', 2, 4)])
 def test_round_passes_metadata_through_real_spawn_ledger(tmp_path, monkeypatch, herdr_pin, role, number, offset):
-    # The round's actual spawn function invokes the actual spawn CLI. Only herdr is a stand-in.
     root, lane = tmp_path / 'repo', tmp_path / 'lane'
     root.mkdir()
     git(root, 'init', '-b', 'main')
@@ -101,7 +98,6 @@ def test_round_passes_metadata_through_real_spawn_ledger(tmp_path, monkeypatch, 
     git(root, 'add', '.')
     git(root, 'commit', '-m', 'Fixture')
     git(root, 'worktree', 'add', '-b', 'lane/test', str(lane))
-    # The row's origin reaches the worker's ledger entry through the real spawn path.
     (lane / 'docs/rows').mkdir(parents=True)
     (lane / 'docs/rows/20260101-000000.json').write_text(json.dumps(dict(id='row', runtime='codex', session='origin')) + '\n')
     fake = tmp_path / 'herdr'
@@ -131,8 +127,6 @@ print(json.dumps(dict(result=result)))
     spec.loader.exec_module(r)
     ledger = tmp_path / 'run' / 'ledger.json'
     ledger.parent.mkdir()
-    # The real spawn.py runs as a child; what the provider offers is not what
-    # this guards, and no Supervisor answers here.
     stand_in = ('import os, runpy, sys; sys.argv = sys.argv[1:]; sys.path.insert(0, os.path.dirname(sys.argv[0])); '
                 'import providers; providers.require_offered = lambda *a, **k: None; '
                 'runpy.run_path(sys.argv[0], run_name="__main__")')
@@ -148,5 +142,4 @@ print(json.dumps(dict(result=result)))
     entry = json.loads(ledger.read_text())['created'][0]
     assert entry['role'] == role and entry['round'] == number and entry['loop_round'] == number+offset
     assert entry['name'] == 'worker-' + role and result['attempt_id'] == entry['attempt_id']
-    # The Supervisor is unreachable here, so no starting session is claimed.
     assert entry['origin'] == 'codex:origin' and entry['started_by'] is None

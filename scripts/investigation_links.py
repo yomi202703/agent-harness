@@ -1,26 +1,3 @@
-"""The links between investigations (docs/specs/spec-link.md), those of one
-repository and, with `--repository`, those of two served repositories
-(docs/specs/precondition-gate.md).
-
-An investigation is what `investigate.py start` or `spin-off` starts. The links
-of a repository are one record, `_dev/explore/links.json` of its main checkout:
-`{"links": [{"names": [A, B], "first": NAME or null}]}`, `first` naming the one
-of the two that lands first once the owner has said so. A link of two names is
-*linked* while the record holds it and *none* otherwise; only `link`, `spin-off`
-and the start of a new investigation under the name of an ended one change it
-(rows T1-T8 of that Spec's table). Each change is made under the record's own
-lock, from reading it to replacing the file as a whole; reading takes no lock.
-
-A link with an investigation of another served repository is written in the
-records of both repositories. There the investigation of the other repository
-is `{"root": ROOT, "name": NAME}`, ROOT being the line of the main checkout's
-`_dev/farm/repositories` that is one repository with it, and one of the same
-repository is its name, as before.
-
-This module also says where a linked Spec stands, makes the texts that tell an
-agent or a lane's workers of it, and tells the agents of the linked
-investigations that a Spec has landed.
-"""
 from __future__ import annotations
 
 from contextlib import ExitStack, contextmanager
@@ -37,26 +14,20 @@ import records
 RECORD = "links.json"
 LOCK = "links.lock"
 WAITED_FOR = ("draft", "in a lane")
-# The list of the repositories the farm serves, in the main checkout of this
-# repository (harness/farm/home.py).
 REPOSITORIES = Path("_dev/farm/repositories")
-# `first` of `put`: the order is taken back.
 TAKEN_BACK = object()
 
 
 class LinksError(I.Refused):
-    """The record of the links, or what it names, cannot be read."""
+    pass
 
 
 class Foreign(NamedTuple):
-    """An investigation of another repository: the root as the record names it
-    and its name. An investigation of the record's own repository is its name."""
     root: str
     name: str
 
 
 def ref_of(entry):
-    """A name of a record as a reference: the name, or a Foreign."""
     return Foreign(entry["root"], entry["name"]) if isinstance(entry, dict) else entry
 
 
@@ -69,33 +40,27 @@ def name_of(ref) -> str:
 
 
 def shown_ref(ref):
-    """A reference as `links` and `link` print it."""
     return {"name": ref.name, "repository": ref.root} if isinstance(ref, Foreign) else ref
 
 
 def display(ref) -> str:
-    """A linked investigation, as a text names it."""
     return f"{ref.name} of the repository {ref.root}" if isinstance(ref, Foreign) else ref
 
 
 def spec_text(ref) -> str:
-    """The Spec of a linked investigation, as a text names it."""
     return (f"docs/specs/{ref.name}.md of the repository {ref.root}" if isinstance(ref, Foreign)
             else f"docs/specs/{ref}.md")
 
 
 def place(root: Path, ref) -> tuple[Path, str]:
-    """The root of the main checkout the investigation lives in, and its name."""
     if isinstance(ref, Foreign):
         return Path(os.path.realpath(ref.root)), ref.name
     return root, ref
 
 
-# ----------------------------------------------------- the served repositories
 
 
 def stat_of(path):
-    """`os.stat` of PATH, or None when it cannot be read."""
     try:
         return os.stat(path)
     except OSError:
@@ -107,8 +72,6 @@ def served_file() -> Path:
 
 
 def served_lines() -> list[str]:
-    """Each line of `_dev/farm/repositories`, as `harness/farm/home.py` reads it:
-    only a line that ends with a newline."""
     try:
         text = served_file().read_text()
     except FileNotFoundError:
@@ -117,8 +80,6 @@ def served_lines() -> list[str]:
 
 
 def served(root) -> str | None:
-    """The line of `_dev/farm/repositories` that is one repository with ROOT, or
-    None: a line whose path cannot be read is one repository with no root."""
     wanted = stat_of(root)
     if wanted is None:
         return None
@@ -130,7 +91,6 @@ def served(root) -> str | None:
 
 
 def same_root(first, second) -> bool:
-    """Whether two roots are one repository."""
     if str(first) == str(second):
         return True
     one, two = stat_of(first), stat_of(second)
@@ -144,19 +104,15 @@ def same_ref(first, second) -> bool:
 
 
 class Across(NamedTuple):
-    """What a run of `link --repository` reads of the two repositories: each
-    root's `os.stat` reading, and the line of `_dev/farm/repositories` that names
-    the other as the record of each repository holds it."""
     own: Path
     own_stat: os.stat_result
     other: Path
     other_stat: os.stat_result
-    own_line: str    # names the repository the command runs in, in the other's record
-    other_line: str  # names the other repository, in the record of the one the command runs in
+    own_line: str
+    other_line: str
 
 
 def across(root: Path, given: str) -> Across:
-    """The two repositories of `link --repository GIVEN`, or Refused."""
     try:
         wanted = os.stat(given)
     except OSError as error:
@@ -176,7 +132,6 @@ def across(root: Path, given: str) -> Across:
     return Across(root, mine, Path(os.path.realpath(other_line)), wanted, own_line, other_line)
 
 
-# ---------------------------------------------------------------- the record
 
 
 def record_path(root: Path) -> Path:
@@ -193,7 +148,6 @@ def valid_entry(entry) -> None:
 
 
 def read(root: Path) -> list[dict]:
-    """Every link of the repository; none when it has no record."""
     path = record_path(root)
     try:
         try:
@@ -217,9 +171,6 @@ def read(root: Path) -> list[dict]:
 
 @contextmanager
 def changing(root: Path):
-    """The links, to be changed in place under the record's lock, from reading
-    them to replacing the file; the file is replaced when they differ at the
-    end."""
     path = record_path(root)
     path.parent.mkdir(parents=True, exist_ok=True)
     with (path.parent / LOCK).open("a") as lock:
@@ -232,7 +183,6 @@ def changing(root: Path):
 
 
 class Held(list):
-    """The records changed together: [(root, its links)]."""
 
     def of(self, root) -> list[dict]:
         for held, links in self:
@@ -243,10 +193,6 @@ class Held(list):
 
 @contextmanager
 def changing_many(pairs):
-    """The records of several repositories, each under its own lock, taken in the
-    order of the device and inode numbers of the readings PAIRS give, [(root,
-    its `os.stat` reading)], so that two runs take them in the same order. A
-    root named twice is held once. Nothing is written when the body fails."""
     keyed = {}
     for root, found in pairs:
         keyed.setdefault((found.st_dev, found.st_ino), Path(root))
@@ -258,7 +204,6 @@ def changing_many(pairs):
 
 
 def reading_of(root):
-    """(root, its `os.stat` reading); LinksError when it cannot be read."""
     found = stat_of(root)
     if found is None:
         raise LinksError(f"the root {root} cannot be read")
@@ -266,14 +211,11 @@ def reading_of(root):
 
 
 def matches(link: dict, first, second) -> bool:
-    """Whether the link of a record joins these two references."""
     one, two = (ref_of(each) for each in link["names"])
     return (same_ref(one, first) and same_ref(two, second)) or (same_ref(one, second) and same_ref(two, first))
 
 
 def put(links: list, name, other, first=None) -> None:
-    """Link the two references in a record's list. `first` is one of theirs,
-    TAKEN_BACK, which takes the order back, or None, which leaves it as it is."""
     link = next((each for each in links if matches(each, name, other)), None)
     if link is None:
         link = {"names": [raw_of(name), raw_of(other)], "first": None}
@@ -285,23 +227,16 @@ def put(links: list, name, other, first=None) -> None:
 
 
 def add(root: Path, name: str, other: str, first: str | None = None) -> None:
-    """Link the two. `first` is a name of theirs, `none`, which takes the order
-    back, or None, which leaves it as it is."""
     with changing(root) as links:
         put(links, name, other, TAKEN_BACK if first == "none" else first)
 
 
 def foreign_roots(links: list, name: str) -> list[Path]:
-    """The roots of the other repositories the links of NAME name."""
     return [Path(os.path.realpath(each["root"])) for link in links if name in link["names"]
             for each in link["names"] if isinstance(each, dict)]
 
 
 def drop_name(root: Path, name: str) -> None:
-    """Take every link of NAME out of the records of both repositories: a new
-    investigation starts under the name of one that has ended (T7). A link with
-    an investigation of another repository is taken out of that repository's
-    record too, when its root can be read."""
     found = read(root)
     if not any(name in link["names"] for link in found):
         return
@@ -322,9 +257,6 @@ def drop_name(root: Path, name: str) -> None:
 
 
 def move_foreign(links: list, mine: str, repository, old: str, new: str) -> None:
-    """In a record: the link of its own investigation MINE with OLD of
-    REPOSITORY becomes a link with NEW of it, which lands first as before; when
-    MINE is linked with NEW already, OLD's link goes."""
     held = next((link for link in links if matches(link, mine, Foreign(str(repository), old))), None)
     if held is None:
         return
@@ -339,19 +271,14 @@ def move_foreign(links: list, mine: str, repository, old: str, new: str) -> None
 
 
 def partners(root: Path, name: str) -> list[tuple]:
-    """(other, which lands first or None) of each link of NAME; other and the
-    one that lands first are a name, or a Foreign for an investigation of
-    another repository."""
     return [(ref_of(next(each for each in link["names"] if each != name)),
              None if link["first"] is None else ref_of(link["first"]))
             for link in read(root) if name in link["names"]]
 
 
-# ---------------------------------------------------------- where each stands
 
 
 def status_of(root: Path, name: str) -> dict | None:
-    """The investigation's status.json, or None when its directory holds none."""
     path = I.run_path(root, name) / "status.json"
     try:
         status = I.read_json(path)
@@ -365,7 +292,6 @@ def status_of(root: Path, name: str) -> dict | None:
 
 
 def live(root: Path, name: str) -> dict | None:
-    """The status of an investigation that exists and has not ended, else None."""
     status = status_of(root, name)
     if status is None or states.over(root, name, status):
         return None
@@ -373,7 +299,6 @@ def live(root: Path, name: str) -> dict | None:
 
 
 def names(root: Path) -> list[str]:
-    """The name of every directory of `_dev/explore/` that holds a status.json."""
     return sorted(path.parent.name for path in (Path(root) / "_dev/explore").glob("*/status.json"))
 
 
@@ -386,8 +311,6 @@ def lane_worktree(root: Path, status: dict) -> Path:
 
 
 def standing(root: Path, name: str) -> tuple[str, Path | None]:
-    """Where NAME's Spec stands now: (landed | in a lane | draft | given up,
-    its absolute path or None)."""
     root = Path(root).resolve()
     landed = root / "docs/specs" / f"{I.component(name)}.md"
     if landed.is_file():
@@ -401,9 +324,6 @@ def standing(root: Path, name: str) -> tuple[str, Path | None]:
 
 
 def entry(root: Path, ref) -> dict:
-    """Where the Spec of a linked investigation stands; one of another
-    repository is named with its repository, and judged against that
-    repository's main checkout and records."""
     where, name = place(root, ref)
     stands, path = standing(where, name)
     shown = {"name": name, "stands": stands, "spec": str(path) if path else None}
@@ -413,7 +333,6 @@ def entry(root: Path, ref) -> dict:
 
 
 def report(root: Path, name: str) -> dict:
-    """What `links --name NAME` prints."""
     found = partners(root, name)
     if not found and status_of(root, name) is None:
         raise I.Refused(f"no investigation {name!r} exists here")
@@ -430,61 +349,43 @@ def report(root: Path, name: str) -> dict:
             if live(root, other) is not None:
                 others.append(entry(root, other))
         except (OSError, ValueError, KeyError):
-            continue  # One unreadable investigation does not hide the rest.
+            continue
     return {"name": name, "linked": linked, "not_linked": others}
 
 
 def reading(root: Path, name: str) -> list[tuple]:
-    """(other, which of the two lands first, where the other's Spec stands) of
-    each link of NAME, from one reading of where each stands. What is waited for
-    and what is untold are both judged from it, so a Spec that lands meanwhile is
-    either still waited for or untold."""
     return [(other, first, standing(*place(root, other))[0]) for other, first in partners(root, name)]
 
 
 def waited_in(found: list[tuple]) -> list:
-    """The linked investigations of a reading that land before the reading's
-    investigation and whose Spec is neither landed nor given up."""
     return [other for other, first, stands in found if first == other and stands in WAITED_FOR]
 
 
 def waited_for(root: Path, name: str) -> list:
-    """The linked investigations that land before NAME and whose Spec is
-    neither landed nor given up."""
     return waited_in(reading(root, name))
 
 
 def repository_matches(recorded, landed) -> bool:
-    """Whether the root a landing message's record holds is that of LANDED."""
     if isinstance(landed, Foreign):
         return isinstance(recorded, str) and same_root(recorded, landed.root)
     return recorded is None
 
 
 def landing_record(status: dict, landed) -> dict | None:
-    """The record of the message of the landing of LANDED's Spec, by its path and,
-    for one of another repository, the root of that repository, or None."""
     return next((each for each in status.get("messages", [])
                  if each["kind"] == "landing" and each.get("spec") == f"docs/specs/{name_of(landed)}.md"
                  and repository_matches(each.get("repository"), landed)), None)
 
 
 def landing_recorded(status: dict, landed) -> bool:
-    """Whether the investigation holds a record of a message of the landing of
-    LANDED's Spec, sent or not."""
     return landing_record(status, landed) is not None
 
 
 def untold_in(found: list[tuple], status: dict) -> list:
-    """The linked investigations of a reading whose Spec has landed and of whose
-    landing the investigation holds no record of a message."""
     return [other for other, _, stands in found if stands == "landed" and not landing_recorded(status, other)]
 
 
 def landing_merge(root: Path, landed: str) -> str:
-    """The merge that brought the Spec of LANDED to the main checkout's main: the
-    first-parent commit that added it, or the main's newest commit when none is
-    found."""
     path = f"docs/specs/{I.component(landed)}.md"
     try:
         added = I.git(root, "log", "--first-parent", "--diff-filter=A", "--format=%H", "HEAD", "--", path).split()
@@ -493,7 +394,6 @@ def landing_merge(root: Path, landed: str) -> str:
         return "unknown"
 
 
-# ---------------------------------------------------------------- the texts
 
 
 def links_command(name: str, script: Path | None = None) -> str:
@@ -501,8 +401,6 @@ def links_command(name: str, script: Path | None = None) -> str:
 
 
 def link_message(name: str, other: str, repository: str | None = None) -> str:
-    """The message of a link, for the agent of NAME (docs/specs/agent-texts.md item 5).
-    OTHER is of the repository REPOSITORY when one is given."""
     named = f"{other} of the repository {repository}" if repository else other
     return (f"[link] Investigation {named} is linked with yours.\n"
             "Read its Spec before you settle something it shares with yours, and change only your own. "
@@ -511,13 +409,6 @@ def link_message(name: str, other: str, repository: str | None = None) -> str:
 
 
 def landing_message(root: Path, name: str, landed, merge: str) -> str:
-    """The message that tells the agent of NAME that the Spec of the linked
-    investigation LANDED is on main (docs/specs/agent-texts.md item 5). It
-    starts nothing: before the adoption the agent acts on it and tells the
-    owner, and the owner's `/inv adopt` starts the adoption
-    (docs/specs/review-rethink.md item 3)."""
-    # `follow_remote` can run from a worktree's copy of this file, which goes
-    # away; the command is that of the harness's main checkout.
     command = f"{records.main_checkout(I.ROOT) / 'scripts/inv'} {name}"
     named = (f"{landed.name} of the repository {landed.root}" if isinstance(landed, Foreign) else landed)
     return (f"[link] The Spec of investigation {named}, linked with yours, has landed in merge {merge}.\n"
@@ -528,8 +419,6 @@ def landing_message(root: Path, name: str, landed, merge: str) -> str:
 
 
 def worker_text(root: Path, name: str) -> str:
-    """What the task text of a round holds about the Specs linked with the
-    investigation NAME of the lane, or "" when there is none."""
     try:
         found = [(entry(root, other), first) for other, first in partners(root, name)]
     except (OSError, ValueError, KeyError) as error:
@@ -549,12 +438,9 @@ def worker_text(root: Path, name: str) -> str:
               "Spec. A draft can still change.\n")
 
 
-# ---------------------------------------------------------------- commands
 
 
 def link(args, root: Path) -> dict:
-    """`link --name NAME --with OTHER [--first WHO] [--repository ROOT]` (rows
-    T1, T2, T5, T6). A refused run changes nothing."""
     name, other = I.component(args.name), I.component(args.other)
     if getattr(args, "repository", None) is not None:
         return link_across(args, root, name, other)
@@ -571,8 +457,6 @@ def link(args, root: Path) -> dict:
         status = live(root, other)
         if status is None:
             raise I.Refused(f"investigation {other!r} does not exist or has ended")
-        # Asked for first, so a refused request leaves nothing written; the
-        # watcher it starts reads the status under the lock held here.
         states.hand_over_watch(root, other)
         add(root, name, other, args.first)
         states.add_message(directory, status, "link", link_message(other, name), **{"with": name})
@@ -582,9 +466,6 @@ def link(args, root: Path) -> dict:
 
 
 def link_across(args, root: Path, name: str, other: str) -> dict:
-    """`link` of NAME with OTHER of the served repository `--repository`: the
-    link is written in the records of both repositories, each under its own lock
-    taken in the order of the device and inode numbers of the two roots."""
     if args.first not in (None, name, other, "none"):
         raise I.Refused(f"--first takes {name}, {other} or none, not {args.first!r}")
     if args.first not in (None, "none") and name == other:
@@ -626,16 +507,9 @@ def links(args, root: Path) -> dict:
     return report(root, I.component(args.name))
 
 
-# ---------------------------------------------------------------- a landing
 
 
 def tell_landing(root: Path, name: str, landed, lane: str, merge: str) -> None:
-    """Keep, once for the Spec, the message of LANDED's landing for the agent of
-    NAME, unless that investigation has ended or holds a record of one already
-    (`state` can have recorded it), and ask for its watcher. LANDED is a name, or
-    a Foreign for a Spec of another repository, whose root is the one the record
-    of NAME's repository names it by; a record of one is matched by its path and
-    that root."""
     directory = I.run_path(root, name)
     with I.investigation_lock.locked(directory, missing_ok=True) as held:
         if held is None or (directory / I.investigation_lock.ENDING).exists():
@@ -653,10 +527,6 @@ def tell_landing(root: Path, name: str, landed, lane: str, merge: str) -> None:
 
 
 def tell_landed(root: Path, landed: str, lane: str, merge: str, unserved: list) -> list[str]:
-    """Tell each investigation linked with LANDED that its Spec is on main, each
-    in its own repository; returns the problems, which name the Spec and those
-    not told. One of a repository that is no longer served, or whose root cannot
-    be read, is not told: it is named in UNSERVED."""
     spec = f"docs/specs/{landed}.md"
     try:
         linked = [other for other, _ in partners(root, landed)]

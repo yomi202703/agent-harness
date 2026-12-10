@@ -1,28 +1,11 @@
 #!/usr/bin/env python3
-"""PostToolUse Edit|Write guard ── surface a stale Codex render at the write.
-
-`harness/generated/AGENTS.md` is a tracked generated file: `render_harness.py`
-embeds `harness/global/CLAUDE.md` into it verbatim. Editing the global file and
-not re-rendering leaves the two surfaces disagreeing, with the Codex side
-quoting text the Claude side no longer says.
-
-Why a hook. The check already exists as `render_harness.py --check`, and the
-failure is that nobody runs it: `harnessctl audit` reports the symlink as an
-ok-link and never compares content, so the surface that looks authoritative is
-silent about exactly this. The write is the moment the divergence is created and
-the only moment it is reliably noticed.
-
-stdlib only, and it never blocks. Exit 2 is what puts the message in front of
-the model on PostToolUse; the write has already happened, so nothing is undone.
-Codex gets the same words another way (codex_patch.py).
-"""
 import json
 import pathlib
 import subprocess
 import sys
 
 sys.path.append(str(pathlib.Path(__file__).resolve().parent))
-import codex_patch  # noqa: E402
+import codex_patch
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 RENDER = REPO / "scripts" / "render_harness.py"
@@ -55,7 +38,6 @@ def judge(tool_input: dict) -> int:
         p = subprocess.run([sys.executable, str(RENDER), "--check"], cwd=REPO,
                            capture_output=True, text=True, timeout=30)
     except (OSError, subprocess.SubprocessError) as exc:
-        # A guard that cannot run must not report the tree as in sync.
         print(f"render check did not run, so the Codex surface is unverified: {exc}",
               file=sys.stderr)
         return 2

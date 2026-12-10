@@ -1,15 +1,3 @@
-"""The guards an agent runs with (docs/specs/tool-approval.md).
-
-Two templates the repository holds, each in its vendor's own shape, are the
-whole declaration: `harness/config/claude-settings.json` (Claude Code settings)
-and `harness/config/codex-hooks.json` (a Codex `hooks.json`). The hooks of the
-herdr integration, which only an agent started in herdr runs, are in
-`harness/config/herdr-hooks.json`. A command names the interpreter as
-`{python}` and the main checkout as `{root}`; `fill` puts them in.
-
-Standard library only: the renderer, the install, the launch of a herdr worker
-and the Supervisor's adapters all import this.
-"""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -25,14 +13,13 @@ CLAUDE_TEMPLATE = 'claude-settings.json'
 CODEX_TEMPLATE = 'codex-hooks.json'
 HERDR_TEMPLATE = 'herdr-hooks.json'
 MARK = 'AGENT_HARNESS_HOOK='
-# The scripts of the herdr integration, which no agent the host runs is to run.
 HERDR_SCRIPTS = ('harness/hooks/human_input_stale.py', 'harness/hooks/supervisor_signal.py',
                  'harness/hooks/supervisor_waiter.py')
 PLACEHOLDER = re.compile(r'\{python\}|\{root\}([^\s"\']*)')
 
 
 class GuardError(ValueError):
-    """A declaration that cannot be read."""
+    pass
 
 
 def template(name, repo=ROOT):
@@ -47,7 +34,6 @@ def template(name, repo=ROOT):
 
 
 def fill(value, python, root):
-    """`value` with `{python}` and `{root}/...` of every string put in, each as one shell word."""
     if isinstance(value, str):
         return PLACEHOLDER.sub(
             lambda m: shlex.quote(str(python)) if m.group(1) is None else shlex.quote(str(root) + m.group(1)), value)
@@ -59,7 +45,6 @@ def fill(value, python, root):
 
 
 def machine_python(repo=ROOT, machine=None):
-    """The interpreter the machine's config names, read as the renderer reads it."""
     path = Path(repo) / 'scripts/render_harness.py'
     module = sys.modules.get('render_harness')
     if module is None:
@@ -76,16 +61,14 @@ def machine_python(repo=ROOT, machine=None):
 
 @dataclass
 class Host:
-    """What a Supervisor fills the templates with."""
-    checkout: Path = ROOT          # the main checkout, whose scripts the guards are
-    state: Path | None = None      # the Supervisor's state directory, where the hashes of Codex are cached
+    checkout: Path = ROOT
+    state: Path | None = None
 
     def interpreter(self):
         return machine_python(ROOT)
 
 
 def merged(base, more):
-    """A copy of `base` with `more` over it, a table merged into a table and anything else replaced."""
     result = dict(base)
     for key, value in more.items():
         if isinstance(value, dict) and isinstance(result.get(key), dict):
@@ -96,26 +79,20 @@ def merged(base, more):
 
 
 def write_guards(hooks):
-    """Each hook of a `hooks` table that is the write guard."""
     return [hook for groups in hooks.values() for group in groups for hook in group['hooks']
             if hook['command'].startswith(MARK + 'spec-guard ')]
 
 
 def investigation_words(investigation, checkout):
-    """What the write guard's command of an investigate agent ends with."""
     return ' ' + shlex.join(['--investigation', investigation, '--main', str(checkout)])
 
 
-# --- Claude Code ------------------------------------------------------------------------------------------------
 
 def claude_template(python, root, repo=ROOT):
     return fill(template(CLAUDE_TEMPLATE, repo), python, root)
 
 
 def owner_permissions(path):
-    """The two keys of the owner's `~/.claude/settings.json` an agent runs with: `permissions.ask` and
-    `autoMode`. A file that is not there holds neither; one that cannot be read is an error, so that no agent
-    runs without the questions the owner asks to be put."""
     try:
         value = json.loads(Path(path).read_text(encoding='utf-8'))
     except FileNotFoundError:
@@ -134,8 +111,6 @@ def owner_permissions(path):
 
 
 def claude_settings(role_settings, filled, owner):
-    """The settings of a Claude Code agent: the filled template over the settings of its role, with the owner's
-    questions. Permission settings come from the owner's file alone."""
     result = merged(role_settings or {}, filled)
     result.pop('permissions', None)
     result.pop('autoMode', None)
@@ -144,9 +119,6 @@ def claude_settings(role_settings, filled, owner):
 
 
 def claude_write_guard(python, root, *, investigation, checkout):
-    """The `hooks` a Claude investigate agent in a herdr pane is launched with, beside those of the user
-    settings: the template's write guard alone, told its investigation and main checkout, so that every session
-    of that launch is held to them (docs/specs/session-carry.md item 4)."""
     hooks = claude_template(python, root)['hooks']
     found = {}
     for event, groups in hooks.items():
@@ -161,11 +133,8 @@ def claude_write_guard(python, root, *, investigation, checkout):
     return found
 
 
-# --- Codex ------------------------------------------------------------------------------------------------------
 
 def codex_hooks(python, root, *, investigation=None, checkout=None):
-    """The `hooks` of a Codex agent's config. The write guard of an investigate agent is also told its
-    investigation and main checkout (docs/specs/stay-in-main.md item 2)."""
     hooks = fill(template(CODEX_TEMPLATE), python, root)['hooks']
     if investigation:
         for hook in write_guards(hooks):
@@ -174,12 +143,10 @@ def codex_hooks(python, root, *, investigation=None, checkout=None):
 
 
 def herdr_hooks(surface, python, root, repo=ROOT):
-    """The hooks of the herdr integration for `claude` or `codex`."""
     return fill(template(HERDR_TEMPLATE, repo)[surface]['hooks'], python, root)
 
 
 def declared(hooks):
-    """(event as `hooks/list` names it, matcher, command) of every hook of a `hooks` table."""
     found = []
     for event, groups in hooks.items():
         if event == 'state':
@@ -195,7 +162,6 @@ def is_herdr(hook):
 
 
 def listed_hooks(result):
-    """The hooks of a `hooks/list` answer."""
     return [hook for entry in (result or {}).get('data') or [] for hook in entry.get('hooks') or []]
 
 
@@ -205,7 +171,6 @@ def matching(listed, event, matcher, command):
 
 
 def hashes_of(hooks, listed):
-    """{key: hash} of the declared hooks, as a `hooks/list` of a session holding them gives it."""
     found = {}
     for event, matcher, command in declared(hooks):
         same = matching(listed, event, matcher, command)
@@ -216,9 +181,6 @@ def hashes_of(hooks, listed):
 
 
 def problems(hooks, listed, *, herdr_off=True):
-    """What in a `hooks/list` answer keeps the declared hooks from being what runs: each is listed once, with
-    its event, matcher and command, enabled and trusted, and (for an agent of the host's) each hook of the herdr
-    integration is disabled. An empty list is a pass."""
     found = []
     for event, matcher, command in declared(hooks):
         same = matching(listed, event, matcher, command)
@@ -234,7 +196,6 @@ def problems(hooks, listed, *, herdr_off=True):
 
 
 def toml_inline(value):
-    """A value as one line of TOML. A TOML basic string is a JSON string without ASCII escaping."""
     if isinstance(value, bool):
         return 'true' if value else 'false'
     if isinstance(value, (int, float)):
@@ -250,7 +211,6 @@ def toml_inline(value):
 
 
 def hook_args(hooks):
-    """`-c hooks.<Event>=...` for a Codex command line."""
     return [word for event, groups in hooks.items() for word in ('-c', f'hooks.{event}={toml_inline(groups)}')]
 
 

@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""`scripts/inv NAME WORD ARGS`: the investigate agent's short form of the
-`investigate.py` beside it (docs/specs/agent-texts.md item 4). It runs, with
-the Python that runs this file and in the directory it is run from,
-`investigate.py WORD --name NAME ARGS`. The state commands are gone
-(docs/specs/review-rethink.md item 5): `discussed` and `stopped` are refused,
-and `discussing` is the kept agent's mark of a turn, taken only in adopted."""
 import os
 import sys
 from pathlib import Path

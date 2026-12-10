@@ -1,39 +1,3 @@
-"""The states of an investigation (docs/specs/review-rethink.md item 1, which
-rebuilt the table of docs/specs/auto-adopt.md on four states;
-docs/specs/keep-investigate.md for the lane) and its kept messages
-(docs/specs/notice-route.md items 2 to 4, rows T1-T14 there).
-
-`status.json` holds the state as `agent_state`: discussing, adopting, adopted
-or ended. A state recorded before that work (`escalation`, `checking`,
-`settled` and the others), a review that was running, `auto` and the
-allowances are read as `discussing` and hold nothing back (its item 8). The
-agent runs no command to change the state. The owner's `/inv discussed` starts
-a bare check of the Spec, which changes no state and holds nothing back
-(scripts/investigation_bare.py, docs/specs/bare-discussed.md); the owner's
-`/inv adopt` is the one event that starts an adoption (`adopt`), unless
-something holds it back, which the agent is told. The watcher (`investigate.py watch`, which the
-Supervisor runs) and the farm make the other events happen. Every change is
-made under the investigation's lock.
-
-The adoption lands the Spec's narrow-path items on main first, before the lane
-opens (docs/specs/narrow-path.md). News the agent has not acted on, a linked
-Spec that lands first or a Spec that breaks the form hold it back.
-
-A *kept message* is one the Supervisor sends to the agent for the investigation:
-a refused adoption, that the lane is open, what the idea row has gained
-(docs/specs/idea-flex.md item 2), what a bare check came to, and, of docs/specs/spec-link.md, that the
-investigation is linked with another and that a linked Spec has landed. Each has
-a file of its own in the investigation's directory and a record in
-`status.json` under `messages`, whose `state` is waiting, sending or ended; the
-watcher sends it. The main session is told only of one that did not arrive, and
-where its file is. A waiting message of a review, kept before that work, is
-not sent.
-
-An investigation is started by `investigate.py start` or, split off from another
-on the owner's word in that one's tab, by `spin-off`. Its main session is the one
-`origin` gives: the session that ran `start`, and for a split-off one the main
-session of the investigation it came from. What is told of it goes there.
-"""
 from __future__ import annotations
 
 from collections import Counter
@@ -52,8 +16,6 @@ import investigate as I
 import records
 
 SCRIPT = Path(__file__).resolve().with_name("investigate.py")
-# What each state means (docs/specs/agent-texts.md item 9): (state, what it
-# means, who acts, what ends it). README.md holds this table word for word.
 STATE_MEANINGS = (
     ("discussing",
      "The Spec is discussed and worked on in the tab, and nothing is adopted. An investigation starts here, and "
@@ -79,7 +41,6 @@ STATES = tuple(state for state, _, _, _ in STATE_MEANINGS)
 
 
 def do(name: str) -> str:
-    """How the agent of investigation NAME runs its commands (docs/specs/agent-texts.md item 4)."""
     return f"{SCRIPT.with_name('inv')} {name}"
 
 
@@ -87,12 +48,9 @@ def sha(content: bytes) -> str:
     return hashlib.sha256(content).hexdigest()
 
 
-# ---------------------------------------------------------------- reading
 
 
 def spec_file(root: Path, name: str, status: dict) -> Path:
-    """The Spec as it stands: the draft in the investigation's directory, or,
-    for an investigation started before it, the Spec in its worktree."""
     if status.get("draft"):
         return I.run_path(root, name) / f"{name}.md"
     return I.spec_path(I.worktree_of(status), name)
@@ -106,8 +64,6 @@ def spec_bytes(root: Path, name: str, status: dict) -> bytes:
 
 
 def prepared_text(root: Path, name: str, status: dict) -> bytes:
-    """The Spec as an adoption takes it: rendered with the Constraints a Spec
-    takes, as the admission reads it."""
     base = root if status.get("draft") else I.worktree_of(status)
     return I.render_spec(spec_bytes(root, name, status).decode("utf-8"), base, f"docs/specs/{name}.md",
                          older=not status.get("draft")).encode("utf-8")
@@ -121,8 +77,6 @@ def form_breaks(root: Path, name: str, status: dict, content: bytes) -> list[str
 
 
 def narrow_unasked(name: str, status: dict, text: str) -> list[str]:
-    """A draft Spec that holds `## Narrow path` while the owner has not typed
-    `/inv narrow` (docs/specs/inv-toolkit.md item 10)."""
     import investigation_tools as tools
     import todo_v3
     if not tools.under(status) or tools.narrow(status) or not status.get("draft"):
@@ -134,30 +88,22 @@ def narrow_unasked(name: str, status: dict, text: str) -> list[str]:
 
 
 def hand_written_follow_ups(name: str, status: dict, text: str) -> list[str]:
-    """Each item of `## Follow-ups` that does not begin with the id of a row
-    `follow-up` recorded for this investigation and a colon
-    (docs/specs/stay-in-main.md item 3). The text after the id is not compared."""
     import todo_v3
     recorded = tuple(f"{entry['id']}:" for entry in status.get("follow_ups", []))
     try:
         items = todo_v3.follow_ups(text)
     except todo_v3.V3Error:
-        return []  # A repeated heading, which spec_form_breaks names.
+        return []
     return [f"## Follow-ups holds an item that `follow-up` did not record: `- {item}`. Take it out of the Spec "
             f"and record it with `{do(name)} follow-up --text TEXT`, which writes the item"
             for item in items if not item.startswith(recorded)]
 
 
-# The heading an earlier Spec, one without `## Verification`, lists it under.
 JUDGED = "Judged by the owner"
 REFERENCE = re.compile(r"_dev/explore/references/([^\s`'\")\]>,]+)")
 
 
 def judged_list(text: str) -> str | None:
-    """The text of the `Owner:` items of `## Verification`, or None when there
-    is none. For an earlier Spec, one without that section: the text of
-    `## Judged by the owner`, or None when it is empty; a Spec without that
-    section either holds it under `### Judged by the owner` in `## Scope`."""
     import todo_v3
     headers = todo_v3.header_positions(text)
     bodies = {}
@@ -179,8 +125,6 @@ def judged_list(text: str) -> str | None:
 
 
 def missing_references(directory: Path, text: str) -> list[str]:
-    """Each reference that what the Spec leaves to the owner's eye names and
-    that has no file."""
     breaks = []
     for name in dict.fromkeys(REFERENCE.findall(judged_list(text) or "")):
         name = name.rstrip(".:;")
@@ -208,7 +152,6 @@ def supervisor_rows():
 
 
 def held_adoption(root: Path, name: str) -> tuple[int, dict] | None:
-    """The adoption request of this investigation the Supervisor holds."""
     for key, request in supervisor_rows()[0]:
         if (request.get("kind") == "adopt" and request.get("investigation") == name
                 and Path(request.get("repository", "")).resolve() == root.resolve()):
@@ -217,8 +160,6 @@ def held_adoption(root: Path, name: str) -> tuple[int, dict] | None:
 
 
 def row_lanes(root: Path, row: str | None, started_at: str | None) -> list[dict]:
-    """The lanes of a row that count for an investigation started at
-    `started_at`: every one but a lane closed before then."""
     def closed_before(lane):
         try:
             return datetime.fromisoformat(lane["closed_at"]) < datetime.fromisoformat(started_at)
@@ -229,18 +170,11 @@ def row_lanes(root: Path, row: str | None, started_at: str | None) -> list[dict]
 
 
 def settled_state(status: dict) -> str:
-    """The recorded state, every name recorded before docs/specs/review-rethink.md
-    (`escalation`, `checking`, `settled` and the others), or none, read as
-    `discussing` (its item 8)."""
     recorded = status.get("agent_state")
     return recorded if recorded in ("adopting", "adopted", "ended") else "discussing"
 
 
 def current(root: Path, name: str, status: dict) -> str:
-    """The investigation's state now. An adoption the Supervisor holds is
-    adopting and an opened lane is adopted, whatever `status.json` says. From
-    the drop of its idea row on, one in discussing or adopting has ended, also
-    while its material is still there."""
     recorded = settled_state(status)
     if recorded in ("adopted", "ended"):
         return recorded
@@ -258,7 +192,6 @@ def current(root: Path, name: str, status: dict) -> str:
     return recorded
 
 
-# ---------------------------------------------------------------- telling
 
 
 def hand_over(request: dict) -> str:
@@ -268,9 +201,6 @@ def hand_over(request: dict) -> str:
 
 
 def origin(root: Path, status: dict) -> dict:
-    """The session that started the investigation: recorded by `start`, or for
-    an investigation started before that, the one the Supervisor's registry
-    names as having started the agent."""
     if status.get("session"):
         return dict(session=status["session"], runtime=status.get("runtime"))
     attempt = (status.get("herdr") or {}).get("attempt_id")
@@ -292,7 +222,6 @@ def origin(root: Path, status: dict) -> dict:
 
 
 def notice(root: Path, status: dict, text: str) -> None:
-    """Tell the session that started the investigation."""
     who = origin(root, status)
     if not who:
         print(f"investigation: no session started this one, so this is not told: {text}", file=sys.stderr)
@@ -305,32 +234,22 @@ def watch_request(root: Path, name: str) -> dict:
 
 
 def hand_over_watch(root: Path, name: str) -> None:
-    """Ask the Supervisor for a watcher; `Refused` when the request cannot be
-    written."""
     try:
         hand_over(watch_request(root, name))
     except (OSError, ValueError) as error:
         raise I.Refused(str(error)) from error
 
 
-# ---------------------------------------------------------- kept messages
 
-# What a message that did not arrive is told as (item 3 of notice-route).
 CASES = {"gone": "did not arrive: the agent is gone",
          "unsent": "did not arrive: it could not be sent",
-         # `unsent` of an agent whose conversation was moved (docs/specs/session-carry.md item 5).
          "moved": "did not arrive: the agent's conversation was moved to a background session",
          "unstarted": "was sent, and the agent was not seen to start on it; its tab shows whether it arrived"}
-# A message of these kinds says what is to be done before the adoption, so an
-# adoption that starts ends it (docs/specs/auto-adopt.md item 3).
 BEFORE_ADOPTION = ("refused",)
-# The kinds of the messages of a review, kept before docs/specs/review-rethink.md:
-# one still waiting is not sent and holds nothing back (its item 8).
 RETIRED = ("review", "go-ahead")
 
 
 def message_file(directory: Path, text: str) -> Path:
-    """Write TEXT to the next free message file of the investigation."""
     number = 1
     while True:
         path = directory / f"message-{number}.md"
@@ -342,34 +261,25 @@ def message_file(directory: Path, text: str) -> Path:
             number += 1
 
 
-# The kept messages that are news (docs/specs/auto-adopt.md Scope): a link, the
-# landing of a linked Spec and what the idea row has gained.
 NEWS = ("link", "landing", "row")
 
 
 def add_message(directory: Path, status: dict, kind: str, text: str, **fields) -> None:
-    """Record a kept message, waiting; the caller holds the investigation's lock
-    and writes the status."""
     made = status.get("messages", [])
     status["messages"] = [*made, dict(id=len(made) + 1, kind=kind, state="waiting",
                                       file=str(message_file(directory, text)), at=I.now(), **fields)]
 
 
 def pending_messages(status: dict) -> list[dict]:
-    """The messages not ended, but for one of a review kept before
-    docs/specs/review-rethink.md, which is not sent."""
     return [each for each in status.get("messages", [])
             if each["state"] != "ended" and each.get("kind") not in RETIRED]
 
 
 def pending_news(status: dict) -> bool:
-    """Whether a kept message of news has not ended."""
     return any(each["kind"] in NEWS for each in pending_messages(status))
 
 
 def text_to_send(root: Path, name: str, status: dict, message: dict) -> str:
-    """The message's text as it is sent now: as its file holds it, and for the
-    findings of a bare check of a Spec that has changed since, that it has."""
     import investigation_bare as bare
     text = Path(message["file"]).read_text(encoding="utf-8").rstrip("\n")
     if message["kind"] == bare.KIND and "spec_sha256" in message and bare.changed(root, name, status, message):
@@ -383,12 +293,6 @@ def append_output(path: str, output: str) -> None:
 
 
 def begin_adoption(status: dict) -> None:
-    """The adoption starts: what waited of the time before it ends, for
-    the adoption goes on from the Spec as it stands. A bare check still running
-    stops, as it is recorded no more, and nothing of it is delivered
-    (docs/specs/bare-discussed.md item 5). The caller writes the status.
-    `approvals` counts the adoptions started; a message that was being sent when
-    one started is ended by it."""
     import investigation_bare as bare
     status.pop(bare.RECORD, None)
     status["approvals"] = status.get("approvals", 0) + 1
@@ -398,13 +302,9 @@ def begin_adoption(status: dict) -> None:
             each.update(state="ended", ended_by="adopting")
 
 
-# ------------------------------------------------------- what the row gained
 
 
 def row_gain(root: Path, status: dict) -> tuple[str, str, list[str]] | None:
-    """What the idea row's newest state has beyond the state the investigation's
-    agent knows: (the newest state's record, the added text, the added failure
-    ids), or None when it has neither."""
     row = status.get("idea_row")
     every = records.row_states(root)
     states = every.get(row)
@@ -421,9 +321,6 @@ def row_gain(root: Path, status: dict) -> tuple[str, str, list[str]] | None:
 
 
 def known_state(states: list, status: dict) -> dict | None:
-    """The state record of its idea row that the investigation's agent knows,
-    of the row's STATES: the one `row_state` names, or, for an investigation
-    that records none, the row's newest at its start."""
     known = dict(states).get(status.get("row_state"))
     if known is None:
         try:
@@ -436,8 +333,6 @@ def known_state(states: list, status: dict) -> dict | None:
 
 
 def gain_between(known: dict, newest: dict, latest: dict) -> tuple[str, list[str]]:
-    """(the text, the failure ids) that the row state NEWEST holds beyond the
-    row state KNOWN; `latest` is each row's newest state, as records read it."""
     import todo_v3
 
     def read(record):
@@ -457,7 +352,6 @@ def gain_between(known: dict, newest: dict, latest: dict) -> tuple[str, list[str
 
 
 def row_message(root: Path, name: str, row: str, text: str, failures: list[str]) -> str:
-    """The `[row] ` message: what the idea row has gained."""
     import todo_v3
     try:
         on_main = {each["id"]: each for each in todo_v3.main_failures(root)} if failures else {}
@@ -474,10 +368,6 @@ def row_message(root: Path, name: str, row: str, text: str, failures: list[str])
 
 
 def add_row_message(root: Path, name: str, directory: Path, status: dict) -> bool:
-    """Keep a message of what the idea row has gained, and record in the same
-    status the state of the row it was made from; the caller holds the
-    investigation's lock and writes the status. False when the agent is not
-    behind."""
     gain = row_gain(root, status)
     if gain is None:
         return False
@@ -488,7 +378,6 @@ def add_row_message(root: Path, name: str, directory: Path, status: dict) -> boo
 
 
 def keep_row(root: Path, name: str, directory: Path, status: dict) -> bool:
-    """`add_row_message`, written. The caller holds the investigation's lock."""
     if not add_row_message(root, name, directory, status):
         return False
     I.write_json(directory / "status.json", status)
@@ -497,12 +386,6 @@ def keep_row(root: Path, name: str, directory: Path, status: dict) -> bool:
 
 def record_news(root: Path, name: str, directory: Path, status: dict,
                 found: list | None) -> bool:
-    """Record the news that is untold (what the idea row has gained, and the
-    landing of each linked Spec the investigation holds no message of) as kept
-    messages; the caller holds the investigation's lock and writes the status.
-    `found` is the one reading of the links the caller judged from, None while
-    they cannot be read, when no landing is untold. True when anything was
-    recorded."""
     import investigation_links
     added = add_row_message(root, name, directory, status)
     for other in investigation_links.untold_in(found or [], status):
@@ -513,10 +396,6 @@ def record_news(root: Path, name: str, directory: Path, status: dict,
 
 
 def add_landing(root: Path, name: str, directory: Path, status: dict, landed, lane: str | None, merge: str) -> None:
-    """Record the message of the landing of the linked Spec LANDED (a name, or a
-    Foreign for one of another repository); it gives no allowance and starts
-    nothing (docs/specs/review-rethink.md item 3). The caller holds the
-    investigation's lock and writes the status."""
     import investigation_links as L
     fields = {"repository": landed.root} if isinstance(landed, L.Foreign) else {}
     add_message(directory, status, "landing", L.landing_message(root, name, landed, merge),
@@ -524,7 +403,6 @@ def add_landing(root: Path, name: str, directory: Path, status: dict, landed, la
 
 
 def read_links(root: Path, name: str) -> tuple[list | None, str | None]:
-    """(one reading of the links, None) or (None, why the links cannot be read)."""
     import investigation_links
     try:
         return investigation_links.reading(root, name), None
@@ -533,8 +411,6 @@ def read_links(root: Path, name: str) -> tuple[list | None, str | None]:
 
 
 def ask_to_send(root: Path, name: str) -> str | None:
-    """Hand the request to send the investigation's messages to the Supervisor,
-    saying so when it cannot be written; returns the reason then."""
     try:
         hand_over_watch(root, name)
     except I.Refused as error:
@@ -551,10 +427,6 @@ def row_waits(status: dict) -> bool:
 
 
 def tell_row(root: Path, name: str, directory: Path, *, again: bool) -> None:
-    """After an addition to the idea row: give the agent what the row has
-    gained. With `again`, a run that added nothing, the request to send a
-    message still waiting is handed over once more. The caller holds the
-    investigation's lock."""
     status = I.read_json(directory / "status.json")
     if over(root, name, status):
         return
@@ -563,8 +435,6 @@ def tell_row(root: Path, name: str, directory: Path, *, again: bool) -> None:
 
 
 def records_stamp(root: Path) -> tuple:
-    """What changes when a row or lane record is added: each is a new file of
-    its directory and none is rewritten."""
     def changed(path):
         try:
             return path.stat().st_mtime_ns
@@ -576,9 +446,6 @@ def records_stamp(root: Path) -> tuple:
 
 @functools.lru_cache(maxsize=16)
 def row_over(root: Path, row: str, stamp: tuple, started_at: str | None = None) -> bool:
-    """Whether the row was dropped or its lane closed, read again only for a new
-    `records_stamp`: the watcher asks at each look, for as long as a message
-    waits."""
     lanes = row_lanes(root, row, started_at)
     if lanes:
         return all(lane.get("closed_at") for lane in lanes)
@@ -587,49 +454,38 @@ def row_over(root: Path, row: str, stamp: tuple, started_at: str | None = None) 
 
 @functools.lru_cache(maxsize=16)
 def row_dropped(root: Path, row: str | None, stamp: tuple) -> bool:
-    """Whether the idea row was dropped, read again only for a new `records_stamp`."""
     return bool(row) and any(each.get("id") == row and each.get("status") == "dropped"
                              for each in records.current_rows(root))
 
 
 def over(root: Path, name: str, status: dict) -> bool:
-    """Whether the investigation has ended: given up, its idea row dropped or
-    its lane closed (T6)."""
     if status.get("agent_state") == "ended" or (I.run_path(root, name) / I.investigation_lock.ENDING).exists():
         return True
     row = status.get("idea_row")
-    # The stamp is taken before the records are read, so one added meanwhile is
-    # read at the next look.
     return bool(row) and row_over(root, row, records_stamp(root), status.get("started_at"))
 
 
 def end_messages(status: dict) -> None:
-    """The investigation has ended: nobody is told of what was not sent (T6)."""
     for each in pending_messages(status):
         each.update(state="ended", ended_by="the investigation ended")
 
 
 def watched_for(status: dict) -> bool:
-    """Whether there is a message to send, or a bare check running, whose end
-    makes one."""
     import investigation_bare as bare
     return bool(pending_messages(status) or status.get(bare.RECORD))
 
 
 def needs_watch(root: Path, name: str, status: dict) -> bool:
-    """Whether a watcher has something to do for this investigation."""
     return watched_for(status) and not over(root, name, status)
 
 
 def tell_undelivered(T, root: Path, name: str, directory: Path, identity: int, case: str) -> None:
-    """Tell the main session of a message that did not arrive (item 4), then end
-    it. A notice that cannot be written leaves the message as it is."""
     with I.accepting(directory):
         status = I.read_json(directory / "status.json")
         message = next((each for each in pending_messages(status) if each["id"] == identity), None)
         if message is None:
             return
-        if over(root, name, status):  # T6, since the agent was looked at.
+        if over(root, name, status):
             end_messages(status)
             I.write_json(directory / "status.json", status)
             return
@@ -668,9 +524,7 @@ def tell_undelivered(T, root: Path, name: str, directory: Path, identity: int, c
 
 
 def send_kept(T, root: Path, name: str, directory: Path) -> None:
-    """One look for the earliest kept message that has not ended."""
     with T.sending(root, name) as lock:
-        # The lock is had, so no sending of an earlier watcher goes on.
         with I.accepting(directory):
             status = I.read_json(directory / "status.json")
             waiting = pending_messages(status)
@@ -679,14 +533,12 @@ def send_kept(T, root: Path, name: str, directory: Path) -> None:
         message, herdr = waiting[0], status.get("herdr") or {}
         identity = message["id"]
         if message["state"] == "sending":
-            # T11 whose notice is still to be written, or T12: the one that sent
-            # is gone without the sending's end.
             return tell_undelivered(T, root, name, directory, identity, message.get("outcome") or "unstarted")
         agent, _ = T.observe(herdr)
-        if agent in (T.GONE, T.UNSHOWN):  # T1
+        if agent in (T.GONE, T.UNSHOWN):
             return tell_undelivered(T, root, name, directory, identity, "gone" if agent == T.GONE else "unsent")
         if agent not in T.FREE:
-            return  # T3
+            return
         with I.accepting(directory):
             status = I.read_json(directory / "status.json")
             message = next((each for each in pending_messages(status) if each["id"] == identity), None)
@@ -696,7 +548,7 @@ def send_kept(T, root: Path, name: str, directory: Path) -> None:
             message.update(state="sending", approvals_at_send=status.get("approvals", 0))
             message.pop("outcome", None)
             I.write_json(directory / "status.json", status)
-        outcome, output = T.send(root, name, herdr, text, lock)  # T2
+        outcome, output = T.send(root, name, herdr, text, lock)
         with I.accepting(directory):
             status = I.read_json(directory / "status.json")
             message = next((each for each in pending_messages(status) if each["id"] == identity), None)
@@ -704,14 +556,14 @@ def send_kept(T, root: Path, name: str, directory: Path) -> None:
                 return
             if over(root, name, status):
                 end_messages(status)
-            elif outcome == "started":  # T8
+            elif outcome == "started":
                 message.update(state="ended", ended_by="delivered")
             elif outcome == "held":
                 if message["kind"] in BEFORE_ADOPTION and status.get("approvals", 0) != message["approvals_at_send"]:
-                    message.update(state="ended", ended_by="adopting")  # T9
+                    message.update(state="ended", ended_by="adopting")
                 else:
-                    message["state"] = "waiting"  # T10
-            else:  # T11
+                    message["state"] = "waiting"
+            else:
                 if outcome == "unsent" and T.observe(herdr)[0] == T.GONE:
                     outcome = "gone"
                 message["outcome"] = outcome
@@ -730,28 +582,16 @@ def adoption_request(root: Path, name: str, status: dict) -> dict:
                 worktree=worktree, caller=caller, **origin(root, status))
 
 
-# ------------------------------------------------------ the owner's `/inv adopt`
 
 
 def adopt(root: Path, name: str) -> dict:
-    """The owner's `/inv adopt`, which the Supervisor answered for the agent's
-    session: the one event that starts an adoption, in discussing
-    (docs/specs/review-rethink.md item 3). What held an adoption back before,
-    other than a review, holds it back: a cut-off row change that cannot be
-    completed, a Spec that breaks the form, news the agent has not been given or
-    has not acted on, links that cannot be read, a linked Spec that lands first
-    and is waited for, and an adoption request that cannot be handed over. Held
-    back, the investigation stays in discussing, `held` says why, and nothing of
-    the `/inv adopt` is kept: the adoption starts on the owner's next one."""
     name = I.component(name)
     directory = I.run_path(root, name)
     if not (directory / "status.json").exists():
-        # The material of an ended investigation is removed.
         raise I.Refused(f"no investigation {name!r} is open here, as it has ended or was never started")
     with I.accepting(directory):
         first = current(root, name, I.read_json(directory / "status.json"))
     if first == "discussing":
-        # Before the investigation's lock: the queue lock comes first.
         import todo_v3
         try:
             todo_v3.complete_note(root)
@@ -767,8 +607,6 @@ def adopt(root: Path, name: str) -> dict:
         if breaks:
             return {"state": "discussing", "held": "the Spec breaks the form:\n" + "\n".join(
                 f"- {each}" for each in breaks)}
-        # One reading of where each linked Spec stands, for what is untold and
-        # what is waited for alike.
         found, error = read_links(root, name)
         import investigation_links
         untold = row_gain(root, status) is not None or bool(investigation_links.untold_in(found or [], status))
@@ -789,9 +627,6 @@ def adopt(root: Path, name: str) -> dict:
                             + ", ".join(investigation_links.spec_text(each) for each in waited)
                             + "; the wait ends when one has landed, when the owner says it has been given up, or when "
                               f"the order of the two is taken back or turned round, which `{do(name)} links` shows"}
-        # Handed over first, so that a process killed before it leaves the
-        # investigation in discussing, and one killed after it leaves it
-        # adopting, which `current` reads from the request.
         try:
             hand_over(adoption_request(root, name, status))
         except (OSError, ValueError) as reason:
@@ -802,22 +637,14 @@ def adopt(root: Path, name: str) -> dict:
 
 
 def held_text(name: str, reason: str) -> str:
-    """What the agent is told of an `/inv adopt` held back."""
     return (f"The owner's `/inv adopt` is held back, and investigation {name} stays in discussing: {reason}.\n"
             "Nothing of this `/inv adopt` is kept. Once the cause is gone, tell the owner; the owner's `/inv adopt` "
             "in this tab starts the adoption.")
 
 
-# ------------------------------------------------- `discussing` in adopted
 
 
 def discussing(args, root: Path) -> dict:
-    """`scripts/inv NAME discussing`, the one use left of the state commands
-    (docs/specs/review-rethink.md item 5): in adopted, the kept agent marks a
-    turn that ends with a question to the owner about a lane item
-    (harness/farm/kept.py), which harness/farm/lane_agent.py counts as
-    `escalations`, so that the item waits as `asked`
-    (docs/specs/keep-investigate.md item 2, row T58)."""
     name = I.component(args.name)
     directory = I.run_path(root, name)
     if not (directory / "status.json").exists():
@@ -833,13 +660,9 @@ def discussing(args, root: Path) -> dict:
     return {"state": "adopted", "escalations": status["escalations"]}
 
 
-# ------------------------------------------------------------ the watcher
 
 
 def watch(args, root: Path) -> dict:
-    """Send the investigation's messages to its agent, and while a bare check
-    runs, keep the message of one whose process is gone or whose Spec has
-    changed. The Supervisor runs this, and runs it again after a restart."""
     sys.path.insert(0, str(I.HERDR_OPS))
     import _turn as T
     import investigation_bare as bare
@@ -874,14 +697,9 @@ def watch(args, root: Path) -> dict:
     return {"watched": name, "state": status.get("agent_state")}
 
 
-# ------------------------------------------------------------ the farm
 
 
 def refused(root: Path, name: str, reason: str) -> bool:
-    """A refused adoption: the investigation goes back to discussing, and in the
-    same write the refusal, whole, becomes a kept message, which says that the
-    owner's `/inv adopt` starts the adoption again. False when there is no
-    investigation to take it, so the origin session is told instead."""
     directory = I.run_path(root, name)
     if not (directory / "status.json").is_file():
         return False
@@ -899,12 +717,9 @@ def refused(root: Path, name: str, reason: str) -> bool:
     return True
 
 
-# ------------------------------------------------------------ follow-ups
 
 
 def follow_up_items(text: str, identity: str) -> tuple[int, int] | None:
-    """(start, end) of the top-level item of `## Follow-ups` that begins with
-    this row id, its continuation lines included."""
     import todo_v3
     headers = todo_v3.header_positions(text)
     for index, (heading, _, body) in enumerate(headers):
@@ -923,7 +738,6 @@ def follow_up_items(text: str, identity: str) -> tuple[int, int] | None:
 
 
 def write_item(text: str, identity: str, words: str, old: str | None) -> str:
-    """The Spec with the item `- ID: TEXT`, in place of the item of `old`."""
     if follow_up_items(text, identity):
         return text
     item = f"- {identity}: {words}\n"
@@ -934,14 +748,12 @@ def write_item(text: str, identity: str, words: str, old: str | None) -> str:
     for index, (heading, _, _) in enumerate(headers):
         if heading == "Follow-ups":
             end = headers[index + 1][1] if index + 1 < len(headers) else len(text)
-            # The first item of an empty section stands apart from its heading.
             gap = "\n" if text[headers[index][2]:end].strip() else "\n\n"
             return text[:end].rstrip("\n") + gap + item + ("\n" + text[end:] if end < len(text) else "")
     return text.rstrip("\n") + "\n\n## Follow-ups\n\n" + item
 
 
 def remove_item(text: str, identity: str) -> str:
-    """The Spec without the item; `## Follow-ups` stays when it is left empty."""
     span = follow_up_items(text, identity)
     if not span:
         return text
@@ -949,7 +761,6 @@ def remove_item(text: str, identity: str) -> str:
 
 
 def land_idea(root: Path, summary: str) -> dict:
-    """Record an idea row, landed on main as `todo_v3.py idea` lands one."""
     import todo_v3
     with todo_v3.record_checkout(root) as tree:
         row = todo_v3.idea(tree, summary)
@@ -1013,7 +824,6 @@ def follow_up(args, root: Path) -> dict:
 
 
 def recorded_follow_ups(root: Path, name: str | None) -> list[str]:
-    """The ids of the rows `follow-up` recorded for this investigation."""
     if not name:
         return []
     try:

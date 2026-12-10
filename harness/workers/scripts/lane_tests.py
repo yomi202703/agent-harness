@@ -1,12 +1,3 @@
-"""The lane tests a kept agent makes, and a run of them
-(docs/specs/keep-investigate.md items 3 and 4).
-
-They stand in `_dev/explore/NAME/lane-tests/` of the main checkout, outside the
-lane worktree. A run copies them to `_dev/explore/lane-tests/` of the worktree,
-which git ignores, and runs each from there on the lane's last commit, which
-the worktree is put back to before the first test and after each one. round.py
-and `investigate.py lane-tests` both run them here.
-"""
 from __future__ import annotations
 
 import hashlib
@@ -33,7 +24,6 @@ def directory(main: Path, name: str) -> Path:
 
 
 def load(main: Path, name: str) -> tuple[list[dict], str, list[str]]:
-    """(tests, reason for none, what breaks the form)."""
     path = directory(main, name) / "tests.json"
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
@@ -72,7 +62,6 @@ def load(main: Path, name: str) -> tuple[list[dict], str, list[str]]:
 
 
 def digest(main: Path, name: str) -> str:
-    """What the tests are now, to tell whether they changed."""
     root = directory(main, name)
     found = hashlib.sha256()
     for path in sorted(p for p in root.rglob("*") if p.is_file() and "__pycache__" not in p.parts):
@@ -86,8 +75,6 @@ def environment() -> dict:
 
 
 def earlier_spec(worktree: Path, name: str) -> bool:
-    """Whether the lane's Spec is an earlier Spec, one without
-    `## Verification` (docs/specs/real-env-tests.md)."""
     if str(ROOT / "scripts") not in sys.path:
         sys.path.append(str(ROOT / "scripts"))
     import todo_v3
@@ -95,17 +82,11 @@ def earlier_spec(worktree: Path, name: str) -> bool:
 
 
 def session_environment(worktree: Path) -> dict:
-    """What a lane test runs in: an agent session's environment, with the mark
-    and with the guard of the lane's worktree, or else of this checkout, as the
-    first git on PATH (docs/specs/real-env-tests.md item 5)."""
     own = Path(worktree).resolve() / GUARD
     guard = own if os.access(own / "git", os.X_OK) else ROOT / GUARD
     found = environment()
     found["AGENT_HARNESS_GIT_GUARD"] = "1"
     found["PATH"] = os.pathsep.join([str(guard), found.get("PATH", os.defpath)])
-    # An agent-harness lane, a tree with its own requirements file, runs its tests with that environment's
-    # `python3` first on the PATH; other lanes and repositories keep the PATH they had and make none
-    # (docs/specs/agent-host.md item 5).
     requirements = Path(worktree).resolve() / "harness/requirements.txt"
     if requirements.exists():
         if str(ROOT) not in sys.path:
@@ -127,29 +108,22 @@ def dirty(worktree: Path) -> str:
 
 
 def merge_head(worktree: Path) -> str:
-    """The commit being merged while a merge is in progress in the worktree,
-    that is, while its Git directory holds MERGE_HEAD; else ""."""
     done = subprocess.run(["git", "-C", str(worktree), "rev-parse", "--verify", "--quiet", "MERGE_HEAD"],
                           capture_output=True, text=True, env=environment())
     return "" if done.returncode else done.stdout.strip()
 
 
 def unmerged(worktree: Path) -> list[str]:
-    """The files still conflicted."""
     listed = git(worktree, "diff", "--name-only", "--diff-filter=U", "-z")
     return sorted(set(filter(None, listed.split("\0"))))
 
 
 def restore(worktree: Path) -> None:
-    """Put the worktree back to the lane's last commit. Ignored files and the
-    farm's records under _dev/farm/ stay."""
     git(worktree, "reset", "--quiet", "--hard", "HEAD")
-    # Twice -f: a repository a test made is removed too.
     git(worktree, "clean", "--quiet", "-ffd", "-e", "_dev/farm/")
 
 
 def place(source: Path, target: Path) -> None:
-    """Replace `target` with a copy of `source`, which may be absent."""
     if target.is_symlink() or target.is_file():
         target.unlink()
     elif target.exists():
@@ -159,8 +133,6 @@ def place(source: Path, target: Path) -> None:
 
 
 def place_references(main: Path, name: str, worktree: Path) -> None:
-    """The owner's references, at the path the Spec's list names them by
-    (item 15)."""
     place(Path(main) / "_dev/explore" / name / "references", Path(worktree) / REFERENCES)
 
 
@@ -188,7 +160,6 @@ def run_one(test: dict, worktree: Path, env: dict) -> dict:
         except subprocess.TimeoutExpired:
             code, why = None, f"it passed its time limit of {test['limit_seconds']} seconds and was stopped"
         finally:
-            # Whatever the test left running ends with it, and the test with a run that is stopped.
             end_group(process)
         output.seek(0, os.SEEK_END)
         output.seek(max(0, output.tell() - OUTPUT_CAP))
@@ -203,8 +174,6 @@ def run_one(test: dict, worktree: Path, env: dict) -> dict:
 
 
 def run(main: Path, name: str, worktree: Path) -> list[dict]:
-    """Run every listed test on the lane's last commit; the list must keep
-    the form (`load`)."""
     tests, _, problems = load(main, name)
     if problems:
         raise ValueError(", ".join(problems))

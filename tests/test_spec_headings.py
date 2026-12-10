@@ -1,5 +1,3 @@
-"""Guard of docs/specs/spec-form.md item 1: a heading the form takes is one that
-the readers of a Spec's sections find."""
 import sys
 from pathlib import Path
 

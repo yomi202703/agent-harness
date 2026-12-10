@@ -1,21 +1,3 @@
-"""The agents the host runs, as the Supervisor holds them (docs/specs/leave-herdr.md items 8 and 9).
-
-A hosted agent's session is registered here, by the Supervisor itself, when the
-vendor reports its session or thread id, bound to the vendor's process, so that
-`show`, `whoami`, `admit` and `/inv` find its commands as its own. What herdr
-tells of a session in a pane the agent's own record tells here: working while a
-turn is open, blocked while a request of the vendor's waits for the owner,
-waiting once its `result` or `turn/completed` has been read, closed when its
-record ends with its exit.
-
-A text for such a session goes to it as a user message through the host: a
-notice at once to a vendor that holds it until the running turn ends, and to
-another once the turn has ended; the hand-off is when the record shows the
-message taken. A `tell` goes at once into the running turn, a kept message when
-the agent is free, and a main session gets what `human_input_stale.py` gives
-one in herdr at its start, without a turn, and ahead of each message of the
-owner's.
-"""
 from __future__ import annotations
 
 import asyncio
@@ -31,7 +13,6 @@ from . import roles
 ROOT = Path(__file__).resolve().parents[2]
 START_NOTE = '[agent-harness] The owner started this main session from the chat page.'
 MARKER = '.agent-harness.json'
-# How long a message just written to a free agent has to show as taken.
 TAKEN_SECONDS = 60
 REGISTER_SECONDS = 30
 GONE_STATUSES = ('closed', 'ended')
@@ -42,7 +23,7 @@ class Hosted:
         self.resident = resident
         self.engine = resident.engine
         self.service = service
-        self.taking = {}          # input uuid -> future, done when the record shows the input taken
+        self.taking = {}
         self.recovered = False
         self.starting = asyncio.Lock()
         service.on_event = self.event
@@ -51,13 +32,11 @@ class Hosted:
         await self.service.recover()
         self.recovered = True
 
-    # --- what the record says -------------------------------------------------------------------
 
     def sessions_of(self, agent_id):
         return [s for s in self.engine.s['sessions'].values() if s.get('hosted') == agent_id]
 
     def session_of(self, runtime):
-        """The registered session the agent's vendor process now holds."""
         identity = runtime.state.get('session')
         if not identity:
             return None
@@ -106,8 +85,6 @@ class Hosted:
                 session.update(liveness='unknown', response='unknown')
 
     def sync(self):
-        """Every hosted session as its agent now is; one whose agent this Supervisor no longer holds after it has
-        taken its agents back has ended."""
         for runtime in list(self.service.runtimes.values()):
             self.refresh(runtime)
         if not self.recovered:
@@ -138,14 +115,12 @@ class Hosted:
         for session in self.sessions_of(runtime.agent.id):
             self.engine.hosted_taken(session['key'], identity)
 
-    # --- the notices ----------------------------------------------------------------------------
 
     def attached(self, agent_id):
         runtime = self.service.runtimes.get(agent_id)
         return runtime if runtime is not None and runtime.status == 'attached' else None
 
     async def wake(self, attempt):
-        """The route `host`: the notice's text as a message the Supervisor composes."""
         session = self.engine.s['sessions'][attempt['session']]
         runtime = self.attached(session.get('hosted'))
         if runtime is None or runtime.state.get('session') != session.get('native'):
@@ -165,18 +140,14 @@ class Hosted:
         return dict(result='submitted', accepted=True)
 
     async def send_once(self, agent_id, text):
-        """One text sent once and not kept."""
         arguments = dict(text=text, composed=True)
         runtime = self.service.get(agent_id)
         if runtime.adapter.queues_input:
             arguments['priority'] = 'later'
         return await self.service.operate(agent_id, 'send_input', **arguments)
 
-    # --- the owner's messages -------------------------------------------------------------------
 
     async def backup(self, runtime):
-        """What `human_input_stale.py` gives a main session in herdr, added to the session's context without
-        starting a turn."""
         from .supervisor import queue_home
         session = self.session_of(runtime)
         if session is None:
@@ -197,7 +168,6 @@ class Hosted:
         return found['text']
 
     async def deliver(self, runtime, text, composed, images=None, now=False):
-        """One message into the agent, into the running turn when there is one."""
         agent_id = runtime.agent.id
         arguments = dict(text=text, composed=composed)
         if images:
@@ -210,11 +180,10 @@ class Hosted:
             try:
                 return await self.service.operate(agent_id, 'steer', **arguments)
             except Refused:
-                pass    # the turn ended meanwhile: the message starts one
+                pass
         return await self.service.operate(agent_id, 'send_input', **arguments)
 
     async def message(self, agent_id, text, images=None, now=False):
-        """A message of the owner's. A main session is first given what waits for it."""
         runtime = self.service.get(agent_id)
         if runtime.status != 'attached':
             raise Refused(f'{agent_id} is {runtime.status}, not attached')
@@ -223,15 +192,12 @@ class Hosted:
         return await self.deliver(runtime, text, False, images, now)
 
     async def tell(self, agent_id, text):
-        """The main session's `tell`: sent at once, refused at once when the agent is gone."""
         runtime = self.attached(agent_id)
         if runtime is None:
             raise Refused('the agent is gone, so nothing is sent')
         return await self.deliver(runtime, text, True)
 
     async def hand(self, agent_id, text):
-        """One kept message, when the agent is free: `started`, `held` (it is not free, nothing was sent),
-        `unsent`, or `unstarted` (sent, and not seen taken)."""
         runtime = self.service.runtimes.get(agent_id)
         if runtime is None or runtime.status in GONE_STATUSES:
             return dict(outcome='unsent', reason='the agent is gone')
@@ -253,11 +219,8 @@ class Hosted:
         finally:
             self.taking.pop(identity, None)
 
-    # --- starting a role ------------------------------------------------------------------------
 
     def choice(self, role):
-        """The provider, model and effort of a workflow role: models.toml on main, and nothing the asker names.
-        An isolated Supervisor's config may name its own."""
         config = self.resident.config
         named = ((config.get('agents') or {}).get('choices') or {}).get(role)
         if named:
@@ -312,7 +275,6 @@ class Hosted:
         if investigation:
             record_investigator(repository, investigation, runtime)
         if role == 'main':
-            # Claude Code names its session only once it is sent something: a note that starts no turn.
             if not runtime.state.get('session'):
                 await self.service.operate(agent_id, 'note', text=START_NOTE)
             if await self.service.wait(lambda: self.session_of(runtime), REGISTER_SECONDS):
@@ -331,9 +293,6 @@ class Hosted:
             raise Refused(f'investigation {name} has an agent already: {runtime.agent.id}')
 
     async def continue_as(self, agent_id, session, fork=False, replace=False, prompt=None):
-        """A new agent started as `agent_id` was, that takes up the conversation `session`: the owner's
-        `/resume`, `/branch`, `/fork` and `/restart`. With `replace` the old one is closed first, and the new one
-        is the investigation's agent where the old one was."""
         async with self.starting:
             runtime = self.service.get(agent_id)
             if not session:
@@ -341,7 +300,6 @@ class Hosted:
             start = runtime.agent.start
             harness = dict(start.get('harness') or {})
             if not replace:
-                # A second agent of a role is not the role's agent: the record of the work still names the first.
                 if harness.get('name'):
                     harness['name'] = f'{harness["name"]} ({"branch" if fork else "resumed"})'
                 for key in ('investigation', 'lane', 'round'):
@@ -362,7 +320,6 @@ class Hosted:
             await self.deliver(started, prompt, False)
         return new
 
-    # --- the requests of control.sock -----------------------------------------------------------
 
     async def handle(self, message):
         op = message['op']
@@ -389,7 +346,6 @@ def component(value):
 
 
 def main_checkout(path):
-    """The main checkout of the repository `path` is in."""
     from .supervisor import main_root
     try:
         return main_root(Path(path).expanduser()).resolve()
@@ -398,8 +354,6 @@ def main_checkout(path):
 
 
 def record_investigator(repository, name, runtime):
-    """The investigation's record names the hosted agent as its agent, where one in herdr names its ledger. An
-    investigation this start begins gets the draft and the record a start in herdr makes."""
     sys.path.append(str(ROOT / 'scripts'))
     import investigate
     import investigation_tools

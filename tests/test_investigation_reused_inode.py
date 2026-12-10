@@ -15,7 +15,6 @@ from git_fixtures import configure, reached_without_mark, unmarked
 
 @pytest.fixture(autouse=True)
 def without_mark(monkeypatch):
-    # row_material.py removes the mark as it starts.
     reached_without_mark(monkeypatch)
 
 
@@ -46,8 +45,6 @@ def test_reused_inode_cannot_redirect_cleanup(tmp_path, monkeypatch, phase):
     def replace_directory():
         nonlocal replacement, reused
         shutil.rmtree(directory)
-        # Model a filesystem reassigning a freed inode. An open descriptor
-        # still referencing the original directory prevents reuse.
         reused = True
         for number in os.listdir("/dev/fd"):
             try:

@@ -12,7 +12,6 @@ from git_fixtures import configure, reached_without_mark, unmarked
 
 @pytest.fixture(autouse=True)
 def without_mark(monkeypatch):
-    # row_material.py removes the mark as it starts.
     reached_without_mark(monkeypatch)
 
 
@@ -46,9 +45,6 @@ def test_removal_retries_the_detached_group_after_its_launcher_exits(investigati
     index = directory / row_material.BARE_CODEX_SCRATCH
     index.write_text(f"{external}\n")
     pid = 34567
-    # A review run before docs/specs/review-rethink.md, whose launcher has
-    # exited, left its detached group: what status.json and the process table
-    # hold of it.
     processes = {pid: (1, "python3 scripts/investigate.py bare --name example")}
     stopped = []
     live_groups = {-pid}
@@ -58,8 +54,6 @@ def test_removal_retries_the_detached_group_after_its_launcher_exits(investigati
     def stop(targets):
         stopped.append(targets)
         processes.clear()
-        # A writer forked after the process snapshot and outlived the
-        # review launcher. Its process group still belongs to the review.
         return [target for target in targets if target in live_groups]
 
     monkeypatch.setattr(row_material, "process_table", lambda: processes.copy())

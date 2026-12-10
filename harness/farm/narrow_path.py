@@ -1,22 +1,4 @@
 #!/usr/bin/env python3
-"""The landing of a Spec's narrow-path items at its adoption
-(docs/specs/narrow-path.md item 2).
-
-`adopt.py check` calls `land` once its check of today finds nothing to refuse.
-Each item of the Spec's `## Narrow path` names a script under the
-investigation's `_dev/explore/NAME/`; the scripts run in turn on a copy of the
-selected main's files, what each changed becomes one commit on the branch
-`narrow/NAME`, the repository's common check judges the whole in a detached
-worktree, and the branch lands through `merge_branch` of
-`scripts/land_records.py`, before the adoption's worktree is made from the
-selected main that now holds the items.
-
-`land` returns when the items landed or the Spec holds none, and raises
-`Refused` with the reason otherwise; `adopt.py` exits 3 on it. A failure that
-raises anything else, or a step that is killed, is a failed step the
-Supervisor escalates; answering runs the step again, which first removes what
-the earlier run left.
-"""
 from __future__ import annotations
 
 import hashlib
@@ -31,26 +13,21 @@ ROOT = HERE.parents[1]
 for _directory in (ROOT / "scripts", ROOT / "harness/workers/scripts"):
     if str(_directory) not in sys.path:
         sys.path.insert(0, str(_directory))
-import investigate as I  # noqa: E402
-import investigation_states as S  # noqa: E402
-import land_records  # noqa: E402
-import records  # noqa: E402
-import repo_policy  # noqa: E402
-import todo_v3 as V  # noqa: E402
+import investigate as I
+import investigation_states as S
+import land_records
+import records
+import repo_policy
+import todo_v3 as V
 
-# How long one item's script, and the common check, may run.
 SCRIPT_SECONDS = 600
 CHECK_SECONDS = 3600
-# What no item's change may touch: the Specs, the contracts, and every path
-# `scripts/land_records.py` lands as a record.
 FORBIDDEN = ("contracts/", "docs/specs/", *land_records.RECORD_PREFIXES)
-# What a step's git leaves out of its environment: the mark of the git guard,
-# and what would point its git at another repository than the one it names.
 GIT_UNSET = ("AGENT_HARNESS_GIT_GUARD", "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")
 
 
 class Refused(ValueError):
-    """The adoption is refused for its narrow-path items."""
+    pass
 
 
 def branch_of(name: str) -> str:
@@ -58,9 +35,6 @@ def branch_of(name: str) -> str:
 
 
 def place(root: Path, name: str) -> Path:
-    """The step's directories, fixed by the repository and the investigation's
-    name: beside the main checkout, as an adoption's worktree is, and so outside
-    every git repository where the main checkout's parent is."""
     digest = hashlib.sha256(str(root.resolve()).encode()).hexdigest()[:12]
     return root.parent / f".narrow-{root.name}-{digest}-{name}"
 
@@ -70,8 +44,6 @@ def step_env() -> dict:
 
 
 def script_env(home: Path) -> dict:
-    """What a script runs in: PATH, LANG and the LC_ variables as the step has
-    them, and HOME naming a directory of the step's own."""
     env = {key: value for key, value in os.environ.items()
            if key in ("PATH", "LANG") or key.startswith("LC_")}
     env["HOME"] = str(home)
@@ -88,9 +60,6 @@ def git(cwd: Path, *args: str, env=None, input: str | None = None) -> str:
 
 
 def run_group(argv, *, cwd: Path, env: dict, seconds: float, log: Path, shell: bool = False):
-    """Run ARGV in a process group of its own with its output in LOG; the whole
-    group is stopped when the leader ends or its time runs out. Returns the exit
-    status, or None when the time ran out."""
     with log.open("wb") as out:
         process = subprocess.Popen(argv, cwd=cwd, env=env, shell=shell, stdin=subprocess.DEVNULL,
                                    stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
@@ -113,7 +82,6 @@ def tail(log: Path, size: int = 1500) -> str:
 
 
 def snapshot(top: Path) -> dict:
-    """Every file and symbolic link under TOP by its path: what git would see of it."""
     found = {}
     for directory, dirs, files in os.walk(top):
         for entry in [*dirs, *files]:
@@ -141,9 +109,6 @@ def place_path(source: Path, target: Path) -> None:
 
 
 def linked_part(tree: Path, path: str, changed) -> str | None:
-    """The leading part of PATH that is a symbolic link in TREE and not one of
-    the CHANGED paths an item's change replaces, PATH itself left out, or None
-    when no part of it is one."""
     parts = Path(path).parts
     for end in range(1, len(parts)):
         part = "/".join(parts[:end])
@@ -160,7 +125,6 @@ def remove_path(target: Path) -> None:
 
 
 def literal(env: dict) -> dict:
-    """ENV with pathspecs read as literal paths."""
     return {**env, "GIT_LITERAL_PATHSPECS": "1"}
 
 
@@ -172,7 +136,6 @@ def registered(root: Path, tree: Path) -> bool:
 
 
 def remove_directories(root: Path, base: Path) -> None:
-    """Remove the step's directories and the registration of its worktree."""
     tree = base / "tree"
     if registered(root, tree):
         subprocess.run(["git", "-C", str(root), "worktree", "remove", "--force", "--force", str(tree)],
@@ -191,12 +154,6 @@ def local_branch(root: Path, branch: str) -> bool:
 
 
 def standing(root: Path, config: dict, branch: str) -> tuple[bool, str]:
-    """(whether the step's branch stands, its PR's url or the empty string):
-    on the remote, or on the local service as the source of an open PR. It
-    also stands, for T3, when the service, or the local service's PR record,
-    has a merged PR from it into the main branch whose head the selected main
-    holds, which is named as an open one is (docs/specs/landing-guard.md
-    item 11): a merged step branch is deleted from the remote."""
     integrate = land_records._integrate()
     host = integrate.hosting(root, config)
     if config["service"] == "local":
@@ -230,8 +187,6 @@ def items_of(root: Path, name: str, status: dict) -> list[dict]:
 
 
 def script_of(root: Path, name: str, item: dict) -> Path:
-    """The item's script, once symbolic links are resolved: a regular file under
-    the investigation's directory."""
     directory = I.run_path(root, name).resolve()
     given = item["script"].strip()
     path = (root / given).resolve()
@@ -242,7 +197,6 @@ def script_of(root: Path, name: str, item: dict) -> Path:
 
 
 def idea_row_ended(root: Path, status: dict) -> str | None:
-    """Why the investigation's idea row has ended, or None while it is an idea row."""
     idea_row = status["idea_row"]
     rows = records.current_rows(root)
     row = next((r for r in rows if r["id"] == idea_row), {})
@@ -264,23 +218,19 @@ def pr_body(name: str, items: list[dict], command: str) -> str:
 
 
 def land(root: Path, name: str, status: dict) -> dict | None:
-    """Land the narrow-path items of investigation NAME's Spec; None when it holds none."""
     items = items_of(root, name, status)
     if not items:
-        return None  # T2
+        return None
     for key in GIT_UNSET:
         os.environ.pop(key, None)
     branch, base = branch_of(name), place(root, name)
     config = None
-    # `owned`: the step's branch is its own from here, as no branch stands;
-    # `left`: the branch has left the step.
     owned, left = [], []
     try:
         config = repo_policy.settings(root, required=True)
-        # What an earlier run left.
         remove_directories(root, base)
         stands, url = standing(root, config, branch)
-        if stands:  # T3
+        if stands:
             raise Refused(f"the branch {branch} of its narrow-path items stands"
                           + (f", with its PR {url}" if url else ""))
         owned.append(True)
@@ -295,11 +245,11 @@ def land(root: Path, name: str, status: dict) -> dict | None:
         raise
     except (Exception, SystemExit) as exc:
         detail = str(getattr(exc, "stderr", None) or exc or type(exc).__name__).strip()[-600:]
-        if left:  # T5
+        if left:
             raise Refused(f"landing the narrow-path items failed after the branch {branch} left the step"
                           + pr_named(root, config, branch) + f": {detail}") from exc
         if owned:
-            drop_branch(root, branch)  # T4
+            drop_branch(root, branch)
         raise Refused(f"landing the narrow-path items failed before its branch {branch} left the step: "
                       f"{detail}") from exc
     finally:
@@ -324,7 +274,7 @@ def drop_branch(root: Path, branch: str) -> None:
 
 
 def run_landing(root, name, status, config, items, branch, base, integrate, left) -> dict:
-    main = integrate.fetch_main(root, config)  # The selected main, read once.
+    main = integrate.fetch_main(root, config)
     scripts = [(item, script_of(root, name, item)) for item in items]
     copy, home, tree = base / "copy", base / "home", base / "tree"
     for directory in (copy, home):
@@ -354,10 +304,6 @@ def run_landing(root, name, status, config, items, branch, base, integrate, left
         after = snapshot(copy)
         changed = sorted(path for path in before.keys() | after.keys() if before.get(path) != after.get(path)
                          and ".git" not in Path(path).parts)
-        # Whether git ignores an added path is judged before anything is placed
-        # in the worktree, where a path below a link `link_untracked` made would
-        # be written through it into the main checkout; git judges such a path
-        # by the link, which it cannot look beyond.
         probe = {path: linked_part(tree, path, changed) or path for path in changed if path not in before}
         ignored_probes = set()
         if probe:
@@ -408,8 +354,6 @@ def run_landing(root, name, status, config, items, branch, base, integrate, left
     title = f"Land the narrow-path items of investigation {name}"
     pr = land_records.merge_branch(root, config, branch, head, title, pr_body(name, items, command),
                                    before_leaving=before_leaving, left=lambda: left.append(True))
-    # After the merge nothing is a refusal (docs/specs/narrow-path.md, Non-goals):
-    # what keeps local main from following is reported as a record's landing reports it.
     try:
         problems = integrate.follow_remote(records.main_checkout(root), config)
     except Exception as exc:

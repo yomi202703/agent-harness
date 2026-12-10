@@ -1,10 +1,3 @@
-"""Each agent's conversation, read from the record `agent-host` writes
-(docs/specs/leave-herdr.md item 2).
-
-The page reads the record itself, through the same adapter fold the Supervisor
-uses, so a conversation is shown while the Supervisor is down. Nothing here
-writes into an agent's directory.
-"""
 from __future__ import annotations
 
 import gzip
@@ -15,11 +8,8 @@ import threading
 from harness.agent_host import agentdir
 
 AGENT_ID = re.compile(r'a-[0-9a-f]{12}\Z')
-# What of one event is sent to the browser; the record keeps all of it.
 TEXT_LIMIT = 20000
-# The events of a conversation sent on its first load; what came before stays in the record.
 FIRST_LOAD = 1500
-# How many earlier agents of one directory, and how many of their messages, history recall reaches.
 EARLIER_AGENTS = 20
 EARLIER_PROMPTS = 500
 
@@ -52,10 +42,9 @@ class Conversation:
         self.events = []
         self.offset = 0
         self.warnings = []
-        self.denial = None     # the last action Codex's auto review refused, for `/approve`
+        self.denial = None
 
     def lines(self):
-        """The whole lines of the record after `offset`, from the record or, once the agent is closed, its gzip."""
         if self.agent.file(agentdir.RECORD).exists():
             entries, end = self.agent.read(self.offset)
             self.offset = end
@@ -91,8 +80,6 @@ class Conversation:
                     self.events.append(clipped(event))
 
     def note_extra(self, entry):
-        """What a Codex app-server sends that its terminal screen keeps for a command: the warnings (`/warnings`)
-        and the last denial of its auto review (`/approve`)."""
         line = entry.get('line', '')
         head = line[:80]
         if entry.get('s') != 'out' or not ('arning' in head or 'autoApprovalReview/completed' in head):
@@ -131,7 +118,6 @@ class Conversations:
         return agent if agent.file(agentdir.START).exists() else None
 
     def get(self, agent_id):
-        """The conversation read up to now, or None when there is no such agent."""
         with self.lock:
             held = self.held.get(agent_id)
             if held is None:
@@ -144,7 +130,6 @@ class Conversations:
             return held
 
     def page(self, agent_id, after=-1):
-        """The events from place `after` on, and what the record says the agent now is."""
         held = self.get(agent_id)
         if held is None:
             return None
@@ -164,7 +149,6 @@ class Conversations:
             title=state.get('title'))
 
     def earlier_prompts(self, agent_id):
-        """What the owner sent to the other agents that ran in this one's directory, oldest first."""
         held = self.get(agent_id)
         if held is None:
             return None
@@ -181,7 +165,6 @@ class Conversations:
         return prompts[-EARLIER_PROMPTS:]
 
     def known(self):
-        """Every agent of the directory with what its record says, for when the Supervisor does not answer."""
         rows = []
         for agent in agentdir.list_agents(self.root):
             if not agent.file(agentdir.RECORD).exists():

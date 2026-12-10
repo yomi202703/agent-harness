@@ -1,4 +1,3 @@
-"""Cleanup guarantees for completed local lane PRs."""
 import json
 
 
@@ -7,11 +6,8 @@ from test_pr_landing import commit, git, load_integrate, write
 
 
 def test_owner_abandons_a_landed_lane_whose_branch_moved_past_judged(monkeypatch, tmp_path, capsys):
-    # docs/specs/git-hooks.md item 2: a landed lane whose branch moved past
-    # the journal's judged head is kept, and the owner settles it through
-    # --abandon (here --after-merge --abandon, since main holds its close).
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
-    reached_without_mark(monkeypatch)  # integrate.py and close_lane.py remove the mark as they start.
+    reached_without_mark(monkeypatch)
     root = tmp_path / "repo"
     root.mkdir()
     git(root, "init", "-qb", "main")

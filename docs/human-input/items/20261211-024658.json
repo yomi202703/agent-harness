@@ -1,0 +1,21 @@
+{
+  "id": "ce24de9d370b3148526d",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261115-133911"
+  ],
+  "lane": "133911-1",
+  "decision": "Round 6 of lane 133911-1 stopped at stage cleanup as died: landing_input: acceptance failed: t-ah-20261115-133911: acceptance failed\n.............ss......F.................................................. [ 20%]\n........................................................................ [ 40%]\n........................................................................ [ 60%]\n........................................................................ [ 80%]\n.....................................................................    [100%]\n=================================== FAILURES ===================================\n________ test_a_closed_agents_record_is_gzipped_and_nothing_is_removed _________\n\ntmp_path = PosixPath('/private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/pytest-of-ivymee/pytest-8106/test_a_closed_agents_record_is0')\n\n    def test_a_closed_agents_record_is_gzipped_and_nothing_is_removed(tmp_path):\n        with serving(tmp_path, agents=dict(adapters=dict(third=dict(python=str(ROOT / 'tests/third_adapter.py'),\n                                                                       **{'class': 'ThirdAdapter'})))) as serve:\n            agent_id = serve.start_agent('third')\n            serve.agent(agent_id, 'send_input', text='hello')\n            agent = serve.directory_of(agent_id)\n            eventually(lambda: [o for o in outs(agent) if 'sha' in o])\n            before = {p.name for p in agent.path.iterdir()}\n            serve.call('agent_close', id=agent_id)\n            after = {p.name for p in agent.path.iterdir()}\n>           assert after == (before - {agentdir.RECORD}) | {agentdir.RECORD_GZ}\nE           AssertionError: assert {'cursor.json...rt.json', ...} == {'cursor.json...sonl.gz', ...}\nE             \nE             Extra items in the right set:\nE             'cursor.json.32719.tmp'\nE             Use -v to get more diff\n\ntests/test_agent_host_record.py:200: AssertionError\n=========================== short test summary info ============================\nSKIPPED [1] tests/test_agent_host_live.py:70: live: AGENT_HARNESS_LIVE=1 makes real model calls\nSKIPPED [1] tests/test_agent_host_live.py:121: live: AGENT_HARNESS_LIVE=1 makes real model calls\n1 failed, 354 passed, 2 skipped in 716.30s (0:11:56)\nThe lane is stopped until this item is answered; the answer starts its next round in the same round directory, and that round's workers are told this stop and the answer.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id ce24de9d370b3148526d --text W`.",
+  "evidence": {
+    "exit_code": 2,
+    "stop_state": "died",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/133911-1/round-6.json",
+    "resume": "stop",
+    "starts_round": true
+  },
+  "created_at": "2026-12-11T02:46:58.437468+09:00",
+  "origin_writer": true,
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude"
+}

@@ -1,4 +1,3 @@
-"""One queue operation on a recorded thread; no delivery judgement."""
 from pathlib import Path
 import importlib.util
 import subprocess
@@ -8,7 +7,6 @@ def client():
     path = Path(__file__).resolve().parents[2] / 'harness/workers/scripts/codex_client.py'
     spec = importlib.util.spec_from_file_location('supervisor_codex_client', path)
     module = importlib.util.module_from_spec(spec)
-    # dataclasses resolves its declaring module in sys.modules.
     import sys
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)

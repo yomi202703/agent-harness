@@ -1,70 +1,6 @@
 #!/usr/bin/env python3
-"""Remove a row's material once the row ends (docs/specs/work-placement.md).
-
-A piece of work is one TODO row. Its material is everything a record ties to
-it: each lane whose open record names the row (`row_id`) with that lane's
-worktree, branch, Claude Code project directory and temporary tree, round
-directories, the farm's per-lane state, review record and answer files,
-PR journal, lane-run index and the herdr-ops runs it lists,
-remote branch and open PR, and the Supervisor's work records for them; and the
-investigation whose `status.json` names the row as `idea_row`, with the
-branch `investigate/NAME` and worktree its adoption made, or that it had from
-its start, with that worktree's Claude Code project directory when no lane
-took them (docs/specs/branch-lanes.md item 7), its draft or untracked Spec, its bare checks' Claude Code project directories and
-temporary trees (listed in its `bare-clones.txt`), their Codex scratch
-directories (listed in `bare-codex-scratch.txt`), and its herdr-ops run.
-
-When a row's status becomes `done` or `dropped` the Supervisor's step runs
-`row_material.py remove --row ROW` for a drop, and `harness/farm/integrate.py`
-`follow_remote` removes the material of every ending record that reached local
-main since the commit it last brought local main to, by its own fast-forward or
-by any other (docs/specs/farm-rebuild.md item 8). Before anything is removed,
-every process still working for the row is stopped: the herdr workers of the
-lanes' runs and of the investigation (`cleanup.py --discard-unfinished`), each
-step of the row the Supervisor held (`--stop PID:START`, its process group, with
-SIGTERM and then SIGKILL after a grace), a `round.py` of each lane, and a bare
-check still running. A lane of the row still open is then closed with
-`close_lane.py --row-ended`.
-
-Nothing is removed while a process still uses it (one `lsof` listing taken
-after the stops): what is kept is reported with its reason and the command
-that removes it, and written to `_dev/farm/controller/leftover/<row>.json`;
-the exit is 1 and the Supervisor reports it. What is already
-gone is skipped silently, so a second run over the same row reports nothing.
-Material no record ties to a row is never touched, and rows that ended before
-this existed are never traced back: only an ending this process sees is
-handled.
-
-An investigation that works in the main checkout has no branch and no
-worktree until its adoption (docs/specs/keep-investigate.md item 14). The tab
-of a lane's kept agent is closed, and its lane tests removed, before any check
-for a process that holds the lane's material; a tab left open is reported and
-stops nothing (item 1). `stop-investigation` removes the same investigation
-material, and a contract already written for its lane, of an investigation
-given up while its idea row stays an idea; `--summary` is then added to that
-row (item 12).
-
-`closed-lanes` removes, in one run, what lanes closed earlier left and no
-removal above takes (docs/specs/lane-leftovers.md item 2): the round
-directories, controller files, answer files, herdr-ops run directories and
-lane-run index, PR journal, and Claude Code project directory and temporary
-tree of every closed lane whose row is `done` or `dropped` or that has no row.
-It removes paths only, and keeps whole a lane that still has a worktree, a
-branch or an open PR. `--dry-run --plan FILE` lists what it would remove and
-keep, writes FILE and exits 1 when it lists anything kept; without `--dry-run`
-it removes only the paths FILE names and writes what it kept to
-`_dev/farm/controller/leftover/.closed-lanes.json`. It asks herdr nothing and
-runs for the `github` and `local` services only.
-
-Usage: row_material.py remove --repo REPO --row ROW [--row ROW ...] [--stop PID:START ...]
-       row_material.py retry --repo REPO
-       row_material.py stop-investigation --repo REPO --name NAME [--summary TEXT]
-       row_material.py closed-lanes --repo REPO --dry-run --plan FILE
-       row_material.py closed-lanes --repo REPO --plan FILE
-"""
 from __future__ import annotations
 
-import argparse
 import bisect
 from contextlib import ExitStack, contextmanager
 import datetime as dt
@@ -88,10 +24,10 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.append(str(ROOT / "harness/workers/scripts"))
 sys.path.append(str(HERE))
-import investigation_lock  # noqa: E402
-from mutation_guard import atomic_write_json  # noqa: E402
-import records  # noqa: E402
-from one_line_parser import OneLineParser  # noqa: E402
+import investigation_lock
+from mutation_guard import atomic_write_json
+import records
+from one_line_parser import OneLineParser
 
 RUNTIME = Path("_dev/farm/controller")
 ROUNDS = Path("_dev/farm/rounds")
@@ -103,7 +39,7 @@ BARE_CLONES = "bare-clones.txt"
 BARE_CODEX_SCRATCH = "bare-codex-scratch.txt"
 TERMINAL = ("done", "dropped")
 STOP_GRACE_S = 10.0
-WATCHER_GRACE_S = 60.0  # A delivery it is making ends first.
+WATCHER_GRACE_S = 60.0
 
 
 def _load(name: str):
@@ -125,7 +61,6 @@ def _settings(repo: Path):
     return repo_policy.settings(repo, required=True)
 
 
-# --------------------------------------------------------------- which rows
 
 
 def row_status(main: Path, row: str) -> str | None:
@@ -134,7 +69,6 @@ def row_status(main: Path, row: str) -> str | None:
 
 
 def ended_between(repo: Path, old: str, new: str) -> list[str]:
-    """Rows whose ending state record `old..new` added and that are ended now."""
     if not old or old == new:
         return []
     listed = _git(repo, "diff", "--name-only", "-z", "--diff-filter=A", old, new, "--", records.ROWS)
@@ -155,25 +89,20 @@ def ended_between(repo: Path, old: str, new: str) -> list[str]:
     return rows
 
 
-# --------------------------------------------------------------- processes
 
 
 def investigation_provider(status):
-    """The provider an investigation's agent was started on. A `status.json`
-    stored before docs/specs/model-choice.md holds `runtime` and no `provider`;
-    its `runtime` is read as its provider."""
     return status.get("provider") or status.get("runtime")
 
 
 def leaves_review_process(name):
-    """The provider table's value for `name`; False for no or an unknown provider."""
     import providers
     entry = providers.PROVIDERS.get(name)
     return bool(entry and entry.leaves_review_process)
 
 
 class LookupFailed(RuntimeError):
-    """A `ps` or `lsof` lookup failed; it is not read as an empty answer."""
+    pass
 
 
 def process_table() -> dict[int, tuple[int, str]]:
@@ -216,8 +145,6 @@ def alive(pid: int) -> bool:
 
 
 def exited(pid: int) -> bool:
-    # A zombie still answers kill(pid, 0) until its parent reaps it. A process
-    # that no longer exists gives exit 1 with nothing on standard error.
     state = subprocess.run(["ps", "-p", str(pid), "-o", "stat="], capture_output=True, text=True)
     if state.returncode and state.stderr.strip():
         raise LookupFailed(f"ps -p {pid} failed: exit {state.returncode}: {state.stderr.strip()}")
@@ -231,7 +158,6 @@ def _precise_start(pid: int) -> str | None:
 
 
 def group_members(group: int) -> list[int]:
-    """The processes of a process group that are not zombies."""
     done = subprocess.run(["ps", "-axo", "pid=,pgid=,stat="], capture_output=True, text=True)
     if done.returncode:
         raise LookupFailed(f"ps -axo listing failed: exit {done.returncode}: {(done.stderr or done.stdout).strip()}")
@@ -245,11 +171,6 @@ def group_members(group: int) -> list[int]:
 
 
 def step_group(pid: int, start: str) -> int | None:
-    """The process group of a step's launch to stop, or None when it is ended.
-
-    The launch leads its own group. The group is signalled also when the launch
-    ended while processes of its group remain, and only while no other process
-    holds that id, so the group is not one a newer process given the same id leads."""
     holder = _precise_start(pid)
     if holder is not None and holder != start:
         return None
@@ -257,7 +178,6 @@ def step_group(pid: int, start: str) -> int | None:
 
 
 def stop_groups(groups: set[int]) -> list[int]:
-    """SIGTERM, then SIGKILL after a grace, to each group; the groups still holding a process."""
     for group in groups:
         try:
             os.killpg(group, signal.SIGTERM)
@@ -277,7 +197,6 @@ def stop_groups(groups: set[int]) -> list[int]:
 
 
 def stop(pids: set[int]) -> list[int]:
-    """SIGTERM, then SIGKILL after a grace; the pids still alive."""
     for pid in pids:
         try:
             os.kill(pid, signal.SIGTERM)
@@ -297,10 +216,6 @@ def stop(pids: set[int]) -> list[int]:
 
 
 def _lsof(argv: list[str]) -> subprocess.CompletedProcess:
-    """One `lsof -w` run (its warnings are not written); exit other than 0 or 1,
-    or exit 1 with anything on standard error, is a failed lookup. A file no
-    process holds and a process that no longer exists give exit 1 and nothing on
-    standard error."""
     done = subprocess.run(["lsof", "-w", *argv], capture_output=True, text=True, errors="replace")
     if done.returncode not in (0, 1) or (done.returncode == 1 and done.stderr.strip()):
         raise LookupFailed(f"lsof {' '.join(argv)} failed: exit {done.returncode}: {done.stderr.strip()}")
@@ -308,7 +223,6 @@ def _lsof(argv: list[str]) -> subprocess.CompletedProcess:
 
 
 def working_directories(pids) -> dict[int, str]:
-    """The working directory of each listed process lsof can see."""
     if not pids:
         return {}
     done = _lsof(["-a", "-d", "cwd", "-p", ",".join(map(str, sorted(pids))), "-Fpn"])
@@ -322,7 +236,6 @@ def working_directories(pids) -> dict[int, str]:
 
 
 def open_files() -> list[tuple[int, str]] | None:
-    """(pid, path) of every file and cwd a process holds, or None when lsof cannot say."""
     try:
         done = subprocess.run(["lsof", "-w", "-n", "-Fpn"], capture_output=True, text=True,
                               errors="replace", timeout=120)
@@ -339,14 +252,13 @@ def open_files() -> list[tuple[int, str]] | None:
     return out
 
 
-# --------------------------------------------------------------- the removal
 
 
 class Removal:
     def __init__(self, repo: Path, row: str, steps=()):
         self.main = records.main_checkout(Path(repo)).resolve()
         self.row = row
-        self.steps = list(steps)  # (pid, start) of each Supervisor step to stop first
+        self.steps = list(steps)
         self.removed: list[str] = []
         self.kept: list[dict] = []
         self.common = records.common_dir(self.main)
@@ -359,7 +271,6 @@ class Removal:
         self.retry_command = shlex.join([sys.executable, str(HERE / "row_material.py"), "retry",
                                          "--repo", str(self.main)])
 
-    # what is tied
 
     def lanes(self) -> list[dict]:
         return [lane for lane in records.lanes(self.main) if lane.get("row_id") == self.row
@@ -396,14 +307,11 @@ class Removal:
                             key=lambda p: int(p.name.rsplit("-c", 1)[1]))
         return found
 
-    # bookkeeping
 
     def keep(self, path, reason: str):
         self.kept.append(dict(path=str(path), reason=reason))
 
     def held(self, path: Path) -> int | None:
-        """A process other than this one using a file or cwd under path, or 0
-        when no listing can be read (anything unreadable keeps)."""
         if self._held is None:
             self._held = open_files()
         if self._held is None:
@@ -444,7 +352,6 @@ class Removal:
             return
         self.removed.append(label or str(path))
 
-    # stops
 
     def discard_tabs(self, ledger: Path) -> subprocess.CompletedProcess[str] | None:
         if not ledger.is_file():
@@ -459,9 +366,6 @@ class Removal:
         return done
 
     def bind_investigation(self, ledger: Path):
-        """Bind an investigation's own ledger entry to its agent's live session
-        first, so an agent resumed in another pane, or after a reboot, is closed
-        too (docs/specs/keep-investigate.md item 1)."""
         if ledger.parent.name != "herdr" or ledger.parent.parent.parent != self.main / EXPLORE:
             return
         try:
@@ -470,11 +374,9 @@ class Removal:
             import investigate
             investigate.bind_session(str(ledger), attempt)
         except (OSError, ValueError, KeyError, TypeError, RuntimeError, subprocess.SubprocessError):
-            pass  # The cleanup below reports what it could not close.
+            pass
 
     def end_kept(self, lane: str):
-        """The lane ends: its test run, its agent's tab and its states go first,
-        so no check for a holding process finds them."""
         import kept
         try:
             problem = kept.end(self.main, lane)
@@ -494,7 +396,6 @@ class Removal:
                 self.supervisor_ids.append(identity)
 
     def stop_steps(self):
-        """Stop each step of the row the Supervisor held, by its launch's id and start time."""
         groups = {g for pid, start in self.steps if (g := step_group(pid, start)) is not None} - {os.getpgrp()}
         if groups:
             for group in stop_groups(groups):
@@ -505,8 +406,6 @@ class Removal:
         for ledger in self.lane_ledgers(lane):
             self.read_worker_ids(ledger)
             self.discard_tabs(ledger)
-        # A round.py of the lane, wherever it was started.
-        # A whole path component: lane 200400-1 is no prefix of 200400-10.
         targets = set()
         named = [re.compile(re.escape(str(d)) + r"(?![^/\s])") for d in self.round_dirs(lane)]
         for pid, (_, args) in self.table.items():
@@ -518,8 +417,6 @@ class Removal:
                 self.keep(f"pid {pid}", f"working for lane {lane} and did not stop")
 
     def await_watcher(self, directory: Path):
-        """Wait for `investigate.py watch`, which ends by itself once the
-        investigation is ending and until then holds `watch.lock` open there."""
         try:
             stream = (directory / "watch.lock").open("rb")
         except FileNotFoundError:
@@ -542,8 +439,6 @@ class Removal:
             if ("investigate.py" in args and "bare" in words and "--name" in words
                     and words[words.index("--name") + 1:][:1] == [name]):
                 review_pids.add(pid)
-        # One agent-harness script serves every repository, so the name also
-        # matches another repository's review; its root comes from its directory.
         for pid, cwd in working_directories(review_pids).items():
             if records.main_checkout(Path(cwd).resolve()).resolve() != self.main:
                 review_pids.discard(pid)
@@ -555,12 +450,8 @@ class Removal:
         group = status.get("bare_group")
         leader_exited = False
         if isinstance(group, int) and group > 1:
-            # The detached launch owns a group, including children forked
-            # after the snapshot. A surviving group can outlive its leader.
             if group in review_pids and not running and group != os.getpgrp() and alive(-group):
                 targets.remove(group)
-                # Stop each group member through the group target, so a
-                # surviving member is counted only once after the stop.
                 for pid in targets.copy():
                     try:
                         if os.getpgid(pid) == group:
@@ -569,8 +460,6 @@ class Removal:
                         targets.remove(pid)
                 targets.add(-group)
             elif alive(-group) and (group not in table or exited(group)):
-                # Without its leader, keep its material while the group still
-                # exists. Signal only a group whose leader we can identify.
                 leader_exited = True
                 running.add(-group)
         if targets:
@@ -578,18 +467,13 @@ class Removal:
         for pid in sorted(running):
             label = f"process group {-pid}" if pid < 0 else f"pid {pid}"
             self.keep(label, f"bare check of {name} did not stop")
-        # The check runs on the `bare` choice, not the agent's: investigate.py
-        # records its provider when it starts. A status stored before that holds
-        # `runtime`, which both ran on.
         bare_provider = status.get("bare_provider") or investigation_provider(status)
         orphaned_codex = (leaves_review_process(bare_provider) and isinstance(group, int)
                           and -group in running and (leader_exited or exited(group)))
         if orphaned_codex:
-            # Keep the group's scratch and apply holder checks to other material.
             running.remove(-group)
         return bool(running), orphaned_codex
 
-    # lanes
 
     def close_open(self, entry: dict):
         lane = entry["lane"]
@@ -600,7 +484,6 @@ class Removal:
                 self.keep(worktree, f"lane {lane} left open: its worktree is open by a running process"
                           + (f" (pid {pid})" if pid else " (cannot list open files)"))
                 return False
-        # What the close itself takes away, so the report names it too.
         close_lane = _load("close_lane")
         branch = f"lane/{lane}"
         real = Path(os.path.realpath(worktree))
@@ -697,15 +580,12 @@ class Removal:
             return
         listed = _git(self.main, "ls-remote", "--exit-code", config["remote"], f"refs/heads/{branch}")
         if listed.returncode == 2 or (not listed.returncode and not listed.stdout.strip()):
-            return  # gone from the remote
+            return
         if listed.returncode:
             self.keep(f"{config['remote']} {branch}", f"remote not readable: {listed.stderr.strip()[:300]}")
             return
         lease = []
         if landed:
-            # Main never holds the lane's own commits: the remote branch goes
-            # when it stands at the journal's `pr_head`, or main holds that
-            # `pr_head` by ancestry (docs/specs/git-hooks.md item 2).
             tip = listed.stdout.split()[0]
             target = f"refs/heads/{config['main_branch']}"
             integrate = _load("integrate")
@@ -719,8 +599,6 @@ class Removal:
                 self.keep(f"{config['remote']} {branch}", "tip is not the landed PR head")
                 return
             lease = [f"--force-with-lease=refs/heads/{branch}:{tip}"]
-        # The configured service's open PRs from the lane's branch, closed
-        # without merging (declined on Bitbucket).
         try:
             host = _load("integrate").hosting(self.main, config)
             numbers = [pr["number"] for pr in host.open_prs(branch)]
@@ -734,8 +612,6 @@ class Removal:
                 self.keep(f"PR #{number}", f"not closed: {str(exc).strip()[:300]}")
                 return
             self.removed.append(f"PR #{number} closed without merging")
-        # The remote's `pushurl` is cleared for this one command
-        # (docs/specs/git-hooks.md item 4).
         pushed = _git(self.main, "-c", f"remote.{config['remote']}.pushurl=", "push", "--quiet",
                       *lease, config["remote"], "--delete", branch)
         if pushed.returncode:
@@ -743,7 +619,6 @@ class Removal:
         else:
             self.removed.append(f"remote branch {config['remote']}/{branch}")
 
-    # investigations
 
     @contextmanager
     def lock_investigation(self, directory: Path, *, expected=None):
@@ -765,7 +640,6 @@ class Removal:
         status_path = directory / "status.json"
         try:
             status = json.loads(status_path.read_text(encoding="utf-8"))
-            # With a draft, a Spec of that name in the checkout is not its own.
             spec = None if status.get("draft") else status.get("spec")
         except (OSError, ValueError, AttributeError):
             status, spec = {}, None
@@ -786,8 +660,6 @@ class Removal:
         if has_scratch_index:
             paths = list(dict.fromkeys(filter(None, scratch.read_text(encoding="utf-8").splitlines())))
             if orphaned_codex and paths:
-                # Reviews register one scratch directory at a time. Only
-                # the last registration can belong to the surviving group.
                 review_scratch = Path(paths.pop())
                 if review_scratch.exists():
                     self.keep(review_scratch, "detached Codex bare check is still running")
@@ -806,10 +678,6 @@ class Removal:
                 self.remove_path(config / "projects" / close_lane.claude_project_name(clone))
                 self.remove_path(close_lane.claude_temp_dir(clone))
         clones_kept = len(self.kept) > kept_before
-        # Keep the scratch index while tab closure is pending so a retry can
-        # follow the same cleanup path even after the scratch itself is gone.
-        # A retry can release the scratch and still find local files open.
-        # Keep pruning their unused siblings until the whole directory is free.
         partial_cleanup = (scratch_kept or tab_pending
                            or (has_scratch_index and self.held(directory) is not None))
         if partial_cleanup:
@@ -819,10 +687,6 @@ class Removal:
             if tab_pending:
                 retained.add(ledger)
             self.remove_path(directory, retain=retained)
-        # An investigation never adopted keeps its own branch and worktree
-        # (docs/specs/branch-lanes.md item 7); an adopted one's became its
-        # lane's, which the lane's open record names, removed with the lane's
-        # material (item 4).
         if isinstance(status, dict) and isinstance(status.get("worktree"), str):
             worktree = Path(os.path.expanduser(status["worktree"]))
             adopted = any(os.path.realpath(os.path.expanduser(entry.get("worktree") or ""))
@@ -838,7 +702,6 @@ class Removal:
             self.remove_path(directory)
 
     def investigation_worktree(self, worktree: Path, branch, *, tab_pending: bool) -> bool:
-        """Clean up the worktree and branch, pausing investigation cleanup if the holder check fails."""
         pending_reason = "investigation tab closure pending"
         if tab_pending and worktree.is_dir():
             self.keep(worktree, pending_reason)
@@ -867,7 +730,6 @@ class Removal:
                 self.removed.append(f"branch {branch}")
         return True
 
-    # the whole row
 
     def run(self, shared_lanes=()):
         self.stop_steps()
@@ -880,7 +742,6 @@ class Removal:
 
     def remove_material(self, pins: ExitStack, shared_lanes=()):
         lanes = self.lanes()
-        # The shared after-merge close owns the material it keeps for a retry.
         active = [entry for entry in lanes if entry["lane"] not in shared_lanes]
         config = _settings(self.main) if active else {}
         if any(entry.get("closed_at") for entry in active):
@@ -890,9 +751,6 @@ class Removal:
                 active = [entry for entry in active if not entry.get("closed_at") or not any(
                     pr["state"] == "merged" for pr in host.prs(f"lane/{entry['lane']}"))]
             else:
-                # A lane whose PR cannot be read is not yielded, and its
-                # removal stays pending (docs/specs/git-hooks.md item 2): it
-                # is kept for a retry, not removed as an unlanded lane.
                 held = set()
                 for lane in [entry["lane"] for entry in active if entry.get("closed_at")]:
                     unread = []
@@ -908,14 +766,10 @@ class Removal:
             with self.lock_investigation(directory) as identity:
                 if identity is None:
                     continue
-                # Read under the lock because another cleanup can remove the
-                # status file once we release it to stop the bare check.
                 status = json.loads((directory / "status.json").read_text(encoding="utf-8"))
                 if status.get("idea_row") != self.row:
                     continue
                 (directory / investigation_lock.ENDING).touch()
-                # Keep the inode allocated between locks, even if another
-                # cleanup unlinks the directory and its name is reused.
                 pinned = os.dup(identity)
                 pins.callback(os.close, pinned)
                 ending[directory] = (pinned, status)
@@ -927,8 +781,6 @@ class Removal:
                 if identity is None:
                     continue
                 tab_cleanup = self.discard_tabs(directory / "herdr" / "ledger.json")
-                # A review may have started after the initial process snapshot.
-                # Capture it while the name still identifies this investigation.
                 table = process_table()
             bare_running, orphaned_codex = self.stop_investigation(directory, status, table)
             if not bare_running:
@@ -953,7 +805,7 @@ class Removal:
             sys.path.insert(0, str(ROOT))
             from harness.supervisor.supervisor import submit
             submit(dict(op="drop_work", ids=list(dict.fromkeys(self.supervisor_ids))))
-        except Exception as exc:  # The registry is a view; the material is gone either way.
+        except Exception as exc:
             print(f"row-material: {self.row}: Supervisor work records not dropped: {exc}", file=sys.stderr)
 
     def settle(self, *, completed_lane=None):
@@ -962,7 +814,6 @@ class Removal:
             previous = json.loads(leftover.read_text(encoding="utf-8"))["kept"]
         except FileNotFoundError:
             previous = []
-        # A row can have both retryable landed lanes and other held material.
         kept = [item for item in previous if item.get("completed_lane") != completed_lane]
         kept.extend({**item, "completed_lane": completed_lane} if completed_lane else item
                     for item in self.kept)
@@ -981,8 +832,6 @@ class Removal:
 
 
 class GivenUp(Removal):
-    """The removal of an investigation given up, its idea row kept: its
-    material and no lane of the row."""
 
     def __init__(self, repo: Path, name: str, row: str):
         super().__init__(repo, row)
@@ -1003,7 +852,6 @@ class GivenUp(Removal):
         self.contracts()
 
     def contracts(self):
-        """A contract already written for the lane that did not open."""
         opened = {lane.get("lane") for lane in records.lanes(self.main)}
         for path in sorted(records.target(self.main, "contracts").glob("*.toml")):
             try:
@@ -1017,12 +865,8 @@ class GivenUp(Removal):
 
 
 def stop_investigation(repo: Path, name: str, summary: str | None, row: str | None = None) -> int:
-    """Remove the investigation `state stopped` gave up, report it on standard
-    output, and add what is to be kept to its idea row."""
     main = records.main_checkout(repo).resolve()
     status_path = main / EXPLORE / name / "status.json"
-    # A run again after the removal finds no status.json: its row is the given
-    # one, and what is left is the summary.
     if status_path.exists() or not row:
         try:
             status = json.loads(status_path.read_text(encoding="utf-8"))
@@ -1039,7 +883,6 @@ def stop_investigation(repo: Path, name: str, summary: str | None, row: str | No
     if summary:
         import todo_v3 as V
         try:
-            # The investigation is removed and no longer counts among the row's.
             _, landed = V.add_to_idea(main, row, summary, gone={name})
             if landed is None:
                 print(f"row-material: {row}: the idea row already holds the text")
@@ -1047,16 +890,13 @@ def stop_investigation(repo: Path, name: str, summary: str | None, row: str | No
                 print(f"row-material: {row}: added to the idea row: {json.dumps(landed, ensure_ascii=False)}")
                 if not landed.get("landed") and V.configured(main):
                     print(f"row-material: {row}: {V.carry_hint(main)}")
-        except Exception as exc:  # The words are the owner's: report them rather than lose them.
+        except Exception as exc:
             print(f"row-material: {row}: not added to the idea row ({exc}); the text was:\n{summary}")
             code = 1
     return code
 
 
 def remove_rows(repo: Path, rows, *, shared_lanes=(), steps=()) -> list:
-    """Remove the material of each ended row and report it. A row whose removal
-    raises is reported and returned with its reason kept, so it counts among the
-    rows not removed."""
     from types import SimpleNamespace
     done = []
     for row in dict.fromkeys(rows):
@@ -1065,8 +905,6 @@ def remove_rows(repo: Path, rows, *, shared_lanes=(), steps=()) -> list:
         except Exception as exc:
             print(f"row-material: {row}: removal stopped: {exc}", file=sys.stderr)
             kept = [dict(path=row, reason=f"removal stopped: {exc}")]
-            # Kept in the row's leftover record, as material kept is, so it is
-            # taken up from there (docs/specs/landing-guard.md item 5).
             try:
                 stopped = Removal.__new__(Removal)
                 stopped.main = records.main_checkout(Path(repo)).resolve()
@@ -1085,11 +923,6 @@ def remove_rows(repo: Path, rows, *, shared_lanes=(), steps=()) -> list:
 
 
 def remove_completed_lanes(repo: Path, lanes, close, *, hosted: bool, unrecorded=None) -> list[str]:
-    """Stop landed lanes, then run the shared close and remove their runtime.
-
-    The close failures of a lane with no close entry have no leftover record:
-    they are also appended to `unrecorded` when it is given
-    (docs/specs/landing-guard.md item 5)."""
     if not lanes:
         return []
     entries = {entry["lane"]: entry for entry in records.lanes(repo) if entry.get("closed_at")}
@@ -1134,7 +967,6 @@ def remove_completed_lane(repo: Path, entry, close, *, hosted: bool) -> Removal:
 
 
 def retry(repo: Path) -> list[Removal]:
-    """Try landed lane cleanup and retry row cleanup for rows still ended."""
     main = records.main_checkout(Path(repo))
     rows = []
     completed = set()
@@ -1159,7 +991,6 @@ def retry(repo: Path) -> list[Removal]:
     return done + remove_rows(main, rows, shared_lanes=completed)
 
 
-# --------------------------------------------------------------- closed lanes
 
 CLOSED_LANES_RECORD = LEFTOVER / ".closed-lanes.json"
 CLOSED_AT_FORM = "%Y-%m-%dT%H:%M:%SZ"
@@ -1167,11 +998,10 @@ CLOSED_LANES_SERVICES = ("github", "local")
 
 
 class ClosedLanesError(Exception):
-    """A run that stops on an error: exit 1, no FILE and no record written."""
+    pass
 
 
 def norm_path(path) -> str:
-    """`~` expanded, absolute, the parent resolved and the name kept."""
     absolute = os.path.abspath(os.path.expanduser(str(path)))
     return os.path.join(os.path.realpath(os.path.dirname(absolute)), os.path.basename(absolute))
 
@@ -1185,7 +1015,6 @@ def _load_file(name: str, path: Path):
 
 
 def ps_pairs() -> dict[int, tuple[int, str]]:
-    """One `ps -axo pid=,ppid=` listing as `ancestors` reads a table; a failed listing stops the run."""
     done = subprocess.run(["ps", "-axo", "pid=,ppid="], capture_output=True, text=True)
     if done.returncode:
         raise ClosedLanesError(f"ps -axo listing failed: {(done.stderr or done.stdout).strip()}")
@@ -1198,10 +1027,6 @@ def ps_pairs() -> dict[int, tuple[int, str]]:
 
 
 def lsof_listing() -> tuple[list[tuple[int, str]] | None, str]:
-    """(pid, path) of every open file and cwd from one `lsof -n -Fpn +w` run, or (None, why).
-
-    Any exit other than 0 or any standard-error output leaves the listing
-    unusable: every path is then kept."""
     try:
         done = subprocess.run(["lsof", "-n", "-Fpn", "+w"], capture_output=True, text=True, errors="replace")
     except OSError as exc:
@@ -1218,7 +1043,6 @@ def lsof_listing() -> tuple[list[tuple[int, str]] | None, str]:
 
 
 class HeldPaths:
-    """Which paths a process other than this run and its ancestors holds, from one listing."""
 
     def __init__(self, listing, own, why: str = ""):
         self.why = why
@@ -1230,7 +1054,6 @@ class HeldPaths:
         self.names = sorted(self.pids)
 
     def holder(self, path) -> str | None:
-        """A reason the path is held, or None."""
         if not self.usable:
             return self.why
         real = os.path.realpath(path)
@@ -1255,7 +1078,7 @@ class Lane:
         self.whole: list[str] = []
         self.closed_ts: float | None = None
         self.entries: list = []
-        self.rundirs: list[tuple[str, object]] = []  # (path, "gone" | Entry | round Entry | reason)
+        self.rundirs: list[tuple[str, object]] = []
 
 
 class Entry:
@@ -1264,7 +1087,7 @@ class Entry:
         self.kind = kind
         self.lanes: list[str] = []
         self.keep: str | None = None
-        self.worktree: str | None = None  # a project directory's worktree, resolved
+        self.worktree: str | None = None
 
 
 class ClosedLanes:
@@ -1277,7 +1100,6 @@ class ClosedLanes:
         self.file_remove: set[str] | None = None
 
     def prepare(self):
-        """Resolve the repository as `Removal` does: its main checkout and Git common directory."""
         self.main = records.main_checkout(Path(self.repo)).resolve()
         self.common = records.common_dir(self.main)
         if self.common is None:
@@ -1286,7 +1108,6 @@ class ClosedLanes:
                                    "--repo", str(self.main), "--dry-run", "--plan", str(self.plan)])
         self.close_lane = _load("close_lane")
 
-    # --- the run
 
     def run(self) -> int:
         try:
@@ -1333,7 +1154,6 @@ class ClosedLanes:
             raise form
         return paths
 
-    # --- what is selected
 
     def select(self):
         try:
@@ -1442,7 +1262,6 @@ class ClosedLanes:
                 except Exception as exc:
                     lane.whole.append(f"open PRs cannot be read: {exc}")
 
-    # --- the paths
 
     def add(self, path, kind: str, lane: Lane, worktree=None):
         path = norm_path(path)
@@ -1529,7 +1348,6 @@ class ClosedLanes:
                     entry.keep = "a run directory outside every round directory and the herdr-ops runs root"
                     lane.rundirs.append((run, entry))
 
-    # --- what is kept
 
     def judge(self):
         for entry in self.entries.values():
@@ -1611,7 +1429,6 @@ class ClosedLanes:
                 return f"run directory {run} is kept: {what.keep}"
         return None
 
-    # --- the listing
 
     def owner(self, entry: Entry) -> str | None:
         handled = [name for name in sorted(entry.lanes) if name in self.handled_names]
@@ -1635,7 +1452,6 @@ class ClosedLanes:
         return out
 
     def other_records(self, handled) -> list[str]:
-        """Each other leftover record that names a handled lane, or cannot be read."""
         found = []
         directory = self.main / LEFTOVER
         if not directory.is_dir():
@@ -1675,7 +1491,6 @@ class ClosedLanes:
                                          for p in lane_paths)
 
     def sizes(self, paths) -> tuple[int, int]:
-        """The bytes the paths take as du counts them, and the files not measured."""
         total, unmeasured, seen = 0, 0, set()
 
         def count(path):
@@ -1725,7 +1540,6 @@ class ClosedLanes:
             raise ClosedLanesError(f"plan {self.plan} cannot be written: {exc}") from exc
         return 1 if (keeping or self.whole_lanes or others) else 0
 
-    # --- the removal
 
     def remove(self, handled) -> int:
         reported = self.reported(handled)
@@ -1783,25 +1597,23 @@ class ClosedLanes:
 
 
 def main(argv=None) -> int:
-    parser = OneLineParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = OneLineParser()
     sub = parser.add_subparsers(dest="command", required=True)
-    remove = sub.add_parser("remove", help="remove the material of ended rows")
+    remove = sub.add_parser("remove")
     remove.add_argument("--repo", default=".")
     remove.add_argument("--row", action="append", required=True)
-    remove.add_argument("--stop", action="append", default=[], metavar="PID:START",
-                        help="a Supervisor step's launch to stop first: its process id and start time")
-    again = sub.add_parser("retry", help="retry the material kept by earlier removals")
+    remove.add_argument("--stop", action="append", default=[], metavar="PID:START")
+    again = sub.add_parser("retry")
     again.add_argument("--repo", default=".")
-    given_up = sub.add_parser("stop-investigation", help="remove an investigation given up, keeping its idea row")
+    given_up = sub.add_parser("stop-investigation")
     given_up.add_argument("--repo", default=".")
     given_up.add_argument("--name", required=True)
-    given_up.add_argument("--row", help="its idea row, for a run after its status.json is gone")
-    given_up.add_argument("--summary", help="what is to be kept of what the investigation learned")
-    closed = sub.add_parser("closed-lanes", help="remove what lanes closed earlier left")
+    given_up.add_argument("--row")
+    given_up.add_argument("--summary")
+    closed = sub.add_parser("closed-lanes")
     closed.add_argument("--repo", default=".")
-    closed.add_argument("--dry-run", action="store_true",
-                        help="list what would be removed and kept, and write the plan FILE")
-    closed.add_argument("--plan", required=True, help="the plan FILE --dry-run writes and a real run reads")
+    closed.add_argument("--dry-run", action="store_true")
+    closed.add_argument("--plan", required=True)
     args = parser.parse_args(argv)
     repo = Path(args.repo).resolve()
     if args.command == "closed-lanes":
@@ -1825,6 +1637,5 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
-    # Its git goes beyond what the git guard lists (docs/specs/main-guard.md item 4).
     os.environ.pop("AGENT_HARNESS_GIT_GUARD", None)
     raise SystemExit(main())

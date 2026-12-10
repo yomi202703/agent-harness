@@ -1,33 +1,4 @@
 #!/usr/bin/env python3
-"""PostToolUse Edit|Write guard ── surface skill-shape violations at the write.
-
-Runs the structural gate (`scripts/skill_shape/`) on the skill the written file
-belongs to and reports what is anchored on that file. Catching it here means
-the violation never survives to be explored. This hook is where the gate acts;
-no later pass re-derives the structural facts.
-
-stdlib only, and it never blocks. Exit 2 is what puts the message in front of
-the model on PostToolUse; the write has already happened, so nothing is undone.
-Codex gets the same words another way (codex_patch.py).
-
-Every structural rule this surfaces decides on a fact rather than a reading, so
-there is no false-positive rate to measure before it counts. Promotion to a
-PreToolUse block, which refuses the write outright, is still a separate step and
-takes a decisions entry.
-
-The second half is the house-form detector table, run over the lines THIS write
-introduced. Fifteen recorded recurrences of the same scar say the rule "run the
-detectors on a doc you just authored" does not survive being written down: the
-author and the checker are nominally the same session, and the check is skipped
-precisely when the writing felt finished. The write is the only moment that is
-reliably present, so the check happens here. Only the lines being written are
-scanned, which is also the line the scar itself draws ── a pre-existing em-dash
-on a neighbouring line is not this write's to fix.
-
-Detector hits are candidates, never violations: the table cannot tell a use from
-a mention, so a doc that quotes a violation as an example matches. Markdown only.
-A date in a script's docstring is the documented right place for it.
-"""
 import json
 import pathlib
 import sys
@@ -36,15 +7,12 @@ REPO = pathlib.Path(__file__).resolve().parents[2]
 GATE_DIR = REPO / "scripts" / "skill_shape"
 sys.path.insert(0, str(GATE_DIR))
 sys.path.append(str(pathlib.Path(__file__).resolve().parent))
-import codex_patch  # noqa: E402
+import codex_patch
 
-# A whole-tree rule is not anchored on one file, so it is reported when the
-# write lands inside the directory the rule names.
 TREE_RULES = frozenset({"S5", "S6"})
 
 
 def containing_skill(path: pathlib.Path) -> pathlib.Path | None:
-    """The skill directory owning this path, or None when it owns no skill."""
     for parent in [path] + list(path.parents):
         if (parent / "SKILL.md").is_file():
             return parent
@@ -94,8 +62,6 @@ def judge(tool_input: dict) -> int:
     try:
         from shape_gate import check_skill
     except Exception as exc:
-        # A guard that cannot load must not pretend the file is clean, and must
-        # not break the session either. Say so and pass.
         print(f"shape_gate could not be loaded, so the structural check did not "
               f"run: {exc}", file=sys.stderr)
         return 2

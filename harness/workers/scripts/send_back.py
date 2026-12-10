@@ -1,15 +1,4 @@
 #!/usr/bin/env python3
-"""Send back to the round what a lane worker has for it: its report, a question
-that needs a decision, or that it cannot go on (docs/specs/lane-review-text.md
-item 2).
-
-`report` publishes REPORT.tmp as REPORT with its identity receipt, as
-publish_report.py does; for the round's fixing reviewer it first refuses, with
-the reason, a report the round cannot read (review_summary.py). `question` and
-`blocked` append a `needs-decision:` or `blocked:` line with its key to
-REPORT.status, which the round reads. Nothing is written when a call is
-refused (exit 2).
-"""
 from __future__ import annotations
 
 import argparse
@@ -20,11 +9,11 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import _reports as P  # noqa: E402
-import _run_state as R  # noqa: E402
-import review_summary as V  # noqa: E402
+import _reports as P
+import _run_state as R
+import review_summary as V
 sys.path.append(str(Path(__file__).resolve().parents[3] / "scripts"))
-from one_line_parser import OneLineParser  # noqa: E402
+from one_line_parser import OneLineParser
 
 KEY = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*")
 STATUS_LABELS = {"question": "needs-decision", "blocked": "blocked"}
@@ -35,14 +24,11 @@ class Refused(Exception):
 
 
 def round_files(report: str) -> tuple[Path, Path]:
-    """The round's ledger and its registry of earlier items, beside the
-    directory spawn.py allocates for the report."""
     directory = Path(report).absolute().parent.parent
     return directory / "ledger.json", directory / "prior-findings.json"
 
 
 def role_of(report: str, attempt_id: str) -> str | None:
-    """The role the round's ledger gives the attempt; None when it names none."""
     ledger, _ = round_files(report)
     try:
         created = json.loads(ledger.read_text(encoding="utf-8")).get("created", [])
@@ -55,7 +41,6 @@ def role_of(report: str, attempt_id: str) -> str | None:
 
 
 def guide(report: str | None, attempt_id: str | None) -> str:
-    """What --help says, with the worker's own paths when --report is given."""
     report = str(Path(report).absolute()) if report else "REPORT"
     scratch = os.path.join(os.path.dirname(report), "scratch") if report != "REPORT" else "the scratch directory beside REPORT"
     role = role_of(report, attempt_id) if report != "REPORT" and attempt_id else None
@@ -89,7 +74,6 @@ def guide(report: str | None, attempt_id: str | None) -> str:
 
 
 def owned(report: str, attempt_id: str) -> None:
-    """Refuse a report channel that is not this attempt's."""
     try:
         request = R.read_json(report + ".identity.json")
         if not isinstance(request, dict) or request.get("attempt_id") != attempt_id or P.identity(request) != request:
@@ -135,8 +119,6 @@ def append_status(report: str, attempt_id: str, action: str, key: str, text: str
     line = f"{STATUS_LABELS[action]}: [key={key}] {text}\n".encode("utf-8")
     fd = os.open(status, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
     try:
-        # The round reads only whole lines: one left without its newline
-        # would take this one into it.
         size = os.fstat(fd).st_size
         if size:
             with open(status, "rb") as fh:
@@ -151,16 +133,16 @@ def append_status(report: str, attempt_id: str, action: str, key: str, text: str
 
 
 def parser(report: str | None, attempt_id: str | None) -> argparse.ArgumentParser:
-    main = OneLineParser(prog="send_back.py", description=__doc__, epilog=guide(report, attempt_id),
+    main = OneLineParser(prog="send_back.py", epilog=guide(report, attempt_id),
                                    formatter_class=argparse.RawDescriptionHelpFormatter)
-    main.add_argument("--report", required=True, help="the report path your brief names")
-    main.add_argument("--attempt-id", required=True, help="the attempt id your brief names")
+    main.add_argument("--report", required=True)
+    main.add_argument("--attempt-id", required=True)
     actions = main.add_subparsers(dest="action", required=True, metavar="{report,question,blocked}")
-    actions.add_parser("report", help="publish REPORT.tmp as REPORT")
-    for name, about in (("question", "ask a question that needs a decision"), ("blocked", "say you cannot go on")):
-        action = actions.add_parser(name, help=about)
-        action.add_argument("--key", required=True, help="a distinct key for each distinct question")
-        action.add_argument("text", nargs="+", help="one line")
+    actions.add_parser("report")
+    for name in ("question", "blocked"):
+        action = actions.add_parser(name)
+        action.add_argument("--key", required=True)
+        action.add_argument("text", nargs="+")
     return main
 
 

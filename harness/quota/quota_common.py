@@ -1,12 +1,3 @@
-"""Shared reads for the quota surface.
-
-statusline.py (the Claude Code statusLine) reads quota from two places on disk.
-The reading lives here; the formatting stays with the caller.
-
-Both sides of the Claude cache file, the writer and the reader, live in this
-module. Renaming a field cannot desync them, because there is only one place
-to rename it.
-"""
 import glob
 import json
 import os
@@ -18,21 +9,12 @@ CLAUDE_RL_CACHE = os.environ.get("CLAUDE_RL_CACHE") or os.path.join(
     os.path.expanduser("~"), ".claude", "rate-limits-cache.json"
 )
 
-# Codex does not pin the weekly quota to a fixed slot, so a window is claimed as
-# weekly by its width. Six days clears the retired 5h window without demanding
-# that seven be exact.
 CODEX_WEEK_MIN_MINUTES = 6 * 24 * 60
 
-# Rollouts grow without bound; the newest rate_limits sits at the tail.
 CODEX_TAIL_BYTES = 65536
 
 
 def remaining_pct(window, pct_field):
-    """Headroom left in `window`, or None when the field is absent.
-
-    The stored field is *used* percentage and every caller renders the
-    remainder, so the inversion happens once, here.
-    """
     used = window.get(pct_field)
     if used is None:
         return None
@@ -40,12 +22,6 @@ def remaining_pct(window, pct_field):
 
 
 def write_claude_cache(model, rate_limits):
-    """Persist Claude's rate_limits so readers outside a live render can see them.
-
-    Best-effort: every failure is swallowed, because the statusLine must render
-    whether or not this succeeds. Written via temp + replace so a concurrent
-    reader never catches a half-written file.
-    """
     if not rate_limits:
         return
     try:
@@ -60,12 +36,6 @@ def write_claude_cache(model, rate_limits):
 
 
 class CodexUnavailable(Exception):
-    """No Codex rate_limits could be read. `reason` is one of the tags below.
-
-    Raised rather than returned so each caller can word the failure for its own
-    surface: the statusLine drops the segment, the command prints a row saying
-    which of the three things went wrong.
-    """
 
     NO_SESSION = "no-session"
     UNREADABLE = "unreadable"
@@ -77,13 +47,6 @@ class CodexUnavailable(Exception):
 
 
 def read_codex_rate_limits():
-    """Return (rate_limits, mtime) from the newest Codex rollout.
-
-    Codex writes payload.rate_limits on every token_count event, so the last
-    such line in the newest rollout is the freshest snapshot on disk. The
-    snapshot is only as fresh as the last Codex prompt, which is why the mtime
-    comes back with it.
-    """
     home = os.path.expanduser("~")
     files = glob.glob(
         os.path.join(home, ".codex", "sessions", "**", "rollout-*.jsonl"),
@@ -114,7 +77,6 @@ def read_codex_rate_limits():
 
 
 def codex_week_window(rate_limits):
-    """The weekly window, selected by width rather than by slot."""
     windows = [rate_limits.get("primary") or {}, rate_limits.get("secondary") or {}]
     for window in windows:
         if int(window.get("window_minutes") or 0) >= CODEX_WEEK_MIN_MINUTES:

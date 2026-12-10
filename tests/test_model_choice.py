@@ -1,5 +1,3 @@
-"""Guards of the model choices (docs/specs/model-choice.md): a pass's notices, a command at its limit,
-the event loop during a pass, a refused start, a round stored without a choice."""
 import asyncio
 import json
 import os
@@ -132,7 +130,7 @@ def test_start_refuses_a_choice_not_offered_before_it_makes_anything(tmp_path, m
     def call(script, argv, cwd):
         raise investigate.Refused("spawn.py refused: not offered")
     monkeypatch.setattr(investigate, "herdr_call", call)
-    reached_without_mark(monkeypatch)  # investigate.py removes the mark as it starts.
+    reached_without_mark(monkeypatch)
     understanding = tmp_path / "u.md"
     understanding.write_text("x")
     with pytest.raises(investigate.Refused, match="not offered"):
@@ -161,7 +159,7 @@ def test_a_question_of_a_round_stored_without_a_choice_resumes_no_worker(tmp_pat
 
     def unused(*args, **kwargs):
         raise AssertionError("not called here")
-    reached_without_mark(monkeypatch)  # The Farm runs in the Supervisor, whose environment lacks it.
+    reached_without_mark(monkeypatch)
     work = farm.Farm(tmp_path / "registry", None, notify=unused, enroll=unused, submit=unused, fault=unused,
                      precise_start=unused, row_origin=unused)
     work.store = store.Store(work.directory, serve=True)

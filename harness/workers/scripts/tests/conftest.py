@@ -1,10 +1,3 @@
-"""Answer spawn's pin probes with the pinned 0.9.0 values in the guards.
-
-Only `herdr status --json` and the socket `ping` that pin_check.py makes are
-answered here, and only for spawn: spawn gets its own copy of pin_check.py,
-so its real gate runs, while a guard that imports pin_check sees the herdr it
-installs on _common. Every other herdr call reaches that too.
-"""
 import importlib.util
 import sys
 from pathlib import Path
@@ -25,7 +18,6 @@ PONG = {"result": {"version": "0.9.0", "protocol": 22, "capabilities": {"endpoin
 
 
 class PinnedHerdr:
-    """_common as pin_check sees it, with the two pin probes answered."""
 
     def __getattr__(self, name):
         return getattr(_common, name)
@@ -42,7 +34,6 @@ class PinnedHerdr:
 
 
 def spawn_pin_check():
-    """A private pin_check module for spawn whose herdr answers the pin probes."""
     spec = importlib.util.spec_from_file_location("spawn_pin_check", SCRIPTS / "pin_check.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -65,9 +56,4 @@ def pinned_herdr_probes(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def private_supervisor(monkeypatch, tmp_path_factory):
-    """Every worker tool a test starts talks to a Supervisor state directory
-    of its own, never the launchd job's, however the suite is run: a worker
-    record with a pane no session has never reaches the live registry
-    (docs/specs/supervisor-stall.md item 11). A short path: the socket
-    address is relative to it, but the inbox lives under it."""
     monkeypatch.setenv("AGENT_SUPERVISOR_STATE_DIR", str(tmp_path_factory.mktemp("sv")))

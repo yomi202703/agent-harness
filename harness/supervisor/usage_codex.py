@@ -1,4 +1,3 @@
-"""Own a short-lived app-server solely to read account/rateLimits/read."""
 import importlib.util
 import json
 from pathlib import Path

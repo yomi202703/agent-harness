@@ -1,15 +1,3 @@
-"""What the chat page lists, as the Supervisor holds it (docs/specs/leave-herdr.md item 5).
-
-By repository: each investigation with its investigate agent, each open lane
-with the writer and reviewer of each round and its round, stage and reason for
-stopping, and the main sessions; beside them the notices for the owner. An
-agent the host keeps has an `id`, and the page shows its conversation; one that
-runs in herdr is listed with its state and has none.
-
-An agent's `state` is one of `working`, `waiting` (free for input), `asking`
-(a request waits for the owner), `limit` (stopped at a usage limit), `ended`
-and `unknown`.
-"""
 from __future__ import annotations
 
 import json
@@ -41,7 +29,6 @@ def agent_state(runtime):
 
 
 def session_state(session):
-    """The state of a session in a herdr pane, from the registry."""
     if not session:
         return 'unknown'
     if session.get('liveness') == 'closed':
@@ -100,7 +87,6 @@ def investigations(engine, root, hosted):
 
 
 def round_record(root, lane):
-    """The newest round record of a lane, a continued round directory's among them."""
     found = []
     rounds = Path(root) / '_dev/farm/rounds'
     for directory in [rounds / lane, *sorted(rounds.glob(f'{lane}-c*'))]:
@@ -113,7 +99,6 @@ def round_record(root, lane):
 
 
 def stop_reason(engine, root, lane, record):
-    """Why the lane is stopped: the pending item the Supervisor holds for it, else what its round recorded."""
     items = [n for n in engine.s['notices'].values()
              if n.get('repository') == root and n['record'].get('lane') == lane and not n.get('resolved')
              and n['record'].get('type') == 'ESCALATION' and n['record'].get('status', 'pending') == 'pending']
@@ -160,8 +145,6 @@ def lanes(engine, root, hosted):
 
 
 def notices(resident, hosted):
-    """The notices for the owner: the Supervisor's pending items whose recipient is the owner, and what the
-    agent hosts raised with the owner. Each names the agent it points to when one can be told."""
     engine = resident.engine
 
     def pointed(repository, lane=None, session=None):

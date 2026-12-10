@@ -1,9 +1,3 @@
-"""scripts/open_pr.py opens the session PR on the configured service.
-
-Ground: failure f-ah-20261116-145326. On a repository whose
-`.agent-harness.json` names Bitbucket, `open_pr.py open` pushed the branch and
-then asked GitHub's API for its PRs, so no PR was opened.
-"""
 import json
 import subprocess
 import sys
@@ -14,7 +8,7 @@ import pytest
 from git_fixtures import reached_without_mark, unmarked
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-import open_pr as O  # noqa: E402
+import open_pr as O
 
 BRANCH = 'records/demo'
 CONFIG = dict(service='bitbucket', repository='workspace/demo', remote='bitbucket',
@@ -39,8 +33,6 @@ def bitbucket_pr(number, title, body):
 
 @pytest.fixture
 def session(tmp_path, monkeypatch):
-    """A checkout on BRANCH with its body file, a bare remote named as the
-    config names it, and a fake Bitbucket API holding `open` PRs."""
     repo, bare = tmp_path / 'repo', tmp_path / 'remote.git'
     git(tmp_path, 'init', '-q', '--bare', str(bare))
     git(tmp_path, 'init', '-q', '-b', 'main', str(repo))
@@ -52,7 +44,7 @@ def session(tmp_path, monkeypatch):
     git(repo, 'commit', '-q', '-m', 'Fixture')
     git(repo, 'switch', '-q', '-c', BRANCH)
     git(repo, 'remote', 'add', 'bitbucket', str(bare))
-    reached_without_mark(monkeypatch)  # open_pr.py removes the mark as it starts.
+    reached_without_mark(monkeypatch)
     O.draft(repo).write_text('## What\n\nDemo.\n\n## Check\n\n## Left out\n\n')
 
     integrate = O._integrate()

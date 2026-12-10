@@ -1,17 +1,4 @@
 #!/usr/bin/env python3
-"""xlsxをSQLiteに一括変換（Claude Code用 取り込みスクリプト）。
-
-SQLite 経路は巨大・均一な db ライクシート専用（複雑シートは HTML 経路）。
-ヘッダーは先頭の非空行、データはその下〜末尾（末尾空行トリム）とする。
-結合セルの anchor 値はヘッダー・データ行いずれも forward-fill する。
-
-使用例:
-  python3 xlsx_materialize.py foo.xlsx
-  python3 xlsx_materialize.py foo.xlsx --out data/foo.db
-  python3 xlsx_materialize.py foo.xlsx --tables "003申込書,005取扱者報告書"
-  python3 xlsx_materialize.py foo.xlsx --skip-merged
-"""
-import argparse
 import sqlite3
 import sys
 from pathlib import Path
@@ -19,17 +6,12 @@ from pathlib import Path
 import openpyxl
 
 sys.path.insert(0, str(Path(__file__).parent))
-import xlsx_primitives as _prim  # noqa: E402
-from xlsx_drawings import extract as _extract_drawings  # noqa: E402
-from one_line_parser import OneLineParser  # noqa: E402
+import xlsx_primitives as _prim
+from xlsx_drawings import extract as _extract_drawings
+from one_line_parser import OneLineParser
 
 
 def _simple_header_and_data(ws):
-    """Header = first non-empty row; data = rows beneath it (trailing blanks
-    trimmed). The SQLite path only receives large, uniform db-like sheets —
-    complex/merged sheets take the HTML path — so a row-1-style header is correct
-    here and no heuristic header scoring is needed.
-    """
     first = last = None
     for r, row in enumerate(ws.iter_rows(values_only=True), start=1):
         if any(v is not None and (not isinstance(v, str) or v.strip()) for v in row):
@@ -42,11 +24,6 @@ def _simple_header_and_data(ws):
 
 
 def _write_drawings_table(cur, sheet_slug: str, shapes: list) -> int:
-    """Create <sheet_slug>_drawings table and insert every shape/pic/cxn row.
-
-    Returns number of rows inserted. Each shape row preserves the anchor
-    cellref so downstream can JOIN drawings to the tabular data when needed.
-    """
     table = _prim.sqlite_column_name(sheet_slug, "sheet") + "_drawings"
     cur.execute(f'DROP TABLE IF EXISTS "{table}"')
     cur.execute(
@@ -75,22 +52,17 @@ def _write_drawings_table(cur, sheet_slug: str, shapes: list) -> int:
 
 
 def main():
-    p = OneLineParser(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
-    )
+    p = OneLineParser()
     p.add_argument("file")
-    p.add_argument("--out", help="output SQLite path (default: <file>.sqlite)")
+    p.add_argument("--out")
     p.add_argument(
-        "--tables", help="comma-separated sheet names to include (default: all)"
+        "--tables"
     )
     p.add_argument(
-        "--skip-merged", action="store_true", help="skip sheets with merged cells"
+        "--skip-merged", action="store_true"
     )
     p.add_argument(
         "--header-rows",
-        help="comma-separated header row indices (e.g. '22' or '9,10') when the "
-        "real header is NOT the first non-empty row (spec block above the table). "
-        "Supply this from your own read of the top rows; default: first non-empty row.",
     )
     args = p.parse_args()
     if not Path(args.file).is_file():
@@ -104,7 +76,6 @@ def main():
     conn = sqlite3.connect(out_path)
     cur = conn.cursor()
 
-    # Drawings: extract once, stage media alongside the SQLite output.
     drawings_dir = Path(out_path).parent / (Path(out_path).stem + "_drawings")
     try:
         drawings_all = _extract_drawings(Path(args.file).resolve(), extract_dir=drawings_dir)
@@ -128,7 +99,6 @@ def main():
             )
 
         sheet_draw = drawings_by_sheet.get(sn) or {}
-        # Capture floating shape/pic annotations regardless — queryable alongside data.
         shapes = sheet_draw.get("shapes") or []
         sheet_slug = _prim.sanitize_slug(sn)
         if shapes:

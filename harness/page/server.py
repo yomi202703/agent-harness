@@ -1,13 +1,4 @@
 #!/usr/bin/env python3
-"""The chat page's process (docs/specs/leave-herdr.md items 2 and 6).
-
-    server.py --port N --key-file PATH --agents DIR --state-dir DIR
-
-The Supervisor starts it (harness/supervisor/page_process.py). It listens on
-127.0.0.1 alone, reads conversations from the agents' records and sends what the
-owner does through the Supervisor's socket. harness/page/README.md says who may
-ask it what.
-"""
 from __future__ import annotations
 
 import contextlib
@@ -29,11 +20,11 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'scripts'))
 
-from harness.agent_host import agentdir                      # noqa: E402
-from harness.page import functions                           # noqa: E402
-from harness.page.conversations import Conversations         # noqa: E402
-from harness.supervisor.supervisor import Refused, rpc       # noqa: E402
-from one_line_parser import OneLineParser                    # noqa: E402
+from harness.agent_host import agentdir
+from harness.page import functions
+from harness.page.conversations import Conversations
+from harness.supervisor.supervisor import Refused, rpc
+from one_line_parser import OneLineParser
 
 STATIC = Path(__file__).resolve().with_name('static')
 FILES = {'/': ('index.html', 'text/html; charset=utf-8'), '/app.js': ('app.js', 'text/javascript; charset=utf-8'),
@@ -45,7 +36,6 @@ CODE_SECONDS = 600
 CODES_KEPT = 100
 BODY_LIMIT = 40 * 1024 * 1024
 HEADERS = {
-    # Nothing but the page's own files runs or loads, no other page may frame it, and no string becomes markup.
     'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
                                "img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; "
                                "require-trusted-types-for 'script'",
@@ -63,7 +53,6 @@ def digest(value):
 
 
 class Session:
-    """The agent a function of functions.py acts on."""
 
     def __init__(self, page, conversation):
         self.page = page
@@ -118,11 +107,9 @@ class Session:
                      if e['kind'] == 'turn_ended' and e.get('turn_id')), None)
 
     def continue_as(self, session, fork, replace, prompt=None):
-        """A new agent like this one that takes up the conversation `session`."""
         return self.ask('agent_continue', session=session, fork=fork, replace=replace, prompt=prompt)['id']
 
     def earlier_sessions(self):
-        """Claude Code's saved conversations of this directory, listed as the SDK lists them."""
         try:
             from claude_agent_sdk import list_sessions
         except ImportError:
@@ -143,12 +130,11 @@ class Page:
         self.state_dir = Path(state_dir)
         self.conversations = Conversations(Path(agents))
         self.key = secrets.token_urlsafe(32)
-        self.codes = {}       # digest of a one-use code -> when it stops being good
-        self.sessions = {}    # digest of a browser's cookie -> the token its script holds
+        self.codes = {}
+        self.sessions = {}
         self.lock = threading.Lock()
         self.last_view = None
 
-    # --- who may ask ------------------------------------------------------------------------
 
     def new_code(self):
         code = secrets.token_urlsafe(24)
@@ -161,7 +147,6 @@ class Page:
         return code
 
     def redeem(self, code):
-        """A browser's cookie and token for a code, once."""
         with self.lock:
             until = self.codes.pop(digest(code), None)
             if until is None or until < time.monotonic():
@@ -171,19 +156,15 @@ class Page:
         return cookie, token
 
     def admitted(self, cookie, token):
-        """Both: a cookie goes to every port of the address, and the token is one origin's alone."""
         with self.lock:
             held = self.sessions.get(digest(cookie)) if cookie else None
         return bool(held and token and hmac.compare_digest(held, token))
 
-    # --- the Supervisor ---------------------------------------------------------------------
 
     def ask(self, message, timeout=200):
         return rpc(message, self.state_dir, timeout=timeout)
 
     def view(self):
-        """(whether the Supervisor answered, what it lists). While it does not, what it last listed, or the
-        agents the records name."""
         try:
             found = self.ask(dict(op='page_view'), timeout=5)
         except (OSError, ValueError):
@@ -202,7 +183,6 @@ class Page:
                                      others=[a for a in mine if a['role'] != 'main']))
         return dict(repositories=repositories, notices=[], agents=agents)
 
-    # --- the notices' read marks ------------------------------------------------------------
 
     def read_marks(self):
         return agentdir.read_json(self.directory / 'read.json', [])
@@ -212,10 +192,8 @@ class Page:
             marks = [m for m in self.read_marks() if m not in ids] + [i for i in ids if isinstance(i, str)]
             agentdir.write_json(self.directory / 'read.json', marks[-1000:])
 
-    # --- what is asked ----------------------------------------------------------------------
 
     def native(self):
-        """For a program of the owner's holding the key: a code that opens the page, and the agents."""
         _, view = self.view()
         code = self.new_code()
         return dict(code=code, url=f'{self.origin}/#code={code}',
@@ -254,7 +232,6 @@ class Page:
             session = self.session(body.get('id'))
             text, images = str(body.get('text') or ''), body.get('images') or None
             if not images and text.startswith(('/', '!')) and len(text) > 1:
-                # `page` marks a function a button or a choice asked for; a typed line is held back from nothing.
                 done = (functions.operate if body.get('page') else functions.typed)(session, text)
                 if done is not None:
                     return done
@@ -265,7 +242,6 @@ class Page:
                                               'content') if k in body}
             session = self.session(body.get('id'))
             session.operate('answer', **arguments)
-            # The vendor's "allow" carries no words, so a comment beside it follows as the owner's own message.
             if body.get('allow') and body.get('message'):
                 session.message(str(body['message']))
             return {}
@@ -292,7 +268,6 @@ class Page:
         raise LookupError('no such path')
 
     def complete(self, session, query):
-        """The files an `@` mention can name, as the vendor completes them."""
         if session.vendor == 'claude':
             return [s.get('path') for s in session.control('file_suggestions', query=query).get('suggestions') or []]
         found = session.call('fuzzyFileSearch', query=query, roots=[session.cwd()])
@@ -300,7 +275,6 @@ class Page:
 
 
 def listed_agents(view):
-    """Every agent the view lists, one in herdr among them, with its repository."""
     for repository in view.get('repositories', []):
         rows = list(repository.get('mains', []))
         rows += [i['agent'] for i in repository.get('investigations', [])]
@@ -338,7 +312,6 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(status, dict(error=reason))
 
     def own_host(self):
-        """A request for another name or address, as a page of a name made to point here sends, is refused."""
         return self.client_address[0] == '127.0.0.1' and self.headers.get_all('Host') == [self.page.host]
 
     def cookie_value(self):
@@ -364,7 +337,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(409, dict(error=str(error)))
         except OSError as error:
             self.reply(503, dict(error=f'Supervisor に届きません。送信は戻るまで待ちます（{error}）', waiting=True))
-        except Exception as error:  # told to the owner rather than a dropped connection
+        except Exception as error:
             print(f'page: {type(error).__name__}: {error}', file=sys.stderr, flush=True)
             self.reply(500, dict(error=f'{type(error).__name__}: {error}'))
 
@@ -376,7 +349,6 @@ class Handler(BaseHTTPRequestHandler):
             name, content_type = FILES[parts.path]
             return self.reply(200, (STATIC / name).read_bytes(), content_type)
         if parts.path == '/api/native':
-            # No browser's request: one carries Origin or Sec-Fetch-Site, and a program of the owner's neither.
             given = self.headers.get(KEY_HEADER) or ''
             if (self.headers.get('Origin') is not None or self.headers.get('Sec-Fetch-Site') is not None
                     or not hmac.compare_digest(given.encode(), self.page.key.encode())):
@@ -432,7 +404,7 @@ def write_private(path, text):
 
 
 def main():
-    parser = OneLineParser(description=__doc__.splitlines()[0])
+    parser = OneLineParser()
     parser.add_argument('--port', type=int, required=True)
     parser.add_argument('--key-file', required=True)
     parser.add_argument('--agents', required=True)
@@ -441,9 +413,8 @@ def main():
     page = Page(options.port, options.key_file, options.agents, options.state_dir)
     page.directory.mkdir(parents=True, exist_ok=True)
     os.chmod(page.directory, 0o700)
-    # Held while this process runs, which is how the Supervisor tells that a page runs.
     lock = os.open(page.directory / 'page.lock', os.O_RDWR | os.O_CREAT, 0o600)
-    for attempt in range(20):    # the Supervisor's own look at the lock holds it for a moment
+    for attempt in range(20):
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             break
@@ -453,10 +424,8 @@ def main():
                 return 1
             time.sleep(0.05)
     handler = type('PageHandler', (Handler,), dict(page=page))
-    # The loopback address alone.
     server = ThreadingHTTPServer(('127.0.0.1', options.port), handler)
     server.daemon_threads = True
-    # Written once the port is this process's, so a start that fails leaves the key another page serves with.
     write_private(page.key_file, page.key + '\n')
     write_private(page.directory / 'page.json',
                   json.dumps(dict(pid=os.getpid(), port=options.port, started_at=time.time())))

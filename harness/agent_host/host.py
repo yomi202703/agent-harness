@@ -1,28 +1,4 @@
 #!/usr/bin/env python3
-"""The host: one process per agent that owns one vendor process
-(docs/specs/agent-host.md item 2).
-
-    host.py --dir AGENT_DIRECTORY [--grace SECONDS] -- VENDOR_ARGV...
-
-The Supervisor starts it as the leader of a session of its own, with the
-working directory and environment the vendor is to have, so ending or
-restarting the Supervisor leaves it running. The host
-
-- starts the vendor with that argv, working directory and environment;
-- reads the vendor's standard output and error at all times and appends each
-  line to `record.jsonl`;
-- takes lines from `in.fifo`, appends each to the record and writes it to the
-  vendor's standard input unchanged; it holds a write end of the FIFO itself,
-  so it never reads an end of input while no Supervisor writes;
-- on the vendor's exit appends its status and exits;
-- on SIGTERM closes the vendor's standard input, waits a bounded time and then
-  ends it;
-- on SIGUSR1 relays each whole line the FIFO holds, drops the bytes after its
-  last newline and records how many it dropped.
-
-It judges nothing and knows no vendor. It imports nothing outside the standard
-library.
-"""
 from __future__ import annotations
 
 import argparse
@@ -38,14 +14,11 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
-from one_line_parser import OneLineParser  # noqa: E402
+from one_line_parser import OneLineParser
 
 RECORD = 'record.jsonl'
 FIFO = 'in.fifo'
 PID_FILE = 'host.pid'
-# While the vendor has not read this much of what is waiting for it, the host
-# reads no more from the FIFO, so a vendor that reads nothing fills the FIFO and
-# holds back only its own agent's lines.
 PENDING_LIMIT = 4 << 20
 CHUNK = 1 << 16
 DEFAULT_GRACE = 30.0
@@ -69,12 +42,12 @@ class Host:
         self.process = None
         self.fifo_fd = None
         self.stdin_fd = None
-        self.pending = bytearray()      # lines taken from the FIFO, not yet written to the vendor
-        self.partial = bytearray()      # bytes after the last newline read from the FIFO
+        self.pending = bytearray()
+        self.partial = bytearray()
         self.buffers = {'out': bytearray(), 'err': bytearray()}
         self.open_streams = set()
         self.closing = False
-        self.close_at = None            # when the grace ends
+        self.close_at = None
         self.kill_at = None
         self.relay_requested = False
         self.exited_at = None
@@ -83,7 +56,6 @@ class Host:
         set_nonblocking(self.wake_write)
         self.fifo_reading = False
 
-    # --- the record -----------------------------------------------------------------------------
 
     def append(self, stream, **fields):
         line = json.dumps(dict(t=time.time(), s=stream, **fields), ensure_ascii=False) + '\n'
@@ -93,7 +65,6 @@ class Host:
             written = os.write(self.record_fd, view)
             view = view[written:]
 
-    # --- signals --------------------------------------------------------------------------------
 
     def signalled(self, number, frame):
         if number == signal.SIGTERM and not self.closing:
@@ -106,10 +77,8 @@ class Host:
         except OSError:
             pass
 
-    # --- lines in -------------------------------------------------------------------------------
 
     def take_lines(self, data):
-        """Whole lines of `data` after the bytes held over; the rest is held over."""
         self.partial += data
         end = self.partial.rfind(b'\n')
         if end < 0:
@@ -137,7 +106,6 @@ class Host:
             self.take_lines(data)
 
     def relay(self):
-        """The answer to SIGUSR1: the lines the FIFO holds go on, the cut part of a line does not."""
         self.read_fifo(everything=True)
         dropped = len(self.partial)
         self.partial = bytearray()
@@ -152,7 +120,6 @@ class Host:
         except BlockingIOError:
             return
         except OSError:
-            # The vendor closed its input or ended: what waits for it has no reader.
             self.pending.clear()
             self.close_stdin()
             return
@@ -171,7 +138,6 @@ class Host:
             pass
         self.stdin_fd = None
 
-    # --- lines out ------------------------------------------------------------------------------
 
     def read_stream(self, name, fd):
         try:
@@ -197,7 +163,6 @@ class Host:
         self.selector.unregister(fd)
         self.open_streams.discard(name)
 
-    # --- registration ---------------------------------------------------------------------------
 
     def update_registration(self):
         wants_fifo = self.fifo_fd is not None and not self.closing and len(self.pending) < PENDING_LIMIT
@@ -217,14 +182,12 @@ class Host:
             elif not self.pending and key is not None:
                 self.selector.unregister(self.stdin_fd)
 
-    # --- the run --------------------------------------------------------------------------------
 
     def run(self):
         for number in (signal.SIGTERM, signal.SIGUSR1):
             signal.signal(number, self.signalled)
         signal.signal(signal.SIGINT, signal.SIG_IGN)
         signal.signal(signal.SIGPIPE, signal.SIG_IGN)
-        # Read and write end in one open: no reader's end of input while no Supervisor writes.
         self.fifo_fd = os.open(self.directory / FIFO, os.O_RDWR | os.O_NONBLOCK)
         try:
             self.process = subprocess.Popen(self.argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -262,8 +225,6 @@ class Host:
             self.step_closing()
             self.update_registration()
             if self.process.poll() is not None:
-                # What the vendor wrote before it ended is read to its end, but a
-                # child that kept the pipes open does not hold the host.
                 if self.exited_at is None:
                     self.exited_at = time.monotonic()
                 if not self.open_streams or time.monotonic() - self.exited_at > DRAIN_WAIT:
@@ -279,7 +240,6 @@ class Host:
         return 1.0
 
     def step_closing(self):
-        """SIGTERM is the word to close: close the vendor's input, wait, then end it."""
         if not self.closing or self.process.poll() is not None:
             return
         now = time.monotonic()
@@ -294,7 +254,7 @@ class Host:
 
 
 def main(argv=None):
-    parser = OneLineParser(description=__doc__.splitlines()[0])
+    parser = OneLineParser()
     parser.add_argument('--dir', required=True, type=Path)
     parser.add_argument('--grace', type=float, default=DEFAULT_GRACE)
     parser.add_argument('vendor', nargs=argparse.REMAINDER)
@@ -304,8 +264,6 @@ def main(argv=None):
         print('host: no vendor argv', file=sys.stderr)
         return 2
     pid_file = os.open(args.dir / PID_FILE, os.O_RDWR | os.O_CREAT, 0o600)
-    # A Supervisor's look at whether a host runs holds a shared lock for a moment; only a lock still held after
-    # LOCK_WAIT is another host's.
     until = time.monotonic() + LOCK_WAIT
     while True:
         try:

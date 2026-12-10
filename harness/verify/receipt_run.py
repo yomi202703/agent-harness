@@ -1,20 +1,4 @@
 #!/usr/bin/env python3
-"""Run acceptance, reusing only a successful, unchanged local receipt.
-
-The fingerprint covers checkout bytes (including tests and dependency locks),
-installed Python runtimes/packages, ignored local files (settings, data links,
-dependency directories) except farm records and nested checkouts, executables,
-argv, the cwd within the checkout, environment (less the pane, session and
-terminal identifiers of whoever started the run) and git state including the
-checked-out branch name. Paths inside the checkout are recorded relative to it,
-so another worktree on the same commit and branch state (a detached checkout,
-as open's base check makes) can reuse a receipt; two branch worktrees cannot.
-External services/state must be declared live (--live, also inside a Spec's
-command, a contract entry's `live = true`, the real-app e2e markers, or the
-route check that reads machine-wide git hooks) and are never reused.
---force and live runs export HARNESS_VERIFY_FORCE=<checkout> so nested runners in the same
-checkout also execute. Receipt values never contain env secrets.
-"""
 from __future__ import annotations
 
 import datetime as dt
@@ -34,32 +18,17 @@ import tomllib
 
 
 FORCE_ENV = "HARNESS_VERIFY_FORCE"
-# Set to the checkout while a non-live v3 dispatcher runs: todo_v3.py then
-# routes the Spec's acceptance through this runner so that it may be reused.
 NESTED_ENV = "HARNESS_VERIFY_NESTED"
 VOLATILE_ENV = {"_", "SHLVL", "PWD", "OLDPWD", FORCE_ENV, NESTED_ENV}
-# Names of the pane, session, terminal or agent process that started a run, not
-# settings of what it runs: a worker's receipt and the controller's re-check
-# come from different panes and must still match. Whether one is set is still
-# recorded, since a script may behave differently outside a pane.
 SESSION_ENV = re.compile(
     r"(?:^|_)(?:PANE|PANE_ID|TAB_ID|WORKSPACE_ID|SESSION_ID|SESSIONID|SESSION_KEY"
     r"|SESSION_ATTENDED|CHILD_SESSION|PID|INSTANCE_ID|AUTH_SOCK|MESSAGING_SOCKET|MESSAGING_TOKEN)$"
     r"|^(?:WEZTERM_|ITERM_|TMUX|STARSHIP_|TERM_PROGRAM|TERM_SESSION_ID$|COLORTERM$"
     r"|XPC_SERVICE_NAME$|__CFBundleIdentifier$|LaunchInstanceID$)")
 SKIP_DIRS = {".git", "__pycache__", ".pytest_cache"}
-# Path arguments read as code by an interpreter (`python3 /install/x.py`).
 SCRIPT_SUFFIXES = {".py", ".sh", ".bash", ".pl", ".rb", ".js", ".mjs"}
-# Common git-dir entries git reads as settings (config, hooks, excludes and
-# attributes, shallow and submodule state). Index entries and refs are covered
-# by git commands; other entries are records tools rewrite without changing
-# what runs (queue-write and id claims, farm triggers, FETCH_HEAD).
 GIT_READ = {"HEAD", "config", "hooks", "info", "shallow", "modules", "commondir"}
-# A cached receipt older than this is never reused, so it is pruned on write.
 REUSE_WINDOW_S = 86400
-# An assignment enabling the real-app e2e in any language (`X=1`, perl's
-# `$ENV{X}=1`, `environ["X"]="1"`), a named e2e/live test file, or the route
-# check `scripts/check.py`.
 LIVE_PATTERN = (r"CHATGPT_APP_E2E[}'\"\]]*\s*=\s*['\"]?(?!0(?![\w.]))[^\s;'\"]"
                 r"|test_\w*e2e\w*\.py|smoke_live\.py|(?<![\w.-])check\.py$")
 
@@ -72,7 +41,6 @@ def git(cwd: Path, *args: str) -> bytes:
 
 
 def shell_script(args: list[str]) -> str | None:
-    """The command string of a shell's arguments (`-c`, `-lc`, `-e -c`, `-o x -c`)."""
     command = False
     index = 0
     while index < len(args) and args[index][:1] in {"-", "+"} and args[index] not in {"-", "--"}:
@@ -97,21 +65,18 @@ def tokens(argv: list[str]) -> list[str]:
             try:
                 words.extend(shlex.split(script))
             except ValueError:
-                pass  # Shell syntax errors are still executed and reported.
+                pass
     return words
 
 
 def live_command(argv: list[str]) -> bool:
     words = tokens(argv)
-    # A nested run.sh --live (how a Spec's acceptance declares outside state)
-    # must not be skipped by reusing the enclosing command's receipt.
     nested_live = "--live" in words and any(Path(w).name in {"run.sh", "receipt_run.py"} for w in words)
     return (os.environ.get("CHATGPT_APP_E2E", "0") not in {"", "0"} or nested_live
             or any(re.search(LIVE_PATTERN, w) for w in words))
 
 
 def dispatched_row(argv: list[str]) -> str | None:
-    """The row of a `todo_v3.py acceptance --row R` invocation, if argv is one."""
     words = tokens(argv)
     if not any(Path(w).name == "todo_v3.py" for w in words) or "acceptance" not in words:
         return None
@@ -120,11 +85,6 @@ def dispatched_row(argv: list[str]) -> str | None:
 
 
 def row_declared_live(root: Path, row: str) -> bool:
-    """Whether a lane contract for row declares an acceptance entry live.
-
-    Contracts and their registry live in the main checkout, where open reads
-    them uncommitted, so a lane worktree may not hold them itself.
-    """
     scripts = str(Path(__file__).resolve().parents[2] / "scripts")
     if scripts not in sys.path:
         sys.path.insert(0, scripts)
@@ -136,11 +96,8 @@ def row_declared_live(root: Path, row: str) -> bool:
     except (OSError, ValueError, IndexError):
         pass
     paths = set()
-    # At a configured main checkout records.files and records.locate also
-    # read `_dev/farm/records/` (docs/specs/controller-no-main.md item 4).
     for base in roots:
         paths.update(records.files(base, records.CONTRACTS, "*.toml"))
-        # One open record per lane (docs/specs/local-main-pr-only.md item 2).
         for record in records.files(base, records.LANES_OPENED):
             try:
                 entry = json.loads(record.read_text(encoding="utf-8"))
@@ -161,7 +118,6 @@ def row_declared_live(root: Path, row: str) -> bool:
 
 
 def shebang(path: Path, search_path: str) -> Path | None:
-    """The interpreter a script's `#!` line starts, if it names one."""
     try:
         with path.open("rb") as stream:
             head = stream.read(4096)
@@ -174,8 +130,6 @@ def shebang(path: Path, search_path: str) -> Path | None:
     if words and Path(words[0]).name == "env":
         words = [w for w in words[1:] if not w.startswith("-") and "=" not in w]
     if words and Path(words[0]).name in {"sh", "bash"} and len(lines) > 1:
-        # pip writes `#!/bin/sh` then `'''exec' "<python>" "$0" "$@"` when the
-        # interpreter's path is too long or has spaces for a `#!` line.
         match = re.match(r"""'''exec' "?([^"]+)"? """, lines[1])
         if match:
             words = [match.group(1)]
@@ -186,7 +140,6 @@ def shebang(path: Path, search_path: str) -> Path | None:
 
 
 def now() -> str:
-    # The receipt format run.sh has always written (and integrate._now writes).
     return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
@@ -209,8 +162,6 @@ def fingerprint(cwd: Path, root: Path, common: Path, argv: list[str],
         digest.update(data)
 
     def label(path: Path) -> str:
-        # A linked worktree's own git dir (worktrees/<name>/) is labelled
-        # without its name, so another checkout's same settings still match.
         if git_dir != common and path.absolute().is_relative_to(git_dir):
             return "gitdir:/" + path.absolute().relative_to(git_dir).as_posix()
         if path.absolute().is_relative_to(common):
@@ -221,8 +172,6 @@ def fingerprint(cwd: Path, root: Path, common: Path, argv: list[str],
             return str(path.absolute())
 
     def file(path: Path, content: bool, ancestors=frozenset()):
-        # Checkout files are hashed by content; files outside the checkout and
-        # ignored dependency trees by size and mtime, which every install changes.
         if out is not None and path.absolute() == out.absolute():
             return
         field(label(path))
@@ -236,7 +185,7 @@ def fingerprint(cwd: Path, root: Path, common: Path, argv: list[str],
             try:
                 target = path.resolve()
             except (OSError, RuntimeError):
-                return  # A symlink loop (RuntimeError before 3.13) is its link text.
+                return
             if target not in ancestors:
                 file(target, content, ancestors | {path})
         elif path.is_dir():
@@ -258,9 +207,6 @@ def fingerprint(cwd: Path, root: Path, common: Path, argv: list[str],
            for k, v in os.environ.items() if k not in VOLATILE_ENV}
     field(["receipt-v2", label(cwd), tree, argv, env])
     file(Path(__file__).resolve(), True)
-    # Runs also read git state the tree does not show: the commit and history
-    # (a detached HEAD's sits under worktrees/), staged entries, refs (other
-    # lanes, main) and the settings git reads from the common git dir.
     field([os.fsdecode(git(cwd, *args)) for args in (
         ("rev-parse", "--symbolic-full-name", "HEAD"), ("rev-parse", "HEAD"),
         ("ls-files", "-s", "-z"), ("for-each-ref", "--format=%(refname) %(objectname)"))])
@@ -269,16 +215,12 @@ def fingerprint(cwd: Path, root: Path, common: Path, argv: list[str],
     names = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard").split(b"\0")
     for name in sorted(set(names) - {b""}):
         rel = Path(os.fsdecode(name))
-        # Farm records (receipts, controller state, rounds) change while
-        # checks run; integrate and close_lane treat all of _dev/farm/ so.
         if rel.parts[:2] == ("_dev", "farm"):
             continue
         file(root / rel, True)
     ignored = git(root, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory")
     for name in sorted(set(ignored.split(b"\0")) - {b""}):
         rel = Path(os.fsdecode(name))
-        # Ignored local settings, inputs and dependency trees are read by
-        # runs; farm records, exploration and nested checkouts are not.
         if (rel.parts[:2] in {("_dev", "farm"), ("_dev", "explore")}
                 or SKIP_DIRS.intersection(rel.parts) or rel.suffix in {".pyc", ".pyo"}
                 or (root / rel / ".git").exists()):
@@ -298,10 +240,7 @@ def fingerprint(cwd: Path, root: Path, common: Path, argv: list[str],
             executables.add(path.absolute())
         elif (os.sep in word and Path(candidate).suffix in SCRIPT_SUFFIXES
               and Path(candidate).is_file()):
-            # A script read by an interpreter needs no execute bit.
             executables.add(Path(candidate).absolute())
-    # A console script or tool (a venv's `pytest`) runs its shebang's
-    # interpreter, whose packages are dependencies like a named python's.
     pending = list(executables)
     while pending:
         interpreter = shebang(pending.pop(), search_path)
@@ -309,13 +248,9 @@ def fingerprint(cwd: Path, root: Path, common: Path, argv: list[str],
             executables.add(interpreter)
             pending.append(interpreter)
     for executable in executables:
-        # Python puts a script's directory first on sys.path, so modules beside
-        # a script outside the checkout are dependencies too.
         if executable.suffix == ".py" and not executable.is_relative_to(root):
             runtime_dirs.add(str(executable.parent))
     for executable in sorted(executables):
-        # A checkout script is hashed by content like the rest of the checkout,
-        # so a fresh worktree of the same commit (open's base check) matches.
         file(executable, executable.is_relative_to(root))
         if re.fullmatch(r"python[0-9.]*", executable.name):
             found = subprocess.run([str(executable), "-c",
@@ -325,8 +260,6 @@ def fingerprint(cwd: Path, root: Path, common: Path, argv: list[str],
     runtime_dirs = {Path(p) for p in runtime_dirs}
     for directory in sorted(p for p in runtime_dirs if not any(q in p.parents for q in runtime_dirs)):
         file(directory, directory.absolute().is_relative_to(root))
-    # Tests start tools from PATH (git, perl, ps) and git reads machine-wide
-    # config and hooks; an upgrade or a config change must force a rerun.
     for directory in dict.fromkeys(Path(p) for p in search_path.split(os.pathsep)):
         if directory.is_dir() and not directory.absolute().is_relative_to(root):
             for entry in sorted(directory.iterdir()):
@@ -339,15 +272,13 @@ def fingerprint(cwd: Path, root: Path, common: Path, argv: list[str],
     for origin in sorted({o for o in origins if o.startswith(b"file:")}):
         path = Path(os.fsdecode(origin[5:]))
         path = path if path.is_absolute() else cwd / path
-        # The common config is hashed with the common git dir; a linked
-        # worktree's config.worktree sits under the skipped worktrees/.
         if not path.absolute().is_relative_to(common) or (
                 git_dir != common and path.absolute().is_relative_to(git_dir)):
             file(path, False)
     try:
         hooks = Path(os.fsdecode(git(cwd, "config", "--path", "core.hooksPath")))
     except ValueError:
-        hooks = None  # Unset: the hooks live in the common git dir.
+        hooks = None
     if hooks is not None:
         hooks = hooks if hooks.is_absolute() else root / hooks
         file(hooks, hooks.is_relative_to(root))
@@ -363,7 +294,6 @@ def read_receipt(path: Path) -> dict:
 
 
 def write_receipt(path: Path, receipt: dict) -> None:
-    # Unique temporary names let concurrent readers see only complete JSON.
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
                                      prefix=path.name + ".", delete=False) as stream:
         temporary = Path(stream.name)
@@ -376,8 +306,6 @@ def write_receipt(path: Path, receipt: dict) -> None:
 
 
 def prune(directory: Path) -> None:
-    # Entries past the reuse window can never be reused again; leftover
-    # temporaries from an interrupted write go with them.
     limit = time.time() - REUSE_WINDOW_S
     for path in directory.glob("*.json*"):
         try:
@@ -408,8 +336,6 @@ def run(argv: list[str], *, cwd: Path, out: Path | None = None,
     force = force or (forced is not None and forced != "" and Path(forced).resolve() == root)
     row = dispatched_row(argv)
     live = live or live_command(argv) or (row is not None and row_declared_live(root, row))
-    # The v3 adapter's outer command is never reused: the inner runner sees
-    # the Spec's real command and owns its reuse.
     reusable = not live and not force and row is None
     started = now()
     clock = time.monotonic()
@@ -437,13 +363,9 @@ def run(argv: list[str], *, cwd: Path, out: Path | None = None,
     env = dict(os.environ)
     if force or live:
         env[FORCE_ENV] = str(root)
-    # Only the dispatcher's own done-run may route through this runner; the
-    # Spec's command and anything it starts (audits, other rows) must not.
     env.pop(NESTED_ENV, None)
     if row is not None and not live:
         env[NESTED_ENV] = str(root)
-    # bash runs the command, as run.sh always did, so the recorded exit keeps
-    # bash's meaning: 126 not executable, 127 not found, 128+N on signal N.
     try:
         code = subprocess.run(["bash", "-c", '"$@"; exit $?', "run.sh", *argv],
                               cwd=cwd, env=env).returncode
@@ -452,8 +374,6 @@ def run(argv: list[str], *, cwd: Path, out: Path | None = None,
         code = 127
     if code < 0:
         code = 128 - code
-    # Tests may create/change inputs. Such a run is recorded but cannot certify
-    # the starting fingerprint for reuse.
     if key and reusable and code == 0:
         try:
             reusable = fingerprint(cwd, root, common, argv, out) == key
@@ -481,8 +401,6 @@ USAGE = ("run.sh: usage: run.sh --out <receipt.json> [--force] [--live] "
 
 
 def main(args: list[str]) -> int:
-    # The interface run.sh has always had: options, `--`, then the command;
-    # anything else is refused before the command runs.
     out, force, live = "", False, False
     while args and args[0] != "--":
         option = args.pop(0)

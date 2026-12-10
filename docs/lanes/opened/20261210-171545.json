@@ -1,0 +1,11 @@
+{
+  "lane": "133911-1",
+  "worktree": "~/harness/investigate-no-comments",
+  "contract": "contracts/133911-1.toml",
+  "contract_sha256": "e353c3e2e566bc36b1fbc1feaae6dc083edb714d30a16294038ee2ec37f51837",
+  "base_commit": "c7d4889b89b998430cd2720b1b3ed66806ecaf2e",
+  "opened_at": "2026-12-10T08:15:45Z",
+  "row_id": "t-ah-20261115-133911",
+  "spec": "docs/specs/no-comments.md",
+  "admitted": "f284927c5c4a3bef67cf9fddc5a6dc1ae49bd3e6"
+}

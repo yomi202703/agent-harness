@@ -1,6 +1,3 @@
-"""The size limit of a Spec draft (docs/specs/review-rethink.md item 10): the
-guard refuses an investigate agent's write that takes its draft over 20,480
-bytes and larger than it is, and lets one through that leaves it smaller."""
 
 import json
 import os
@@ -18,7 +15,6 @@ TOOLS = ("Write", "Edit", "MultiEdit", "apply_patch", "apply_patch in the shell"
 
 
 def checkout(tmp_path):
-    """A main checkout holding investigation NAME, whose agent is SESSION."""
     main = tmp_path / "main"
     (main / ".git").mkdir(parents=True)
     herdr = main / "_dev/explore" / NAME / "herdr"
@@ -29,9 +25,6 @@ def checkout(tmp_path):
 
 
 def call(tool, main, target, old, new, cwd=None):
-    """The hook's payload and arguments for `tool` replacing the text `old` at
-    the start of `target` with `new`, as Claude (Write, Edit, MultiEdit) or a
-    Codex investigate agent (apply_patch) sends it."""
     cwd = str(cwd or main)
     if tool in {"Write", "Edit", "MultiEdit"}:
         if tool == "Write":

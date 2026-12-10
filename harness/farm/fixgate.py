@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""A bugfix arrives with the test that reproduces it, in the same commit.
-
-Judged from the subject line's conventional-commit type and nothing else. The
-alternative ── reading the body for words like "bug" ── makes the gate fire on
-commits that merely mention one, and a gate with false positives is a gate
-someone turns off. `fixture:` is not `fix:` for the same reason.
-"""
 from __future__ import annotations
 
 import importlib.util

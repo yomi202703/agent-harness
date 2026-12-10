@@ -1,33 +1,4 @@
 #!/usr/bin/env python3
-"""Live smoke: spawn, deliver, wait for the report, clean up, n times, on the real herdr.
-
-Uses only the five herdr-ops CLI scripts beside this file. Refuses to run
-unless `HERDR_OPS_LIVE=1` (exit 2) and `HERDR_ENV=1` (`not_in_herdr`). Writes
-`<out>/run-<n>/{brief.txt, ledger.json, <script>.json, report.md}` and
-`<out>/summary.json`; exit 0 only when every run passed all four counted stages
--- spawn, deliver, report, cleanup -- and no created tab is left in the
-workspace.
-
-`--write` reuses `~/.local/state/herdr-ops/smoke-repo`; `--repo PATH` overrides
-`HERDR_OPS_SMOKE_REPO`, which overrides that default. A new repo has one commit,
-a committed marker and ignored `data/input.txt`. Existing paths must be marked
-Git roots, clean on main, with no deleg/* branches; nothing is removed to repair
-them. Use `--trust-setup` once per kind: it leaves one reader tab for the owner
-to answer the folder-trust dialog, then run the printed cleanup command. No keys
-are sent. Startup blocks add `trust_needed: {repo, kind}` to summary.json; normal
-writer runs still clean up. Both modes require HERDR_OPS_LIVE=1. The worker copies
-that input into `smoke-<n>.txt` and commits it on its `deleg/*` branch; a fifth
-counted stage, `write`, holds only when `data` was linked, the branch is one or
-more commits ahead with nothing uncommitted, the committed file carries the
-input, and the main tree's HEAD and status are what they were. The branch is
-then closed with `worktrees.py close --discard`, which is part of the stage. `pin_check` is a precondition, not a counted stage: it aborts the
-whole smoke with `pin_failed` rather than failing one run.
-
-spawn.py starts no worker on a CLI default, so a `--model` or `--effort` not
-given is filled in: on Codex from the Codex client's pin, since a smoke is none of the
-four workflow roles, and on Claude from the `writer` choice of models.toml while
-that names Claude.
-"""
 from __future__ import annotations
 
 import argparse
@@ -40,13 +11,13 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import _worker_failure as P  # noqa: E402
-import _common as C  # noqa: E402
-import codex_client  # noqa: E402
-import providers  # noqa: E402
-from pathlib import Path  # noqa: E402
+import _worker_failure as P
+import _common as C
+import codex_client
+import providers
+from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parents[3] / "scripts"))
-from one_line_parser import OneLineParser  # noqa: E402
+from one_line_parser import OneLineParser
 
 VERB = "smoke_live"
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -55,7 +26,6 @@ STEP_TIMEOUT_S = 400
 
 
 def step(run_dir: str, script: str, args: list[str], record_as: str | None = None) -> dict:
-    """Run one herdr-ops script, save {"exit","stdout","elapsed_s"} as <run dir>/<script>.json."""
     t0 = time.monotonic()
     proc = subprocess.run(
         [sys.executable, os.path.join(HERE, f"{script}.py"), *args],
@@ -110,7 +80,6 @@ def git(cwd: str, *argv: str) -> str:
 
 
 def make_repo(path: str) -> str:
-    """Create once, or validate a marked scratch root without changing it."""
     path = os.path.abspath(os.path.expanduser(path))
     if os.path.lexists(path):
         try:
@@ -149,7 +118,6 @@ def make_repo(path: str) -> str:
 
 
 def startup_blocked(rec: dict) -> bool:
-    """Recognize startup refusals, including spawn's wrapped herdr error."""
     out = rec.get("stdout") or {}
     if out.get("detail_path"):
         with open(out["detail_path"], encoding="utf-8") as fh:
@@ -158,12 +126,9 @@ def startup_blocked(rec: dict) -> bool:
 
 
 def trust_setup(out: str, repo: str, args: argparse.Namespace) -> None:
-    """Leave exactly one reader tab and its ledger for the owner."""
     directory = tempfile.mkdtemp(prefix="trust-setup-", dir=out)
     ledger = os.path.join(directory, "ledger.json")
     name = "hotrust" + os.urandom(12).hex()
-    # No brief follows, so the agent starts now; a deferred spawn would leave
-    # no dialog for the owner to answer (d-ah-20261009-120938).
     spawn_args = ["--kind", args.kind, "--name", name, "--cwd", repo, "--created-file", ledger, "--start-now"]
     if args.model:
         spawn_args += ["--model", args.model]
@@ -192,7 +157,6 @@ def writer_brief(n: int, report: str) -> str:
 
 
 def check_writer(repo: str, n: int, head_before: str, spawned: dict, cleaned: dict) -> list[str]:
-    """Every way the writer round failed; empty means the stage passed."""
     problems: list[str] = []
     writer = spawned.get("writer") or {}
     linked = writer.get("linked") or []
@@ -220,7 +184,6 @@ def check_writer(repo: str, n: int, head_before: str, spawned: dict, cleaned: di
 
 
 def close_writers(run_dir: str, repo: str, cleaned: dict) -> list[str]:
-    """Discard every branch the run's cleanup names; a smoke branch is never merged."""
     problems = []
     for row in cleaned.get("writers") or []:
         if row.get("branch"):
@@ -232,7 +195,6 @@ def close_writers(run_dir: str, repo: str, cleaned: dict) -> list[str]:
 
 
 def fill_choice(args: argparse.Namespace) -> None:
-    """The model and effort spawn.py requires, where the caller named none."""
     if args.model and args.effort:
         return
     if args.kind == "codex":
@@ -294,7 +256,6 @@ def main(argv: list[str] | None = None) -> None:
     if os.path.exists(summary_path):
         os.remove(summary_path)
 
-    # Step 0: a ledger left by an earlier smoke may still own tabs. Close them first.
     for n in range(1, args.runs + 1):
         run_dir = os.path.join(out, f"run-{n}")
         stale = os.path.join(run_dir, "ledger.json")
@@ -347,7 +308,6 @@ def main(argv: list[str] | None = None) -> None:
             spawn_args += ["--write", "--cwd", repo]
             head_before = git(repo, "rev-parse", "HEAD").strip()
         else:
-            # A reader smoke has no repository work; use only its own scratch.
             spawn_args += ["--cwd", run_dir]
         if args.model:
             spawn_args += ["--model", args.model]
@@ -355,7 +315,6 @@ def main(argv: list[str] | None = None) -> None:
             spawn_args += ["--effort", args.effort]
         sp = step(run_dir, "spawn", spawn_args)
         if code_of(sp) == "timeout":
-            # Alternative from the plan: close what the first try made, rebuild the run dir, retry once.
             cl = step(run_dir, "cleanup", ["--created-file", ledger], record_as="cleanup-retry")
             if repo:
                 close_writers(run_dir, repo, result_of(cl))
@@ -382,8 +341,6 @@ def main(argv: list[str] | None = None) -> None:
         with open(brief, "w", encoding="utf-8") as fh:
             fh.write(C.compose_brief(report, brief_text(n, report), args.write, result_of(sp)["attempt_id"]))
 
-        # The ledger tells deliver the entry is deferred: it launches the agent
-        # with the brief rather than typing into an empty pane.
         dl = step(run_dir, "deliver", ["--target", name, "--created-file", ledger, "--text-file", brief])
         if repo and startup_blocked(dl):
             summary["trust_needed"] = {"repo": repo, "kind": args.kind}
@@ -391,8 +348,6 @@ def main(argv: list[str] | None = None) -> None:
             summary["deliver_ok"] += 1
             summary["prompts"].append(result_of(dl).get("prompts"))
             summary["deliver_wait_s"].append(result_of(dl).get("wait_s"))
-            # By pane, as round.py does: a launch herdr has not named is still
-            # watched by its pane (_start.py).
             target = result_of(sp).get("pane_id") or name
             wr = step(run_dir, "wait_report", ["--target", target, "--report", report, "--created-file", ledger, "--timeout-ms", str(REPORT_TIMEOUT_MS)])
             if wr["exit"] == 0:
@@ -417,7 +372,6 @@ def main(argv: list[str] | None = None) -> None:
             if not problems:
                 summary["write_ok"] += 1
 
-    # Independent leftover check over the workspace, restricted to tabs these ledgers created.
     made: set[str] = set()
     for path in ledgers:
         led = C.load_ledger(path) or {}

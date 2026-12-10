@@ -1,14 +1,3 @@
-"""The Supervisor's side of the chat page's process (docs/specs/leave-herdr.md item 2).
-
-The page runs as a process of its own, in a session of its own, so it outlives
-the Supervisor's restarts. It holds `page.lock` in its directory while it runs;
-a Supervisor that finds the lock free starts one, and again when it has ended.
-Each start makes a new key (harness/page/README.md).
-
-`serve` without --config runs the owner's page, in `outputs/page/` of the main
-checkout. A `serve` with --config runs none unless its config names one of its
-own under `page`: `port`, `key_file` and `agents`.
-"""
 from __future__ import annotations
 
 import fcntl
@@ -24,7 +13,6 @@ SERVER = ROOT / 'harness/page/server.py'
 DEFAULT_PORT = 8737
 KEY_HEADER = 'X-Agent-Harness-Key'
 CHECK_SECONDS = 1.0
-# A page that cannot start, its port taken say, is tried again this far apart.
 RETRY_SECONDS = 10.0
 
 
@@ -41,7 +29,6 @@ class PageProcess:
 
     @classmethod
     def of(cls, config, state_dir, main):
-        """The page this Supervisor serves, or None."""
         if config:
             named = config.get('page')
             if named is None:
@@ -64,7 +51,6 @@ class PageProcess:
         return False
 
     def keep(self, now):
-        """Start the page when it is not running; called on each pass."""
         if self.child is not None and self.child.poll() is not None:
             self.child = None
         if now - self.checked < CHECK_SECONDS:
@@ -72,15 +58,12 @@ class PageProcess:
         self.checked = now
         if self.alive():
             return
-        # One that ran for a while and ended is started again at once; one that ends as it starts is not retried
-        # on every pass.
         if self.child is not None or now - self.started < RETRY_SECONDS and not self.ran():
             return
         self.started = now
         self.spawn()
 
     def ran(self):
-        """Whether the page last started got as far as serving."""
         try:
             return json.loads((self.directory / 'page.json').read_text()).get('started_at', 0) >= self.started - 1
         except (OSError, ValueError):
@@ -99,7 +82,6 @@ class PageProcess:
             os.close(log)
 
     def url(self):
-        """A URL with a one-use code that opens the page, asked of the page with its key."""
         if not self.alive():
             raise ValueError(f'the page is not running (log: {self.directory / "page.log"})')
         request = urllib.request.Request(f'http://127.0.0.1:{self.port}/api/native',

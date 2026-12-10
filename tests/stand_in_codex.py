@@ -1,23 +1,4 @@
 #!/usr/bin/env python3
-"""A stand-in for `codex app-server`, for the agent-host tests. It makes no model call.
-
-    stand_in_codex.py app-server                          JSON-RPC over standard input and output
-    stand_in_codex.py app-server generate-json-schema --out DIRECTORY
-    stand_in_codex.py --version
-
-What a turn does is told by the text of its input, as stand_in_claude.py's:
-`echo:TEXT`, `sleep:SECONDS`, `ask:COMMAND` (a server request for approval) and `limit:SECONDS`.
-STAND_IN_DIR holds `log.jsonl`, every line in, and `hashes.jsonl`, those of an app-server the adapter
-starts only to ask the hashes of hooks. `hooks/list` by a thread's id lists the hooks of that thread's
-config, with a hash made from each declaration, trusted and enabled as the config's `state` says; a file
-`herdr-hooks` there makes it, by id or by directory, also name the user's hooks of the herdr integration
-and one other. A file `untrusted` holds a part of a command whose hook is listed untrusted by id whatever
-the `state` says, a file `herdr-on` lists the herdr hooks enabled whatever it says, and a file `version`
-holds what `--version` prints.
-STAND_IN_SCHEMA_DIFFERENCE names a file whose schema
-`generate-json-schema` gives differently. A file `resolve` in STAND_IN_DIR makes it resolve every
-open server request with `serverRequest/resolved`.
-"""
 import hashlib
 import json
 import os
@@ -31,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 DIRECTORY = Path(os.environ.get('STAND_IN_DIR', '.'))
 lock = threading.Lock()
 state = dict(initialized=False, thread=None, turn=None, next_request=1000)
-threads = {}    # thread id -> the `hooks` of its config
+threads = {}
 pending = {}
 interrupt = threading.Event()
 
@@ -133,7 +114,6 @@ def user_hooks():
 
 
 def thread_hooks(thread):
-    """What `hooks/list` gives for a thread: the user's hooks and those of its config, under its `state`."""
     declared = threads.get(thread) or {}
     trust = declared.get('state') or {}
     found = user_hooks()

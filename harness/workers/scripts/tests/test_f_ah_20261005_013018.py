@@ -1,18 +1,9 @@
-"""Guard for failure f-ah-20261005-013018.
-
-`codex --ignore-user-config` does not only remove what the owner's
-config.toml adds: the same file holds the owner's `[[skills.config]]
-enabled = false` entries, so the flag puts disabled skills back into every
-worker's context. Every argv the client builds keeps the owner's config and
-removes the plugin and app surface with `--disable plugins --disable apps`
-instead (d-ah-20261005-000855).
-"""
 from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import codex_client as cx  # noqa: E402
+import codex_client as cx
 
 DROPS_CONFIG = "--ignore-user-config"
 TOOLS_OFF = ("--disable", "plugins", "--disable", "apps")
@@ -24,12 +15,6 @@ def _has_run(argv, run):
 
 
 def _exec_argvs(home, cwd):
-    """Every exec argv the client builds: each access, fresh and resumed.
-
-    Before d-ah-20261005-000855 the builder was `exec_command` over
-    `SANDBOXES`; building through it lets the trial at tried.before reach the
-    assertions below instead of stopping on a missing name.
-    """
     if not hasattr(cx, "exec_argv"):
         return [cx.exec_command("hi", sandbox=s, cwd=cwd, resume=r)
                 for s in cx.SANDBOXES for r in (None, "thread-1")]

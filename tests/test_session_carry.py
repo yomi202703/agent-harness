@@ -1,9 +1,3 @@
-"""Guards for an investigate agent's conversation going on in another session
-(docs/specs/session-carry.md items 1 to 6).
-
-The process tables, the `sessions/PID.json` files under a Claude config
-directory and the investigations are made by each test.
-"""
 from __future__ import annotations
 
 import json
@@ -18,18 +12,18 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / part) for part in ("scripts", "tests", "harness/farm", "harness/workers/scripts")]
-from test_supervisor import FakeFacts, engine, herdr_wake  # noqa: E402,F401
-from test_inv_toolkit import FIRST, ask, investigation, repo, status_of  # noqa: E402,F401
-from harness.supervisor import store  # noqa: E402
-from harness.supervisor import supervisor as S  # noqa: E402
-import _common  # noqa: E402
-import _turn  # noqa: E402
-import investigate as I  # noqa: E402
-import investigation_states as states  # noqa: E402
-import providers  # noqa: E402
+from test_supervisor import FakeFacts, engine, herdr_wake
+from test_inv_toolkit import FIRST, ask, investigation, repo, status_of
+from harness.supervisor import store
+from harness.supervisor import supervisor as S
+import _common
+import _turn
+import investigate as I
+import investigation_states as states
+import providers
 
 JOB = "0123abcd"
-STARTED = 1796886000  # The kernel's start time of the processes the tables hold.
+STARTED = 1796886000
 
 
 def process(pid, parent, name):
@@ -37,7 +31,6 @@ def process(pid, parent, name):
 
 
 def process_file(config, pid, session_id, start=None, **fields):
-    """`sessions/PID.json` as Claude Code writes it, `procStart` in `ps`'s UTC form."""
     path = config / "sessions" / f"{pid}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     began = int(float(start)) if start else STARTED + pid
@@ -48,9 +41,6 @@ def process_file(config, pid, session_id, start=None, **fields):
 
 @pytest.fixture
 def machine(engine, tmp_path):
-    """A terminal's Claude (pid 10), another (pid 40) and Claude Code's daemon
-    (pid 50) with two background processes under it (51 and 61), each of which
-    runs its hooks as a child."""
     engine.test_table.update({each["pid"]: each for each in (
         process(10, 1, "claude"), process(12, 10, "python"),
         process(40, 1, "claude"), process(41, 40, "python"),
@@ -72,7 +62,6 @@ def end_pass(engine):
     engine.registry.save()
 
 
-# ---------------------------------------------------------------- item 1 and item 2
 
 
 def test_a_session_the_process_moved_to_is_still_answered_after_the_earlier_one_is_forgotten(engine):
@@ -85,7 +74,6 @@ def test_a_session_the_process_moved_to_is_still_answered_after_the_earlier_one_
     engine.forget_closed_sessions()
     assert engine.holds_session("claude:one", "claude:three")
     assert not engine.holds_session("claude:three", "claude:one")
-    # Kept with the registry, so it outlives a restart of the Supervisor.
     engine.registry.save()
     assert "claude:two" in json.loads(engine.registry.store.read_state())["lineage"]["claude:one"]
 
@@ -101,7 +89,7 @@ def test_a_chain_that_goes_back_to_its_first_session_is_walked_once(engine):
 
 
 def test_a_chain_is_kept_while_an_open_investigation_names_one_of_its_sessions(engine, repo):
-    directory = investigation(repo.root, "alpha", FIRST)  # Its agent's session is claude:one.
+    directory = investigation(repo.root, "alpha", FIRST)
     engine.enroll(str(repo.root))
     for native in ("one", "two"):
         engine.register(dict(runtime="claude", session_id=native), 10)
@@ -111,7 +99,6 @@ def test_a_chain_is_kept_while_an_open_investigation_names_one_of_its_sessions(e
     engine.close_session("codex:after")
     end_pass(engine)
     assert not engine.s["sessions"]
-    # The agent's chain stays; one no open investigation names is deleted.
     assert engine.holds_session("claude:one", "claude:two")
     assert not engine.holds_session("codex:apart", "codex:after")
 
@@ -122,7 +109,6 @@ def test_a_chain_is_kept_while_an_open_investigation_names_one_of_its_sessions(e
     assert not engine.holds_session("claude:one", "claude:two")
 
 
-# ---------------------------------------------------------------- item 3
 
 
 def test_a_session_is_bound_to_the_process_claude_pid_names_never_to_the_daemon(machine):
@@ -134,7 +120,6 @@ def test_a_session_is_bound_to_the_process_claude_pid_names_never_to_the_daemon(
     assert all(sessions[key]["identity"] == "confirmed" and sessions[key]["liveness"] == "open"
                for key in ("claude:moved", "claude:another"))
     assert engine.identify(52)["key"] == "claude:moved" and engine.identify(62)["key"] == "claude:another"
-    # A CLAUDE_PID the hook's ancestry does not hold is not used.
     register(machine, "one", 12, claude_pid=40)
     assert sessions["claude:one"]["pid"] == 10
 
@@ -168,19 +153,18 @@ def test_a_background_move_is_linked_from_the_process_files(machine):
     register(machine, "moved", 52, claude_pid=51)
     end_pass(engine)
     before = engine.registry.db.serialize()
-    end_pass(engine)  # No file parks the job, and a try that finds no link writes nothing.
+    end_pass(engine)
     assert engine.registry.db.serialize() == before and "lineage" not in engine.s
 
     process_file(machine.config, 10, "one", kind="interactive", parkedJobId=JOB)
-    end_pass(engine)  # Tried again at each pass.
+    end_pass(engine)
     assert engine.s["lineage"]["claude:one"]["claude:moved"]["how"] == "background"
     before = engine.registry.db.serialize()
     end_pass(engine)
     assert engine.registry.db.serialize() == before
     assert engine.holds_session("claude:one", "claude:moved")
-    assert engine.s["sessions"]["claude:one"]["pid"] == 10  # The terminal's session is left as it was.
+    assert engine.s["sessions"]["claude:one"]["pid"] == 10
 
-    # A move whose files are there already is linked at the registration.
     process_file(machine.config, 40, "two", kind="interactive", parkedJobId="4567cdef")
     register(machine, "two", 41, claude_pid=40)
     process_file(machine.config, 61, "later", kind="bg", jobId="4567cdef")
@@ -196,16 +180,14 @@ def test_a_background_move_is_linked_only_from_exactly_one_matching_file(machine
     register(machine, "two", 41, claude_pid=40)
     process_file(machine.config, 51, "moved", kind="bg", jobId=JOB)
     register(machine, "moved", 52, claude_pid=51)
-    end_pass(engine)  # Two candidate files.
+    end_pass(engine)
     assert not engine.s.get("lineage")
-    # A file written by an earlier process of that pid is no candidate, so one is left.
     process_file(machine.config, 40, "two", start=str(STARTED + 999), kind="interactive", parkedJobId=JOB)
     end_pass(engine)
     assert engine.holds_session("claude:one", "claude:moved")
     assert not engine.holds_session("claude:two", "claude:moved")
 
 
-# ---------------------------------------------------------------- item 2
 
 
 def test_inv_answers_the_background_session_and_says_so_when_it_cannot_link_one(machine, repo):
@@ -218,7 +200,6 @@ def test_inv_answers_the_background_session_and_says_so_when_it_cannot_link_one(
     assert refused["refused"]
     assert ("this conversation was moved to a background session the Supervisor could not link to the agent's"
             in refused["text"])
-    # A session in a terminal is refused without those words.
     register(machine, "stranger", 41, claude_pid=40)
     other = ask(engine, root, "alpha", "narrow", pid=41)
     assert other["refused"] and "background" not in other["text"]
@@ -229,13 +210,10 @@ def test_inv_answers_the_background_session_and_says_so_when_it_cannot_link_one(
     assert not answer["refused"], answer["text"]
 
 
-# ---------------------------------------------------------------- item 5
 
 
 @pytest.fixture
 def pane(engine, repo, tmp_path, monkeypatch):
-    """An investigation whose agent's session `one` is bound to a live process,
-    this one, in a pane herdr shows `idle` with that session."""
     pid, start, config = os.getpid(), S.precise_start(os.getpid()), tmp_path / "claude-config"
     engine.test_table[pid] = dict(pid=pid, parent=1, start=start, name="claude")
     engine.register(dict(runtime="claude", session_id="one", config_dir=str(config), claude_pid=str(pid)), pid)
@@ -275,7 +253,7 @@ def test_a_message_to_a_moved_agent_ends_unsent_and_the_notice_says_why(pane, mo
     assert (kept["state"], kept["ended_by"]) == ("ended", "unsent")
     [told] = pane.told
     assert "moved to a background session" in told["text"]
-    assert pane.calls == []  # Nothing was asked of the pane, so nothing was typed into it.
+    assert pane.calls == []
 
 
 def test_the_main_sessions_text_is_not_typed_into_a_moved_agents_pane(pane, monkeypatch):
@@ -301,11 +279,9 @@ def test_the_supervisor_types_no_notice_into_a_moved_workers_pane(machine, monke
     assert moved.calls == []
 
 
-# ---------------------------------------------------------------- item 4
 
 
 def test_the_launch_of_a_claude_investigate_agent_holds_a_session_no_ledger_names_to_it(tmp_path, monkeypatch):
-    # The guard the command runs is this tree's, not the main checkout's.
     monkeypatch.setattr(providers, "main_checkout", lambda: ROOT)
     main = tmp_path / "main"
     (main / "_dev/explore/demo").mkdir(parents=True)
@@ -325,7 +301,6 @@ def test_the_launch_of_a_claude_investigate_agent_holds_a_session_no_ledger_name
     assert call("Write", file_path=str(main / "_dev/explore/demo/notes.md"), content="words").returncode == 0
 
 
-# ---------------------------------------------------------------- item 6
 
 
 def test_whoami_prints_each_lineage_entry_that_names_the_session(machine):
@@ -342,6 +317,5 @@ def test_whoami_prints_each_lineage_entry_that_names_the_session(machine):
     def lines(pid):
         return sorted(line for line in engine.whoami(pid).splitlines() if line.startswith("lineage: "))
 
-    # The terminal's session both came from one and went on as another.
     assert lines(12) == sorted([came, left])
     assert lines(52) == [left]
