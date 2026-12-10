@@ -240,6 +240,21 @@ def verification_items(lines: list[str]) -> tuple[list[tuple[str, str]], list[in
     return [(kind, "\n".join(held).rstrip()) for kind, held in items], strays
 
 
+def unchanged_template_items(lines: list[str]) -> list[tuple[int, str]]:
+    """(the index of its first line, that line) of each item of the lines of
+    `## Verification` whose kind and text are those of an item of the template's
+    own `## Verification`, each run of whitespace read as one space
+    (docs/specs/verify-kinds.md)."""
+    from investigate import SPEC_TEMPLATE
+
+    def read(held):
+        return [" ".join(item.split()) for _, item in verification_items(held)[0]]
+
+    template = set(read(sections(SPEC_TEMPLATE.read_text(encoding="utf-8"))["Verification"].split("\n")))
+    starts = [index for index, line in enumerate(lines) if VERIFICATION_ITEM.match(line)]
+    return [(index, lines[index]) for index, item in zip(starts, read(lines)) if item in template]
+
+
 def heading_lines(text: str) -> list[tuple[int, str]]:
     """The headings of `text` with their line numbers: each line outside a code
     fence that begins with one to six `#` and a space."""
@@ -330,7 +345,8 @@ def spec_form_breaks(text: str, name: str) -> list[str]:
     `# NAME`, then SPEC_HEADINGS as level-two headings, each once and in order,
     with no other heading, an item's heading in `## Narrow path` aside, and
     nothing before the first of them; `Scope` holds text, `Verification` holds
-    items and nothing else (`verification_items`), `Narrow path` holds items
+    items and nothing else (`verification_items`), none of them an unchanged
+    item of the template (`unchanged_template_items`), `Narrow path` holds items
     of its form and nothing else (`narrow_path_items`), and `Follow-ups` that
     holds text gives an item to `follow_ups`. Each break names its line where
     it has one, and says the headings in order and the form of a narrow-path
@@ -394,6 +410,9 @@ def spec_form_breaks(text: str, name: str) -> list[str]:
             breaks.append(f"## Verification gives no item (line {found['Verification']}), and {VERIFICATION_HOLDS}")
         breaks += [f"`{held[index]}` belongs to no item of ## Verification "
                    f"(line {found['Verification'] + 1 + index}), and {VERIFICATION_HOLDS}" for index in strays]
+        breaks += [f"`{line}` begins an item of ## Verification that is a line of the template, to be rewritten "
+                   f"for the work or removed (line {found['Verification'] + 1 + index})"
+                   for index, line in unchanged_template_items(held)]
     if "Narrow path" in found:
         breaks += narrow_path_items(body("Narrow path").split("\n"), found["Narrow path"] + 1,
                                     {n for n, _ in heading_lines(text)})[1]

@@ -1,0 +1,5 @@
+{
+  "input": "f02395c2a05afb1f6a5d",
+  "answer": "Lane tests made: 5 tests in _dev/explore/verify-kinds/lane-tests/tests.json, each quoting its Test: item of ## Verification as its ground; every one of the four Test: items is checked by at least one (the property item by two). The official run passed 5 of 5. Against the code before the work (fd7c2ea7a) four fail and the property that a changed item gives no break passes, as it should.",
+  "closed_at": "2026-12-10T23:22:09.742964+09:00"
+}
