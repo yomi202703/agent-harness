@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261210-171621",
+  "premise": "A lane whose branch merges a teammate's commit lands that commit on main with its author and date unchanged, so `git log` of main holds it, as docs/specs/pr-check.md Scope 1 in TDF set out for commit 4140c26300ab of Bitbucket PR #92.",
+  "source": "TDF docs/specs/pr-check.md Scope 1 (adopted 2026-12-10); harness/farm/integrate.py module docstring (\"The lane's PR is one commit on the main it was judged against\") and its `commit-tree` of the PR head.",
+  "broke": "Lane f64d6099-1 landed on TDF main by Bitbucket PR #125 (merge 205dd34c393f) as the one commit a76d88165f01 \"pr-check (f64d6099-1)\", authored by the owner's account with parent 65ad1c3, holding the teammate's change to structured/scripts/karte_timeline.py and its test. 4140c26300ab is not an ancestor of main (`git merge-base --is-ancestor` exits 1), so the teammate's commit and authorship are not on main and PR #92 stays open.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-10; actor=main-session; model=claude-opus-5-5; basis=git log and merge-base in ~/Projects/TDF after fetching bitbucket, Bitbucket API read of PR #92 (OPEN, head 4140c26300ab); observed=2026-12-10 17:20 JST; git=c7d4889b8; run=git merge-base --is-ancestor 4140c26300ab bitbucket/main in TDF"
+}
