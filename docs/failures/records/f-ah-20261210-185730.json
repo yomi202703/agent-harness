@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261210-185730",
+  "premise": "`holds_session` of harness/supervisor/supervisor.py accepts a session that the process holding an investigate agent's session moved to within that process (`/clear`, `/branch`, `/resume`), at any remove, so the agent's `/inv` line is answered after such a move (docs/specs/inv-toolkit.md item 2; the docstring of `holds_session`).",
+  "source": "docs/specs/inv-toolkit.md item 2; harness/supervisor/supervisor.py `holds_session`, `end_other_bindings`, `forget_closed_sessions`.",
+  "broke": "On 2026-12-10 the session-carry agent ran the Supervisor class's own `holds_session` and `forget_closed_sessions` on a registry holding a closed session A with `ended_instance.by` B and an open session B, nothing else naming A: `holds_session('A', 'B')` was True before `forget_closed_sessions` and False after it, which deleted A. In a live codex-cli 0.175.0 TUI, switching chats in the command center left the registry with the new chat's session on the TUI's pid and no entry for the earlier chat's session, whose key remained only in `fault_history`.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-10; actor=investigate-agent session-carry; model=claude-opus-5-5; kind=measurement; observed=2026-12-10; git=5724efbcc; run=session-carry holds_session prune check 2026-12-10"
+}
