@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261211-010905",
+  "premise": "Running setup_repo.py --root PATH --hosting github on an existing GitHub repository leaves it ready for the farm, with its governance files (AGENTS.md, TEAM.md, CONTRIBUTING.md, docs/) tracked in git.",
+  "source": "the global CLAUDE.md line \"Make a new repository, or one set up only in part, ready with ~/harness/agent-harness/scripts/setup_repo.py\", and the tool's own last line \"ready for the farm\".",
+  "broke": "On 2026-12-11 setup_repo.py on ~/Projects/jev-radar, whose .gitignore ignores every top-level path (/*) and re-includes a list, merged PR #1 adding only .agent-harness.json, .agent-harness-check, .env.example and .gitignore lines, printed \"_dev/ is ignored wholesale and no ledger is tracked either (docs/TODO.jsonl or docs/rows or docs/decisions)\" and then \"ready for the farm\"; git status --ignored then listed AGENTS.md, CLAUDE.md, CONTRIBUTING.md, TEAM.md, _dev/ and docs/ as ignored.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-11; actor=news-site investigate agent (newsdesk); model=claude-opus-5-5; kind=tool-output; observed=2026-12-11; git=32a81c49a; run=setup_repo.py --root ~/Projects/jev-radar --hosting github, 2026-12-11"
+}
