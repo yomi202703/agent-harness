@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261211-012515",
+  "premise": "Dropping an investigation's idea row ends the investigation and leaves its draft and the material under `_dev/explore/NAME/` of the main checkout in place, so a later investigation in another repository can start from them; the main session told the owner so before the drop (「drop しても消えないはず」) and, right after it, that the draft and surveys were still there.",
+  "source": "The main session's reports to the owner on 2026-12-11 about the newsdesk investigation news-site; harness/farm/row_material.py (docs/specs/work-placement.md), which removes a dropped row's investigation material, its draft Spec included.",
+  "broke": "On 2026-12-11 at about 01:22 JST the main session dropped newsdesk row t-ah-2322e103d359a32a1757384672d9aa5a on the owner's 「drop」, listed `_dev/explore/news-site/news-site.md` and `sources-survey.md` as present and reported them kept. By 01:23 `_dev/explore/news-site/` was gone (`_dev/explore/` of newsdesk empty, modified 01:23), with the draft Spec, its earlier Yahoo draft, sources-survey.md, the prototype and the jev-radar clone under it; no copy was found elsewhere on disk and Time Machine could not mount its destination. The agent's session record ~/.claude/projects/-Users-ivymee-Projects-newsdesk/69244df4-fb71-46a2-9eac-af837286e839.jsonl remains.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-11; actor=main-session; model=claude-opus-5-5; basis=the main session's ls before and after, harness/farm/row_material.py docstring, find over the home directory, tmutil latestbackup; observed=2026-12-11; git=4734d95a7"
+}
