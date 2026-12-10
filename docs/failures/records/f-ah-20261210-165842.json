@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261210-165842",
+  "premise": "After the stand-in for Claude Code is sent a `tell` while it runs a turn, the host still shows that turn open (`turn_open` of `agent_list` true) once the tell's input is in the agent's record, so a lane test can check that the tell went into the running turn by that mark.",
+  "source": "_dev/explore/leave-herdr/lane-tests/t_messages.py (the leave-herdr lane test of Test item 8), as its author wrote it",
+  "broke": "Round 3 of lane 6d80bcf5-1 (record _dev/farm/rounds/6d80bcf5-1/round-3.json, open item 3:1) ran lane test messages on commit 1f351c7defd3 and it failed at that check: \"AssertionError: ('the tell did not go into the running turn', True, [...('in', 'user', None, '[main session] a tell'), ... ('out', 'assistant', None, 'ok: [main session] a tell'), ('out', 'result', 'success', '')...])\", the tell's input in the record and its own stand-in turn already ended, while the same test had passed 4 runs of 4 when its author ran it alone.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-10; actor=leave-herdr investigate agent (kept agent of lane 6d80bcf5-1); model=claude-opus-5-5; kind=test-assumption; observed=2026-12-10; git=4d790e9e3; run=lane 6d80bcf5-1 round 3 lane tests"
+}
