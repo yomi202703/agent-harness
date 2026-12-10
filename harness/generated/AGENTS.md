@@ -13,13 +13,9 @@
 | always-loaded knowledge | root `AGENTS.md` | at every session start | when learning a fact from outside the tree | facts no command in the tree can reproduce (d-ah-20261001-214241) |
 | what is next | `docs/rows/`, read through `todo_v3.py ideas` (not yet adopted) and `todo_v3.py ready` (adopted) | before choosing work and reporting completion | when deciding next work | one item per row with an observation showing completion; ideas: `todo_v3.py idea`, then `merge`, `split`, `reopen`; text never rewritten |
 | why | `docs/decisions/units/` | through `new_decision.py show <id>` before changing a settled rule, default or path | when reaching a decision | one append-only fixed-field record per decision, plus relations |
-| what went wrong | `docs/failures/records/` | through `todo_v3.py failures` before a merge, and when a check goes red | when a relied-on premise is contradicted | premise, source, how it broke, decision it realised; never cause or fix. Six fields only; the owner and the main session gather failures to investigate into an idea row with `todo_v3.py merge --failure`. (d-ah-20261005-013713) |
+| what went wrong | `docs/failures/records/` | through `todo_v3.py failures` before a merge, and when a check goes red | before the fix, when a premise you relied on (a manual line, script default, plan, expectation, your report) is contradicted; a guard's stop is none (d-ah-20261112-132149) | premise, source, how it broke, decision it realised; never cause or fix (d-ah-20261005-013713) |
 
 - Record a decision that changes an earlier one with its relation to that one in the same `new_decision.py unit` run, as a body line `- supersedes: ID whole|partial DESCRIPTION` (or `- constrained-by:` / `- enabled-by:` with ID DESCRIPTION). Write nothing by hand into the earlier unit or beside a citation of it. `"relation": true` in a unit means a newer one exists, which `new_decision.py show` on its id prints. (d-ah-20261204-144150)
-
-## Failures
-
-- A failure is a premise you relied on that reality contradicted: a manual line, a script default, a plan, an unwritten expectation, or your own report. File it as soon as you or the owner see it was wrong, before moving on to the fix. A guard or check that stopped the operation is protection working, not a failure to file. (d-ah-20261112-132149)
 
 ## Authoring a rule
 
