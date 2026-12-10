@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261211-002325",
+  "subject": "d-ah-20261211-002323",
+  "type": "supersedes",
+  "object": "d-ah-20261210-003837",
+  "description": "`/inv discussed` starts a bare check by a fresh agent, where it printed to the investigate agent a check of its own Spec. The adoption still rests on the owner's `/inv adopt` alone, and the narrow path still reaches main at it.",
+  "extent": "partial",
+  "provenance": "date=2026-12-11; actor=owner; model=claude-sonnet-5-5; basis=investigation bare-discussed, docs/specs/bare-discussed.md items 1 to 8 and its Preconditions, owner 2026-12-10 「いや。毎回指摘が出てたのは,正直悪いことではなかったんだよね。本当の穴も見つけていたし.ていうかやっぱagent自身のreviewは弱すぎるわ」, 「0件条件を廃止し、それ以外を採用するという意味です間違えた」, 「基本的に以前のbareと同じ」 and 「a, あと途中でspecが更新されてもbareが止まるようにしたい。」; kind=owner-choice"
+}

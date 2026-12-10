@@ -24,6 +24,7 @@ from git_fixtures import configure, reached_without_mark  # noqa: E402
 from test_pr_landing import commit, git, write  # noqa: E402
 from test_supervisor import engine, session  # noqa: E402,F401
 import investigate as I  # noqa: E402
+import investigation_bare  # noqa: E402
 import investigation_links as links  # noqa: E402
 import investigation_merge  # noqa: E402
 import investigation_send  # noqa: E402
@@ -62,8 +63,19 @@ def repo(tmp_path, monkeypatch):
     told = []
     monkeypatch.setattr(states, "hand_over", lambda request: told.append(request) or "request")
     monkeypatch.setattr(states, "supervisor_rows", lambda: ([], []))
+    # No bare check's process is run: its start is recorded, and its lock stays held as that process would hold it.
+    checks = []
+
+    def spawn(root, name, directory, run_id, lock):
+        checks.append(SimpleNamespace(name=name, run=run_id, lock=os.dup(lock)))
+        return 999999
+
+    monkeypatch.setattr(investigation_bare, "spawn", spawn)
     root = root.resolve()
-    return SimpleNamespace(root=root, told=told)
+    yield SimpleNamespace(root=root, told=told, checks=checks)
+    for check in checks:
+        if check.lock is not None:
+            os.close(check.lock)
 
 
 def investigation(root, name, row, *, session="one", inv=True, agent_state="discussing", narrow=False, **extra):
@@ -160,12 +172,14 @@ def test_the_supervisor_answers_records_and_refuses_each_tool(engine, repo):
         answer = ask(engine, root, "alpha", *words)
         assert not answer["refused"], answer["text"]
     record = status_of(root, "alpha")["inv"]
-    # `/inv discussed` and `/inv adopt` record nothing (docs/specs/review-rethink.md items 2 and 3).
+    # `/inv discussed` and `/inv adopt` record nothing among the allowances.
     assert record["allowances"] == [{"kind": "split", "new": "gamma"}, {"kind": "merge", "other": "beta"},
                                     {"kind": "send", "target": "main"}, {"kind": "send", "target": "beta"}]
     assert record["narrow"] is True
-    assert ask(engine, root, "alpha", "discussed")["text"].startswith("Before anything else, read the whole")
-    assert ask(engine, root, "alpha", "adopt")["adopt"] is True and repo.told == []
+    running = ask(engine, root, "alpha", "discussed")
+    assert running["refused"] and "a bare check of investigation alpha is running" in running["text"]
+    assert ask(engine, root, "alpha", "adopt")["adopt"] is True
+    assert [each["kind"] for each in repo.told] == ["watch"] and len(repo.checks) == 1
     assert "spin-off --new gamma" in ask(engine, root, "alpha", "split", "gamma")["text"]
     assert "merge --with beta" in ask(engine, root, "alpha", "merge", "beta")["text"]
     assert "send --to main --text TEXT" in ask(engine, root, "alpha", "send", "main")["text"]
@@ -209,11 +223,11 @@ def test_only_the_agents_session_is_answered_also_after_it_moved(engine, repo):
 
     # The process that held the agent's session moved to another one within it (/clear).
     engine.register(dict(runtime="claude", session_id="cleared"), 10)
-    assert not ask(engine, root, "alpha", "discussed", pid=12)["refused"]
+    assert not ask(engine, root, "alpha", "adopt", pid=12)["refused"]
 
     # The agent's session in another process, as after /resume moved it to the background.
     engine.register(dict(runtime="claude", session_id="one"), 40)
-    assert not ask(engine, root, "alpha", "discussed", pid=41)["refused"]
+    assert not ask(engine, root, "alpha", "adopt", pid=41)["refused"]
     # The session the tab's process holds now is no longer reached from the agent's.
     refused = ask(engine, root, "alpha", "narrow", pid=12)
     assert refused["refused"] and "claude:cleared is not the agent's session" in refused["text"]
@@ -249,7 +263,8 @@ def test_a_new_investigation_starts_with_no_allowance_and_its_role_names_the_own
     assert "## Narrow path" not in (root / "_dev/explore/fresh/fresh.md").read_text()
     brief = " ".join((root / "_dev/explore/fresh/brief.md").read_text().split())
     assert "the owner's `/inv adopt` starts the adoption" in brief
-    assert "/inv auto" not in brief and "review" not in brief.lower().replace("review-rethink", "")
+    # `[review] ` is the prefix of a bare check's message, and no other review is spoken of.
+    assert "/inv auto" not in brief and "review" not in brief.lower().replace("`[review] `", "")
 
 
 # ---------------------------------------------------------------- item 5

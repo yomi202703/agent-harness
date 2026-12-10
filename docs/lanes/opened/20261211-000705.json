@@ -1,0 +1,11 @@
+{
+  "lane": "4598f0b0-1",
+  "worktree": "~/harness/investigate-bare-discussed",
+  "contract": "contracts/4598f0b0-1.toml",
+  "contract_sha256": "a0a18a5a5de8f4f3bb42df3dba376d5b35c3f551f49636507b9e7a48006484c0",
+  "base_commit": "556f689f4becf2cffbf6d2809755d5401f72769a",
+  "opened_at": "2026-12-10T15:07:04Z",
+  "row_id": "t-ah-4598f0b0c27b43e991034ce5e64eb118",
+  "spec": "docs/specs/bare-discussed.md",
+  "admitted": "8526fbe95a705a2443234aaaf6c8fd1e59ae6af3"
+}

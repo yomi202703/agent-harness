@@ -7,10 +7,11 @@ docs/specs/keep-investigate.md for the lane) and its kept messages
 or ended. A state recorded before that work (`escalation`, `checking`,
 `settled` and the others), a review that was running, `auto` and the
 allowances are read as `discussing` and hold nothing back (its item 8). The
-agent runs no command to change the state. The owner's `/inv discussed` prints
-a check of the Spec to the agent and changes nothing; the owner's `/inv adopt`
-is the one event that starts an adoption (`adopt`), unless something holds it
-back, which the agent is told. The watcher (`investigate.py watch`, which the
+agent runs no command to change the state. The owner's `/inv discussed` starts
+a bare check of the Spec, which changes no state and holds nothing back
+(scripts/investigation_bare.py, docs/specs/bare-discussed.md); the owner's
+`/inv adopt` is the one event that starts an adoption (`adopt`), unless
+something holds it back, which the agent is told. The watcher (`investigate.py watch`, which the
 Supervisor runs) and the farm make the other events happen. Every change is
 made under the investigation's lock.
 
@@ -20,7 +21,7 @@ Spec that lands first or a Spec that breaks the form hold it back.
 
 A *kept message* is one the Supervisor sends to the agent for the investigation:
 a refused adoption, that the lane is open, what the idea row has gained
-(docs/specs/idea-flex.md item 2), and, of docs/specs/spec-link.md, that the
+(docs/specs/idea-flex.md item 2), what a bare check came to, and, of docs/specs/spec-link.md, that the
 investigation is linked with another and that a linked Spec has landed. Each has
 a file of its own in the investigation's directory and a record in
 `status.json` under `messages`, whose `state` is waiting, sending or ended; the
@@ -57,8 +58,8 @@ STATE_MEANINGS = (
     ("discussing",
      "The Spec is discussed and worked on in the tab, and nothing is adopted. An investigation starts here, and "
      "returns here when the adoption is refused.",
-     "the agent and the owner: on the owner's `/inv discussed` the agent reads its whole Spec, checks it and tells "
-     "the owner what it found",
+     "the agent and the owner: on the owner's `/inv discussed` a bare check of the Spec starts, by an agent that "
+     "has not seen the discussion, and the agent shows the owner the findings its `[review] ` message brings",
      "the owner's `/inv adopt` starts the adoption, unless something holds it back, which the agent is told; or the "
      "idea row is dropped"),
     ("adopting",
@@ -365,8 +366,13 @@ def pending_news(status: dict) -> bool:
 
 
 def text_to_send(root: Path, name: str, status: dict, message: dict) -> str:
-    """The message's text as it is sent now: as its file holds it."""
-    return Path(message["file"]).read_text(encoding="utf-8").rstrip("\n")
+    """The message's text as it is sent now: as its file holds it, and for the
+    findings of a bare check of a Spec that has changed since, that it has."""
+    import investigation_bare as bare
+    text = Path(message["file"]).read_text(encoding="utf-8").rstrip("\n")
+    if message["kind"] == bare.KIND and "spec_sha256" in message and bare.changed(root, name, status, message):
+        return f"{text}\n{bare.EARLIER}"
+    return text
 
 
 def append_output(path: str, output: str) -> None:
@@ -376,9 +382,13 @@ def append_output(path: str, output: str) -> None:
 
 def begin_adoption(status: dict) -> None:
     """The adoption starts: what waited of the time before it ends, for
-    the adoption goes on from the Spec as it stands. The caller writes the
-    status. `approvals` counts the adoptions started; a message that was being
-    sent when one started is ended by it."""
+    the adoption goes on from the Spec as it stands. A bare check still running
+    stops, as it is recorded no more, and nothing of it is delivered
+    (docs/specs/bare-discussed.md item 5). The caller writes the status.
+    `approvals` counts the adoptions started; a message that was being sent when
+    one started is ended by it."""
+    import investigation_bare as bare
+    status.pop(bare.RECORD, None)
     status["approvals"] = status.get("approvals", 0) + 1
     status["agent_state"] = "adopting"
     for each in status.get("messages", []):
@@ -597,10 +607,16 @@ def end_messages(status: dict) -> None:
         each.update(state="ended", ended_by="the investigation ended")
 
 
+def watched_for(status: dict) -> bool:
+    """Whether there is a message to send, or a bare check running, whose end
+    makes one."""
+    import investigation_bare as bare
+    return bool(pending_messages(status) or status.get(bare.RECORD))
+
+
 def needs_watch(root: Path, name: str, status: dict) -> bool:
-    """Whether a watcher has something to do for this investigation: a message
-    to send."""
-    return bool(pending_messages(status)) and not over(root, name, status)
+    """Whether a watcher has something to do for this investigation."""
+    return watched_for(status) and not over(root, name, status)
 
 
 def tell_undelivered(root: Path, name: str, directory: Path, identity: int, case: str) -> None:
@@ -634,6 +650,8 @@ def tell_undelivered(root: Path, name: str, directory: Path, identity: int, case
             what = "the report of a merge of investigations"
         elif message["kind"] == "send":
             what = "that a message it sent to a lane reached no worker"
+        elif message["kind"] == "bare":
+            what = "what a bare check of its Spec came to"
         else:
             what = f"a message of the kind {message['kind']}"
         try:
@@ -816,10 +834,12 @@ def discussing(args, root: Path) -> dict:
 
 
 def watch(args, root: Path) -> dict:
-    """Send the investigation's messages to its agent. The Supervisor runs this,
-    and runs it again after a restart."""
+    """Send the investigation's messages to its agent, and while a bare check
+    runs, keep the message of one whose process is gone or whose Spec has
+    changed. The Supervisor runs this, and runs it again after a restart."""
     sys.path.insert(0, str(I.HERDR_OPS))
     import _turn as T
+    import investigation_bare as bare
     name = I.component(args.name)
     directory = I.run_path(root, name)
     if not directory.is_dir():
@@ -835,7 +855,9 @@ def watch(args, root: Path) -> dict:
                             end_messages(status)
                             I.write_json(directory / "status.json", status)
                         break
-                    if not pending_messages(status):
+                    if bare.settle(root, name, directory, status):
+                        I.write_json(directory / "status.json", status)
+                    if not watched_for(status):
                         break
                 send_kept(T, root, name, directory)
             except I.InvestigationEnding:

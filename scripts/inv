@@ -20,7 +20,7 @@ if len(sys.argv) < 3:
     raise SystemExit(2)
 name, word, rest = sys.argv[1], sys.argv[2], sys.argv[3:]
 if word in GONE:
-    print(f"ERROR inv refused: `{word}` is no command any more, as the owner's `/inv discussed` prints the check of "
+    print(f"ERROR inv refused: `{word}` is no command any more, as the owner's `/inv discussed` starts a check of "
           "the Spec and the owner's `/inv adopt` starts the adoption, and an investigation is given up by dropping "
           "its idea row", file=sys.stderr)
     raise SystemExit(1)

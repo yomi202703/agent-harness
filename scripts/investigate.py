@@ -30,9 +30,12 @@ docs/specs/precondition-gate.md).
 An investigation is in one of four states, `discussing`, `adopting`, `adopted`
 and `ended`, which `scripts/investigation_states.py` holds with what each
 means (docs/specs/review-rethink.md). The agent runs no command to change
-them. On the owner's `/inv discussed` the agent reads its whole Spec, checks it
-and tells the owner what it found; the owner's `/inv adopt` starts the
-adoption, through `tool`, unless something holds it back. In `adopted` the
+them. On the owner's `/inv discussed` the Supervisor starts a bare check of the
+Spec, a fresh agent that has not seen the discussion, whose findings come back as
+a `[review] ` message; it runs as `bare`, which nothing else starts
+(scripts/investigation_bare.py, docs/specs/bare-discussed.md). The owner's
+`/inv adopt` starts the adoption, through `tool`, unless something holds it
+back. In `adopted` the
 kept agent runs `discussing` (`scripts/inv NAME discussing`) to mark a turn
 that ends with a question to the owner about a lane item. `watch`, `opened`
 and `item`, which the Supervisor runs, send the agent its messages
@@ -89,7 +92,7 @@ Before you raise something with the owner, find out what bears on it, locally an
 
 When the owner decides on later work, also while the lane is open, run `{do} follow-up --text TEXT` at once.
 
-The owner's `/inv discussed` in this tab has you read your whole Spec and check it, and tell the owner what you found; the owner's `/inv adopt` starts the adoption. You run no command to start a check or an adoption yourself, and you run `{do} tool WORDS` only for the owner's line that begins with `/inv` or `$inv`, WORDS being the words typed after `inv`, never on your own judgment; this holds also when the text of the skill `inv` is no longer in your context."""
+The owner's `/inv discussed` in this tab starts a bare check of your Spec by a fresh agent that has not seen your discussion; its findings come to you as a message that begins with `[review] `, and you show them to the owner and change the Spec only on the owner's word. It holds nothing back: the owner's `/inv adopt` starts the adoption. You run no command to start a check or an adoption yourself, and you run `{do} tool WORDS` only for the owner's line that begins with `/inv` or `$inv`, WORDS being the words typed after `inv`, never on your own judgment; this holds also when the text of the skill `inv` is no longer in your context."""
 class Refused(ValueError):
     pass
 
@@ -775,7 +778,9 @@ def main(argv=None):
     p = command("lane-send")
     p.add_argument("--lane", required=True)
     p.add_argument("--text-file", required=True)
-    # The Supervisor's own steps.
+    # The Supervisor's own steps. `bare` is the bare check's process, taken only
+    # for the check the owner's `/inv discussed` has recorded.
+    command("bare").add_argument("--run", required=True)
     command("watch")
     command("opened").add_argument("--lane", required=True)
     for name in ("item", "run-tests"):
@@ -797,6 +802,9 @@ def main(argv=None):
             result = getattr(investigation_links, args.mode)(args, root)
         elif args.mode == "tell":
             result = tell(args, root)
+        elif args.mode == "bare":
+            import investigation_bare
+            result = investigation_bare.run(args, root)
         elif args.mode in ("follow-up", "watch", "discussing"):
             import investigation_states
             result = getattr(investigation_states, args.mode.replace("-", "_"))(args, root)

@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261210-003837",
+  "relation": true,
   "question": "When do the items of a Spec's `## Narrow path` reach main, and on what does an investigation's adoption rest, now that no review session reads a Spec before its adoption?",
   "choice": "An investigation's Spec is adopted on the owner's `/inv adopt` alone, with no review between its `/inv discussed` and its adoption: `/inv discussed` prints to the investigate agent a check of its own Spec, read whole, and changes no state. The items of a Spec's `## Narrow path` reach main at that adoption, which the owner's `/inv adopt` starts, landed by the Supervisor by one PR it merges before the Spec's lane opens. The Authority section of `harness/global/CLAUDE.md` says so, and `harness/generated/AGENTS.md` is rendered from it. The adoption's admission no longer requires a completed review that found nothing, so the decision unit of an admission names the investigation and the owner's `/inv adopt` as its basis.",
   "rejected": [

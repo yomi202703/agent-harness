@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261211-002326",
+  "subject": "d-ah-20261211-002323",
+  "type": "supersedes",
+  "object": "d-ah-20261210-154116",
+  "description": "docs/specs/impl-gap.md item 4: the check that asks whether the Spec differs from the implementation as it stands now is made by the bare check, which reads a clone of the selected main, and not by the investigate agent. The three questions stay.",
+  "extent": "partial",
+  "provenance": "date=2026-12-11; actor=owner; model=claude-sonnet-5-5; basis=investigation bare-discussed, docs/specs/bare-discussed.md items 1 to 8 and its Preconditions, owner 2026-12-10 「いや。毎回指摘が出てたのは,正直悪いことではなかったんだよね。本当の穴も見つけていたし.ていうかやっぱagent自身のreviewは弱すぎるわ」, 「0件条件を廃止し、それ以外を採用するという意味です間違えた」, 「基本的に以前のbareと同じ」 and 「a, あと途中でspecが更新されてもbareが止まるようにしたい。」; kind=owner-choice"
+}
