@@ -111,7 +111,8 @@ def check_text(name: str, spec: str) -> str:
     """What the owner's `/inv discussed` prints to the agent: the check of the
     Spec, the part "Investigation review" of the review's text and its
     checklist cut, with a first and a last sentence added
-    (docs/specs/review-rethink.md item 2). SPEC is the Spec's path."""
+    (docs/specs/review-rethink.md item 2), with the question Current
+    (docs/specs/impl-gap.md). SPEC is the Spec's path."""
     return (f"Before anything else, read the whole of your own Spec, {spec}, from its first line to its last, in as "
             "many reads as that takes, not a search of it; the other Specs of the same system are the adopted Specs "
             f"under docs/specs/ and the Specs of the investigations `{do(name)} links` names, of this repository or "
@@ -123,6 +124,8 @@ def check_text(name: str, spec: str) -> str:
             "Questions\n\n"
             "- Conflict: Does the work, built as written, break something of substance that the work of an adopted "
             "Spec does, which the current Spec does not set out to change?\n"
+            "- Current: Does what the Spec says or takes as given about the implementation differ from the "
+            "implementation as it stands now?\n"
             "- Outside: Does current official documentation or another outside source show a concern about, or an "
             "improvement to, what the Spec relies on or sets out?\n\n"
             "Tell the owner what you found, also when you found nothing, and stop.")
