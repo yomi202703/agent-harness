@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261210-165826",
+  "premise": "The stand-in for Claude Code (tests/stand_in_claude.py) takes a message sent without `priority` while a turn runs into that turn, so the host shows the turn open until the running turn's own result and a lane test may wait on the host's open-turn mark (`turn_open` of `agent_list`) to follow one stand-in turn.",
+  "source": "_dev/explore/leave-herdr/lane-tests/t_messages.py (the leave-herdr lane test of Test item 8), as its author wrote it; tests/stand_in_claude.py `serve_message`",
+  "broke": "On 2026-12-10 the leave-herdr investigate agent ran t_messages.py by hand. After a `tell` sent while the stand-in ran `sleep:6`, the stand-in ran the tell as a turn of its own beside it (\"ok: [main session] a tell\" and its result came before \"ok: sleep:6\"); the host showed the turn closed while `sleep:6` ran on, the test's wait for the agent to be free passed early, and a later `sleep:8` sent from the page ran to its result while `agent_list` never showed `turn_open` true (\"sleep:8 opened no turn: {'status': 'attached', 'turn_open': False, 'open_requests': []}\"), in 1 run of 3 and then 4 runs of 4 after a first change.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-10; actor=leave-herdr investigate agent (kept agent of lane 6d80bcf5-1); model=claude-opus-5-5; kind=test-assumption; observed=2026-12-10; git=f59e9f4ed; run=t_messages.py run by hand, leave-herdr lane tests 2026-12-10"
+}
