@@ -1,0 +1,5 @@
+{
+  "input": "a1cc1d13739b448abe29",
+  "answer": "Lane tests made in _dev/explore/chatgpt-send/lane-tests/: 4 tests, one per Test: item of the Spec's Verification (await-real-send, look-running-send, work-refused-at-claim, skill-and-help); all 4 passed. await-real-send and look-running-send make real sends on a managed instance as their items say; a command cannot use Claude Code's run_in_background, so the waiting form's exit and output stand for the notification.",
+  "closed_at": "2026-12-11T01:06:45.763324+09:00"
+}

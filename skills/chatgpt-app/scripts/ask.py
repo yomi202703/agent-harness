@@ -170,8 +170,20 @@ MODE_CHATGPT = "ChatGPT"
 # 26.1021.31345). Such a page has the Work composer, with no ChatGPT model
 # picker and a send button that stays disabled, and its mode menu offers only
 # ChatGPT Work and Codex, so neither a switch nor a restart brings Chat back
-# (f-ah-20261023-122153). A claim skips it rather than waiting for a picker.
-MODE_WORK_ONLY = "ChatGPT Work"
+# (f-ah-20261023-122153). It can also show with a picker. A send takes a
+# window, and goes on in it, only while the visible mode button reads exactly
+# MODE_CHATGPT (docs/specs/chatgpt-send.md).
+MODE_WORK = "ChatGPT Work"
+# A function expression: the visible mode button's text, or null. A collapsed
+# sidebar hides the button; SHOW_SIDEBAR_LABEL's button then brings it back
+# (measured 2026-12-10 on 26.1201.41126).
+MODE_LABEL_JS = r"""(() => {
+  const b = [...document.querySelectorAll('button')].filter(b =>
+    b.offsetParent !== null
+    && new RegExp(%s).test(b.getAttribute('aria-label') || ''));
+  return b.length === 1 ? (b[0].innerText || '').trim() : null;
+})""" % json.dumps(MODE_TRIGGER_LABEL)
+SHOW_SIDEBAR_LABEL = r"^(サイドバーを表示する|Show sidebar|Open sidebar)$"
 MODE_ITEM = '[role="menu"] [role="menuitem"]'
 MODE_SETTING = "conversationDetailMode"
 CHATGPT_MODE_VALUE = "STEPS_PROSE"
@@ -339,6 +351,9 @@ class SendClock:
         self.reported_timeout = False
         self.files = []              # --file's paths, in the order given
         self.moved = 0               # of them, moved toward the composer
+        self.pages = []              # record_page's readings, in order
+        self.hidden = False          # the window read hidden last
+        self.refusal_reason = None   # "work" or "mode", once the label changed
 
     def enter(self, stage):
         if self.stage == stage:
@@ -472,14 +487,13 @@ def _js_state():
       const turns = document.querySelectorAll('%s');
       const tail = turns[turns.length - 1];
       // The visible mode button names the page's mode; Codex only when no
-      // ChatGPT picker is there too, null when it cannot be told.
-      const modes = [...document.querySelectorAll('button')].filter(b =>
-        b.offsetParent !== null
-        && new RegExp(%s).test(b.getAttribute('aria-label') || ''));
-      const mode = modes.length === 1 ? (modes[0].innerText || '').trim() : null;
+      // ChatGPT picker is there too, Work with or without one, null when it
+      // cannot be told.
+      const mode = %s();
       return JSON.stringify({
+        mode_label: mode,
         app_mode: mode === %s && !picker ? 'codex'
-          : mode === %s && !picker ? 'work_only'
+          : mode === %s ? 'work'
           : mode === %s ? 'chatgpt' : null,
         last_turn: tail ? tail.getAttribute('data-turn-key') : null,
         last_answered: !!tail && !!tail.querySelector('%s'),
@@ -497,8 +511,8 @@ def _js_state():
         policy: !!retry && new RegExp(%s, 'i').test(document.body.innerText),
       });
     })()""" % (LOGIN_TEXT, json.dumps(MODEL_BUTTON_LABEL), EFFORT_ATTR,
-               json.dumps(RETRY_LABEL), TURN, json.dumps(MODE_TRIGGER_LABEL),
-               json.dumps(MODE_CODEX), json.dumps(MODE_WORK_ONLY),
+               json.dumps(RETRY_LABEL), TURN, MODE_LABEL_JS,
+               json.dumps(MODE_CODEX), json.dumps(MODE_WORK),
                json.dumps(MODE_CHATGPT), ASSISTANT_BLOCK, COMPOSER,
                json.dumps(TEMP_ON_LABEL), EFFORT_ATTR, TURN, USER_TURN, TURN,
                ASSISTANT_BLOCK,
@@ -511,6 +525,163 @@ def read_state(ws):
         return json.loads(raw) if isinstance(raw, str) else {}
     except ValueError:
         return {}
+
+
+# A function expression: the app's own account access as the page holds it,
+# {status} with `reason` when denied, or null. The module is found by the
+# strings its access reader returns, and its value by its shape, never by a
+# minified name; only a value the app already computes is read, from the store
+# the React tree provides (measured 2026-12-10 on 26.1201.41126). Account ids
+# in that value never leave the page.
+ACCOUNT_ACCESS_JS = r"""(async urls => {
+  let req = null;
+  for (const url of urls) {
+    const got = (await import(url)).__webpack_require__;
+    if (got?.c && got.m) { req = got; break; }
+  }
+  if (!req) return null;
+  const marks = ['"account-mismatch"', '"missing-account"', '"unsupported-plan"',
+                 'local-document-identity'];
+  const signals = Object.keys(req.m)
+    .filter(id => { const s = String(req.m[id]); return marks.every(m => s.includes(m)); })
+    .flatMap(id => Object.values(req.c[id]?.exports ?? {}))
+    .filter(x => x && typeof x.resolve === 'function' && x.scope);
+  const root = [...document.querySelectorAll('body, body > *')]
+    .map(e => e[Object.keys(e).find(k => k.startsWith('__reactContainer'))])
+    .find(Boolean);
+  const stack = root ? [root.stateNode?.current ?? root] : [];
+  let scopes = null;
+  for (let seen = 0; stack.length && !scopes && seen < 50000; seen++) {
+    const fiber = stack.pop(), value = fiber.memoizedProps?.value;
+    if (value instanceof Map && signals.some(s => value.get(s.scope.id)?.store))
+      scopes = value;
+    if (fiber.sibling) stack.push(fiber.sibling);
+    if (fiber.child) stack.push(fiber.child);
+  }
+  if (!scopes) return null;
+  const shape = ['status', 'reason', 'accountId', 'accountStructure', 'plan', 'debugOverride'];
+  const found = new Map();
+  for (const signal of signals) {
+    const node = scopes.get(signal.scope.id);
+    const atom = node?.signalBindings?.get(signal) ?? node?.cachedBindings?.get(signal);
+    if (!atom) continue;
+    const v = node.store.get(atom);
+    if (!v || typeof v !== 'object' || !['loading', 'allowed', 'denied'].includes(v.status)
+        || !Object.keys(v).every(k => shape.includes(k))) continue;
+    const access = {status: v.status};
+    if (v.status === 'denied') access.reason = String(v.reason ?? 'not given');
+    found.set(JSON.stringify(access), access);
+  }
+  return found.size === 1 ? [...found.values()][0] : null;
+})"""
+PAGE_READ_JS = r"""(async urls => {
+  let access = null;
+  try { access = await %s(urls); } catch (e) { access = null; }
+  return JSON.stringify({page_read: true, mode_label: %s(),
+                         visibility: document.visibilityState, access});
+})(%s)"""
+# Looks for the mode button's label before it is taken as gone: a page that
+# just navigated renders it a moment later.
+LABEL_TRIES = 6
+LABEL_EVERY_S = 0.5
+
+
+def read_page(ws):
+    """{mode_label, access, visibility} as the page reads now, or None when
+    it cannot be read. Reads only."""
+    try:
+        urls = getattr(ws, "_app_urls", None)
+        if not urls:
+            urls = ws._app_urls = [u for u in ws.script_urls()
+                                   if re.search(APP_CHUNK, u)]
+    except (OSError, ValueError, AttributeError):
+        urls = []
+    try:
+        raw = ws.evaluate(PAGE_READ_JS % (ACCOUNT_ACCESS_JS, MODE_LABEL_JS,
+                                          json.dumps(urls)))
+        got = json.loads(raw) if isinstance(raw, str) else None
+    except (OSError, ValueError):
+        got = None
+    if not isinstance(got, dict) or got.get("page_read") is not True:
+        return None
+    return {key: got.get(key) for key in ("mode_label", "access", "visibility")}
+
+
+def access_text(access):
+    """The account access as a refusal names it."""
+    if not isinstance(access, dict) or not access.get("status"):
+        return "the app's account access could not be read"
+    if access["status"] == "denied":
+        return f"the app's account access is denied: {access.get('reason')}"
+    return f"the app's account access reads {access['status']}"
+
+
+def record_page(clock, seen, **extra):
+    """Keep one reading of the page on the attempt, at a stage boundary or a
+    refusal, and say so when the managed window reads hidden.
+
+    Recording never decides the send: a failed write is only reported."""
+    entry = {"stage": clock.stage or clock.last_stage, "at": time.time(),
+             "mode_label": None, "access": None, "visibility": None}
+    entry.update(seen or {})
+    entry.update(extra)
+    clock.pages.append(entry)
+    hidden = entry["visibility"] == "hidden"
+    if hidden and not clock.hidden:
+        print(f"chatgpt-app: the managed window on port "
+              f"{entry.get('port', clock.port)} is hidden "
+              f"(document.visibilityState is hidden): ask the owner to bring "
+              f"it back on screen", file=sys.stderr)
+    if entry["visibility"]:
+        clock.hidden = hidden
+    try:
+        update_attempt(clock, page=clock.pages, stage=entry["stage"])
+    except TimeoutError:
+        raise
+    except (OSError, ValueError, RuntimeError) as exc:
+        print(f"WARNING: the page's state could not be recorded ({exc})",
+              file=sys.stderr)
+
+
+def observe_page(ws, clock, tries=LABEL_TRIES, **extra):
+    """read_page, asked again while the mode button is not there, recorded."""
+    seen = None
+    for attempt in range(tries):
+        if attempt:
+            pause(LABEL_EVERY_S)
+        if ui_late(ws):
+            break
+        seen = read_page(ws)
+        if seen and seen["mode_label"]:
+            break
+    record_page(clock, seen, **extra)
+    return seen
+
+
+def mode_refusal(clock, label, access):
+    """Why a send past its claim stops when the mode button reads `label`."""
+    clock.refusal_reason = "work" if label == MODE_WORK else "mode"
+    set_outcome(reason=clock.refusal_reason)
+    shown = (f'reads "{label}"' if label else "could not be read")
+    return (f'the window\'s mode button {shown}, not "{MODE_CHATGPT}" '
+            f"({access_text(access)})")
+
+
+def enter_stage(ws, clock, stage):
+    """Enter `stage` and record the page there. After the click nothing is
+    decided by what it reads."""
+    clock.enter(stage)
+    return observe_page(ws, clock)
+
+
+def stage_boundary(ws, clock, stage):
+    """enter_stage before the click: why the send must stop there (the mode
+    button no longer reads ChatGPT), or None."""
+    seen = enter_stage(ws, clock, stage)
+    if ui_late(ws) or (seen and seen["mode_label"] == MODE_CHATGPT):
+        return None
+    return mode_refusal(clock, seen and seen["mode_label"],
+                        seen and seen["access"])
 
 
 def app_running():
@@ -595,7 +766,7 @@ def launch(port=PORT, wait_s=40, profile=None, headless=False, home=None,
                        f"kills the app.")
     process_run(launch_command(port, profile, headless, home, foreground),
                 check=False)
-    codex = work_only = 0
+    codex = work = 0
     for _ in range(wait_s):
         if late():
             break
@@ -620,9 +791,9 @@ def launch(port=PORT, wait_s=40, profile=None, headless=False, home=None,
         if codex >= 3:
             return True, f"up on CDP port {port}, in the app's Codex mode"
         # Up with Chat unavailable: no picker will come either.
-        work_only = work_only + 1 if state.get("app_mode") == "work_only" else 0
-        if work_only >= 3:
-            return True, (f"up on CDP port {port}, showing only ChatGPT Work "
+        work = work + 1 if state.get("app_mode") == "work" else 0
+        if work >= 3:
+            return True, (f"up on CDP port {port}, showing ChatGPT Work "
                           f"(the app finds Chat unavailable)")
     try:
         windowed = port_alive(port) and main_target(port)
@@ -2325,6 +2496,8 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
     claim.signed_out = None
     claim.wrong_mode = None
     claim.restart_pending = None
+    claim.work_refused = False
+    claim.passed_pages = {}
     deadline = time.monotonic() + max(wait, 0)
     reason = "app is up but has no chat window"
     grown = False
@@ -2427,6 +2600,7 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
             # start: waiting out the budget changes nothing (it took 900 s to
             # fail as a "leftover page", f-ah-20261023-122153).
             claim.wrong_mode = (min(work_only), True)
+            claim.work_refused = True
             return None, reason, None
         pending = None if pinned or window else next(
             filter(None, map(_restart_pending, managed_ports())), None)
@@ -2524,19 +2698,11 @@ def _claim_from(port, windows, window, inspection=False):
                 return None
             print(f"chatgpt-app: switched window {target['id'][:8]} on port "
                   f"{port} from Codex mode to ChatGPT mode", file=sys.stderr)
-        if state.get("app_mode") == "work_only":
-            # Chat is unavailable on this instance (MODE_WORK_ONLY): waiting
-            # does not bring a picker, so it is no leftover page to wait on.
-            lock.release()
-            _claim_from.work_only = port
-            why = (f"window {target['id'][:8]} on port {port} shows only "
-                   f"ChatGPT Work: the app finds Chat unavailable there, so "
-                   f"no send can run; nothing was sent")
-            if window:
-                claim.wrong_mode = (port, port in MANAGED_PORTS)
-                _claim_from.refused = why
+        # An inspection only reads, so a Work page with a picker serves it.
+        if state.get("app_mode") == "work" and not (inspection
+                                                    and state.get("picker")):
+            if _pass_over_work(ws, target, port, window, state, lock):
                 return None
-            _claim_from.reason = why
             continue
         if not window_live(state) and not window:
             lock.release()
@@ -2546,6 +2712,26 @@ def _claim_from(port, windows, window, inspection=False):
         if inspection:
             target["port"] = port
             return ws, target, lock
+        if state.get("mode_label") is None and port in MANAGED_PORTS:
+            state = show_sidebar(ws, state)
+            # The button a collapsed sidebar hid can read Work.
+            if state.get("app_mode") == "work":
+                if _pass_over_work(ws, target, port, window, state, lock):
+                    return None
+                continue
+        if state.get("mode_label") != MODE_CHATGPT:
+            _page_passed_over(ws, target, port, state)
+            lock.release()
+            shown = state.get("mode_label")
+            _claim_from.reason = (
+                f"window {target['id'][:8]} on port {port} "
+                + (f"has a mode button reading \"{shown}\"" if shown
+                   else "shows no mode button")
+                + f", and a send takes only one reading \"{MODE_CHATGPT}\"")
+            if window:
+                _claim_from.refused = f"{_claim_from.reason}; nothing was sent"
+                return None
+            continue
         if state.get("user_turns") or state.get("assistant_turns"):
             if port in MANAGED_PORTS and not state.get("generating"):
                 if reset_chat(ws):
@@ -2577,6 +2763,64 @@ def _claim_from(port, windows, window, inspection=False):
     return None
 
 
+def _page_passed_over(ws, target, port, state):
+    """The page of a window the claim passes over for its mode button, kept
+    once per window on claim.passed_pages for the attempt record; returns it
+    and whether it is new."""
+    seen = read_page(ws) or {"mode_label": state.get("mode_label"),
+                             "access": None, "visibility": None}
+    new = target["id"] not in claim.passed_pages
+    if new:
+        claim.passed_pages[target["id"]] = dict(seen, port=port,
+                                                target_id=target["id"])
+    return seen, new
+
+
+def _pass_over_work(ws, target, port, window, state, lock):
+    """Pass over a window showing MODE_WORK, releasing `lock`: Chat is
+    unavailable on this instance, and waiting does not change it, so it is
+    no leftover page to wait on. True when the window was named and the
+    claim ends."""
+    seen, new = _page_passed_over(ws, target, port, state)
+    lock.release()
+    _claim_from.work_only = port
+    why = (f"window {target['id'][:8]} on port {port} shows "
+           f"\"{MODE_WORK}\", not \"{MODE_CHATGPT}\" "
+           f"({access_text(seen['access'])}): the app finds Chat "
+           f"unavailable there, so no send can run; nothing was sent")
+    if new:
+        print(f"chatgpt-app: {why}", file=sys.stderr)
+    if window:
+        claim.wrong_mode = (port, port in MANAGED_PORTS)
+        claim.work_refused = True
+        _claim_from.refused = why
+        return True
+    _claim_from.reason = why
+    return False
+
+
+def show_sidebar(ws, state):
+    """Open a managed window's collapsed sidebar, which hides the mode button,
+    and return the page's state once the button shows (or `state`)."""
+    opened = ws.evaluate(r"""(() => {
+      const b = [...document.querySelectorAll('button')].find(b =>
+        b.offsetParent !== null
+        && new RegExp(%s).test(b.getAttribute('aria-label') || ''));
+      if (!b) return false;
+      b.click(); return true;
+    })()""" % json.dumps(SHOW_SIDEBAR_LABEL))
+    if opened is not True:
+        return state
+    print("chatgpt-app: opened the window's collapsed sidebar to read its mode "
+          "button", file=sys.stderr)
+    for _ in range(LABEL_TRIES):
+        pause(LABEL_EVERY_S)
+        state = read_state(ws)
+        if state.get("mode_label"):
+            break
+    return state
+
+
 def _clicked_since(port, lock, inspection=False):
     """True, with `lock` released and the refusal on _claim_from.reason, if
     a send on managed `port` has ended with its click record since the scan
@@ -2601,6 +2845,8 @@ _claim_from.signed_out = False
 _claim_from.work_only = None
 claim.signed_out = None
 claim.wrong_mode = None
+claim.work_refused = False
+claim.passed_pages = {}
 claim.restart_pending = None
 
 
@@ -3636,6 +3882,7 @@ def begin_attempt(clock, prompt, conv=None):
                "composer": "clean", "pid": os.getpid(),
                "saved_composer_path": None, "saved_composer_length": None,
                "saved_composer_sha256": None,
+               "stage": "claim", "page": [],
                "invocation_id": os.environ.get("CHATGPT_APP_INVOCATION_ID")}
         durable_json(attempt_file(identity), row)
         clock.attempt_id = identity
@@ -3705,7 +3952,8 @@ def finish_attempt(clock, rc):
                    known_conversation_id=clock.conversation_id, composer=composer,
                    phase=clock.stage or clock.last_stage,
                    proof="contradicted" if rc == 9 else "settled" if state == "settled" else "incomplete",
-                   reason=getattr(clock, "composer_refusal", None))
+                   reason=(getattr(clock, "composer_refusal", None)
+                           or getattr(clock, "refusal_reason", None)))
 
 
 def finalize_attempt(clock, end):
@@ -3766,7 +4014,7 @@ def click_once(ws, token, prompt, clock, refusals=None):
         _clear_click(clock, False)
         raise
     refusals = refusals or SEND_STEP_REFUSALS
-    clicked, refusal = click_send(ws, token, prompt, refusals=refusals,
+    clicked, refusal = click_send(ws, token, prompt, clock, refusals=refusals,
                                   files=len(clock.files))
     if clicked is False:
         clock.click = "no"
@@ -3992,8 +4240,13 @@ def remember_history(conv, graph, own_turn=False):
 NEW_CHAT_STATE = {"composer": True, "temporary": False, "user_turns": 0,
                   "assistant_turns": 0, "last_turn": None, "generating": False}
 GUARD = "window.__chatgptAppSendGuard"
-SEND_TRIES = 10              # evaluations that look for the send button
-SEND_EVERY_S = 0.5
+SEND_EVERY_S = 0.5           # between looks for an enabled send button
+SEND_WAIT_SAID_S = 60        # between stderr lines while that wait goes on
+# Seconds of a send's deadline kept to take the prompt back when no send
+# button was enabled in time (at most a quarter of what is left).
+CLICK_RESERVE_S = 10
+# How long a page's send record lives unless a waiting click step renews it.
+GUARD_LIFE_MS = 60000
 # The prompt goes into the page whole, as a string literal inside one
 # Runtime.evaluate message, once per send step; only the insertion's pastes
 # inside the page split it (PASTE_CHUNK). Chromium's
@@ -4040,10 +4293,10 @@ def _js_guard_record(ready, snapshot):
       if (old) { clearTimeout(old.timer); delete %s; }
       if (%s) {
         const g = {token: TOKEN, armed: %s};
-        g.timer = setTimeout(() => { if (%s === g) delete %s; }, 60000);
+        g.timer = setTimeout(() => { if (%s === g) delete %s; }, %d);
         %s = g;
       }
-    """ % (GUARD, GUARD, ready, snapshot, GUARD, GUARD, GUARD)
+    """ % (GUARD, GUARD, ready, snapshot, GUARD, GUARD, GUARD_LIFE_MS, GUARD)
 
 
 def _js_arm_guard(token):
@@ -4093,6 +4346,18 @@ LISTED_JS = """(e => [...(e?.closest('form')?.querySelector('%s')
   %s.test(b.getAttribute('aria-label') || '')))""" % (ATTACHMENTS, REMOVE_LABEL)
 UPLOADING_JS = """(e => !!e?.closest('form')
   ?.querySelector('%s [role="progressbar"]'))""" % ATTACHMENTS
+# A function expression: composer `e`'s text, as _js_send_step describes it.
+COMPOSER_TEXT_JS = r"""(e => {
+  const deco = n => n.nodeType === 1 && !!n.classList
+    && n.classList.contains('ProseMirror-widget');
+  const later = n => { let s = n.nextSibling;
+    while (s && deco(s)) s = s.nextSibling; return !!s; };
+  const inline = n => n.nodeType === 3 ? n.data
+    : deco(n) ? ''
+    : n.nodeName === 'BR' ? (later(n) ? '\n' : '')
+    : [...n.childNodes].map(inline).join('');
+  return [...e.childNodes].map(inline).join('\n');
+})"""
 
 
 def _js_send_step(token, marker, prompt, body):
@@ -4167,15 +4432,7 @@ def _js_send_step(token, marker, prompt, body):
       };
       const first = proof();
       if (first) { drop(); return out({ok: false, why: first, untouched: true}); }
-      const deco = n => n.nodeType === 1 && !!n.classList
-        && n.classList.contains('ProseMirror-widget');
-      const later = n => { let s = n.nextSibling;
-        while (s && deco(s)) s = s.nextSibling; return !!s; };
-      const inline = n => n.nodeType === 3 ? n.data
-        : deco(n) ? ''
-        : n.nodeName === 'BR' ? (later(n) ? '\n' : '')
-        : [...n.childNodes].map(inline).join('');
-      const text = () => [...e.childNodes].map(inline).join('\n');
+      const text = () => %s(e);
       const listed = () => %s(e);
       const uploading = () => %s(e);
       const PROMPT = %s;
@@ -4219,8 +4476,8 @@ def _js_send_step(token, marker, prompt, body):
       };
       %s
     })()""" % (GUARD, marker, json.dumps(token), GUARD, GUARD,
-               _js_snapshot(), COMPOSER, GUARD, COMPOSER, LISTED_JS,
-               UPLOADING_JS, json.dumps(prompt), body)
+               _js_snapshot(), COMPOSER, GUARD, COMPOSER, COMPOSER_TEXT_JS,
+               LISTED_JS, UPLOADING_JS, json.dumps(prompt), body)
 
 
 def disarm_guard(ws, token):
@@ -4245,6 +4502,7 @@ SEND_STEP_REFUSALS = {
     "not empty": "the composer differs from the text approved for insertion",
     "not taken": "the composer did not take the prompt exactly",
     "no button": "the page showed no enabled send button",
+    "mode": "the window's mode button stopped reading ChatGPT",
     "empty": "the composer no longer holds the prompt",
     "not the prompt": ("the composer holds text other than the prompt, which "
                        "is left as it is"),
@@ -4330,6 +4588,59 @@ def _send_step(ws, token, prompt, marker, body, refusals=SEND_STEP_REFUSALS,
         return got, refusals.get(
             got.get("why"), "the page refused the send step"), False
     return got, None, False
+
+
+def look_page(ws):
+    """What a running send's page shows, for `agent.py look`; None when it
+    cannot be read. Reads the DOM only: no focus, selection, event or write.
+
+    A file's status text is that of the `[role="status"]` elements in the
+    largest part of the attachment list holding that file's remove button
+    alone; any other status in the composer's form is `other_status`."""
+    try:
+        raw = ws.evaluate(r"""(() => {
+          const e = document.querySelector(%s);
+          const form = e?.closest('form');
+          const words = x => (x.innerText || x.textContent || '')
+            .replace(/\s+/g, ' ').trim().slice(0, 300);
+          const list = form?.querySelector(%s);
+          const removes = %s(e);
+          const claimed = new Set();
+          const files = removes.map(b => {
+            let part = b;
+            while (part.parentElement && part.parentElement !== list
+                && removes.filter(o => part.parentElement.contains(o)).length === 1)
+              part = part.parentElement;
+            const statuses = [...part.querySelectorAll('[role="status"]')];
+            statuses.forEach(x => claimed.add(x));
+            return {name: (b.getAttribute('aria-label') || '')
+                      .replace(/\s*を削除(する)?$|^Remove\s*/i, ''),
+                    status: statuses.map(words).filter(Boolean),
+                    uploading: !!part.querySelector('[role="progressbar"]')};
+          });
+          const send = [...(form?.querySelectorAll('button') || [])]
+            .find(b => /%s/.test(b.getAttribute('aria-label') || ''));
+          const shown = x => x.getClientRects().length > 0
+            && getComputedStyle(x).visibility !== 'hidden';
+          return JSON.stringify({look_page: true,
+            visibility: document.visibilityState, mode_label: %s(),
+            composer_characters: e ? Array.from(%s(e)).length : null,
+            files,
+            other_status: [...(form?.querySelectorAll('[role="status"]') || [])]
+              .filter(x => !claimed.has(x)).map(words).filter(Boolean),
+            send_enabled: send ? !send.disabled : null,
+            alerts: [...new Set([...document.querySelectorAll(
+                %s + ', [role="alertdialog"], [role="dialog"]')]
+              .filter(shown).map(words).filter(Boolean))]});
+        })()""" % (json.dumps(COMPOSER), json.dumps(ATTACHMENTS), LISTED_JS,
+                   SEND_LABEL, MODE_LABEL_JS, COMPOSER_TEXT_JS,
+                   json.dumps(APP_ALERTS)))
+        got = json.loads(raw) if isinstance(raw, str) else None
+    except (OSError, ValueError):
+        return None
+    if not isinstance(got, dict) or got.get("look_page") is not True:
+        return None
+    return got
 
 
 def composer_look(ws, moved=""):
@@ -5596,31 +5907,45 @@ def insert_prompt(ws, prompt, token, refusals=SEND_STEP_REFUSALS, clock=None):
     return True, None
 
 
-def click_send(ws, token, prompt, refusals=SEND_STEP_REFUSALS, files=0):
+def click_send(ws, token, prompt, clock, refusals=SEND_STEP_REFUSALS, files=0):
     """Click the send button, in one checked step. (sent, why).
 
     `sent` is True, False when nothing was sent, or None when a step's
-    answer was lost and its click may have happened (finding 7:4). Each try
+    answer was lost and its click may have happened (finding 7:4). Each look
     proves the document, the empty new chat and the composer again in the
-    same evaluation that clicks, and clicks only if the composer's text is
-    exactly the prompt (d-ah-20261011-121027), it lists `files` files and no
-    upload is in progress; the click removes the record in that evaluation
-    too. The button appears only once the app has read the composer's text, a
-    task or more after the insertion, so this looks a few times; there is no
-    Enter fallback, since a key could only be pressed after a check in
-    another round trip. A refusal sends nothing and leaves the composer for
-    the caller to take back (retract).
+    same evaluation that clicks, and clicks only if the mode button reads
+    ChatGPT, the composer's text is exactly the prompt
+    (d-ah-20261011-121027), it lists `files` files and no upload is in
+    progress; the click removes the record in that evaluation too. The button
+    can stay disabled while the app works on what was typed or attached, so
+    this looks every SEND_EVERY_S until it clicks or the send's deadline
+    comes (docs/specs/chatgpt-send.md), renewing the page's record each time.
+    There is no Enter fallback, since a key could only be pressed after a
+    check in another round trip. A refusal sends nothing and leaves the
+    composer for the caller to take back (retract).
     """
-    for attempt in range(SEND_TRIES):
-        if attempt:
+    started = time.monotonic()
+    end = clock.deadline - min(CLICK_RESERVE_S, remaining(clock.deadline) / 4)
+    said, waiting = started, False
+    while True:
+        if waiting:
             pause(SEND_EVERY_S)
-        if late():
+        if late() or waiting and time.monotonic() >= end:
             # No step is outstanding and none clicked: nothing was sent.
-            return False, "the send's deadline passed before the click"
-        last = "true" if attempt == SEND_TRIES - 1 else "false"
+            return False, (f"the send's deadline passed before the click: "
+                           f"{refusals['no button']} in "
+                           f"{time.monotonic() - started:.0f} s of looking")
+        if waiting and clock.port in MANAGED_PORTS:
+            # As click_once asked before the first look.
+            pending = _restart_pending(clock.port)
+            if pending:
+                clock.restart_pending = True
+                return False, pending
         got, why, lost = _send_step(ws, token, prompt, "send_guard_send", r"""
-          const t = text();
           const stop = why => { drop(); return out({ok: false, why}); };
+          const label = %s();
+          if (label !== %s) { drop(); return out({ok: false, why: 'mode', label}); }
+          const t = text();
           if (t !== PROMPT) return stop(t ? 'not the prompt' : 'empty');
           if (listed().length !== %d) return stop('files');
           if (uploading()) return stop('uploading');
@@ -5628,22 +5953,39 @@ def click_send(ws, token, prompt, refusals=SEND_STEP_REFUSALS, files=0):
           const b = [...form.querySelectorAll('button')]
             .find(b => /%s/.test(b.getAttribute('aria-label') || ''));
           if (!b || b.disabled) {
-            if (!%s) return out({ok: true, sent: false});
-            return stop('no button');
+            clearTimeout(g.timer);
+            g.timer = setTimeout(() => { if (%s === g) delete %s; }, %d);
+            return out({ok: true, sent: false,
+                        visibility: document.visibilityState});
           }
           const observer = globalThis.__chatgptIssueObserver?.active;
           if (observer?.token === g.token) observer.clicked = true;
           b.click(); drop(); return out({ok: true, sent: true});"""
-            % (files, SEND_LABEL, last), refusals)
+            % (MODE_LABEL_JS, json.dumps(MODE_CHATGPT), files, SEND_LABEL,
+               GUARD, GUARD, GUARD_LIFE_MS), refusals)
         if lost:
             return None, f"{why} at the send"
+        if why and got.get("why") == "mode":
+            seen = read_page(ws)
+            return False, (mode_refusal(clock, got.get("label"),
+                                        seen and seen["access"])
+                           + " before the prompt was sent")
         if why:
             return False, f"{why} before the prompt was sent"
         if got.get("sent") is True:
+            if waiting:
+                print(f"chatgpt-app: the send button was enabled after "
+                      f"{time.monotonic() - started:.1f} s", file=sys.stderr)
             return True, None
         if got.get("sent") is not False:
             return None, "the click result did not prove whether a send occurred"
-    return False, refusals["no button"] + " before the prompt was sent"
+        waiting = True
+        if got.get("visibility") and (got["visibility"] == "hidden") != clock.hidden:
+            observe_page(ws, clock, tries=1, waiting="send button")
+        if time.monotonic() - said >= SEND_WAIT_SAID_S:
+            said = time.monotonic()
+            print(f"chatgpt-app: still waiting for an enabled send button "
+                  f"({said - started:.0f} s)", file=sys.stderr)
 
 
 def last_assistant_text(ws):
@@ -5892,6 +6234,9 @@ def _busy(error):
 
 
 def claim_failure(phase, error):
+    if phase == "send" and claim.work_refused:
+        set_outcome(reason="work", port=None)
+        return 8
     state = {"signed_out": getattr(claim, "signed_out", None),
              "wrong_mode": getattr(claim, "wrong_mode", None),
              "busy": _busy(error)}
@@ -6515,9 +6860,18 @@ def _send(clock, port, window, wait, max_instances, pinned, prompt, timeout,
     if not ws:
         if late():
             return timed_out(clock, "nothing", port), None
+        for seen in claim.passed_pages.values():
+            record_page(clock, seen)
         clock.done()
         report_error(f"{target}", file=sys.stderr)
-        return claim_failure("send", target), None
+        rc = claim_failure("send", target)
+        if claim.work_refused:
+            clock.refusal_reason = "work"
+        return rc, None
+    # The windows the claim passed over for their mode button, a Work
+    # window's access reason among them.
+    for seen in claim.passed_pages.values():
+        record_page(clock, seen)
     clock.port = target.get("port", port)
     clock.target_id = target.get("id")
     update_attempt(clock, port=clock.port, target_id=clock.target_id)
@@ -6538,6 +6892,9 @@ def _send(clock, port, window, wait, max_instances, pinned, prompt, timeout,
         else:
             rc = run_prompt(ws, target, prompt, port=port, timeout=timeout,
                             meta_path=meta_path, effort=effort, clock=clock)
+        # The page as the send left it, a refusal's among them.
+        if not ui_late(ws):
+            record_page(clock, read_page(ws), exit_code=rc)
     finally:
         # With the alarm held off, so a deadline cannot skip the release.
         with _alarm_held():
@@ -6680,7 +7037,10 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
 
     clock.conversation_id = conv
     clock.reply = True
-    clock.enter("prepare")
+    refusal = stage_boundary(ws, clock, "prepare")
+    if refusal:
+        report_error(f"{refusal}; nothing sent", file=sys.stderr)
+        return 8
     if read_state(ws).get("policy"):
         dismiss_policy(ws)
     wait_signed_in(ws, port=where)
@@ -6701,6 +7061,12 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
               file=sys.stderr)
         return 8
     last_user_id = node["id"]
+    # Opening the conversation loaded the page again: no effort is set on one
+    # that came back without ChatGPT.
+    refusal = stage_boundary(ws, clock, "prepare")
+    if refusal:
+        report_error(f"{refusal}; nothing sent", file=sys.stderr)
+        return 8
     if not establish_effort(ws, effort):
         if ui_late(ws):
             return timed_out(clock, "nothing", where)
@@ -6708,7 +7074,10 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
         return 7
     model = read_model(ws) if meta_path else None
     state = read_state(ws)
-    clock.enter("insert")
+    refusal = stage_boundary(ws, clock, "insert")
+    if refusal:
+        report_error(f"{refusal}; nothing sent", file=sys.stderr)
+        return 8
     token, refusal = arm_reply_guard(ws, conv, last_user_id)
     if refusal and ui_late(ws):
         return timed_out(clock, "nothing", where)
@@ -6735,11 +7104,12 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
         if not taken:
             set_outcome(reason="composer", composer="uncertain")
         return 8
-    clock.enter("attach")
-    token, refusal = attach_files(
-        ws, token, prompt, clock,
-        lambda: arm_reply_guard(ws, conv, last_user_id),
-        refusals=REPLY_STEP_REFUSALS)
+    refusal = stage_boundary(ws, clock, "attach")
+    if not refusal:
+        token, refusal = attach_files(
+            ws, token, prompt, clock,
+            lambda: arm_reply_guard(ws, conv, last_user_id),
+            refusals=REPLY_STEP_REFUSALS)
     if refusal:
         taken = cleanup_reply(ws, conv, token, prompt, last_user_id, clock)
         report_error(f"{refusal}; {'nothing sent' if taken else REPLY_LEFT}",
@@ -6762,7 +7132,14 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
     if not verify_effort(ws, effort, clock):
         cleanup_reply(ws, conv, token, prompt, last_user_id, clock)
         return 7
-    clock.enter("click")
+    refusal = stage_boundary(ws, clock, "click")
+    if refusal:
+        taken = cleanup_reply(ws, conv, token, prompt, last_user_id, clock)
+        report_error(f"{refusal}; {'nothing sent' if taken else REPLY_LEFT}",
+              file=sys.stderr)
+        if not taken:
+            set_outcome(reason="composer", composer="uncertain")
+        return 8
     clock.left = _run_prompt.left = "maybe"
     clicked, refusal = click_once(ws, token, prompt, clock,
                                   refusals=REPLY_STEP_REFUSALS)
@@ -6788,7 +7165,7 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
     # True and unknown clicks both go to the graph. Existing rendered turns
     # cannot be evidence that this reply registered. Never reinsert or click
     # again, even if the page answers without the new turn.
-    clock.enter("register")
+    enter_stage(ws, clock, "register")
     refused = await_reply_issue(ws, conv, prompt, last_user_id, clock)
     if refused and refused[0] == 11:
         target["conversation_id"] = conv
@@ -6885,8 +7262,10 @@ def _run_prompt(ws, target, prompt, port, timeout, meta_path, effort, clock):
     where = target.get("port", port)
     clock.left = _run_prompt.left = "nothing"
 
-
-    clock.enter("prepare")
+    refusal = stage_boundary(ws, clock, "prepare")
+    if refusal:
+        report_error(f"{refusal}; nothing was sent", file=sys.stderr)
+        return 8
     if read_state(ws).get("policy"):
         dismiss_policy(ws)
     wait_signed_in(ws, port=where)
@@ -6903,7 +7282,10 @@ def _run_prompt(ws, target, prompt, port, timeout, meta_path, effort, clock):
     model = read_model(ws) if meta_path else None
     before = read_state(ws)
 
-    clock.enter("insert")
+    refusal = stage_boundary(ws, clock, "insert")
+    if refusal:
+        report_error(f"{refusal}; nothing was sent", file=sys.stderr)
+        return 8
     token, refusal = arm_new_chat_guard(ws)
     if refusal:
         report_error(f"{refusal}; nothing was sent", file=sys.stderr)
@@ -6924,9 +7306,10 @@ def _run_prompt(ws, target, prompt, port, timeout, meta_path, effort, clock):
         update_attempt(clock, composer=clock.composer)
         return taken
 
-    clock.enter("attach")
-    token, refusal = attach_files(ws, token, prompt, clock,
-                                  lambda: arm_new_chat_guard(ws))
+    refusal = stage_boundary(ws, clock, "attach")
+    if not refusal:
+        token, refusal = attach_files(ws, token, prompt, clock,
+                                      lambda: arm_new_chat_guard(ws))
     if refusal:
         left = "" if take_back() else "; composer may hold text or files"
         report_error(f"{refusal}; nothing was sent{left}", file=sys.stderr)
@@ -6934,7 +7317,11 @@ def _run_prompt(ws, target, prompt, port, timeout, meta_path, effort, clock):
     if not verify_effort(ws, effort, clock):
         take_back()
         return 7
-    clock.enter("click")
+    refusal = stage_boundary(ws, clock, "click")
+    if refusal:
+        left = "" if take_back() else "; composer may hold text or files"
+        report_error(f"{refusal}; nothing was sent{left}", file=sys.stderr)
+        return 8
     clock.left = _run_prompt.left = "maybe"
     clicked, refusal = click_once(ws, token, prompt, clock)
     if clicked is False:
@@ -6944,7 +7331,7 @@ def _run_prompt(ws, target, prompt, port, timeout, meta_path, effort, clock):
         return _refused_click(clock)
     if ui_late(ws):
         return timed_out(clock, "maybe", where)
-    clock.enter("register")
+    enter_stage(ws, clock, "register")
     seen = wait_registered(ws, token=getattr(clock, "issue_token", None))
     if not seen:
         print("chatgpt-app: the prompt may have been sent with no UI registration "
@@ -6954,7 +7341,7 @@ def _run_prompt(ws, target, prompt, port, timeout, meta_path, effort, clock):
     # A non-rendered page is not evidence that the click failed. Its own
     # completion stream and server graph can still establish registration.
     clock.left = _run_prompt.left = "sent" if seen else "maybe"
-    clock.enter("check")
+    enter_stage(ws, clock, "check")
     # d-ah-20261016-114849: issued at registration, once the stored first
     # prompt is the one typed; the reply is waited for afterwards.
     conv, refused = await_issue(ws, prompt, where, target.get("id"), clock)
@@ -6991,9 +7378,9 @@ def finish_prompt(ws, target, conv, timeout, meta_path, model, before, clock,
     target["conversation_id"] = conv
     publish_id(clock, conv)
     clock.left = _run_prompt.left = "issued"
-    clock.enter("reply")
     print(f"chatgpt-app: issued {conv}, waiting for its reply",
           file=sys.stderr)
+    enter_stage(ws, clock, "reply")
 
     def write_meta(settled):
         if not meta_path:
@@ -7030,7 +7417,7 @@ def finish_prompt(ws, target, conv, timeout, meta_path, model, before, clock,
         return 1
     why = "the page still showed it being written"
     if settled:
-        clock.enter("settle")
+        enter_stage(ws, clock, "settle")
         # The page can settle before the server reports the stream COMPLETE
         # and the answer finished; the same snapshot a fetch reads decides.
         if reply:

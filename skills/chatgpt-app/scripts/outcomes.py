@@ -31,6 +31,8 @@ REASONS = {
     "file": "give --file a readable, non-empty regular file; no instance was touched",
     "proof_unread": "report the unreadable proof file to the owner; fetch only after it is repaired",
     "mode": "report the managed instance's mode failure for repair",
+    "work": ("tell the owner the managed window shows ChatGPT Work, with the account access the "
+             "ERROR line names; do not send again while it shows that"),
     "render": "inspect the reported rendering differences against reference/ui-contract.md",
     "show": "retry show after the viewer is free",
     "off_switch": "do not use ChatGPT; the owner removes that file to resume",

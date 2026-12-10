@@ -7,8 +7,14 @@ description: Ask the signed-in ChatGPT desktop app and capture its reply; not br
 
 ```bash
 python3 ~/.claude/skills/chatgpt-app/scripts/agent.py --help
-python3 ~/.claude/skills/chatgpt-app/scripts/agent.py send --prompt-file /path/prompt.txt --file /path/material.pdf
+python3 ~/.claude/skills/chatgpt-app/scripts/agent.py send --await --prompt-file /path/prompt.txt --file /path/material.pdf
 ```
+
+Start `send` and `reply` with `--await` as a Bash command with
+`run_in_background`, and wait for its completion notification: it ends with the
+invocation's final record and `next`. When asked about a send that is still
+running, answer from `agent.py look INVOCATION_ID` or the invocation record
+(`agent.py invocation INVOCATION_ID`).
 
 Write the prompt in English, self-contained for a new conversation and in your
 own words. Quote the owner's words only when the wording itself is what you ask

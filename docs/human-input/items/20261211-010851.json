@@ -1,0 +1,22 @@
+{
+  "id": "92a60164307726b5902c",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-942dd25248b345d3539e2986fd80239e"
+  ],
+  "lane": "942dd252-1",
+  "decision": "Lane 942dd252-1 stopped before its PR opens, at commit 48f3d6b6514e: the Spec names what the owner judges, and the owner has accepted no commit of the lane\nShow the owner the work from the lane worktree ~/harness/investigate-chatgpt-send, beside the references, and end what you started. When the owner accepts it, run `python3 ~/harness/agent-harness/scripts/investigate.py accept --name chatgpt-send --words TEXT`, TEXT being the owner's words, then answer.\nThe lane is stopped until this item is answered.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id 92a60164307726b5902c --text W`.",
+  "evidence": {
+    "kind": "lane-look",
+    "resume": "lane",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/942dd252-1/round-1.json",
+    "commit": "48f3d6b6514e25a0096175edb8a818b9fe25033b",
+    "starts_round": true
+  },
+  "created_at": "2026-12-11T01:08:51.153292+09:00",
+  "origin_writer": true,
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude",
+  "kept": "chatgpt-send"
+}
