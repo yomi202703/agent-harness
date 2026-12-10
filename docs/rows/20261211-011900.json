@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-b08d70624f6032f94a2c0855a7805a61",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Have scripts/setup_repo.py leave a repository whose .gitignore is an allow-list (`/*`, then `!` lines re-including what may be tracked) ready for the farm: today it lands its setup PR while AGENTS.md, CLAUDE.md, TEAM.md, CONTRIBUTING.md, contracts/, docs/, _dev/ and tests/EVIDENCE.jsonl stay ignored, and still prints \"ready for the farm\". Seen 2026-12-11 on ~/Projects/jev-radar (setup PR #1); repaired there by hand in jev-radar PR #2, which re-includes those paths and adds the files. The owner, 2026-12-11, choosing both the fix of setup_repo.py and the repair of jev-radar now: 「両方.」",
+  "summary_date": "2026-12-11",
+  "failures": [
+    "f-ah-20261211-010905"
+  ]
+}
