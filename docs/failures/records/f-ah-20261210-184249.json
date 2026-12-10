@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261210-184249",
+  "premise": "On 2026-12-10 at 17:53:37 JST Claude Code moved the TDF investigation lit-row-click's agent's conversation (session 0a4311a0-7777-43bc-bbc0-80da4b14743e) into the new session 01287fe0-5ce2-4623-8a4c-a1c1d8047ea0 by itself, with no input from the owner, as the main session told the owner and as f-ah-20261210-181046 and the start brief of investigation session-carry state.",
+  "source": "f-ah-20261210-181046 `broke` (\"the owner typed nothing\"); the start brief of investigation session-carry, \"Facts these words lean on\"; the main session's report to the owner, which the owner answered 「あらま。ideaにしておいて」.",
+  "broke": "On 2026-12-10 the session-carry agent measured on Claude Code 2.1.341 that one press of the left arrow on an empty prompt after a turn moves the session to the background and leaves in Claude Code's daemon roster a worker with dispatch source `slash`, launch mode `resume` and `fork` true, as 01287fe0's, and that Enter in the agents list then records an attach with surface `fleet` from the terminal's pid, as pid 1395's at 17:53:44; the input history holds no typed line in that tab between 17:52:35 and 17:53:52. Told this, the owner said 「あ。すみませんでした私の誤入力です」.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-10; actor=investigate-agent session-carry; model=claude-opus-5-5; kind=report; observed=2026-12-10; git=0874dba4c; run=session-carry left-arrow measurement 2026-12-10"
+}
