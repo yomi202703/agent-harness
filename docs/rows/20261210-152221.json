@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-8fc727d67bf6acb2e07330bdebd55c7a",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Add a third question to the /inv discussed check (scripts/investigation_tools.py check_text), which now asks only Conflict and Outside: does the Spec diverge from the current implementation?",
+  "summary_date": "2026-12-10"
+}
