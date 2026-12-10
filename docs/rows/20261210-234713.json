@@ -1,0 +1,11 @@
+{
+  "id": "t-ah-942dd25248b345d3539e2986fd80239e",
+  "spec": "docs/specs/chatgpt-send.md",
+  "status": "open",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Find why skills/chatgpt-app could not send. On 2026-12-10, three sends of one prompt (_dev/explore/main-skill/chatgpt-review-prompt-2.md with --file _dev/explore/main-skill/main-skill.md, 20,466 bytes) stopped before the click and nothing was sent. Invocations db5ee1b344a01c58ff5948fc4875ee60 and 85a1f1f234e2f024dc82cdcbaa7a4071: after the attach stage ended (11.8 s, 5.7 s), 'the page showed no enabled send button before the prompt was sent' (exit 8, outcome safe_before_click). Invocation 2923a27ec5b0ff88fc1a3ea7a5a4c529, between them: 'could not set effort to high (the window is at medium)', with a shared HTTP cooldown of 60 s (exit 7). The attempt records give no reason why the button stayed disabled; agent.py invocation ID shows each. Asked by the owner in investigation main-skill, apart from it.",
+  "summary_date": "2026-12-10",
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude"
+}

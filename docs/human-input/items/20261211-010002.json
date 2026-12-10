@@ -1,0 +1,22 @@
+{
+  "id": "a1cc1d13739b448abe29",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-942dd25248b345d3539e2986fd80239e"
+  ],
+  "lane": "942dd252-1",
+  "decision": "Lane 942dd252-1 stopped before its PR opens, at commit 48f3d6b6514e: the round is ready; make the lane tests\nThe lane tests are in _dev/explore/chatgpt-send/lane-tests/ of the main checkout; run them with `python3 ~/harness/agent-harness/scripts/investigate.py lane-tests --name chatgpt-send` and sort each failure before you answer. Every `Test:` item of the Spec's `## Verification` is checked by at least one lane test, where the item says, and each lane test has such an item as its ground, quoted; a Spec with no `Test:` item gets an empty list with that as its reason. A lane test runs in an agent session's environment: the mark `AGENT_HARNESS_GIT_GUARD=1` is set and the git guard of the lane's worktree is the first `git` on PATH. A repository a lane test makes for a harness script to work in holds `.agent-harness.json` at the top of its main worktree, and the git that sets that repository up is run with the mark removed. A session that has this item in the agent's place asks the owner whether to make the tests there or to open the PR without them, and tells the owner which `Test:` items would then be checked by no lane test; when the owner chooses to go without, it leaves an empty list in tests.json with the owner's choice as its reason, and otherwise it leaves the tests made as asked.\nThe lane is stopped until this item is answered.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id a1cc1d13739b448abe29 --text W`.",
+  "evidence": {
+    "kind": "lane-tests",
+    "resume": "lane",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/942dd252-1/round-1.json",
+    "commit": "48f3d6b6514e25a0096175edb8a818b9fe25033b",
+    "starts_round": true
+  },
+  "created_at": "2026-12-11T01:00:02.781054+09:00",
+  "origin_writer": true,
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude",
+  "kept": "chatgpt-send"
+}

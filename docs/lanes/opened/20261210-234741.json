@@ -1,0 +1,11 @@
+{
+  "lane": "942dd252-1",
+  "worktree": "~/harness/investigate-chatgpt-send",
+  "contract": "contracts/942dd252-1.toml",
+  "contract_sha256": "8051eacdf1ce1ec526168ac4acc80eb1e02c801fd6088ec3df723daa26ab6f9f",
+  "base_commit": "6c5953cdd97ec38c2b01ca2400f8af2ba32b2422",
+  "opened_at": "2026-12-10T14:47:41Z",
+  "row_id": "t-ah-942dd25248b345d3539e2986fd80239e",
+  "spec": "docs/specs/chatgpt-send.md",
+  "admitted": "cc015dd61a0ff11f77786915ed5733c5d809e2cd"
+}

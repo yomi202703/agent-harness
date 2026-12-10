@@ -19,11 +19,12 @@ HERE = Path(__file__).resolve().parent
 
 def help_text():
     return f"""Usage: agent.py COMMAND [OPTIONS]
-  send [--file PATH]... --prompt-file PATH|-
+  send [--await] [--file PATH]... --prompt-file PATH|-
                                    Start a detached new conversation
-  reply ID [--file PATH]... --prompt-file PATH|-
+  reply ID [--await] [--file PATH]... --prompt-file PATH|-
                                    Start a detached follow-up to an issued id
   invocation INVOCATION_ID         Inspect saved state, logs and attempt receipts
+  look INVOCATION_ID               Say where a send stands, from its record and page
   fetch ID | read --all ID        Print a settled conversation and save its files
   attempt ATTEMPT_ID               Inspect one durable attempt
   show ID                         Show an issued conversation in the viewer
@@ -51,11 +52,23 @@ level), --wait SECONDS (default {ask.DEFAULT_WAIT}), --max-instances N (default
 {ask.DEFAULT_MAX_INSTANCES}), --no-grow, --meta PATH. Effort is verified again
 immediately before the single possible click.
 
-send/reply return JSON with invocation_id, record and an inspect command.
-Keep the invocation reference and inspect it; no id while running is still the
-original operation. Inspection never sends. Once issued_id appears, fetch that
-id; repeated fetch reads the same conversation. Inspect ambiguous outcomes
-before deciding on a separate submission. Each launch is a separate operation.
+send/reply return JSON with invocation_id, record, and inspect and look commands.
+--await is the waiting form: it prints that line at once, stays until the
+invocation has finished, then prints its final record (what invocation prints)
+with `next`, and exits with the invocation's exit code. Run it as a background
+command and wait for its notification; no polling loop is needed. The detached
+supervisor owns the send either way, so ending the waiting command does not stop
+it. No id while running is still the original operation. Inspection never
+sends. Once issued_id appears, fetch that id; repeated fetch reads the same
+conversation. Inspect ambiguous outcomes before deciding on a separate
+submission. Each launch is a separate operation.
+look prints, as text, the stage and, while the send runs, its page's
+visibilityState, mode button label, composer character count, listed files with
+their status text, whether the send button is enabled, and any alert or dialog
+text. It reads the page and never writes to it.
+A send takes a window, and goes on in it before its click, only while the mode
+button reads exactly ChatGPT; ChatGPT Work is refused (exit 8) naming the app's
+account access. It waits for an enabled send button until its deadline.
 The detached supervisor never retries its child. Private stdout/stderr and an
 atomic invocation record survive caller-shell loss; supervisor death leaves
 the last recorded state and logs. Inspection returns exit_code when finished,
@@ -194,7 +207,112 @@ def inspect(identity):
     if result.get("exit_code"):
         context = rows[-1] if rows else {"reason": result.get("reason")}
         result["next"] = format_outcome(result["exit_code"], **context)
+    elif result.get("exit_code") == 0 and result["issued_id"]:
+        result["next"] = f"run `agent.py fetch {result['issued_id']}` to read the reply"
     return result
+
+
+# Between the waiting form's reads of the invocation record.
+WAIT_EVERY_S = 1
+
+
+def launch_and_wait(argv):
+    """The waiting form: the same detached launch, then its outcome.
+
+    The launcher is a process of its own that exits at once, so the supervisor
+    is no child of this one and the send goes on if this command is ended."""
+    done = subprocess.run([sys.executable, str(Path(__file__).resolve()), *argv],
+                          stdout=subprocess.PIPE, text=True)
+    print(done.stdout, end="", flush=True)
+    if done.returncode:
+        return done.returncode
+    started = json.loads(done.stdout)
+    identity = started["invocation_id"]
+    record = invocation_path(identity) / "invocation.json"
+    while True:
+        # Asked before the read: a supervisor that ended has written all it will.
+        gone = not alive(started["supervisor_pid"])
+        with open(record, encoding="utf-8") as handle:
+            if json.load(handle)["state"] == "finished" or gone:
+                break
+        time.sleep(WAIT_EVERY_S)
+    result = inspect(identity)
+    if result["state"] != "finished":
+        result["next"] = ("the supervisor ended without recording an outcome, so "
+                          + format_outcome(5, **(result["attempts"] or [{}])[-1]))
+    print(json.dumps(result, ensure_ascii=False))
+    return result.get("exit_code", 5)
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        pass
+    return True
+
+
+def look(identity):
+    """Where an invocation stands, as text lines. Reads its record and, while
+    it runs, the page it claimed; writes to neither."""
+    with open(invocation_path(identity) / "invocation.json", encoding="utf-8") as handle:
+        record = json.load(handle)
+    with ask.issued_lock():
+        rows = [row for row in ask.attempts() if row.get("invocation_id") == identity]
+    row = rows[-1] if rows else {}
+    finished = record["state"] == "finished"
+    lines = [f"invocation {identity}: {record['state']}"
+             + (f", exit {record.get('exit_code')}" if finished else "")]
+    pages = row.get("page") or []
+    stage = row.get("stage") or "not started: no attempt is recorded yet"
+    since = next((page["at"] for page in pages if page.get("stage") == stage), None)
+    lines.append(f"stage: {stage}"
+                 + (f", for {time.time() - since:.0f} s" if since and not finished else ""))
+    if row.get("issued_id"):
+        lines.append(f"conversation: {row['issued_id']}")
+    if finished or not row.get("target_id") or "exit_code" in row:
+        lines.append("no page is read: " + ("the send is over" if finished or "exit_code" in row
+                                            else "no window is claimed yet"))
+        if pages:
+            last = pages[-1]
+            lines.append(f"last recorded page: mode button {shown(last.get('mode_label'))}, "
+                         f"visibility {shown(last.get('visibility'))}, "
+                         f"{ask.access_text(last.get('access'))}")
+        return lines
+    port, target_id = row["port"], row["target_id"]
+    lines.append(f"window: {target_id[:8]} on port {port}")
+    target = next((t for t in ask.chat_targets(port) if t["id"] == target_id), None)
+    if target is None:
+        return lines + ["the page could not be read: the window is gone"]
+    # A bare connection: ask.connect would install the request gate in the page.
+    ws = ask.cdp.WS(target["webSocketDebuggerUrl"])
+    try:
+        page = ask.look_page(ws)
+    finally:
+        ws.drop()
+    if page is None:
+        return lines + ["the page could not be read"]
+    send = {True: "enabled", False: "disabled", None: "not there"}[page["send_enabled"]]
+    count = page["composer_characters"]
+    lines += [f"visibility: {page['visibility']}",
+              f"mode button: {shown(page['mode_label'])}",
+              f"composer: {'not there' if count is None else f'{count} characters'}",
+              f"files: {len(page['files'])}"]
+    for item in page["files"]:
+        notes = item["status"] + (["uploading"] if item["uploading"] else [])
+        lines.append(f"  {item['name']}" + (f": {'; '.join(notes)}" if notes else ""))
+    lines += [f"other status: {text}" for text in page["other_status"]]
+    lines.append(f"send button: {send}")
+    lines += [f"alert or dialog: {text}" for text in page["alerts"]] or ["alert or dialog: none"]
+    if page["visibility"] == "hidden":
+        lines.append("the managed window is hidden: ask the owner to bring it back on screen")
+    return lines
+
+
+def shown(value):
+    return "not read" if value is None else value
 
 
 def worker(identity):
@@ -311,7 +429,8 @@ def launch(argv, reply=False):
                                        close_fds=True)
         return {"invocation_id": identity, "supervisor_pid": process.pid,
                 "record": str(directory / "invocation.json"),
-                "inspect": f"agent.py invocation {identity}"}
+                "inspect": f"agent.py invocation {identity}",
+                "look": f"agent.py look {identity}"}
 
 
 def main(argv):
@@ -328,6 +447,14 @@ def main(argv):
     if command == "invocation" and len(argv) == 2:
         with ask.SendClock(300).bounded():
             print(json.dumps(inspect(argv[1]), ensure_ascii=False))
+        return 0
+    if command == "look" and len(argv) == 2:
+        if os.path.exists(ask.OFF_SWITCH):
+            print(f"ERROR: ChatGPT use is stopped by the owner ({ask.OFF_SWITCH} exists), so "
+                  + format_outcome(2, reason="off_switch"), file=sys.stderr)
+            return 2
+        with ask.SendClock(60).bounded():
+            print("\n".join(look(argv[1])))
         return 0
     # Plain read and render-check open the conversation in the visible viewer;
     # read --all does not.
@@ -356,6 +483,8 @@ def main(argv):
     elif any(arg in argv for arg in ("--port", "--window", "--profile", "--headless")):
         raise ValueError("agent operations let the allocator select a managed instance")
     if command in ("send", "reply"):
+        if "--await" in argv:
+            return launch_and_wait([arg for arg in argv if arg != "--await"])
         print(json.dumps(launch(argv[1:] if command == "send" else argv, command == "reply")))
         return 0
     if command not in ("fetch", "read", "status", "windows", "instances", "attempt", "show"):
