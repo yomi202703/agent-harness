@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-16acfe37df9b71e8b70124c3b2ae8cae",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "The Supervisor did not follow a Claude Code session that changed its id mid-conversation, so the investigation's own agent was refused by scripts/inv. Seen 2026-12-10 in TDF, investigation lit-row-click: its ledger (_dev/explore/lit-row-click/herdr/ledger.json) recorded agent_session 0a4311a0-7777-43bc-bbc0-80da4b14743e, the session of that agent early in the conversation (its background task output sat under that id); later in the same tab and conversation supervisor.py whoami printed claude:01287fe0-5ce2-4623-8a4c-a1c1d8047ea0, and the owner's /inv discussed was refused because holds_session found no ended_instance.by link from the old id to the new one. The change came with the harness notice that the scratchpad directory was no longer available. Worked around with the owner's OK by rewriting that one ledger field (backup ledger.json.bak-20261210 beside it). Make the registry record such a move, or bind the agent by its pane, so no hand edit is needed. Failure f-ah-20261210-181234.",
+  "summary_date": "2026-12-10"
+}
