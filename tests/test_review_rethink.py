@@ -76,6 +76,10 @@ def test_discussed_prints_the_check_naming_the_spec_and_changes_nothing(engine, 
     first = answer["text"].split(". ")[0]
     assert "_dev/explore/alpha/alpha.md" in first
     assert answer["text"] == tools.check_text("alpha", "_dev/explore/alpha/alpha.md")
+    questions = answer["text"].split("Questions\n\n")[1].split("\n\n")[0].splitlines()
+    assert [line.split(":")[0] for line in questions] == ["- Conflict", "- Current", "- Outside"]
+    assert questions[1] == ("- Current: Does what the Spec says or takes as given about the implementation "
+                            "differ from the implementation as it stands now?")
     for words in ("- Conflict: Does the work, built as written", "- Outside: Does current official documentation",
                   "List, search and read them.", f"`{states.do('alpha')} links`"):
         assert words in answer["text"]
