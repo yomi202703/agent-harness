@@ -6,6 +6,13 @@
 
 ## Verification
 
+- Test: End to end where it can be: the work is started from where it is
+  started in use and runs for real as far as can be undone, and the item
+  says what is seen.
+- Test: A property where one can be stated: a rule that holds for every
+  input of a kind, checked over many reproducibly generated inputs, with a
+  result that depends neither on chance nor on how fast the test runs.
+
 ## Preconditions
 
 ## Constraints

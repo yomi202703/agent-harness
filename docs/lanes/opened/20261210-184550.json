@@ -1,0 +1,11 @@
+{
+  "lane": "91113a89-1",
+  "worktree": "~/harness/investigate-verify-kinds",
+  "contract": "contracts/91113a89-1.toml",
+  "contract_sha256": "693054866e5a41e8fbc4a0e3c956b847510cf97bc702f45f56d17aa69ef9d96e",
+  "base_commit": "5724efbcc1b2d1d64cc62bc7c3b69de5ce69f898",
+  "opened_at": "2026-12-10T09:45:50Z",
+  "row_id": "t-ah-91113a8927f97ddd67da5e478f6cc340",
+  "spec": "docs/specs/verify-kinds.md",
+  "admitted": "5d52e39e454dd3fe6544fee9195f2ee4d046aa35"
+}

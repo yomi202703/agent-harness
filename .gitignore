@@ -9,6 +9,7 @@
 /_dev/explore/
 __pycache__/
 .pytest_cache/
+.hypothesis/
 *.py[cod]
 .obsidian/
 /.worktrees/
