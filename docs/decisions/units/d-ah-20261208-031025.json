@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261208-031025",
+  "relation": true,
   "question": "What does the review of an investigation's Spec ask of it?",
   "choice": "Two questions, and nothing else is a finding: Conflict (does the work, built as written, break something of substance that the work of an adopted Spec does, which the current Spec does not set out to change) and Outside (does current official documentation or another outside source show a concern about, or an improvement to, what the Spec relies on or sets out). A gap, an ambiguity or a disagreement within the current Spec is not a finding. The web is used to find what outside sources say about the tools, services and practices the Spec relies on.",
   "rejected": [

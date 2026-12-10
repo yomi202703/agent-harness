@@ -1,0 +1,5 @@
+{
+  "input": "d57b8fd3d42609452548",
+  "answer": "Lane tests made in _dev/explore/impl-gap/lane-tests/: check-text-questions and discussed-state-unchanged rest on the first Test: item, decision-unit on the second. 3 of 3 passed in the lane-tests run; no failure to sort. Both scripts were seen to fail on main before N1 (2b4dda0b1).",
+  "closed_at": "2026-12-10T16:04:10.806015+09:00"
+}

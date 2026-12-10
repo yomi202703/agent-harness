@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261210-154116",
+  "question": "Does the check that the owner's `/inv discussed` prints to an investigate agent ask whether the Spec differs from the implementation as it stands now?",
+  "choice": "Yes. Under Questions the check holds Conflict, Current and Outside in that order, Current reading \"Does what the Spec says or takes as given about the implementation differ from the implementation as it stands now?\". It asks only about what the Spec under check says or takes as given; a gap between an adopted Spec and main that the Spec under check does not rest on is not a finding. The agent that makes the check is the investigate agent itself, which reads the repository.",
+  "rejected": [
+    "keep the two questions Conflict and Outside - the separate review that read only Specs and the web is gone, the agent that makes the check reads the repository, and the owner asked for the question to be added",
+    "also ask whether an adopted Spec still matches the repository - the owner chose the gaps of the Spec under check alone",
+    "tell the agent of the item of `scripts/investigation-lane-constraints.md` on what `scripts/setup_repo.py` sets up, which the draft does not hold - a finding of Current on such a difference only reaches the owner and holds no adoption back"
+  ],
+  "unknown-then": "UNKNOWN: the Spec docs/specs/impl-gap.md records no uncertainty that was open when this was decided.",
+  "retrigger": "The owner changes what the check of `/inv discussed` asks, or the check is again made by a session that does not read the repository.",
+  "confirmation": "`python3 -m pytest -q tests/test_review_rethink.py -k test_discussed_prints_the_check_naming_the_spec_and_changes_nothing`",
+  "provenance": "date=2026-12-10; actor=owner; model=claude-sonnet-5-5; basis=investigation impl-gap, docs/specs/impl-gap.md items 1 and 4, its Preconditions and Non-goals, owner 2026-12-10 「あとあれだな。今findingで2つしか聞いていないが、現在の実装と乖離はないか？も質問に足したいね」, 「reviewはinvestigate自身になったからこそのやるべき交信ですね。」, 「1a だがまあopenな質問でも問題ないと思っている」 and 「a」; kind=owner-choice"
+}

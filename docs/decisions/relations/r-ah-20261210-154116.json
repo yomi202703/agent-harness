@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261210-154116",
+  "subject": "d-ah-20261210-154116",
+  "type": "supersedes",
+  "object": "d-ah-20261205-171729",
+  "description": "The check, now made by the investigate agent that reads the repository, judges whether what the Spec under check says or takes as given about the implementation differs from it as it stands now; a gap between an adopted Spec and main that the Spec under check does not rest on stays with the lanes and their tests.",
+  "extent": "partial",
+  "provenance": "date=2026-12-10; actor=owner; model=claude-sonnet-5-5; basis=investigation impl-gap, docs/specs/impl-gap.md items 1 and 4, its Preconditions and Non-goals, owner 2026-12-10 「あとあれだな。今findingで2つしか聞いていないが、現在の実装と乖離はないか？も質問に足したいね」, 「reviewはinvestigate自身になったからこそのやるべき交信ですね。」, 「1a だがまあopenな質問でも問題ないと思っている」 and 「a」; kind=owner-choice"
+}

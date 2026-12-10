@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261210-153959",
+  "question": "Which implementation specification was adopted?",
+  "choice": "Adopt docs/specs/impl-gap.md as the implementation authority; SHA-256 81fc161fa1ec4a8fa22032b5f471564360cefe99a7dcc1ae52a69b4b3f067cb1.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-12-10; actor=agent-harness; model=UNKNOWN; basis=investigation impl-gap, adopted on the owner's /inv adopt; note=impl-gap; kind=spec"
+}
