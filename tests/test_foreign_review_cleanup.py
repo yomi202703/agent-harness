@@ -16,12 +16,10 @@ NAME = "example"
 
 @pytest.fixture(autouse=True)
 def without_mark(monkeypatch):
-    # row_material.py removes the mark as it starts.
     reached_without_mark(monkeypatch)
 
 
 def test_cleanup_leaves_a_same_named_review_of_another_repository(tmp_path, monkeypatch):
-    # One agent-harness checkout serves every investigated repository.
     script = tmp_path / "agent-harness/scripts/investigate.py"
     script.parent.mkdir(parents=True)
     script.write_text("import time\ntime.sleep(60)\n")

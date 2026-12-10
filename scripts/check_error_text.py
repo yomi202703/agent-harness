@@ -1,30 +1,7 @@
 #!/usr/bin/env python3
-"""Fail, naming the file and line, on an error text or an argparse parser that
-breaks docs/specs/error-text.md.
-
-An error text (item 1) is the text of a `raise`, of a `sys.exit` with a text,
-or of a `print` to `sys.stderr`, in a tracked Python file outside every
-`tests/` directory and `_dev/`. It is read from the literal parts the code
-writes; a value the code puts in at run time stands as one word. It breaks
-item 2 when it holds a line break, or, outside backquotes, a `.`, `!`, `?`,
-`;`, `──` or `—` followed by white space and more text.
-
-A parser (item 7) is each call that builds an argparse parser in such a file,
-and each subparsers action given a `parser_class`. Its class is read as the
-code names it, through the file's imports, and is built by itself in a
-separate process, given the `suggest_on_error` and `color` the call passes
-and the file then assigns to the name it binds the parser to, together with a
-subparser made from it where the file makes subparsers: each must answer a
-wrong command line with one line on stderr that holds the program's name and
-the message, with no usage text, and, where argparse knows `suggest_on_error`
-and `color`, hold the first true and the second false. A class the file names
-in a way this cannot follow, or one of the two given as other than a constant
-True or False, fails as unreadable.
-"""
 
 from __future__ import annotations
 
-import argparse
 import ast
 import itertools
 import json
@@ -36,14 +13,12 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-WORD = "\x00"  # stands for a value the code puts in at run time
+WORD = "\x00"
 MAX_SHAPES = 64
 BREAK = re.compile(r"(?:[.!?;]|──|—)\s+\S")
 
 
 def tracked_python(root: Path) -> list[str]:
-    """Tracked Python files outside every `tests/` directory and `_dev/`:
-    `.py` files, and files without a suffix whose first line runs python."""
     listed = subprocess.run(["git", "-C", str(root), "ls-files", "-z"], check=True,
                             capture_output=True).stdout.decode().split("\0")
     paths = []
@@ -64,7 +39,6 @@ def tracked_python(root: Path) -> list[str]:
     return paths
 
 
-# ------------------------------------------------------------------ error texts
 
 
 def _product(parts: list[list[str]]) -> list[str]:
@@ -75,7 +49,6 @@ def _product(parts: list[list[str]]) -> list[str]:
 
 
 def shapes(node: ast.AST) -> list[str]:
-    """Every shape the text of node can take, a run-time value standing as WORD."""
     if isinstance(node, ast.Constant):
         return [node.value] if isinstance(node.value, str) else [WORD]
     if isinstance(node, ast.JoinedStr):
@@ -106,7 +79,6 @@ def _exit(func: ast.AST) -> bool:
 
 
 def error_texts(tree: ast.AST) -> list[tuple[int, list[str]]]:
-    """(line, shapes) of each error text of item 1 in tree that has a literal part."""
     found = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Raise) and isinstance(node.exc, ast.Call) and node.exc.args:
@@ -128,7 +100,6 @@ def error_texts(tree: ast.AST) -> list[tuple[int, list[str]]]:
 
 
 def breaks(text: str) -> str | None:
-    """How text is not one sentence on one line by item 2, or None."""
     if "\n" in text or "\r" in text:
         return "holds a line break"
     match = BREAK.search(re.sub(r"`[^`\n]*`", "`q`", text))
@@ -150,12 +121,9 @@ def text_failures(path: str, tree: ast.AST) -> tuple[int, list[str]]:
     return len(texts), failures
 
 
-# ------------------------------------------------------------------ parsers
 
 
 def _imports(tree: ast.AST) -> tuple[dict[str, str], dict[str, tuple[str, str]], set[str]]:
-    """(module alias -> module, name -> (module, attribute), classes defined)
-    of every import and class anywhere in the file."""
     modules, names, classes = {}, {}, set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -171,8 +139,6 @@ def _imports(tree: ast.AST) -> tuple[dict[str, str], dict[str, tuple[str, str]],
 
 
 def _resolve(expr: ast.AST, path: str, imports) -> tuple[str, str] | None:
-    """(module, attribute) the class expression names: a module is a dotted
-    name, or `file:PATH` for a class this file defines."""
     modules, names, classes = imports
     if isinstance(expr, ast.Name):
         if expr.id in classes:
@@ -187,8 +153,6 @@ SETTINGS = ("suggest_on_error", "color")
 
 
 def parser_names(trees: list[ast.AST]) -> set[str]:
-    """The names of the classes in the trees that derive, however far down,
-    from a class whose name ends in `Parser`."""
     classes = [(node.name, {base.attr if isinstance(base, ast.Attribute) else getattr(base, "id", "")
                             for base in node.bases})
                for tree in trees for node in ast.walk(tree) if isinstance(node, ast.ClassDef)]
@@ -204,7 +168,6 @@ def parser_names(trees: list[ast.AST]) -> set[str]:
 
 
 def _scope(scope: ast.AST):
-    """The nodes of one function or module body, not those of a body nested in it."""
     stack = list(ast.iter_child_nodes(scope))
     while stack:
         node = stack.pop()
@@ -214,9 +177,6 @@ def _scope(scope: ast.AST):
 
 
 def _assigned(tree: ast.AST) -> dict[int, list]:
-    """For each call bound to a name, the settings of SETTINGS later assigned
-    to that name in the same body, before the name is bound again: id(call)
-    -> [(attribute, value node)]."""
     found: dict[int, list] = {}
     for scope in ast.walk(tree):
         if not isinstance(scope, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -240,43 +200,44 @@ def _assigned(tree: ast.AST) -> dict[int, list]:
     return found
 
 
+def _last_name(callee: ast.AST) -> str:
+    return callee.attr if isinstance(callee, ast.Attribute) else callee.id if isinstance(callee, ast.Name) else ""
+
+
+def parser_calls(path: str, tree: ast.AST, names: set[str] = frozenset()):
+    imports = _imports(tree)
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        last = _last_name(node.func)
+        target = _resolve(node.func, path, imports) if last else None
+        named = {last, target[1] if target else ""}
+        if (any(name.endswith("Parser") or name in names for name in named if name)
+                and (target is not None or last.endswith("ArgumentParser"))):
+            yield node, target, named
+
+
 def parser_sites(path: str, tree: ast.AST, names: set[str] = frozenset()) -> list[tuple]:
-    """(line, what, class, settings) of each call that may build a parser (a
-    class whose name ends in `Parser` or is among names; the probe passes over
-    one that is no argparse parser), and of each subparsers action given a
-    parser_class. A class that cannot be followed is None, which fails for a
-    name ending in `ArgumentParser`. settings is a JSON text of what the probe
-    gives the built parser: the call's constant keywords of SETTINGS, the
-    constants of SETTINGS assigned after it, whether a subparser is judged
-    (where the file makes subparsers), and the names of the settings held in a
-    way this check cannot read."""
     imports = _imports(tree)
     assigned = _assigned(tree)
     subparsers = any(isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
                      and node.func.attr == "add_subparsers" for node in ast.walk(tree))
     sites = []
+    for node, target, _ in parser_calls(path, tree, names):
+        given = [(k.arg, k.value) for k in node.keywords if k.arg in SETTINGS]
+        kwargs, later, unread = {}, [], []
+        for attr, value in given + assigned.get(id(node), []):
+            if not (isinstance(value, ast.Constant) and isinstance(value.value, bool)):
+                unread.append(attr)
+            elif (attr, value) in given:
+                kwargs[attr] = value.value
+            else:
+                later.append([attr, value.value])
+        settings = json.dumps({"kwargs": kwargs, "set": later, "sub": subparsers, "unread": unread},
+                              sort_keys=True)
+        sites.append((node.lineno, f"parser {ast.unparse(node.func)}", target, settings))
     for node in ast.walk(tree):
-        if not isinstance(node, ast.Call):
-            continue
-        callee = node.func
-        last = callee.attr if isinstance(callee, ast.Attribute) else callee.id if isinstance(callee, ast.Name) else ""
-        target = _resolve(callee, path, imports) if last else None
-        named = {last, target[1] if target else ""}
-        if any(name.endswith("Parser") or name in names for name in named if name):
-            if target is not None or last.endswith("ArgumentParser"):
-                given = [(k.arg, k.value) for k in node.keywords if k.arg in SETTINGS]
-                kwargs, later, unread = {}, [], []
-                for attr, value in given + assigned.get(id(node), []):
-                    if not (isinstance(value, ast.Constant) and isinstance(value.value, bool)):
-                        unread.append(attr)
-                    elif (attr, value) in given:
-                        kwargs[attr] = value.value
-                    else:
-                        later.append([attr, value.value])
-                settings = json.dumps({"kwargs": kwargs, "set": later, "sub": subparsers, "unread": unread},
-                                      sort_keys=True)
-                sites.append((node.lineno, f"parser {ast.unparse(callee)}", target, settings))
-        elif last == "add_subparsers":
+        if isinstance(node, ast.Call) and _last_name(node.func) == "add_subparsers":
             given = next((k.value for k in node.keywords if k.arg == "parser_class"), None)
             if given is not None:
                 settings = json.dumps({"kwargs": {}, "set": [], "sub": True, "unread": []}, sort_keys=True)
@@ -355,9 +316,6 @@ print("ERROR-TEXT-PROBE " + json.dumps(found))
 
 
 def probe(root: Path, key: tuple[str, str, str, str]) -> list[str]:
-    """What is wrong with the class key names, built by itself: key is the
-    directory of the file that names it, its module, its attribute and the
-    settings of parser_sites the built parser is given."""
     path, module, attribute, settings = key
     done = subprocess.run([sys.executable, "-I", "-c", PROBE, str(root), path, module, attribute, settings],
                           cwd=root, capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL)
@@ -371,7 +329,6 @@ def probe(root: Path, key: tuple[str, str, str, str]) -> list[str]:
 
 def parser_failures(root: Path, sites: list[tuple], jobs: int) -> list[str]:
     def key(path, target, settings):
-        # A module is found from the directory of the file that names it.
         where = path if target[0].startswith("file:") else str(Path(path).parent / "_")
         return (where, *target, settings)
 
@@ -396,7 +353,6 @@ def parser_failures(root: Path, sites: list[tuple], jobs: int) -> list[str]:
 
 
 def check(root: Path, jobs: int = 8) -> tuple[int, int, list[str]]:
-    """(error texts, parser sites, failures) of the tree at root."""
     texts, failures, trees = 0, [], {}
     for path in tracked_python(root):
         try:
@@ -416,9 +372,9 @@ def check(root: Path, jobs: int = 8) -> tuple[int, int, list[str]]:
 def main(argv: list[str] | None = None) -> int:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from one_line_parser import OneLineParser
-    parser = OneLineParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--root", type=Path, default=ROOT, help="the checkout to check (default: this one)")
-    parser.add_argument("--jobs", type=int, default=8, help="parser classes built at once")
+    parser = OneLineParser()
+    parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument("--jobs", type=int, default=8)
     args = parser.parse_args(argv)
     texts, sites, failures = check(args.root.resolve(), max(1, args.jobs))
     for failure in failures:

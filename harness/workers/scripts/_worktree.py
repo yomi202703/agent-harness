@@ -1,27 +1,3 @@
-"""Git plumbing for writing workers and for the worktrees agents work in. Not a
-CLI; spawn.py, worktrees.py, cleanup.py and scripts/investigate.py import it.
-
-A writing worker gets a worktree of its own on a `deleg/*` branch, cut from
-the main tree's HEAD (d-ah-20261003-084905, d-ah-20261003-085908). In a
-farm repository, one holding the lane records `docs/lanes/opened/`, the
-worktree is a farm lane the caller opened with
-`~/harness/agent-harness/harness/farm/open_lane.py --repo <repository>` and
-passes in; this module never cuts one there (d-ah-20261015-132529).
-
-What git does not carry is linked in from the main tree: each path the main
-tree's git ignores and its `.worktree-links`, or DEFAULT_LINKS without one,
-matches (d-ah-20261201-140445, partly superseded by
-d-ah-20261203-224947). A directory is not linked as a whole. The
-worktree gets a real directory and each child is a symlink, because a symlink
-named `data` does not match an ignore pattern written `data/` and shows as
-untracked, where a worker's `git add -A` would commit it (measured 2026-10-03;
-a per-worktree `info/exclude` is not read either). `git worktree remove`
-unlinks those symlinks and leaves their targets alone (measured the same day).
-
-The registry of delegation worktrees is the ref store, `refs/heads/deleg/`,
-never a file: a work-tree file is rewound by `git reset --hard`
-(d-ah-20260805-008).
-"""
 from __future__ import annotations
 
 import datetime as _dt
@@ -34,15 +10,9 @@ import tempfile
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parents[3] / "scripts"))
-import repo_policy  # noqa: E402
+import repo_policy
 
 BRANCH_PREFIX = "deleg/"
-# A repository's committed declaration of the paths its worktrees get linked,
-# in `.gitignore` syntax, and the list one without it gets. Linked names are
-# inputs people place and agents only read (d-ah-20261201-140445, partly
-# superseded by d-ah-20261203-224947).
-# Dependencies are linked too (d-ah-20261003-091530): an install in a worktree
-# lands in the main tree's environment, which is the accepted cost.
 DECLARATION = ".worktree-links"
 DEFAULT_LINKS = "/data/\n/.env\n/.env.*\n/.secrets\n.venv/\nnode_modules/\n"
 
@@ -79,7 +49,6 @@ def common_dir(cwd: str | Path) -> Path:
 
 
 def main_root(cwd: str | Path) -> Path:
-    """The main worktree of the repository `cwd` is in, even from a linked one."""
     out = git(cwd, "worktree", "list", "--porcelain").stdout
     for line in out.splitlines():
         if line.startswith("worktree "):
@@ -89,9 +58,6 @@ def main_root(cwd: str | Path) -> Path:
 
 FARM_REGISTRY = Path("docs") / "lanes" / "opened"
 FARM_CLOSED = Path("docs") / "lanes" / "closed"
-# Where a configured repository's main checkout keeps the lane records the
-# controller writes, uncommitted and ignored by git, at their repository paths
-# below it (agent-harness scripts/records.py STORE; controller-no-main item 4).
 FARM_STORE = Path("_dev") / "farm" / "records"
 
 
@@ -105,8 +71,6 @@ def is_farm(root: Path) -> bool:
 
 
 def _lane_records(root: Path, directory: Path) -> list[dict]:
-    """The records of `directory` at `root`; at a main checkout, the committed
-    ones and those kept under FARM_STORE, a name in both read once, committed."""
     found: dict[str, Path] = {}
     for place in _places(root, directory):
         for path in place.glob("*.json") if place.is_dir() else []:
@@ -123,7 +87,6 @@ def _lane_records(root: Path, directory: Path) -> list[dict]:
 
 
 def lane_rows(root: Path) -> list[dict]:
-    """Every lane's open record of the main tree, with its close record's fields when closed."""
     closed = {}
     for record in _lane_records(root, FARM_CLOSED):
         closed.setdefault(record.get("lane"), record)
@@ -132,13 +95,6 @@ def lane_rows(root: Path) -> list[dict]:
 
 
 def farm_lane(path: str | Path) -> dict | None:
-    """The open farm lane whose worktree holds `path`, or None.
-
-    A lane is an open record of the main tree, with no close record, whose worktree is the top of
-    the work tree `path` lies in; spawn.py records it so closing the lane can
-    find the run (d-ah-20261013-205244), and deliver.py pins quotation sources
-    to its registered base commit.
-    """
     top = repo_root(path) if Path(path).is_dir() else None
     if top is None:
         return None
@@ -153,12 +109,6 @@ def farm_lane(path: str | Path) -> dict | None:
 
 
 def worktree_base() -> Path:
-    # Outside every repository. Where the worktree sits does not decide whether
-    # a claude writer meets the folder-trust dialog: Claude Code resolves a
-    # linked worktree to its primary checkout and checks that checkout's trust,
-    # so a worktree of a trusted repository starts clean even under an
-    # untrusted directory (measured 2026-10-03, Claude Code 2.1.288; the
-    # mechanism is the one firstmate's bin/fm-claude-trust.sh describes).
     env = os.environ.get("HERDR_OPS_WORKTREE_ROOT")
     if env:
         return Path(env).expanduser().resolve()
@@ -182,14 +132,6 @@ def branch_of(worktree: Path) -> str | None:
 
 
 def declared_links(root: Path) -> list[str]:
-    """The paths of the main tree at `root` to link, a directory with a trailing `/`.
-
-    The candidates are what git ignores there, a wholly ignored directory named
-    once. git also names a directory no pattern matches whose contents are all
-    ignored, and then those contents too; such a directory is left out, so no
-    candidate lies inside another. A candidate is kept when the repository's
-    DECLARATION, or DEFAULT_LINKS without one, matches it.
-    """
     listed = git(root, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z")
     paths = [path for path in listed.stdout.split("\0") if path]
     parents = {path[:end + 1] for path in paths for end, char in enumerate(path[:-1]) if char == "/"}
@@ -207,11 +149,6 @@ def declared_links(root: Path) -> list[str]:
 
 
 def _make_parents(worktree: Path, rel: str) -> str | None:
-    """Make the missing parent directories of `rel` as real directories.
-
-    Returns why the link cannot be made when a parent is something else: a link
-    made below a symlink would be written wherever it points.
-    """
     path = worktree
     for part in Path(rel).parts[:-1]:
         path = path / part
@@ -222,15 +159,6 @@ def _make_parents(worktree: Path, rel: str) -> str | None:
 
 
 def link_untracked(root: Path, worktree: Path) -> dict:
-    """Link each declared path the main tree ignores into `worktree`.
-
-    Returns {"linked": [...], "skipped": [{"path", "reason"}]}. A matched
-    directory becomes a real directory whose children are symlinks, a file or a
-    symlink a symlink; nothing already present is replaced. A link that cannot
-    be made is reported. Every link is checked against the worktree's own status
-    afterwards; one that would show as untracked is removed again and reported,
-    never left for a commit.
-    """
     linked: list[str] = []
     skipped: list[dict] = []
 
@@ -265,9 +193,8 @@ def link_untracked(root: Path, worktree: Path) -> dict:
             continue
         for child in children:
             target = dst / child
-            if not (target.exists() or target.is_symlink()):  # else the checkout or an earlier spawn has it
+            if not (target.exists() or target.is_symlink()):
                 link(f"{name}/{child}")
-    # NUL-separated: the line format quotes a name with a space or a non-ASCII character.
     status = git(worktree, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all").stdout
     shown = {entry[3:].rstrip("/") for entry in status.split("\0") if entry}
     for rel in list(linked):
@@ -279,7 +206,6 @@ def link_untracked(root: Path, worktree: Path) -> dict:
 
 
 def cut(root: Path, name: str, now: _dt.datetime | None = None) -> dict:
-    """Cut a `deleg/<name>-<stamp>` worktree from HEAD of the main tree."""
     stamp = (now or _dt.datetime.now()).strftime("%Y%m%d%H%M%S")
     branch = f"{BRANCH_PREFIX}{name}-{stamp}"
     tag = hashlib.sha256(str(root).encode("utf-8")).hexdigest()[:8]
@@ -293,7 +219,6 @@ def cut(root: Path, name: str, now: _dt.datetime | None = None) -> dict:
 
 
 def adopt(root: Path, given: str) -> dict:
-    """Validate a worktree the caller cut (a farm lane) and describe it."""
     path = Path(given).expanduser().resolve()
     top = repo_root(path) if path.is_dir() else None
     if top is None or top != path:
@@ -310,7 +235,6 @@ def adopt(root: Path, given: str) -> dict:
 
 
 def prepare_writer(cwd: str, name: str, given: str | None) -> dict:
-    """Everything spawn.py needs for `--write`, or a WorktreeError."""
     root = repo_root(cwd)
     if root is None:
         raise WorktreeError("not_git", f"{cwd} is not inside a git work tree; a writer needs one")
@@ -332,7 +256,6 @@ def deleg_branches(root: Path) -> list[str]:
 
 
 def worktree_paths(root: Path) -> dict[str, str]:
-    """branch -> worktree path, for every worktree with a branch checked out."""
     out = git(root, "worktree", "list", "--porcelain").stdout
     mapping: dict[str, str] = {}
     path = None

@@ -1,21 +1,13 @@
 #!/usr/bin/env python3
-"""Compatible send/reply/fetch argv, metadata and structured reply parsing.
-
-Callers own process execution. For detached agent orchestration use agent.py.
-"""
 import importlib.util
 import json
 import os
 import re
 import sys
 
-# realpath, because a caller imports this file through its symlink and
-# __file__ is then the link, not this directory.
 HERE = os.path.dirname(os.path.realpath(__file__))
 ASK = os.path.join(HERE, "ask.py")
 
-# A client is also imported through symlinks in other skills. Keep its
-# outcome registry private and leave the caller's module search path intact.
 _outcomes_spec = importlib.util.spec_from_file_location(
     "_chatgpt_app_client_outcomes", os.path.join(HERE, "outcomes.py"))
 _outcomes = importlib.util.module_from_spec(_outcomes_spec)
@@ -24,35 +16,13 @@ EXIT_MEANING = _outcomes.EXIT_MEANING
 
 
 def prompt_path_for(meta_path):
-    """Where send_command writes the prompt: beside --meta, named after it."""
     return f"{meta_path}.prompt"
 
 
 def send_command(prompt, meta_path, timeout, effort=None, ask=None,
                  python=None, files=()):
-    """argv for one send: a new conversation, its id on stdout, --meta.
-
-    `effort` None leaves ask.py's default, `high`. `files` are paths ask.py
-    attaches in the order given (--file); they are read when the argv runs.
-    The prompt must have ask.py's seven headings (ask.py --help), or the
-    send exits 2. There is no way to name a window or conversation here: send_command opens a new one.
-    reply_command continues an issued id with the same prompt-file route.
-
-    The prompt is written to `prompt_path_for(meta_path)`, readable by its
-    owner only, and the argv names it with --prompt-file; it is never an
-    argument (2026-10-13). An argument is bounded by the OS: one argv of at
-    most 1048576 bytes here (ARG_MAX on macOS), and 131072 bytes for one
-    argument on Linux, so the R2 outside check's 1.8 MB of material failed
-    with E2BIG before ask.py started. Always, not above a size: one route
-    for every send, so the route large material needs is the one every
-    ordinary send exercises, there is no per-OS threshold to keep right, and
-    the prompt never shows in the process table. A file, not stdin, because
-    a caller runs this argv as it is and passes no input. The caller owns
-    the directory --meta is in, as it already does for --meta itself.
-    """
     path = prompt_path_for(meta_path)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    # The creation mode does not restrict an already existing prompt file.
     try:
         os.fchmod(fd, 0o600)
     except OSError:
@@ -71,35 +41,18 @@ def send_command(prompt, meta_path, timeout, effort=None, ask=None,
 
 
 def fetch_command(conversation_id, ask=None, python=None):
-    """argv for fetching an issued conversation by its id alone.
-
-    Success prints a settled JSON snapshot: conversation_id, turns, settled.
-    Each turn has user, assistant (Markdown source, "" when it has none),
-    user_id, assistant_id, turn_exchange_id, update_time, user_files and
-    assistant_files; each file entry has name, mime_type, size and the saved
-    file's path, or error. No partial snapshot is returned.
-    Nonzero exits carry ERROR/NEXT on stderr; inspect issued ids after failure
-    rather than treating a failed fetch as permission to submit again.
-    """
     return [python or sys.executable, str(ask or ASK), "fetch",
             str(conversation_id)]
 
 
 def reply_command(conversation_id, prompt, meta_path, timeout, effort=None,
                   ask=None, python=None, files=()):
-    """Continue an issued conversation; identical prompt file, `files`,
-    deadline and outputs.
-
-    The id is the only selector. ask.py proves the new last stored user
-    message exactly, then waits for the reply.
-    """
     cmd = send_command(prompt, meta_path, timeout, effort, ask, python, files)
     cmd[2:2] = ["reply", str(conversation_id)]
     return cmd
 
 
 def conversation_id(stdout):
-    """The id a send printed, or None when stdout is not exactly one id."""
     lines = [line.strip() for line in (stdout or "").splitlines() if line.strip()]
     if len(lines) != 1 or any(ch.isspace() for ch in lines[0]):
         return None
@@ -107,7 +60,6 @@ def conversation_id(stdout):
 
 
 def read_fetch(stdout):
-    """The conversation a fetch printed, or None if it is not one."""
     try:
         got = json.loads(stdout or "")
     except ValueError:
@@ -118,8 +70,6 @@ def read_fetch(stdout):
 
 
 def latest_reply(conversation):
-    """The last turn's answer, whoever asked for it; "" when that turn has
-    no answer text."""
     turns = (conversation or {}).get("turns") or []
     last = turns[-1] if turns else None
     text = last.get("assistant") if isinstance(last, dict) else None
@@ -127,7 +77,6 @@ def latest_reply(conversation):
 
 
 def read_meta(path):
-    """The --meta object ask.py wrote, or None if it is missing or unreadable."""
     try:
         with open(path, encoding="utf-8") as handle:
             meta = json.load(handle)
@@ -137,11 +86,6 @@ def read_meta(path):
 
 
 def model_label(meta):
-    """`<model>/<effort>` from --meta, `<model>` from one older than 26.924.
-
-    None when meta names no model. The picker's model is usually 最新, the
-    app's own auto choice; the effort is what ask.py pinned.
-    """
     if not isinstance(meta, dict):
         return None
     model = meta.get("model")
@@ -154,18 +98,12 @@ def model_label(meta):
 
 
 def exit_hole(code, stderr=""):
-    """A hole string for a non-zero exit: ask.py's own message when it gave one."""
     text = (stderr or "").strip()[:400]
     meaning = EXIT_MEANING.get(code, f"exit {code}")
     return f"{meaning}: {text}" if text else meaning
 
 
 def last_balanced_object(text):
-    """Last balanced JSON object in text, or None.
-
-    Last, not first: a chat reply that ignores "no prose" tends to put an
-    example or a restated fragment first and the committed answer last.
-    """
     if not text:
         return None
     decoder = json.JSONDecoder()
@@ -191,13 +129,6 @@ _CONTROL_ESCAPES = {"\n": "\\n", "\r": "\\r", "\t": "\\t",
 
 
 def escape_controls(text):
-    """Escape raw control characters inside JSON strings; keep what they said.
-
-    A model quoting a long passage wraps it, and the newline lands inside the
-    string literal, which strict JSON rejects. Only characters inside
-    string literals change, and backslash escapes are honoured, so a reply
-    that is already valid JSON round-trips unchanged.
-    """
     out = []
     in_string = False
     escaped = False
@@ -225,14 +156,6 @@ def escape_controls(text):
 
 
 def collapse_controls(text):
-    """Undo what the app's rendering does inside JSON strings; drop it.
-
-    A bare URL is rendered as a link and comes back as `"\\nhttps://…\\n"`,
-    and a citation chip lands inside a string as `\\nReddit\\n`
-    (r-20260915-smoke-chatgpt). Inside every string literal, runs of control
-    characters become one space, and a string that then starts with a URL is
-    trimmed to the URL. Text outside strings is untouched.
-    """
     out = []
     in_str = False
     escaped = False
@@ -267,22 +190,11 @@ def collapse_controls(text):
 
 
 _CLOSERS = ":}]"
-# What may begin a JSON value, for deciding whether a quote before a comma is
-# closing a string or sitting inside one.
 _VALUE_STARTS = '"{[-0123456789'
 _LITERALS = ("true", "false", "null")
 
 
 def _closes_a_string(rest):
-    """Whether a `"` whose remainder is `rest` (already lstripped) closes one.
-
-    `:}]` and end of text are unambiguous. A comma is not: in valid JSON a
-    comma after a closing quote is followed by the next member or element, so
-    a comma followed by something that cannot begin one -- `"see "x", y"` --
-    says the quote was inside the string after all. This is what makes the
-    ambiguous case decidable; a review refuted the claim that nothing could on
-    2026-10-02.
-    """
     if not rest:
         return True
     if rest[0] in _CLOSERS:
@@ -295,7 +207,6 @@ def _closes_a_string(rest):
 
 
 def _escape_inner_quotes_span(source):
-    """The repair over one span known to be the object, not the prose."""
     out = []
     in_string = False
     escaped = False
@@ -327,35 +238,6 @@ def _escape_inner_quotes_span(source):
 
 
 def escape_inner_quotes(text):
-    """Escape a bare `"` inside a JSON string; keep the string one string.
-
-    A reply that quotes a source inline writes `the file says "nothing" here`
-    and does not escape it, so every repair downstream mis-tracks which side of
-    a string literal it is on and the whole object is lost (measured 2026-09-30
-    on the doc-roles-3 `outside` re-run: three findings recorded as `missing
-    required keys: findings`).
-
-    Which `"` is structural is decidable without guessing: in valid JSON the
-    next non-whitespace character after a closing quote is one of `:,}]`, or the
-    text ends. A `"` followed by anything else cannot be closing anything, so it
-    is content and is escaped.
-
-    A comma is the one closer that is not decisive, and this docstring used to
-    claim no rule could resolve it: `"see "x", y"` reads as one string holding a
-    quoted `x`, or as a string ending at `x` followed by junk. A review refuted
-    that on 2026-10-02, and it was right -- in valid JSON a comma after a
-    closing quote is followed by the next member or element, so a comma followed
-    by something that cannot begin one says the quote was inside the string.
-    `_closes_a_string` is that test. What stays undecidable is a quote before a
-    comma whose next token could legally start a member, `"see "x", "y"`, where
-    the two readings really are the same characters.
-
-    Only the span from the first `{` to the last `}` is touched. Prose around
-    the object has its own quotes -- `He said "ok". Here is the answer:` -- and
-    treating the first of them as a string opener inverted the tracking for
-    everything after it, which escaped the object's own structural quotes
-    (refuted by a review on 2026-10-02, measured on exactly that reply).
-    """
     source = text or ""
     start, end = source.find("{"), source.rfind("}")
     if start < 0 or end < start:
@@ -369,17 +251,6 @@ REPAIRS = {"escape": escape_controls, "collapse": collapse_controls}
 
 
 def parse_reply(text, repair="escape", missing=None):
-    """The JSON object a reply commits to, or None.
-
-    The reply as printed is tried first, then the repaired text, so a reply
-    that is already valid is never reinterpreted. `repair` picks what a raw
-    control character inside a string was: `escape` keeps it (a wrapped
-    quotation), `collapse` drops it (link and chip rendering). A bare `"` inside
-    a string breaks the tracking both repairs rely on, so a third candidate runs
-    `escape_inner_quotes` first and then the chosen repair. With `missing`,
-    a function from an object to the list of keys it lacks, the candidate
-    missing fewest wins, the earlier one on a tie.
-    """
     text = (text or "").strip()
     if not text:
         return None

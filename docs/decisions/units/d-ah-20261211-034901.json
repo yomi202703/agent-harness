@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261211-034901",
+  "question": "How is the adopted docs/specs/no-comments.md changed while lane 133911-1 works it?",
+  "choice": "Amend docs/specs/no-comments.md on the owner's words 「a (agent.py の help_text にある client.py docstrings への案内の 1 行を SKILL.md と同じ趣旨に直し、項目 6 に加え、Verification は main と同じだがその 1 行を除く、に変える)」; the amended text has SHA-256 a0465df1d119799000f741718cb701598f9e091495e0b8e8914fcbfd93bbf4d5.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's agreement.",
+  "retrigger": "The owner changes the adopted purpose or requirements again.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-12-11; actor=owner; model=UNKNOWN; basis=a (agent.py の help_text にある client.py docstrings への案内の 1 行を SKILL.md と同じ趣旨に直し、項目 6 に加え、Verification は main と同じだがその 1 行を除く、に変える); note=amendment of investigation no-comments during lane 133911-1; kind=spec"
+}

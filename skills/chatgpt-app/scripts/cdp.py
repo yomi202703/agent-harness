@@ -1,31 +1,4 @@
 #!/usr/bin/env python3
-"""Minimal dependency-free Chrome DevTools Protocol client for the ChatGPT app.
-
-The ChatGPT desktop app (26.911, bundle id com.openai.codex) is a Chromium
-shell: `Contents/MacOS/ChatGPT` is a small stub and the app lives in
-`Codex Framework.framework` (Chromium 153, runtime name "owl"). Launched with
-`--remote-debugging-port=<port>` it answers the ordinary CDP HTTP endpoints
-(/json/version, /json/list) and every page is reachable over its WebSocket.
-
-Its AppleScript dictionary is a copy of Chromium's and is not wired: `count
-windows` returns 0 and `execute javascript` errors on window 1. Measured
-2026-09-15. This client is the only route.
-
-Three page targets exist once the app is up with one window. The chat window
-is the one whose URL is exactly `app://-/index.html`; the two others carry a
-query (`?initialRoute=/avatar-overlay` is the floating mascot,
-`detached-window.html` is a side panel) and have no composer.
-
-A window created from outside through `Target.createTarget` opens blank with no
-preload. The app's own File > New Window does work, and each window is a
-separate `app://-/index.html` target holding its own conversation, so
-`chat_targets()` returns a list and a caller fans out over it (ask.py locks
-one per caller). Measured 2026-09-19: two windows generated replies at the
-same time, 70s wall against 117s for the same pair run one after the other.
-ask.py's allocation never opens a native window, since the menu action can
-take keyboard focus; it reuses windows through CDP, starts another instance
-within the cap, or waits.
-"""
 import base64
 import contextlib
 import fcntl
@@ -43,41 +16,22 @@ import uuid
 PORT = int(os.environ.get("CHATGPT_APP_CDP_PORT", "9334"))
 MAIN_URL = "app://-/index.html"
 
-# Machine-wide, independent of a worktree, managed port and caller's cwd.
 REQUEST_STATE_DIR = os.path.expanduser("~/.local/state/chatgpt-app")
-# A navigation's bootstrap makes 90-140 requests, and the app's background
-# traffic continues: at 60 a minute a navigation outran its 90 s wait, and at
-# 120 a reply's own stream queued past its 200 s deadline (2026-10-28).
-# Unlimited, one send made 42 starts in 12.7 s and drew a 429.
 REQUESTS_PER_MINUTE = 240
 REQUEST_INTERVAL_S = 60 / REQUESTS_PER_MINUTE
 RATE_LIMIT_FALLBACK_S = 60
-# The app's own stream gives up on headers after 60 s (initialOpenTimeoutMs).
 ACTIVE_LEASE_S = 60
-# Permits awaiting headers at once. One alone made each request wait out every
-# earlier one's server latency (3-15 s per request on 2026-10-28), so a send's
-# post-click requests outran the e2e tests' 200 s budget.
 MAX_ACTIVE = 4
-# The page drops a controller whose last beat is older than ask.py's GATE_STALE_MS.
 GATE_BEAT_S = 1
 
 
 class RequestGate:
-    """Admit requests across CLI processes, at most MAX_ACTIVE awaiting headers.
-
-    A 429 is committed before another permit is issued; requests already in
-    flight were made before it was known. A lost process's
-    outstanding request, or one unreported past its lease, gets a
-    conservative cooldown, since its headers are unknown. The separate lock inode survives atomic state replacement.
-    No prompt, URL, credential or response body enters the state or log.
-    """
 
     def __init__(self, state_dir=None):
         self.directory = state_dir or REQUEST_STATE_DIR
         os.makedirs(self.directory, mode=0o700, exist_ok=True)
 
     def cooldown(self):
-        """Seconds left in the shared cooldown, and the status that set it."""
         try:
             with open(os.path.join(self.directory, "requests.json"), encoding="utf-8") as handle:
                 state = json.load(handle)
@@ -87,10 +41,6 @@ class RequestGate:
 
     @staticmethod
     def release(state, permit, now):
-        # The host's own resend left at some unseen moment before headers or
-        # cancel, so its reserved start counts from now: spacing and the
-        # rolling minute then cover it wherever it fell. Restamping the latest
-        # starts keeps the count and only moves starts later.
         extra = min(permit.get("starts", 1), len(state["starts"])) - 1
         if extra > 0:
             state["starts"][-extra:] = [now] * extra
@@ -100,7 +50,6 @@ class RequestGate:
         path = os.path.join(self.directory, "requests.json")
         with open(os.path.join(self.directory, "requests.lock"), "a+") as lock:
             os.chmod(lock.name, 0o600)
-            # Never hold up the CDP event pump behind another process.
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
@@ -111,23 +60,19 @@ class RequestGate:
             except FileNotFoundError:
                 state = {"starts": [], "blocked_until": 0, "active": []}
             now = time.time()
-            # A state file written with one permit holds it, or None.
             held = state.get("active")
             state["active"] = held if isinstance(held, list) else [held] if held else []
             for permit in list(state["active"]):
-                # A navigation destroys a page mid-request without reporting
-                # headers or cancel, while its CLI lives on.
                 lost = now - permit.get("since", now) >= ACTIVE_LEASE_S
                 try:
                     os.kill(permit["pid"], 0)
                 except ProcessLookupError:
                     lost = True
                 except PermissionError:
-                    pass  # The pid now belongs to another user; the lease decides.
+                    pass
                 if lost:
                     state["active"].remove(permit)
                     if now + RATE_LIMIT_FALLBACK_S > state["blocked_until"]:
-                        # Unknown headers, not a 429: fetch must not exit 12.
                         state["blocked_until"] = now + RATE_LIMIT_FALLBACK_S
                         state["cooldown_status"] = None
             event, token = message["event"], message["token"]
@@ -137,8 +82,6 @@ class RequestGate:
             if event == "admit":
                 if os.path.exists(os.path.join(self.directory, "off")):
                     return {"error": "ChatGPT use is stopped by the owner"}
-                # A request the host may resend itself (its 401 token
-                # refresh) takes two starts, since admission cannot see that.
                 count = 2 if message.get("starts") == 2 else 1
                 starts = state["starts"] = [t for t in state["starts"] if t > now - 60]
                 full = len(starts) + count - REQUESTS_PER_MINUTE
@@ -147,13 +90,11 @@ class RequestGate:
                            starts[full - 1] + 60 - now if full > 0 else 0)
                 full_active = len(state["active"]) >= MAX_ACTIVE
                 if active and state["blocked_until"] > now:
-                    # Its first answer reached the page late, and a 429 has
-                    # come since: the undispatched permit waits it out too.
                     state["active"].remove(active)
                     result = {"wait": state["blocked_until"] - now, "cooldown": True,
                               "status": state.get("cooldown_status")}
                 elif active:
-                    pass  # This permit's answer reached the page late; it asks again.
+                    pass
                 elif full_active or wait:
                     result = {"wait": max(wait, 0.1) if full_active else wait,
                               "cooldown": state["blocked_until"] > now,
@@ -203,12 +144,6 @@ class RequestGate:
 
 
 class RequestBridge:
-    """A dedicated event pump keeps HTTP admission alive while the CLI polls.
-
-    Binding messages contain only a token, method, status and Retry-After.
-    Replies are fire-and-forget CDP evaluations, so an awaiting app promise
-    never deadlocks the CLI's synchronous Runtime.evaluate connection.
-    """
 
     def __init__(self, url):
         self.url = url
@@ -217,7 +152,6 @@ class RequestBridge:
         self.gate = RequestGate()
         self.reported_at = -60
         self.rate_limited_until = 0
-        # Only with Runtime enabled does a new document get the binding too.
         reply = self.ws.cmd("Runtime.enable")
         if "error" not in reply:
             reply = self.ws.cmd("Runtime.addBinding", {"name": self.name})
@@ -242,15 +176,11 @@ class RequestBridge:
             print(f"chatgpt-app: shared HTTP {kind}, {delay:.1f}s remaining", file=sys.stderr)
 
     def beat(self):
-        # A late answer is not a lost controller: while these beats arrive the
-        # page waits for the pump instead of requesting without admission.
         expression = ("(globalThis.__chatgptGateBeats ??= {})[" +
                       json.dumps(self.name) + "] = Date.now()")
         try:
             while self.thread.is_alive():
                 self.send(expression)
-                # The page asks its newest controller, which may be another
-                # process: this caller still learns how long the cooldown lasts.
                 wait, _status = self.gate.cooldown()
                 if wait:
                     self.report("cooldown", wait)
@@ -259,8 +189,6 @@ class RequestBridge:
             pass
 
     def pump(self):
-        # The page calls the binding whenever it requests, so a deadline that
-        # bounded() set for the caller's own operation must not end the pump.
         self.ws._arm = lambda: self.ws.sock.settimeout(None)
         try:
             while True:
@@ -284,32 +212,22 @@ class RequestBridge:
                 self.send("globalThis.__chatgptHttpGate?.answer(" +
                           json.dumps(message["call"]) + "," + json.dumps(result) + ")")
         except (OSError, ValueError, KeyError, TypeError):
-            self.ws.drop()  # The page refuses requests if its binding loses the pump.
+            self.ws.drop()
 
 
 class CDPError(OSError):
-    """An endpoint failed, with the port and route retained for the caller."""
+    pass
 
 
 class SendDeadline(BaseException):
-    """The CLI's OS timer expired, including in synchronous local I/O.
-
-    Not an OSError: a best-effort read must not swallow this and start more
-    work. Only the outer send boundary handles it.
-    """
+    pass
 
 
-# The deadline of the run in progress (bounded()), as time.monotonic(), or
-# None. While one is set, every HTTP endpoint call and every WebSocket send,
-# read and connect in this process ends by it, a connection made inside it
-# included, so a caller sets it once rather than on each socket.
 _bound = None
 
 
 @contextlib.contextmanager
 def bounded(deadline):
-    """Every CDP call inside ends by `deadline` (monotonic) or raises
-    TimeoutError; an inner deadline can only be earlier (WS.until)."""
     global _bound
     outer = _bound
     _bound = deadline if outer is None else min(outer, deadline)
@@ -320,8 +238,6 @@ def bounded(deadline):
 
 
 def _left(own=None):
-    """Seconds left before the nearer of `own` and bounded()'s deadline,
-    None when neither is set; TimeoutError once it has passed."""
     ends = [d for d in (own, _bound) if d is not None]
     if not ends:
         return None
@@ -332,12 +248,6 @@ def _left(own=None):
 
 
 class _DeadlineSocket(socket.socket):
-    """Re-arm even the reads hidden in HTTPResponse's buffered file.
-
-    urllib's timeout is an idle timeout, so a peer can extend it forever
-    by dripping headers, body bytes or chunk delimiters. SocketIO calls
-    recv_into for each underlying read, including inside read()/readline().
-    """
 
     def _arm(self):
         left = _left()
@@ -366,7 +276,6 @@ class _DeadlineHTTPHandler(urllib.request.HTTPHandler):
 def _http_open(url, timeout):
     if _bound is None:
         return urllib.request.urlopen(url, timeout=timeout)
-    # CDP endpoints are loopback HTTP; no proxy is part of this route.
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}),
                                          _DeadlineHTTPHandler())
     return opener.open(url, timeout=timeout)
@@ -393,36 +302,26 @@ def port_alive(port=PORT):
         return False
 
 
-# A window opened straight onto one conversation keeps the route in its URL
-# (ask.py open_conversation). It is still the chat window.
 CONVERSATION_URL = MAIN_URL + "?initialRoute=%2Fc%2F"
 
 
 def is_main_target(target):
-    """True for the chat window; False for the mascot and side-panel pages."""
     url = target.get("url") or ""
     return target.get("type") == "page" and (
         url == MAIN_URL or url.startswith(CONVERSATION_URL))
 
 
 def chat_targets(port=PORT):
-    """Every chat window, ordered by target id so indices stay stable.
-
-    /json/list reorders with activation; the id does not, so a caller that
-    names a window by id (ask.py --window) keeps naming the same window.
-    """
     return sorted((t for t in http_json("/json/list", port) if is_main_target(t)),
                   key=lambda t: t["id"])
 
 
 def main_target(port=PORT):
-    """Return the first chat window's CDP target, or None if there is none."""
     windows = chat_targets(port)
     return windows[0] if windows else None
 
 
 def close_target(target_id, port=PORT):
-    """Close one window (HTTP /json/close). True if the app accepted it."""
     try:
         left = _left()
         with _http_open(
@@ -436,7 +335,6 @@ def close_target(target_id, port=PORT):
 
 
 def activate_target(target_id, port=PORT):
-    """Bring one window to the front. Only ask.py raise_window (signin, show) calls this."""
     try:
         left = _left()
         with _http_open(
@@ -455,12 +353,7 @@ class WS:
         hostport, path = url[5:].split("/", 1)
         self.path = "/" + path
         host, port = hostport.split(":")
-        # time.monotonic() past which a send or read raises TimeoutError;
-        # None, the default, leaves only bounded()'s, if any (until()).
         self.deadline = None
-        # Set once a call met a deadline: the socket is closed then, since a
-        # frame cut short leaves the stream unreadable, and every later call
-        # raises TimeoutError at once without touching the page.
         self.timed_out = False
         self._buf = b""
         self._id = 0
@@ -483,7 +376,6 @@ class WS:
             raise
 
     def drop(self):
-        """Close the connection for good after a call met its deadline."""
         self.timed_out = True
         sock = getattr(self, "sock", None)
         if sock is not None:
@@ -493,17 +385,10 @@ class WS:
                 pass
 
     def _arm(self):
-        """Bound the next socket call by the nearer deadline, if one is set."""
         self.sock.settimeout(_left(self.deadline))
 
     @contextlib.contextmanager
     def until(self, deadline):
-        """Every call inside ends by `deadline` (monotonic) or raises
-        TimeoutError; afterwards the deadline it replaced is back. A deadline
-        set outside it, here or by bounded(), still holds inside, and the
-        nearer one ends the call. A frame cut short leaves the stream
-        unreadable, so a call that met a deadline drops this connection
-        (timed_out)."""
         outer = self.deadline
         self.deadline = deadline if outer is None else min(outer, deadline)
         try:
@@ -570,11 +455,6 @@ class WS:
             raise
 
     def script_urls(self):
-        """Loaded scripts, including dynamic imports absent from Resource Timing.
-
-        Debugger.enable reports already parsed scripts before its response.
-        Skip pauses before enabling it, then disable it on this connection.
-        """
         urls = set()
 
         def collect(event):
@@ -600,8 +480,6 @@ class WS:
                     if "error" in result:
                         raise CDPError("CDP Debugger.disable failed after listing scripts")
                 except (OSError, ValueError):
-                    # A closed socket or a second protocol error must not
-                    # replace the failure that prevented the listing.
                     if not failed:
                         raise
 

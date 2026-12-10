@@ -1,25 +1,4 @@
 #!/usr/bin/env python3
-"""Structural gate for skills: the checks that need no judgment.
-
-This script is the authority on every rule it implements. A reference doc that
-states such a rule in prose states it twice, and the copy drifts; the doc keeps
-only what this gate cannot check. Rules whose verdict depends on reading a line
-in context (use-versus-mention, is this WHY load-bearing) are not here and stay
-in the docs by design.
-
-Every rule below decides on a structural fact, so a hit is a violation rather
-than a candidate and there is nothing for a suppression marker to do. A check
-that cannot reach a reading reports unobserved instead of clean, matching the
-run's own vocabulary.
-
-usage:
-  shape_gate.py <skill-dir>
-  shape_gate.py skill <skill-dir>
-  shape_gate.py --self-test
-  add --json for machine-readable output
-
-exit: 0 clean, 1 violations, 2 usage error
-"""
 from __future__ import annotations
 
 import json
@@ -33,13 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 DESCRIPTION_CAP = 1024
-# Claude Code's own frontmatter keys a skill here may carry beside name and
-# description. `hooks` scopes a hook to the skill (d-ah-20261003-095547);
-# `disable-model-invocation` lets only the owner start it (docs/specs/inv-toolkit.md item 1).
 OPTIONAL_KEYS = frozenset({"hooks", "disable-model-invocation"})
-# reference/<file> or reference/<group>/<file>: one-section files grouped in
-# one subdirectory (herdr-ops reference/ops/, settled 2026-10-03) are still
-# read whole from a pointer; a second level is where partial reads begin.
 REFERENCE_DEPTH = 2
 BODY_CAP = 30 * 1024
 TOC_REQUIRED_OVER = 100
@@ -73,14 +46,8 @@ def unobserved(rule: str, where: str, message: str) -> Finding:
     return Finding(rule, where, message, "unobserved")
 
 
-# --- frontmatter -----------------------------------------------------------
 
 def split_frontmatter(text: str) -> tuple[dict | None, str]:
-    """Return (keys, body). keys is None when there is no frontmatter block.
-
-    Values are unfolded: a block scalar's continuation lines join with a space,
-    which is what the platform's description cap measures.
-    """
     if not text.startswith("---\n"):
         return None, text
     end = text.find("\n---", 3)
@@ -103,7 +70,6 @@ def split_frontmatter(text: str) -> tuple[dict | None, str]:
     return keys, body
 
 
-# --- skill rules -----------------------------------------------------------
 
 def check_skill(skill_dir: Path) -> list[Finding]:
     out: list[Finding] = []
@@ -181,21 +147,11 @@ def _empty_dirs(rule: str, root: Path) -> list[Finding]:
     return out
 
 
-# --- link resolution (shared) ---------------------------------------------
 
 OWNED_NAMES = frozenset({"README.md", "SKILL.md", "STATUS.md", "TODO.md"})
 
 
 def _owned_markdown(root: Path) -> list[Path]:
-    """The markdown this path owns, which is what a link finding can indict.
-
-    Tracked files only: an untracked or vendored copy under the tree (a
-    virtualenv, a worktree checkout, a third-party package) is evidence about
-    its own author. Within those, ordinary orientation docs, the four-role ledgers, and
-    instruction docs. `archive/` is frozen-old by design and out of scope, and
-    a document captured from elsewhere and parked under a plan directory is
-    material this repo holds rather than text it wrote.
-    """
     listed = _git(root, "ls-files", "-z", "--", "*.md")
     if listed is not None:
         candidates = [root / n for n in listed.split("\0") if n]
@@ -219,7 +175,6 @@ def _owned_markdown(root: Path) -> list[Path]:
 
 
 def check_links(root: Path) -> list[Finding]:
-    """Every relative markdown link and @import target resolves to a real file."""
     out: list[Finding] = []
     for path in _owned_markdown(root):
         try:
@@ -261,20 +216,12 @@ def _is_external(target: str) -> bool:
 
 
 def _names_a_file(target: str) -> bool:
-    """Whether this target claims to be a path at all.
-
-    Japanese prose puts a bracketed phrase next to a parenthesised gloss
-    (`[gap21](実224)`), which has the shape of a link and names no file. The
-    rule is that a relative link to a file resolves, so a target that never
-    claimed to be a file is outside it rather than a hit inside it.
-    """
     clean = target.split("#", 1)[0].strip()
     if not clean:
         return False
     return "/" in clean or clean.lower().endswith(DOC_EXT)
 
 
-# --- git ---------------------------------------------------------------------
 
 def _git(repo: Path, *args: str) -> str | None:
     try:
@@ -287,7 +234,6 @@ def _git(repo: Path, *args: str) -> str | None:
     return proc.stdout.strip()
 
 
-# --- driver ----------------------------------------------------------------
 
 def run(target: Path) -> list[Finding]:
     return check_skill(target)
@@ -357,8 +303,6 @@ def _self_test() -> int:
         for rule in ("S1", "S2", "S3", "S5", "S6", "S7", "C1"):
             expect(got, rule, True, f"bad_Skill/{rule}")
 
-        # C1 must read the owned doc and ignore the three shapes that look like
-        # links but are not defects here.
         linky = root / "linky"
         (linky / "reference").mkdir(parents=True)
         (linky / "archive").mkdir()
@@ -395,7 +339,8 @@ def main(argv: list[str]) -> int:
     if argv and argv[0] == "skill":
         argv.pop(0)
     if len(argv) != 1:
-        print((__doc__ or "").strip().split("usage:")[1], file=sys.stderr)
+        print("shape_gate.py: give one skill directory or --self-test, with --json for machine-readable output",
+              file=sys.stderr)
         return 2
     target = Path(argv[0]).expanduser().resolve()
     if not target.is_dir():

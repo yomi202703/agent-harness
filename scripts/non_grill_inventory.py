@@ -1,21 +1,4 @@
 #!/usr/bin/env python3
-"""Read the reviewed inventory for t-ah-20261015-213020; never edit skills.
-
-    python3 scripts/non_grill_inventory.py
-    python3 scripts/non_grill_inventory.py --check-complete
-
-Each skill owns scripts/script_ownership.json, including the SHA-256 of the
-SKILL.md reviewed, exact prose excerpts still to move, candidate code owners,
-and the caller choices to retain. Classification is a manual code review, not
-a natural-language detector. Code references identify investigation sites, not
-proof that an entire rule is enforced. Review the skill again after a change;
-do not update its fingerprint without reviewing its remaining prose rules.
-
-The default prints the inventory as JSON. --check-complete also refuses any
-remaining rule. Both modes refuse stale reviews, missing references and skill
-additions/removals. No tool is launched and no file is written. The controller
-owns the per-skill lane rows and the final decision; this command creates neither.
-"""
 from __future__ import annotations
 
 import hashlib
@@ -23,16 +6,10 @@ import json
 from pathlib import Path
 import sys
 sys.path.append(str(Path(__file__).resolve().parent))
-from one_line_parser import OneLineParser  # noqa: E402
+from one_line_parser import OneLineParser
 
 
 ROOT = Path(__file__).resolve().parents[1]
-# The adopted Spec names nine; investigate landed later (f-ah-20261025-175120).
-# The owner removed work-report on 2026-11-03, and added and removed fix-pr on 2026-11-10.
-# docs/specs/keep-investigate.md removed adopt: the adoption is a state, which
-# docs/specs/auto-adopt.md has a review that finds nothing start by itself.
-# herdr-ops and leak-check became harness parts on 2026-11-12 (docs/specs/skill-to-harness.md).
-# docs/specs/inv-toolkit.md added inv, the owner's tools for an investigate agent.
 SPEC_SKILLS = (
     "chatgpt-app", "inv", "investigate", "xlsx-router",
 )
@@ -87,9 +64,8 @@ def inventory(root: Path) -> dict:
 
 
 def main(argv=None):
-    parser = OneLineParser(description=__doc__)
-    parser.add_argument("--check-complete", action="store_true",
-                        help="exit 1 when reviewed checkable prose rules remain")
+    parser = OneLineParser()
+    parser.add_argument("--check-complete", action="store_true")
     args = parser.parse_args(argv)
     try:
         report = inventory(ROOT)

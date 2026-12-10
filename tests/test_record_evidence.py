@@ -1,4 +1,3 @@
-"""Guards for scripts/record_evidence.py (docs/specs/hand-steps.md Finished 1)."""
 import importlib.util
 import json
 import subprocess

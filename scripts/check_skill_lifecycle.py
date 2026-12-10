@@ -1,15 +1,4 @@
 #!/usr/bin/env python3
-"""Refuse incomplete skill publication: source, registration, sharing, install, switches.
-
-    python3 scripts/check_skill_lifecycle.py [--repo ROOT] [--live]
-
-The default is portable source validation, including untracked SKILL.md files.
---live additionally checks discovery links on every declared target and native
-Claude/Codex/Pi switches against the common registry state. A deliberately
-disabled skill is complete when hidden everywhere.
-No model calls, installation, or configuration writes occur. Exit 0 passes,
-1 names unfinished stages, 2 means the check could not run. NEXT names the repair.
-"""
 
 from __future__ import annotations
 
@@ -21,7 +10,7 @@ from skillctl import Manager, SkillError
 from skill_policy import audit_native
 from check_skill_policy import findings as policy_findings
 sys.path.append(str(Path(__file__).resolve().parent))
-from one_line_parser import OneLineParser  # noqa: E402
+from one_line_parser import OneLineParser
 
 
 
@@ -58,7 +47,7 @@ def check(manager: Manager, *, live: bool = False) -> list[str]:
 
 
 def main(argv=None):
-    parser = OneLineParser(description=__doc__)
+    parser = OneLineParser()
     parser.add_argument('--repo', type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument('--home', type=Path, default=Path.home())
     parser.add_argument('--live', action='store_true')

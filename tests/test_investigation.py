@@ -11,18 +11,16 @@ sys.path[:0] = [str(ROOT / part) for part in ("scripts", "harness/workers/script
 import cleanup as worker_cleanup
 import row_material
 from test_supervisor import S, session
-from test_supervisor import engine as engine  # pytest discovers the imported fixture by name.
+from test_supervisor import engine as engine
 from git_fixtures import configure, reached_without_mark, unmarked
 
 
 @pytest.fixture(autouse=True)
 def without_mark(monkeypatch):
-    # row_material.py removes the mark as it starts.
     reached_without_mark(monkeypatch)
 
 
 def commit_all(repo):
-    """Make REPO a repository whose HEAD holds its files."""
     repo.mkdir(parents=True, exist_ok=True)
     subprocess.run(["git", "init", "-q", str(repo)], check=True, env=unmarked())
     subprocess.run(["git", "-C", str(repo), "add", "-A", "--", "."], check=True, env=unmarked())

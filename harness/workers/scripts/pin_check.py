@@ -1,21 +1,11 @@
 #!/usr/bin/env python3
-"""Fail closed unless the herdr client, server and socket all match the pin.
-
-Pin: herdr 0.9.0 / protocol 22 / endpoint_protocol_generation 1, measured
-2026-09-09. The probes are `cli/herdr-status.json` and `socket/ping.json` under
-`_dev/plan/herdr-api-skill/research/probes-0.9.0/`. That tree is under
-`_dev/plan/`, not the repository root: there is no `research/` beside this
-skill, and a bare `research/probes-0.9.0/...` resolves nowhere.
-Does not call `herdr --skill`; that prints the upstream skill, not a version.
-"""
 from __future__ import annotations
 
-import argparse
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import _common as C  # noqa: E402
+import _common as C
 
 VERB = "pin_check"
 STATUS_TIMEOUT_S = 10
@@ -23,8 +13,7 @@ SOCKET_TIMEOUT_S = 5
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = C.ArgumentParser(prog="pin_check.py", description=__doc__,
-                              formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = C.ArgumentParser(prog="pin_check.py")
     parser.add_argument("--expect-version", default="0.9.0")
     parser.add_argument("--expect-protocol", type=int, default=22)
     parser.add_argument("--expect-generation", type=int, default=1)
@@ -34,7 +23,6 @@ def main(argv: list[str] | None = None) -> None:
 
 
 def check(expect_version="0.9.0", expect_protocol=22, expect_generation=1, verb=VERB):
-    """Check the pin without emitting a success envelope; errors carry the caller's verb."""
     C.require_herdr_env()
 
     call = C.run_herdr(["status", "--json"], STATUS_TIMEOUT_S)

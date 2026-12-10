@@ -1,27 +1,4 @@
 #!/usr/bin/env python3
-"""xlsx シートを「忠実な構造保存 HTML」に変換する（Claude Code 用 既定成果物）。
-
-設計: _dev/REDESIGN_2026-06.md。原典に忠実かつ AI ネイティブなテキスト表現を
-1シート=1 HTML で出す。解釈は一切入れない（ヘッダを当てない・選択肢を分割しない・
-forward-fill で結合を潰さない）。原典構造をそのまま写し、消費側 LLM が直読する。
-
-忠実に写すもの:
-  - 結合セル        → rowspan / colspan（無損失）
-  - 静的なセル色/塗り → inline style（色=意味を保存）
-  - 日付シリアル     → number_format を見て ISO 日付化（46163 問題の確定対処）
-  - 図形/シェイプ文字 → アンカーセルへ注記埋め込み（xlsx_drawings 由来）
-  - セルコメント/メモ → アンカーセルへ注記埋め込み（旧＋スレッド、xlsx_comments 由来）
-
-忠実性 hard ゲート: 変換後、原典の全非空セル文字列が HTML に存在するか自己照合する。
-欠落があれば exit 2（--no-verify で無効化）。
-
-使用例:
-  python3 xlsx_to_html.py foo.xlsx                          # 全シート → <foo>_html/<sheet>.html
-  python3 xlsx_to_html.py foo.xlsx --sheet "基本情報一覧"     # 1シート → stdout 経路にも対応
-  python3 xlsx_to_html.py foo.xlsx --out-dir data/foo
-  python3 xlsx_to_html.py foo.xlsx --sheet S --out data/foo/s.html
-"""
-import argparse
 import colorsys
 import datetime
 import html as _html
@@ -36,17 +13,17 @@ import openpyxl
 from openpyxl.styles.colors import COLOR_INDEX
 
 sys.path.insert(0, str(Path(__file__).parent))
-import xlsx_primitives as _prim  # noqa: E402
-from one_line_parser import OneLineParser  # noqa: E402
+import xlsx_primitives as _prim
+from one_line_parser import OneLineParser
 
 try:
-    from xlsx_drawings import extract as _extract_drawings  # noqa: E402
-except Exception:  # drawings extraction is best-effort
+    from xlsx_drawings import extract as _extract_drawings
+except Exception:
     _extract_drawings = None
 
 try:
-    from xlsx_comments import extract as _extract_comments  # noqa: E402
-except Exception:  # comment extraction is best-effort
+    from xlsx_comments import extract as _extract_comments
+except Exception:
     _extract_comments = None
 
 
@@ -54,12 +31,6 @@ _DATE_FMT_RE = re.compile(r"(yy|mm|dd|m/d|d/m|h:mm|mmm)", re.IGNORECASE)
 
 
 def _date_aware(v, fmt):
-    """Convert Excel date serials to ISO when number_format is a date format.
-
-    Static cells formatted General come back as plain int even when they hold a
-    serial; we ONLY convert when the cell's number_format is itself a date format
-    (mirrors merges.md「日付シリアル値」). Never blanket-convert bare numbers.
-    """
     if isinstance(v, datetime.datetime):
         return v.date().isoformat() if v.time() == datetime.time(0, 0) else v.isoformat(sep=" ")
     if isinstance(v, datetime.date):
@@ -74,17 +45,11 @@ def _date_aware(v, fmt):
 
 
 _A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
-# clrScheme XML order is dk1,lt1,dk2,lt2,...; the SpreadsheetML `theme` index
-# swaps the first two pairs (0=lt1/background, 1=dk1/text, 2=lt2, 3=dk2).
 _THEME_INDEX_ORDER = ("lt1", "dk1", "lt2", "dk2", "accent1", "accent2",
                       "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink")
 
 
 def _theme_palette(wb) -> list:
-    """Resolve the workbook theme to 12 'RRGGBB' strings in SpreadsheetML index
-    order. openpyxl never resolves theme colors to RGB, so we parse the raw
-    xl/theme/theme1.xml it keeps in ``wb.loaded_theme``. Cached on the workbook.
-    Returns [] when no theme is available."""
     cached = getattr(wb, "_xlsxrouter_palette", None)
     if cached is not None:
         return cached
@@ -116,8 +81,6 @@ def _theme_palette(wb) -> list:
 
 
 def _apply_tint(hex6: str, tint: float) -> str:
-    """Apply an OOXML tint (-1..1) to an 'RRGGBB' color via HLS luminance.
-    tint<0 darkens, tint>0 lightens (mirrors Excel's theme tint rendering)."""
     if not tint:
         return hex6
     try:
@@ -131,7 +94,6 @@ def _apply_tint(hex6: str, tint: float) -> str:
 
 
 def _hex6(color):
-    """Return 'RRGGBB' from an openpyxl Color's explicit ARGB rgb, else None."""
     rgb = getattr(color, "rgb", None)
     if isinstance(rgb, str) and len(rgb) == 8:
         return rgb[2:].upper()
@@ -139,9 +101,6 @@ def _hex6(color):
 
 
 def _resolve_color(color, palette) -> Optional[str]:
-    """Resolve any openpyxl Color to 'RRGGBB'. Handles the three forms Excel
-    actually emits: explicit rgb, theme index + tint (the dominant form for
-    palette swatches — dropped entirely before this), and legacy indexed."""
     if color is None:
         return None
     ctype = getattr(color, "type", None)
@@ -152,7 +111,6 @@ def _resolve_color(color, palette) -> Optional[str]:
         return None
     if ctype == "indexed":
         idx = getattr(color, "indexed", None)
-        # 64/65 are the system fg/bg sentinels (auto) — not real colors.
         if isinstance(idx, int) and idx not in (64, 65) and 0 <= idx < len(COLOR_INDEX):
             argb = COLOR_INDEX[idx]
             if isinstance(argb, str) and len(argb) == 8:
@@ -184,11 +142,6 @@ def _style_attr(cell, palette=None) -> str:
 
 
 def _used_bounds(ws):
-    """Last row/col carrying any non-empty cell (trims trailing blank padding).
-
-    Uses iter_rows(values_only=True) — ~100× faster than per-cell ws.cell()
-    access on large sheets.
-    """
     last_r = last_c = 0
     for r, row in enumerate(ws.iter_rows(values_only=True), start=1):
         for ci, v in enumerate(row, start=1):
@@ -200,15 +153,10 @@ def _used_bounds(ws):
     return max(1, last_r), max(1, last_c)
 
 
-# Sheets above this used-cell budget route to the SQLite path (triage "huge"
-# exception): their faithful HTML would overflow a downstream LLM's context, so
-# we hand them to xlsx_materialize instead. The boundary is deterministic
-# arithmetic — never a model judgment (per REDESIGN_2026-06.md triage).
 HUGE_CELL_BUDGET = 20_000
 
 
 def _extract_sheets(path: Path) -> dict:
-    """Extract drawings once per workbook → {sheet_name: drawings_info}."""
     if _extract_drawings is None:
         return {}
     try:
@@ -217,20 +165,17 @@ def _extract_sheets(path: Path) -> dict:
         return {}
 
 
-# Annotation entries are typed (kind, text) so a cell can carry both drawing-shape
-# text and cell-comment text, each rendered under its own bracket label.
 _ANNO_LABEL = {"shape": "図形", "comment": "コメント"}
 _ANNO_ORDER = ("shape", "comment")
 
 
 def _anno_from_shapes(shapes) -> dict:
-    """Map (row, col) -> [('shape', text), ...] from a sheet's extracted shapes list."""
     anno: dict = {}
     for sh in shapes or []:
         txt = (sh.get("text") or "").strip()
         if not txt:
             continue
-        rc = sh.get("anchor_from_rc")  # [row0, col0]
+        rc = sh.get("anchor_from_rc")
         if not rc:
             continue
         anno.setdefault((rc[0] + 1, rc[1] + 1), []).append(("shape", txt))
@@ -238,12 +183,11 @@ def _anno_from_shapes(shapes) -> dict:
 
 
 def _extract_comment_anno(path: Path) -> dict:
-    """Extract cell comments once per workbook → {sheet: {(row1,col1): [('comment', t)]}}."""
     if _extract_comments is None:
         return {}
     try:
-        raw = _extract_comments(path)  # {sheet: {(r1,c1): ["author: body", ...]}}
-    except Exception:  # comment extraction is best-effort; never block the HTML path
+        raw = _extract_comments(path)
+    except Exception:
         return {}
     return {
         sheet: {rc: [("comment", t) for t in texts] for rc, texts in cells.items()}
@@ -259,8 +203,6 @@ def _group_by_kind(entries) -> dict:
 
 
 def _inline_note(entries) -> str:
-    """Render typed annotation entries into an inline <span> with per-kind brackets.
-    Shape-only input reproduces the historical 〔図形: …〕 output byte-for-byte."""
     by = _group_by_kind(entries)
     segs = []
     for kind in _ANNO_ORDER:
@@ -283,7 +225,6 @@ def sheet_to_html(ws, annotations: Optional[dict] = None, bounds=None) -> str:
                 if (r, c) != (mr.min_row, mr.min_col):
                     skip.add((r, c))
 
-    # Redirect annotations that land on a merged non-anchor cell to the anchor.
     anchor_of = {}
     for (ar, ac), (rs, cs) in span.items():
         for r in range(ar, ar + rs):
@@ -294,10 +235,8 @@ def sheet_to_html(ws, annotations: Optional[dict] = None, bounds=None) -> str:
         tgt = anchor_of.get((r, c), (r, c))
         redirected.setdefault(tgt, []).extend(texts)
 
-    trailing_notes = []  # shapes anchored outside the used grid
+    trailing_notes = []
     rows_html = []
-    # iter_rows(values_only=False) yields Cell objects (value + style) in one
-    # efficient pass — far faster than ws.cell(r, c) per cell on large sheets.
     for row in ws.iter_rows(min_row=1, max_row=last_r, min_col=1, max_col=last_c):
         cells = []
         for cell in row:
@@ -320,8 +259,6 @@ def sheet_to_html(ws, annotations: Optional[dict] = None, bounds=None) -> str:
             cells.append(f"<td{attrs}>{txt}{note}</td>")
         rows_html.append("  <tr>" + "".join(cells) + "</tr>")
 
-    # Any annotations not placed (anchored beyond used bounds) → trailing list.
-    # One <li> per kind so shape-only output stays byte-identical to before.
     for (r, c), entries in redirected.items():
         ref = f"{_col_letter(c)}{r}"
         by = _group_by_kind(entries)
@@ -353,8 +290,6 @@ def _norm(s: str) -> str:
 
 
 def verify_faithful(ws, html_text: str) -> tuple:
-    """Return (present, total, misses_sample). Compares normalized source cell
-    strings against the de-tagged HTML text. 100% = no source content dropped."""
     txt = _norm(re.sub(r"<[^>]+>", " ", html_text))
     total = present = 0
     misses = []
@@ -386,9 +321,7 @@ def convert(path: Path, sheet: Optional[str], out: Optional[Path], out_dir: Opti
     if out_dir is None and out is None:
         out_dir = path.parent / (path.stem + "_html")
 
-    # Extract drawings once per workbook (feeds both annotations and image flags).
     drawings_sheets = _extract_sheets(path)
-    # Extract cell comments once per workbook (legacy + threaded) → anchored notes.
     comment_sheets = _extract_comment_anno(path)
 
     results = []
@@ -403,15 +336,12 @@ def convert(path: Path, sheet: Optional[str], out: Optional[Path], out_dir: Opti
         cmnt = comment_sheets.get(sn, {})
         n_comments = sum(len(v) for v in cmnt.values())
 
-        # Triage (deterministic): huge sheets overflow context → SQLite path.
         if cells > HUGE_CELL_BUDGET:
             print(f"[huge] {sn}: {cells} cells > {HUGE_CELL_BUDGET} -> SQLite path "
                   f"(run xlsx_materialize.py)", file=sys.stderr)
             rec = {"sheet": sn, "path": "sqlite",
                    "reason": f"huge ({cells} cells)", "cells": cells,
                    "has_drawings": n_draw > 0}
-            # Comments aren't carried into the SQLite path — flag so they aren't
-            # silently lost (materialize covers cell values only).
             if n_comments:
                 rec["comment_count"] = n_comments
                 rec["comments_dropped"] = True
@@ -438,9 +368,6 @@ def convert(path: Path, sheet: Optional[str], out: Optional[Path], out_dir: Opti
                "has_drawings": n_draw > 0,
                "shape_count": int(counts.get("shape", 0)),
                "pic_count": int(counts.get("pic", 0))}
-        # Drawings present → flag as an image candidate; the consuming agent
-        # decides whether the HTML (with shape annotations) suffices or a
-        # rendered PNG is needed (layout-dependent meaning).
         if n_draw > 0:
             rec["suggests_image"] = True
         if n_comments:
@@ -472,14 +399,12 @@ def convert(path: Path, sheet: Optional[str], out: Optional[Path], out_dir: Opti
 
 
 def main():
-    ap = OneLineParser(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = OneLineParser()
     ap.add_argument("file")
-    ap.add_argument("--sheet", help="single sheet name (default: all sheets)")
-    ap.add_argument("--out", help="output html path (single sheet only)")
-    ap.add_argument("--out-dir", help="output directory (default: <file>_html/)")
-    ap.add_argument("--no-verify", action="store_true",
-                    help="skip the faithfulness hard gate")
+    ap.add_argument("--sheet")
+    ap.add_argument("--out")
+    ap.add_argument("--out-dir")
+    ap.add_argument("--no-verify", action="store_true")
     args = ap.parse_args()
     if not Path(args.file).is_file():
         print(f"ERROR: workbook not found, so pass the path of an existing .xlsx file: {args.file}", file=sys.stderr)

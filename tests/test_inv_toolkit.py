@@ -1,9 +1,3 @@
-"""Guards for the owner's tools of an investigate agent (docs/specs/inv-toolkit.md items 1 to 10).
-
-Each test makes its investigations in a temporary repository; the Supervisor's
-answer is the engine's, asked with the caller's process id as its socket would
-give it.
-"""
 from __future__ import annotations
 
 import hashlib
@@ -20,18 +14,18 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / part) for part in ("scripts", "tests", "harness/farm")]
-from git_fixtures import configure, reached_without_mark  # noqa: E402
-from test_pr_landing import commit, git, write  # noqa: E402
-from test_supervisor import engine, session  # noqa: E402,F401
-import investigate as I  # noqa: E402
-import investigation_bare  # noqa: E402
-import investigation_links as links  # noqa: E402
-import investigation_merge  # noqa: E402
-import investigation_send  # noqa: E402
-import investigation_states as states  # noqa: E402
-import investigation_tools as tools  # noqa: E402
-import records  # noqa: E402
-import todo_v3  # noqa: E402
+from git_fixtures import configure, reached_without_mark
+from test_pr_landing import commit, git, write
+from test_supervisor import engine, session
+import investigate as I
+import investigation_bare
+import investigation_links as links
+import investigation_merge
+import investigation_send
+import investigation_states as states
+import investigation_tools as tools
+import records
+import todo_v3
 
 ROWS = {"t-ah-20260101-000001": "The first matter.", "t-ah-20260101-000002": "The second matter.",
         "t-ah-20260101-000003": "A third matter.", "t-ah-20260101-000004": "A later matter of the second."}
@@ -63,7 +57,6 @@ def repo(tmp_path, monkeypatch):
     told = []
     monkeypatch.setattr(states, "hand_over", lambda request: told.append(request) or "request")
     monkeypatch.setattr(states, "supervisor_rows", lambda: ([], []))
-    # No bare check's process is run: its start is recorded, and its lock stays held as that process would hold it.
     checks = []
 
     def spawn(root, name, directory, run_id, lock):
@@ -106,7 +99,6 @@ def ask(e, root, name, *words, pid=12):
     return e.handle(dict(op="inv_tool", repository=str(root), investigation=name, words=list(words)), pid)
 
 
-# ---------------------------------------------------------------- item 1
 
 
 def test_the_skill_runs_only_on_the_owners_word_in_both_runtimes():
@@ -153,12 +145,11 @@ def test_every_text_the_harness_types_into_an_agents_tab_begins_with_a_bracketed
     assert all(PREFIX.match(text) for text in texts), [t for t in texts if not PREFIX.match(t)]
 
 
-# ---------------------------------------------------------------- items 2 to 4
 
 
 def test_the_supervisor_answers_records_and_refuses_each_tool(engine, repo):
     root = repo.root
-    session(engine)  # claude:one at pid 10; the caller is its child, pid 12.
+    session(engine)
     investigation(root, "alpha", FIRST)
     investigation(root, "beta", SECOND, session="two")
 
@@ -172,7 +163,6 @@ def test_the_supervisor_answers_records_and_refuses_each_tool(engine, repo):
         answer = ask(engine, root, "alpha", *words)
         assert not answer["refused"], answer["text"]
     record = status_of(root, "alpha")["inv"]
-    # `/inv discussed` and `/inv adopt` record nothing among the allowances.
     assert record["allowances"] == [{"kind": "split", "new": "gamma"}, {"kind": "merge", "other": "beta"},
                                     {"kind": "send", "target": "main"}, {"kind": "send", "target": "beta"}]
     assert record["narrow"] is True
@@ -192,7 +182,6 @@ def test_the_supervisor_answers_records_and_refuses_each_tool(engine, repo):
         assert answer["refused"] and answer["text"].startswith("Refused: "), words
     assert status_of(root, "alpha")["inv"] == record
 
-    # Taken in discussing; `send` and `split` until the investigation ends.
     data = status_of(root, "alpha")
     (root / "_dev/explore/alpha/status.json").write_text(json.dumps(dict(data, agent_state="adopted")))
     assert ask(engine, root, "alpha", "discussed")["refused"]
@@ -211,29 +200,23 @@ def test_only_the_agents_session_is_answered_also_after_it_moved(engine, repo):
                               31: dict(pid=31, parent=30, start="shell-3", name="python"),
                               40: dict(pid=40, parent=1, start="runtime-4", name="claude"),
                               41: dict(pid=41, parent=40, start="shell-4", name="python")})
-    session(engine)  # claude:one at pid 10.
+    session(engine)
     investigation(root, "alpha", FIRST)
     investigation(root, "beta", SECOND, session="two")
     engine.register(dict(runtime="claude", session_id="two"), 30)
 
-    # Another investigation's agent is refused.
     other = ask(engine, root, "alpha", "narrow", pid=31)
     assert other["refused"] and "claude:two is not the agent's session" in other["text"]
     assert status_of(root, "alpha")["inv"]["narrow"] is False
 
-    # The process that held the agent's session moved to another one within it (/clear).
     engine.register(dict(runtime="claude", session_id="cleared"), 10)
     assert not ask(engine, root, "alpha", "adopt", pid=12)["refused"]
 
-    # The agent's session in another process, as after /resume moved it to the background.
     engine.register(dict(runtime="claude", session_id="one"), 40)
     assert not ask(engine, root, "alpha", "adopt", pid=41)["refused"]
-    # The session the tab's process holds now, of another process, is still reached from the agent's
-    # (docs/specs/session-carry.md item 2).
     assert not ask(engine, root, "alpha", "adopt", pid=12)["refused"]
     assert status_of(root, "alpha")["inv"]["narrow"] is False
 
-    # Nothing is answered for a caller the Supervisor cannot tell.
     assert ask(engine, root, "alpha", "discussed", pid=999)["refused"]
 
 
@@ -247,7 +230,7 @@ def test_an_investigation_started_before_this_work_records_nothing_and_has_no_ga
     assert not ask(engine, root, "old", "discussed")["refused"]
     assert ask(engine, root, "old", "adopt")["adopt"] is True and "inv" not in status_of(root, "old")
     monkeypatch.setattr(states, "adoption_request", lambda root, name, status: {"kind": "adopt"})
-    assert states.adopt(root, "old")["state"] == "adopting"  # No allowance was asked for.
+    assert states.adopt(root, "old")["state"] == "adopting"
     assert states.form_breaks(root, "old", status_of(root, "old"), spec_text("old", narrow=True).encode()) == []
 
 
@@ -263,11 +246,9 @@ def test_a_new_investigation_starts_with_no_allowance_and_its_role_names_the_own
     assert "## Narrow path" not in (root / "_dev/explore/fresh/fresh.md").read_text()
     brief = " ".join((root / "_dev/explore/fresh/brief.md").read_text().split())
     assert "the owner's `/inv adopt` starts the adoption" in brief
-    # `[review] ` is the prefix of a bare check's message, and no other review is spoken of.
     assert "/inv auto" not in brief and "review" not in brief.lower().replace("`[review] `", "")
 
 
-# ---------------------------------------------------------------- item 5
 
 
 def test_spin_off_merge_and_send_are_refused_without_the_owners_line(repo, monkeypatch, tmp_path):
@@ -310,7 +291,6 @@ def test_spin_off_merge_and_send_are_refused_without_the_owners_line(repo, monke
         investigation_send.send(SimpleNamespace(name="alpha", to=["main"], text="again"), root)
 
 
-# ---------------------------------------------------------------- items 9 and 10
 
 
 def test_narrow_path_is_optional_and_held_only_on_the_owners_word(repo):
@@ -329,7 +309,6 @@ def test_narrow_path_is_optional_and_held_only_on_the_owners_word(repo):
     assert states.form_breaks(root, "alpha", status, spec_text("alpha").encode()) == []
 
 
-# ---------------------------------------------------------------- item 7
 
 
 def test_a_merge_copies_merges_the_rows_moves_follow_ups_and_links_and_ends_the_other(repo, monkeypatch):
@@ -344,7 +323,6 @@ def test_a_merge_copies_merges_the_rows_moves_follow_ups_and_links_and_ends_the_
     write(root, "_dev/explore/links.json", json.dumps({"links": [
         {"names": ["alpha", "beta"], "first": None}, {"names": ["beta", "gamma"], "first": "beta"},
         {"names": ["beta", "delta"], "first": None}, {"names": ["alpha", "delta"], "first": "alpha"}]}))
-    # Refusals: the same investigation, and a third holding one of the rows.
     with pytest.raises(I.Refused, match="not merged into itself"):
         investigation_merge.merge(SimpleNamespace(name="alpha", other="alpha"), root)
     investigation(root, "holder", SECOND, session="five")
@@ -367,7 +345,7 @@ def test_a_merge_copies_merges_the_rows_moves_follow_ups_and_links_and_ends_the_
     assert all(rows[old]["status"] == "dropped" and rows[old]["reason"] == f"Merged into {new['id']}"
                for old in (FIRST, SECOND))
     assert status["row_state"] == records.row_states(root)[new["id"]][-1][0]
-    assert states.row_gain(root, status) is None  # What the agent knows is read against the new row.
+    assert states.row_gain(root, status) is None
     assert states.current(root, "alpha", status) == "discussing"
 
     assert status["follow_ups"] == [{"id": FOLLOW, "text": "later"}]
@@ -405,7 +383,6 @@ def test_a_merge_of_investigations_sharing_a_row_or_out_of_discussing_is_refused
     assert len(status_of(root, "alpha")["inv"]["allowances"]) == 2
 
 
-# ---------------------------------------------------------------- item 8
 
 
 def test_send_to_another_investigation_is_a_kept_message_and_a_second_is_refused(repo):
@@ -443,7 +420,6 @@ else:
 
 
 def lane_round(root, tmp_path, lane, shown):
-    """A round of LANE that waits for three workers herdr shows as SHOWN."""
     rounds = tmp_path / "rounds" / lane
     run = rounds / "round-1"
     run.mkdir(parents=True)
@@ -492,7 +468,6 @@ def test_send_to_a_lane_reaches_only_the_worker_herdr_shows_working(repo, tmp_pa
         import _common
         monkeypatch.setattr(_common, "HERDR_BIN", str(herdr))
 
-        # A lane with no worker shown working is refused, and the allowance stays.
         shown.write_text(json.dumps({"p1": "idle", "p2": "idle", "p3": "blocked"}))
         with pytest.raises(I.Refused, match="no worker"):
             investigation_send.send(SimpleNamespace(name="alpha", to=["lane", lane], text="Note this."), root)

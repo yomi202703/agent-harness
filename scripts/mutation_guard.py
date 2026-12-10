@@ -1,4 +1,3 @@
-"""Portable mutation locking, fingerprints, and atomic state writes."""
 
 from __future__ import annotations
 
@@ -20,7 +19,6 @@ def lexists(path: Path) -> bool:
 
 
 def fingerprint(path: Path) -> dict[str, str]:
-    """Describe the exact object at path without following its final symlink."""
     if not lexists(path):
         return {"kind": "absent"}
     if path.is_symlink():
@@ -46,20 +44,6 @@ def fingerprint(path: Path) -> dict[str, str]:
 def fingerprints_agree(
     path: Path, live: dict[str, str], expected: dict[str, str]
 ) -> bool:
-    """Whether two fingerprints of `path` describe the same object.
-
-    A symlink's fingerprint records its target verbatim, so a link written
-    relative and a record written absolute disagree while naming the same file.
-    That is not a hypothetical: a managed-state record is written from the
-    intended source, which is always absolute, while a link put there by an
-    earlier tool or by hand can be relative, and every such pair reads as a
-    collision to a caller that compares the dicts.
-
-    The forgiveness is lexical on purpose. Only the spelling of a symlink target
-    is resolved, against the link's own directory; intermediate symlinks are not
-    followed, and files and directories keep comparing by digest, so a changed
-    byte is still a difference.
-    """
     if live == expected:
         return True
     if live.get("kind") != "symlink" or expected.get("kind") != "symlink":
@@ -118,7 +102,6 @@ def _owner_alive(owner: dict[str, Any]) -> bool:
 
 @contextmanager
 def mutation_lock(state_root: Path, *, timeout: float = 10.0) -> Iterator[None]:
-    """Serialize all harness mutations with an atomic, recoverable directory lock."""
     lock = state_root / "mutation.lock"
     owner_path = lock / "owner.json"
     token = uuid.uuid4().hex

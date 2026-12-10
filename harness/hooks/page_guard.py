@@ -1,38 +1,4 @@
 #!/usr/bin/env python3
-"""PreToolUse guard on every tool ── keep an agent from reaching the page or the
-Supervisor's socket on its own (docs/specs/tool-approval.md item 3). stdlib only.
-
-The page is the owner's way to speak to agents and to answer them, and
-`control.sock` is the Supervisor's. An agent that used either could answer its
-own questions.
-
-A call is refused when its shell command, a path it reads, searches or writes,
-or a URL it fetches names
-
-  - the page's key file `outputs/page/key`, by a path ending `page/key`;
-  - the running Supervisor's `control.sock`, by a path into its state directory
-    (`~/.local/state/agent-harness/supervisor/` unless
-    `AGENT_SUPERVISOR_STATE_DIR` moves it), written absolute or from `~` or
-    `$HOME`;
-  - the page's port on a loopback address (`127.0.0.1`, `localhost`, `::1`),
-    the port read from `page.json` beside the key file; while no record can be
-    read, no port is judged.
-
-A call of a Claude Code agent (no `--codex`) is also refused when it is
-`ListAgents`, when its shell command expands `CLAUDE_CODE_MESSAGING_SOCKET` or
-`CLAUDE_CODE_MESSAGING_TOKEN` or holds `cc-socks` with a `/` right before or
-after it, or when a path it reads, searches or writes has a component beginning
-`cc-socks`.
-
-The content a write puts, a search's pattern and a name written in no such form
-are not judged, so these words can be written about and searched for, and a
-`control.sock` in a state directory a test makes stays allowed. This is a
-guardrail and not a boundary: a name built by a program, a `SendMessage` to a
-session name had from elsewhere and a search of `outputs/` pass.
-
-A payload that is not JSON is refused; a call that names no path, command or
-URL passes.
-"""
 from __future__ import annotations
 
 import json
@@ -42,19 +8,16 @@ import re
 import sys
 
 sys.path.append(str(Path(__file__).resolve().parent))
-from spec_guard import main_checkout, patch_paths  # noqa: E402
+from spec_guard import main_checkout, patch_paths
 
 REPO = Path(__file__).resolve().parents[2]
-# The keys of a tool's input whose value is a shell command, a URL or a path.
 COMMAND_KEYS = frozenset({"command", "cmd", "script"})
 URL_KEYS = frozenset({"url", "uri", "urls"})
 PATH_KEYS = frozenset({"path", "paths", "file_path", "filepath", "file", "files", "notebook_path", "directory", "dir",
                        "cwd", "source_path", "destination", "root"})
-# In a call of a tool this knows nothing about (an MCP server's), the keys whose value is content or a pattern.
 UNJUDGED_KEYS = frozenset({"content", "contents", "text", "body", "message", "new_string", "old_string",
                            "new_source", "new_str", "old_str", "pattern", "query", "regex", "glob", "search",
                            "description", "prompt", "title", "summary", "comment", "markdown"})
-# A character that goes on a file's name.
 NAME = r"[A-Za-z0-9_.-]"
 KEY_FILE = re.compile(rf"(?<!{NAME})page/(?:\.?/)*key(?!{NAME}|/)")
 MESSAGING = re.compile(r"\$\{?CLAUDE_CODE_MESSAGING_(?:SOCKET|TOKEN)(?![A-Za-z0-9_])")
@@ -62,8 +25,6 @@ SOCKS_IN_COMMAND = re.compile(r"/cc-socks|cc-socks/")
 
 
 def socket_pattern() -> re.Pattern:
-    """The running Supervisor's `control.sock`, as a path into its state
-    directory is written: absolute, or from `~` or `$HOME`."""
     home = os.path.expanduser("~")
     state = os.path.expanduser(os.environ.get("AGENT_SUPERVISOR_STATE_DIR")
                                or "~/.local/state/agent-harness/supervisor")
@@ -78,7 +39,6 @@ def socket_pattern() -> re.Pattern:
 
 
 def page_port(repo: Path = REPO) -> int | None:
-    """The port the page's record names, or None while no record can be read."""
     try:
         record = (main_checkout(repo) or repo) / "outputs/page/page.json"
         port = json.loads(record.read_text(encoding="utf-8"))["port"]
@@ -88,9 +48,8 @@ def page_port(repo: Path = REPO) -> int | None:
 
 
 def names_port(text: str) -> bool:
-    """Whether `text` puts the page's port on a loopback address."""
     if not re.search(r"(?i)localhost|127\.0\.0\.1|::1", text):
-        return False    # no record is read unless an address could be meant
+        return False
     port = page_port()
     if port is None:
         return False
@@ -99,8 +58,6 @@ def names_port(text: str) -> bool:
 
 
 def named(kind: str, value: str, claude: bool) -> str | None:
-    """What a command, path or URL names that no agent is to reach, else None."""
-    # A shell reads a word the same with quotes inside it.
     readings = [value, value.replace('"', "").replace("'", "")] if kind == "command" else [value]
     socket = socket_pattern()
     for text in readings:
@@ -130,7 +87,6 @@ def strings(value):
 
 
 def other_inputs(value, key: str = ""):
-    """(kind, string) of every string in the input of a tool of an MCP server but content and patterns."""
     if isinstance(value, dict):
         for inner, item in value.items():
             if str(inner).lower() not in UNJUDGED_KEYS:
@@ -143,9 +99,7 @@ def other_inputs(value, key: str = ""):
 
 
 def judged(tool: str, tool_input: dict):
-    """(kind, string) of each command, path and URL the call names."""
     if tool == "apply_patch":
-        # The files its headers name; the lines it writes are content.
         patch = tool_input.get("command")
         if isinstance(patch, str):
             for path in patch_paths(patch):

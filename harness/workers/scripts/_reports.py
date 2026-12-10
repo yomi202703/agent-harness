@@ -1,10 +1,3 @@
-"""Report identity, atomic publication and orchestrator-observed finality (G7).
-
-The body remains freeform. A worker publishes it through send_back.py, or
-publish_report.py outside a Spec brief;
-only the orchestrator seals it, after the bound agent has ended its response.
-A durable seal permits recovery even after the pane has gone away.
-"""
 from __future__ import annotations
 
 import hashlib
@@ -34,11 +27,10 @@ def recorded_reboots():
     try:
         return monitor.reboots(monitor.state_directory()) if monitor else []
     except (OSError, ValueError):
-        return []  # an unreadable monitor record is no reboot; boot ids still decide
+        return []
 
 
 def predates_reboot(entry):
-    """Process and pane evidence is local to one boot, including old ledgers."""
     boot = entry.get("boot_id")
     current = current_boot_id() if boot else None
     if boot and current and boot != current:
@@ -54,7 +46,6 @@ def predates_reboot(entry):
 
 
 def session_identity(agent):
-    """Only herdr's explicit agent session id, never a pane, title or path."""
     if not isinstance(agent, dict):
         return None
     session = agent.get("agent_session")
@@ -81,9 +72,6 @@ def remember_session(ledger_path, entry, agent):
             entry["agent_session"] = session
             recorded = matches[0]
     if recorded is not None:
-        # The Supervisor reads no ledger: it matches the worker's session by
-        # this id, and wakes a Codex worker on the thread deliver.py wrote
-        # before (docs/specs/supervisor-stall.md item 9).
         C.register_worker(ledger_path, recorded)
 
 
@@ -128,7 +116,6 @@ def prepared(entry):
 
 
 def binding(entry, agent):
-    """Whether `agent` is this entry's worker; None when process-info did not answer."""
     if predates_reboot(entry):
         return False
     if (not isinstance(agent, dict) or agent.get("pane_id") != entry.get("pane_id")
@@ -137,8 +124,6 @@ def binding(entry, agent):
     if entry.get("restored_session"):
         return session_identity(agent) == entry["restored_session"]
     if entry.get("launch_line"):
-        # A fast first response can precede registration/rename. The exact
-        # bootstrap argv still identifies its dispatch, even under a generic name.
         import _start
         proc, answered = _start.launched_process(entry["pane_id"], entry["kind"], entry["launch_line"])
         if not answered:
@@ -152,13 +137,6 @@ def matches_agent(entry, agent):
 
 
 def launch_held(entry):
-    """Whether this entry's launched process still holds its launch line in its pane.
-
-    For a worker herdr does not show (launched_unregistered), this is the only
-    view of it: True while it runs, False once process-info answers without it,
-    None when process-info did not answer or the entry was not launched. herdr
-    answering that the pane or tab is gone is an answer: nothing holds it there.
-    """
     if predates_reboot(entry):
         return False
     if not entry.get("launch_line") or not entry.get("pane_id"):
@@ -176,26 +154,16 @@ def launch_held(entry):
 
 
 def exited(entry, observed):
-    """Whether `observed` is the exit that makes this entry's published report final.
-
-    herdr shows no agent in the pane (a launch it never registered, or one
-    that has exited) or shows it dead: once the pane answers without the
-    launched process, or is itself gone, nothing can rewrite the published
-    report, so that exit is its finality, however herdr shows it. A worker
-    with no launch line is one herdr registered, so its gone verdict is the
-    exit itself. Reads only; complete() writes the seal.
-    """
     if predates_reboot(entry) or not observed or F.observation(observed) != F.WORKER_GONE:
         return False
     result = (observed.get("json") or {}).get("result")
     agent = result.get("agent") if isinstance(result, dict) else None
     if entry.get("restored_session") and isinstance(agent, dict) and not matches_agent(entry, agent):
-        return False  # a restored pane may now hold another agent, dead or not
+        return False
     return not entry.get("launch_line") or launch_held(entry) is False
 
 
 def complete(entry, observed=None):
-    """Never infer finality from a file, worker prose, or an unbound pane."""
     if not prepared(entry):
         return False
     expected = {**identity(entry), "sha256": snapshot(entry["report"]), "final": True}
@@ -204,11 +172,11 @@ def complete(entry, observed=None):
         if R.read_json(path) == expected:
             return True
     except ValueError:
-        pass  # an unreadable seal is rewritten below from what is observed now
+        pass
     except OSError:
         return False
     if predates_reboot(entry):
-        return False  # only an already durable final seal survives without rebinding
+        return False
     if not observed:
         return False
     if F.observation(observed) == F.WORKER_GONE:
@@ -228,13 +196,10 @@ def complete(entry, observed=None):
         Path(pending).unlink(missing_ok=True)
         return False
     if status == "idle":
-        # herdr 0.9.0 represents a finished Claude turn with an idle prompt.
-        # Observe that state holding on the exact launch, rather than promote
-        # an instantaneous idle classification to finality.
         try:
             candidate = R.read_json(pending)
         except ValueError:
-            candidate = None  # an unreadable marker restarts the settle window below
+            candidate = None
         if not isinstance(candidate, dict) or candidate.get("report") != expected:
             R.atomic_json(pending, {"report": expected, "since": time.time()})
             return False
@@ -246,7 +211,6 @@ def complete(entry, observed=None):
 
 
 def publish(report, attempt_id, source):
-    """Publish body then its identity/hash receipt, each with an atomic rename."""
     report = str(Path(report).absolute())
     request = R.read_json(report + ".identity.json")
     if identity(request or {}) != request or request["attempt_id"] != attempt_id:

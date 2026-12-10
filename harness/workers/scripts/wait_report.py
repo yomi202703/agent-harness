@@ -1,18 +1,4 @@
 #!/usr/bin/env python3
-"""Wait for a ledger-bound, atomically published and finalized report (G7).
-
-A body or .tmp file alone is never completion. send_back.py or publish_report.py records the
-worker identity and body hash; this observer seals it only after the matching
-agent is done or holds an idle prompt after publication. A persisted seal permits recovery after the pane disappears.
---created-file names the ledger; when absent it is discovered beside the
-report or in its parent directory. Unbound or ambiguous reports are refused.
-
-Status questions still interrupt waiting, using --status-from on resume.
-An idle/done pane without a valid report is a protocol violation after the
-settle bound; pane state alone does not complete work. There is no default
-deadline. A died result requires the agent to be gone and its launch line no
-longer running; agent_not_found alone does not prove death. For run-level events and background work use wait_any.py.
-"""
 from __future__ import annotations
 
 import os
@@ -20,12 +6,12 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import _common as C  # noqa: E402
+import _common as C
 import _reports as P
-import _worker_failure as F  # noqa: E402
-from pathlib import Path  # noqa: E402
+import _worker_failure as F
+from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parents[3] / "scripts"))
-from one_line_parser import OneLineParser  # noqa: E402
+from one_line_parser import OneLineParser
 
 VERB = "wait_report"
 DEFAULT_HOLD_MS = 3000
@@ -104,10 +90,8 @@ def main(argv: list[str] | None = None) -> None:
         failure = F.observation(call)
         held = P.launch_held(entry) if failure == F.WORKER_GONE else None
         if failure == F.WORKER_GONE and held:
-            # herdr has not registered it, but its launched process still runs (as wait_any.scan).
             failure, status = None, "launched"
         elif failure == F.WORKER_GONE and held is None and entry.get("launch_line") and entry.get("pane_id"):
-            # process-info did not answer, so whether the launch ended is unknown; poll again.
             failure, status = None, "unobserved"
         elif failure is None:
             status = ((call["json"].get("result") or {}).get("agent") or {}).get("agent_status")
@@ -118,13 +102,9 @@ def main(argv: list[str] | None = None) -> None:
             C.emit_error(VERB, F.diagnostic_code(failure),
                          f"agent {args.target} observation failed and no report: {detail}",
                          extra=F.fields(failure))
-        # A launch herdr never registered gives no idle prompt to read; once its
-        # report is published it is waited on as settled, so the wait still ends.
         if status in SETTLED or (status == "launched" and P.prepared(entry)):
             now = time.monotonic()
             settled_since = settled_since if settled_since is not None else now
-            # A published report is sealed only after its idle prompt holds
-            # for P.FINAL_SETTLE_S; give that seal its own bound past the hold.
             published = P.prepared(entry)
             bound_ms = hold_ms + (int(P.FINAL_SETTLE_S * 1000) + args.poll_ms if published else 0)
             if (now - settled_since) * 1000 >= bound_ms:

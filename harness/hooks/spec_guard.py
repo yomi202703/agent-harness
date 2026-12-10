@@ -1,91 +1,4 @@
 #!/usr/bin/env python3
-"""PreToolUse guard ── refuse a session writing docs/specs/*.md in the main
-checkout, and an investigate agent writing anything else there than its own
-`_dev/explore/NAME/`. stdlib only.
-
-The accident this closes: when the owner said "keep this as a TODO", the
-queue had no row without a Spec, so the main session hand-wrote one (facts,
-owner words, "Finished behaviour: not settled", a placeholder Acceptance) and
-admitted it with `--hold`. Such a Spec can never be investigated under its own
-name, because `investigate.py brief` then refused a Spec that already existed
-(docs/failures/f-ah-20261107-033653.md). The queue now holds an `idea` row
-instead (`todo_v3.py idea`), and the owner asked for a script that forbids
-the main session writing Specs (owner, 2026-11-07: 「そしてspecをmainが書くことを
-禁止するスクリプトを用意するべきだ。」).
-
-What is refused, when the target resolves to a `.md` file under `docs/specs/`
-of the main checkout (the main worktree of the repository holding this hook,
-whose git directory is its common directory):
-
-  - Write, Edit and MultiEdit on that path;
-  - in a Bash command: redirection onto it (`>`, `>>`, `>|`, `&>`, `&>>`),
-    `tee`, in-place `sed -i` / `perl -i`, `cp`, `mv`, `install`, `ln`,
-    `rsync`, `ditto` with it (or the `docs/specs` directory) as destination,
-    `touch`, `truncate` and `dd of=`.
-
-What passes: the writers of Specs. `todo_v3.py admit` and the adoption write
-Specs from inside Python; their command lines name a Spec but write it with no
-shell operator, so nothing here matches them. An investigation's draft is
-`_dev/explore/NAME/NAME.md`, no Spec path. A herdr worker writes in its lane
-worktree, which is not the main checkout.
-
-An investigate agent (docs/specs/keep-investigate.md item 14) works in the main
-checkout of whichever repository it investigates. In its session the same
-writes are refused onto any path of the main checkout the session started in
-outside `_dev/explore/NAME/`.
-
-A Spec draft has a size limit (docs/specs/review-rethink.md item 10). In the
-same session a write onto its own draft `_dev/explore/NAME/NAME.md` is refused
-when the draft after it would be over 20,480 bytes of UTF-8 and larger than it
-is now; one that leaves it no larger passes, so a draft over the limit can be
-cut but not grown. The draft after the write is computed for Write (its
-content), Edit and MultiEdit (each old_string replaced by its new_string in the
-draft as it is now, every occurrence under replace_all) and Codex's
-`apply_patch`, as a tool or typed as a shell command (the patch's hunks for the
-draft applied to it as Codex 0.174.0 applies them, a file moved onto it
-included). A write onto the draft whose size after it cannot be judged is
-refused: an Edit whose old_string is not in the draft, a patch for it that
-does not parse or match, a draft that cannot be read as UTF-8. An adopted Spec
-and its amendment, in a lane worktree, are no draft and are not judged.
-
-Where it is registered, and how the investigate agent is known there
-(docs/specs/tool-approval.md):
-  - Claude: for every agent, by harness/config/claude-settings.json. The agent is known
-    by its session id in the ledger entry of `_dev/explore/NAME/herdr/`, and its
-    main checkout by `CLAUDE_PROJECT_DIR`. A session started in a linked
-    worktree is not looked at, as an investigation that had a worktree before
-    that Spec landed keeps it. An investigate agent the host runs
-    (docs/specs/leave-herdr.md item 8) is known by the session id, investigation
-    and repository of its `start.json` under `outputs/agents/` of the main
-    checkout of the repository holding this hook. The `--settings` a Claude
-    investigate agent in a herdr pane is launched with register the guard once
-    more, its command holding `--investigation NAME --main CHECKOUT`
-    (docs/specs/session-carry.md item 4): every call of every session of that
-    launch, one its conversation was moved to in the background included, is
-    judged by those two, with no question to the Supervisor.
-  - Codex: for every agent, by harness/config/codex-hooks.json, which runs it
-    with `--codex`. There a call is `Bash`, whose `cwd` is the folder the call
-    runs in, or `apply_patch`, whose every file added, updated, deleted or moved
-    to is looked at, as is that of an `apply_patch` typed as a shell command.
-    The command of a Codex investigate agent also holds
-    `--investigation NAME --main CHECKOUT` (docs/specs/stay-in-main.md item 2),
-    and every call of that session is judged by those two, whatever folder it
-    runs in and whether or not the ledger holds the session's id.
-
-Known gaps, by design: a write from inside any interpreter (`python3 -c`,
-a script file), `git checkout`/`restore`/`apply` of a Spec path, a path built
-from a variable or a command substitution, and `cd` into a path this cannot
-resolve. The size of a draft is not judged after a write whose result cannot
-be known before it is made: a shell redirection, `tee`, `sed -i`, a copy, an
-interpreter. This matches spellings, as exec-guard does; it is a fence against
-the habit, not against a session determined to get round it.
-
-Fail direction: OPEN on an unreadable payload or shell syntax it cannot
-tokenize (exec-guard and heredoc-guard already deny an unreadable Bash
-payload; doubling that would report one condition twice), and CLOSED once a
-write onto a main-checkout Spec, or onto the draft with a size after it that
-cannot be judged, is positively identified.
-"""
 from __future__ import annotations
 
 import json
@@ -108,9 +21,7 @@ PATCHERS = {"apply_patch", "applypatch"}
 MOVE_TO, UPDATE_FILE = "*** Move to: ", "*** Update File: "
 PATCH_MARKERS = ("*** Add File: ", UPDATE_FILE, "*** Delete File: ", MOVE_TO)
 END_PATCH, END_OF_FILE = "*** End Patch", "*** End of File"
-DRAFT_LIMIT = 20_480  # bytes of UTF-8 (docs/specs/review-rethink.md item 10)
-# The punctuation Codex's apply_patch reads as its ASCII form when a hunk
-# matches no other way.
+DRAFT_LIMIT = 20_480
 PUNCTUATION = str.maketrans({
     **dict.fromkeys("‐‑‒–—―−", "-"),
     **dict.fromkeys("‘’‚‛", "'"),
@@ -120,7 +31,6 @@ PUNCTUATION = str.maketrans({
 
 
 def main_checkout(repo: Path = HOOK_REPO) -> Path | None:
-    """The main worktree of the repository holding this hook."""
     try:
         result = subprocess.run(
             ["git", "-C", str(repo), "rev-parse", "--path-format=absolute", "--git-common-dir"],
@@ -146,8 +56,6 @@ def resolve(raw: str, cwd: str) -> str:
 
 
 def is_spec(raw: str, cwd: str, main: Path, *, directory=False) -> bool:
-    """Whether raw names a Markdown file under main/docs/specs (or, with
-    directory, that directory itself, as a copy destination)."""
     if not raw or raw.startswith("-"):
         return False
     path = Path(resolve(raw, cwd))
@@ -158,9 +66,6 @@ def is_spec(raw: str, cwd: str, main: Path, *, directory=False) -> bool:
 
 
 def started_in(payload: dict) -> Path | None:
-    """The main checkout the session started in, or None for a session started
-    in a linked worktree or outside git. Read without running git, as this is
-    asked of every write."""
     where = os.environ.get("CLAUDE_PROJECT_DIR") or payload.get("cwd")
     if not isinstance(where, str) or not where:
         return None
@@ -173,8 +78,6 @@ def started_in(payload: dict) -> Path | None:
 
 
 def hosted_agents(repo: Path = HOOK_REPO) -> Path:
-    """`outputs/agents/` of the main checkout of the repository holding this
-    hook. Read without running git, as this is asked of every write."""
     marker = repo / ".git"
     if marker.is_file():
         try:
@@ -187,8 +90,6 @@ def hosted_agents(repo: Path = HOOK_REPO) -> Path:
 
 
 def hosted_investigate_agent(session: str) -> tuple[Path, str] | None:
-    """(main checkout, NAME) when the host runs this session as the investigate
-    agent of investigation NAME there."""
     for record in hosted_agents().glob("*/start.json"):
         try:
             text = record.read_text(encoding="utf-8")
@@ -204,8 +105,6 @@ def hosted_investigate_agent(session: str) -> tuple[Path, str] | None:
 
 
 def investigate_agent(payload: dict) -> tuple[Path, str] | None:
-    """(main checkout, NAME) when this session is the investigate agent of
-    investigation NAME there."""
     session = payload.get("session_id")
     if not isinstance(session, str) or not session:
         return None
@@ -228,7 +127,6 @@ def investigate_agent(payload: dict) -> tuple[Path, str] | None:
 
 
 def outside_own(main: Path, name: str):
-    """Whether raw names a path of main outside `_dev/explore/name/`."""
     own = Path(os.path.realpath(main / "_dev/explore" / name))
 
     def hit(raw: str, cwd: str, *, directory=False) -> bool:
@@ -245,10 +143,6 @@ def spec_of(main: Path):
 
 
 def patch_paths(patch: str) -> list[str]:
-    """Each path a patch of Codex's `apply_patch` adds, updates, deletes or
-    moves to, as written. As Codex 0.174.0 reads it (harness/workers/reference/codex-manual.md §13): a
-    header stands whatever space is around its line, except inside an update,
-    where a line that begins with a space is content."""
     paths, updating = [], False
     for line in patch.split("\n"):
         text = line.rstrip() if updating else line.strip()
@@ -262,8 +156,6 @@ def patch_paths(patch: str) -> list[str]:
 
 
 def patch_violation(patch: str, cwd: str, refused) -> str | None:
-    """The first path of the patch that `refused` names, else None. A relative
-    path is read from `cwd`; a patch path is not expanded as a shell word is."""
     for path in patch_paths(patch):
         if path and refused(path if os.path.isabs(path) else os.path.join(cwd, path), cwd):
             return path
@@ -271,8 +163,6 @@ def patch_violation(patch: str, cwd: str, refused) -> str | None:
 
 
 def strip_heredocs(command: str, bodies: list[str] | None = None) -> str:
-    """Drop heredoc bodies; the opener line keeps its own redirections. Each
-    body is added to `bodies`, in the order of the openers."""
     lines, out, index = command.split("\n"), [], 0
     while index < len(lines):
         line = lines[index]
@@ -325,8 +215,6 @@ def operands(args: list[str]) -> list[str]:
 
 
 def edited_files(args: list[str]) -> list[str]:
-    """The files an in-place `sed` or `perl` names: its operands but for the
-    program, whether that follows `-e`/`-f` or comes first."""
     files, given, skip = [], False, False
     for arg in args:
         if skip:
@@ -343,9 +231,6 @@ def edited_files(args: list[str]) -> list[str]:
 
 def bash_targets(command: str, cwd: str, refused, *, patches: bool = False,
                  seen: list | None = None) -> str | None:
-    """The first path this command writes that `refused` names, else None. With
-    `patches`, the shell is Codex's, where `apply_patch` is a command too, and
-    each patch it is given is added to `seen` with the folder it runs in."""
     bodies: list[str] = []
     parts = segments(command, bodies)
     if parts is None:
@@ -380,8 +265,6 @@ def bash_targets(command: str, cwd: str, refused, *, patches: bool = False,
             continue
         hits: list[str] = []
         if patches and name in PATCHERS:
-            # The patch is the argument, whose newlines `segments` wrote as
-            # ` ; `, or the heredoc the command reads.
             for patch in [*(a.replace(" ; ", "\n") for a in args), *fed]:
                 if seen is not None:
                     seen.append((patch, cwd))
@@ -415,7 +298,6 @@ def bash_targets(command: str, cwd: str, refused, *, patches: bool = False,
 
 
 def find_violation(payload: dict, refused, *, codex: bool = False) -> str | None:
-    """The first path the call writes that `refused` names, else None."""
     if not isinstance(payload, dict):
         return None
     tool, tool_input = payload.get("tool_name"), payload.get("tool_input")
@@ -441,13 +323,10 @@ def find_violation(payload: dict, refused, *, codex: bool = False) -> str | None
 
 
 class Unjudged(Exception):
-    """The size of the draft after a write onto it cannot be judged; the text
-    says why."""
+    pass
 
 
 def read_text(path: str) -> str | None:
-    """The file's text, None when there is no file. Raises Unjudged when it
-    cannot be read as UTF-8."""
     try:
         return Path(path).read_bytes().decode("utf-8")
     except FileNotFoundError:
@@ -457,8 +336,6 @@ def read_text(path: str) -> str | None:
 
 
 def size_now(path: str) -> int:
-    """The file's bytes, 0 when there is no file. Raises Unjudged when it
-    cannot be read."""
     try:
         return os.stat(path).st_size
     except FileNotFoundError:
@@ -468,8 +345,6 @@ def size_now(path: str) -> int:
 
 
 def edited(text: str | None, edits: list) -> str:
-    """The text after Claude's Edit or MultiEdit edits, applied in turn: the
-    first occurrence of each old_string replaced, every one under replace_all."""
     for edit in edits:
         old = edit.get("old_string") if isinstance(edit, dict) else None
         new = edit.get("new_string") if isinstance(edit, dict) else None
@@ -491,9 +366,6 @@ def edited(text: str | None, edits: list) -> str:
 
 
 def patch_files(patch: str) -> list[list]:
-    """The file operations of a patch of Codex's `apply_patch`, in order, each
-    as [marker, path, path moved to or None, its lines], headers read as
-    `patch_paths` reads them."""
     files: list[list] = []
     current, updating = None, False
     for line in patch.split("\n"):
@@ -517,8 +389,6 @@ def patch_files(patch: str) -> list[list]:
 
 
 def hunks(lines: list[str]) -> list[dict]:
-    """The hunks of an update: its context after `@@`, the lines it replaces,
-    those it puts in their place, and whether it ends at the end of the file."""
     found: list[dict] = []
     current = None
     for line in lines:
@@ -548,9 +418,6 @@ def hunks(lines: list[str]) -> list[dict]:
 
 
 def seek(lines: list[str], pattern: list[str], start: int, eof: bool) -> int | None:
-    """Where `pattern` stands in `lines` from `start`, matched as Codex's
-    `apply_patch` matches it: exactly, then without trailing space, then
-    without space around, then with its punctuation read as ASCII."""
     if not pattern:
         return start
     if len(pattern) > len(lines):
@@ -565,8 +432,6 @@ def seek(lines: list[str], pattern: list[str], start: int, eof: bool) -> int | N
 
 
 def apply_hunks(text: str, found: list[dict]) -> str:
-    """The text after an update's hunks, applied as Codex's `apply_patch`
-    applies them. Raises Unjudged when one does not match."""
     lines = text.split("\n")
     if lines and lines[-1] == "":
         lines.pop()
@@ -598,8 +463,6 @@ def apply_hunks(text: str, found: list[dict]) -> str:
 
 
 def patched(patch: str, cwd: str, draft: str, files: dict) -> None:
-    """Record in `files` the text after the patch of each file whose operation
-    adds, updates, deletes or moves onto the draft (None when it is gone)."""
     def where(path: str) -> str:
         return os.path.realpath(os.path.normpath(path if os.path.isabs(path) else os.path.join(cwd, path)))
 
@@ -626,9 +489,6 @@ def patched(patch: str, cwd: str, draft: str, files: dict) -> None:
 
 
 def draft_after(payload: dict, draft: str, *, codex: bool = False) -> tuple[bool, str | None]:
-    """(whether the call writes the draft, the draft's text after it, None when
-    it is gone), for a write whose result is known before it is made. Raises
-    Unjudged when the call writes the draft and its size after cannot be judged."""
     tool, tool_input = payload.get("tool_name"), payload.get("tool_input")
     if not isinstance(tool_input, dict):
         return False, None
@@ -661,9 +521,6 @@ def draft_after(payload: dict, draft: str, *, codex: bool = False) -> tuple[bool
 
 
 def named_agent(argv: list[str]) -> tuple[Path, str] | None:
-    """(main checkout, NAME) of the arguments in the guard's command of an
-    investigate agent. Read by hand: a parser's usage error exits 2, which
-    would refuse the call."""
     given = dict(zip(argv[::2], argv[1::2]))
     name, tree = given.get("--investigation"), given.get("--main")
     return (Path(os.path.realpath(tree)), name) if name and tree else None
@@ -710,7 +567,7 @@ def main() -> int:
             )
             return 2
     if "specs" not in json.dumps(payload, ensure_ascii=False):
-        return 0  # cheap: no git call unless a Spec path could be involved
+        return 0
     main_tree = main_checkout()
     hit = find_violation(payload, spec_of(main_tree), codex=codex) if main_tree else None
     if hit is None:

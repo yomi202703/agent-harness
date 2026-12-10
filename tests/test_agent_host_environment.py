@@ -1,6 +1,3 @@
-"""The Python environment (docs/specs/agent-host.md item 5): made from a requirements file under a key, shared by trees with
-the same file, and what runs without the vendor SDK. A package of the test's own, a wheel built here, stands in for the pins so
-that no network is used; `supervisor.py start` is judged on the environment this tree's real file names, found by its key."""
 import base64
 import hashlib
 import json
@@ -15,14 +12,13 @@ import zipfile
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from agent_host_fixtures import ROOT, eventually  # noqa: E402
-from harness.agent_host import environment  # noqa: E402
-from harness.workers.scripts import lane_tests  # noqa: E402
-from harness.supervisor import supervisor as S  # noqa: E402
+from agent_host_fixtures import ROOT, eventually
+from harness.agent_host import environment
+from harness.workers.scripts import lane_tests
+from harness.supervisor import supervisor as S
 
 
 def wheel(directory, version):
-    """A wheel of `hosttiny` at a version, written by hand."""
     directory.mkdir(parents=True, exist_ok=True)
     name = f'hosttiny-{version}-py3-none-any.whl'
     files = {'hosttiny/__init__.py': f'VERSION = {version!r}\n',
@@ -78,7 +74,6 @@ def test_a_tree_with_the_same_requirements_file_makes_none_and_another_pin_or_py
     assert other_pin != first and len(keys(cache)) == 2
     assert subprocess.run([str(other_pin), '-c', 'import hosttiny; print(hosttiny.VERSION)'], capture_output=True, text=True,
                           env=environment.clean_environment()).stdout.strip() == '2.0'
-    # Another Python version: a Python that tells another version has another key, and none is made for the first.
     stub = tmp_path / 'python-other'
     stub.write_text('#!/bin/sh\necho "3.14.99 (another build)"\n')
     stub.chmod(0o755)
@@ -98,7 +93,6 @@ def test_two_makings_of_one_key_leave_one_and_one_whose_python_does_not_start_is
     unrelated = environment.ensure(requirements(tmp_path, 'c', 'hosttiny==2.0\n'))
     other_marker = unrelated.parent.parent / environment.COMPLETE
     stamp = other_marker.stat().st_mtime_ns
-    # A python that does not start.
     python.unlink()
     python.write_text('#!/bin/sh\nexit 1\n')
     python.chmod(0o755)
@@ -125,7 +119,6 @@ def test_supervisor_start_runs_serve_on_the_environment_this_trees_requirements_
     made = environment.cache_directory() / key
     if not environment.starts(made):
         pytest.skip('the real environment of this tree is not made on this machine and the test makes none from the network')
-    # The test's cache names the real environment by its key: `start` finds it by that key and makes none.
     cache = tmp_path / 'cache'
     (cache / 'venv').mkdir(parents=True)
     (cache / 'venv' / key).symlink_to(made)
@@ -140,7 +133,6 @@ def test_supervisor_start_runs_serve_on_the_environment_this_trees_requirements_
     try:
         assert done.returncode == 0, done.stderr
         pid = int(done.stdout.split('process ')[1].split('.')[0])
-        # macOS tells a venv's Python the launcher it was started by, in the environment the process holds.
         held = subprocess.run(['ps', 'eww', '-p', str(pid)], capture_output=True, text=True).stdout
         assert f'__PYVENV_LAUNCHER__={made.resolve() / "bin/python"}' in held
         assert sorted(p.name for p in (cache / 'venv').iterdir()) == [key, key + '.lock']

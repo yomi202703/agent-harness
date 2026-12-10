@@ -1,4 +1,3 @@
-"""Real resident subprocesses; local stand-ins perform no model calls."""
 from contextlib import contextmanager
 import json
 import os
@@ -32,7 +31,6 @@ def eventually(function, timeout=12):
 def environment(tmp_path):
     directory = tmp_path / 'state'
     repo = tmp_path / 'repo'
-    # The queue as record files (local-main-pr-only item 2).
     (repo / 'docs/rows').mkdir(parents=True)
     (repo / 'docs/human-input/items').mkdir(parents=True)
     facts = tmp_path / 'facts.json'
@@ -68,7 +66,6 @@ else:
 @contextmanager
 def daemon(directory, config, tmp_path):
     log = (tmp_path / ('resident-' + str(time.time_ns()) + '.log')).open('w')
-    # The resident is the Supervisor, whose environment lacks the mark.
     isolated = {k: v for k, v in unmarked().items() if k != 'HERDR_SOCKET_PATH'}
     isolated['AGENT_HARNESS_INFRA_STATE_DIR'] = str(tmp_path / 'infrastructure')
     process = subprocess.Popen([sys.executable, str(ROOT / 'harness/supervisor/supervisor.py'),
@@ -84,7 +81,6 @@ def daemon(directory, config, tmp_path):
 
 
 def request(repo, identity, native='fixture'):
-    # One new item file, as every writer adds it; pending follows from no answer.
     items = repo / 'docs/human-input/items'
     (items / f'20260101-{len(list(items.iterdir())):06d}.json').write_text(json.dumps(dict(
         id=identity, type='ESCALATION', runtime='codex', session=native,
@@ -101,9 +97,8 @@ def worker(directory, native='fixture', pane='pane-1'):
 def test_resident_detects_file_changes_dispatches_and_recovers_unknown_attempt(tmp_path):
     directory, repo, facts, calls, config = environment(tmp_path)
     settings = json.loads(config.read_text())
-    settings['file_notifications'] = False  # Deliberately drop every file notification.
+    settings['file_notifications'] = False
     config.write_text(json.dumps(settings))
-    # A request written before the start is read at the start (supervisor-stall item 6).
     key = request(repo, 'A')
     with daemon(directory, config, tmp_path) as process:
         worker(directory)
@@ -112,10 +107,8 @@ def test_resident_detects_file_changes_dispatches_and_recovers_unknown_attempt(t
         assert key in state['notices'] and process.poll() is None
         assert S.audit(directory)['answering'], 'audit of a running Supervisor answers live'
         assert any(a['notice'] == key for a in state['attempts'].values())
-        # A file change whose notification is dropped is not found by the
-        # file-read interval, but by the next backup from its repository.
         key_b = request(repo, 'B')
-        time.sleep(1)  # Over three file-read intervals.
+        time.sleep(1)
         assert key_b not in S.rpc(dict(op='audit'), directory)['state']['notices']
         S.rpc(dict(op='backup', repository=str(repo), event_id='owner-prompt'), directory)
         eventually(lambda: key_b in S.rpc(dict(op='audit'), directory)['state']['notices'])
@@ -127,8 +120,6 @@ def test_resident_detects_file_changes_dispatches_and_recovers_unknown_attempt(t
         state = eventually(lambda: S.rpc(dict(op='audit'), directory)['state'])
         assert state['starts'][-1]['generation'] != start
         assert key in state['notices'] and key_b in state['notices']
-        # Every attempt in progress is kept: an answered send keeps its result
-        # and only one cut short before its part answered is outcome_unknown.
         assert set(before) <= set(state['attempts'])
         for i, result in before.items():
             assert state['attempts'][i]['result'] == (result or 'outcome_unknown')
@@ -146,17 +137,14 @@ def test_resident_immediate_content_event_precedes_reconciliation(tmp_path):
     config.write_text(json.dumps(settings))
     with daemon(directory, config, tmp_path):
         worker(directory)
-        time.sleep(.6)  # Allow the initial worker registration and watch to finish.
+        time.sleep(.6)
         request(repo, 'immediate')
-        # Well inside the 30 s reconciliation, so only the content event can
-        # explain it; each stand-in part is a fresh interpreter under load.
         eventually(lambda: calls.exists() and 'immediate' in calls.read_text(), timeout=10)
 
 
 def test_slow_send_does_not_block_other_queue_detection_or_audit(tmp_path):
     directory, repo, facts, calls, config = environment(tmp_path)
     observations = json.loads(facts.read_text())
-    # Distinct real processes give distinct runtime bindings, without starting an AI.
     sleeper = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(40)'])
     try:
         table = eventually(lambda: S.process_table().get(sleeper.pid))
@@ -229,7 +217,7 @@ print(json.dumps(dict(result=dict(tab=dict(tab_id='tab-new'), root_pane=dict(pan
     monkeypatch.setenv('HERDR_BIN_PATH', str(fake))
     monkeypatch.setenv('AGENT_SUPERVISOR_STATE_DIR', str(directory))
     with daemon(directory, config, tmp_path):
-        reached_without_mark(monkeypatch)  # open_session.py removes the mark as it starts.
+        reached_without_mark(monkeypatch)
         opened = O.open_session(root, 'new-fixture', 'owner role')
         assert opened['opened']
         state = S.rpc(dict(op='audit'), directory)['state']
@@ -240,7 +228,6 @@ print(json.dumps(dict(result=dict(tab=dict(tab_id='tab-new'), root_pane=dict(pan
 
 
 def test_a_stop_while_a_request_waits_for_a_hung_first_list_read_ends_at_once(tmp_path):
-    """The shutdown waited for the request's connection before it ended the job the request waits for."""
     directory, _, _, _, config = environment(tmp_path)
     started = tmp_path / 'started'
     hang = [sys.executable, '-c', f'import pathlib, time; pathlib.Path({str(started)!r}).touch(); time.sleep(60)']

@@ -1,29 +1,3 @@
-"""The Supervisor's hourly job: update the providers, read what they offer, and
-try each role's choice (docs/specs/model-choice.md item 6).
-
-One pass: read `claude --version` and `codex --version`, run `claude update`
-and the Codex client's `update_codex()`, read both versions again, read each
-provider's list of models and efforts (providers.py `read-list`), check every
-role's choice of `harness/config/models.toml` as committed on the local main of
-this checkout against it, and try each choice that has no record under the
-provider's version as just read. The first pass reads the lists before its
-update too, so a start never waits for an update that does not end.
-
-Every command runs as a child process the event loop waits on without
-blocking (the socket keeps answering), in a process group of its own, under a
-time limit: 10 minutes for an update, 2 minutes for a list read and a
-`--version` read, 5 minutes for a try. A command that reaches its limit is stopped with every process it started,
-except an update, which is never cut off halfway: it is reported at its limit
-and waited for. Nothing a try finds refuses or stops a start or a round; a
-fault is one notice to every open session of the agent-harness main checkout
-that is not a worker, once per reason; one no session received is kept and
-told at the next pass.
-
-Held in memory by `Resident` (`lists`): each provider's last read, the list or,
-when that read was unreadable, only the reason. Held in the registry:
-`model_tries`, one record per provider, version, model and effort tried, and
-`model_reports`, each fault and whether it was reported.
-"""
 from __future__ import annotations
 
 import asyncio
@@ -38,25 +12,20 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "harness/workers/scripts"))
-import providers  # noqa: E402
+import providers
 
 VERSION = re.compile(r"\d+\.\d+\.\d+")
 JOB_FAULT = "models"
-# Seconds each command may run, and what a stopped one gets to put a refreshed
-# login back and remove its directories before it is killed.
 LIMITS = {"update": 600, "list": 120, "version": 120, "try": 300}
 STOP_GRACE_S = 5
-# Seconds the `git show` that reads models.toml may run.
 MODELS_READ_S = 30
 
 
 class CommandFailed(Exception):
-    """A command of the pass that did not give its result; the message is the reason."""
+    pass
 
 
 def default_commands() -> dict:
-    """The production commands of the pass. A `--config` file names its own;
-    `{version}`, `{model}` and `{effort}` in an argv element are filled in."""
     commands = {}
     for name, entry in providers.PROVIDERS.items():
         commands[name + "_version"] = entry.version_argv
@@ -77,7 +46,6 @@ def fill(argv: list, **values) -> list:
 
 
 class Job:
-    """One resident Supervisor's model job. `resident` is its `Resident`."""
 
     def __init__(self, resident, commands: dict, checkout: Path | None = None, limits: dict | None = None):
         self.resident = resident
@@ -87,7 +55,6 @@ class Job:
         self.limits = {**LIMITS, **(limits or {})}
         self.first = True
 
-    # ---- commands
 
     def argv(self, name: str, **values) -> list:
         argv = self.commands.get(name)
@@ -96,12 +63,9 @@ class Job:
         return fill(argv, **values)
 
     async def command(self, name: str, limit: float, **values):
-        """Run the named command; its stdout, as `child` gives it."""
         return await self.child(self.argv(name, **values), limit)
 
     async def child(self, argv: list, limit: float):
-        """Run argv; its stdout. Raises CommandFailed with the reason.
-        Past its limit it is stopped with every process it started."""
         try:
             process = await asyncio.create_subprocess_exec(
                 *argv, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
@@ -125,10 +89,6 @@ class Job:
         return out.decode(errors="replace")
 
     async def uncut(self, name: str, limit: float):
-        """Run an update, which is never cut off halfway: past its limit it is
-        reported and waited for, and a Supervisor that stops leaves it running.
-        So it is not an asyncio child, whose transport is killed with the loop,
-        and it writes to a file, not to a pipe that would close on it."""
         argv = self.argv(name)
         loop = asyncio.get_running_loop()
         with tempfile.TemporaryFile() as output:
@@ -146,7 +106,6 @@ class Job:
                     await self.flush()
                 await asyncio.sleep(min(0.2, limit))
             if not told:
-                # Ended within its limit: a later limit is reported again.
                 self.clear(name + " limit")
             if process.returncode:
                 output.seek(0)
@@ -155,8 +114,6 @@ class Job:
 
     @staticmethod
     async def stop(process, task):
-        """End the command's whole process group: SIGTERM, on which providers.py
-        cleans up after itself, then SIGKILL to what is left of it."""
         for sign in (signal.SIGTERM, signal.SIGKILL):
             try:
                 os.killpg(process.pid, sign)
@@ -164,14 +121,12 @@ class Job:
                 pass
             await asyncio.wait([task], timeout=STOP_GRACE_S)
 
-    # ---- faults and notices
 
     @property
     def reports(self) -> dict:
         return self.engine.s.setdefault("model_reports", {})
 
     def fault(self, command: str, reason: str):
-        """Record a fault of the job; one notice per command and reason."""
         self.engine.fault(JOB_FAULT, command, reason)
         prior = self.reports.get(command)
         if prior and prior.get("reason") == reason:
@@ -181,8 +136,6 @@ class Job:
         self.reports[command] = dict(reason=reason, reported=False, at=self.engine.clock())
 
     def clear(self, command: str):
-        """The command succeeded: a later failure is reported again. A fault no
-        session has been told of yet is kept until one is."""
         self.engine.fault(JOB_FAULT, command)
         prior = self.reports.get(command)
         if prior and not prior["reported"]:
@@ -205,9 +158,6 @@ class Job:
         return found
 
     async def flush(self):
-        """Tell every recipient the faults not yet reported, in one notice: a
-        session's waiter holds one notice, and a second would replace it. What
-        no session received is kept for the next pass."""
         pending = [(command, report) for command, report in self.reports.items() if not report.get("reported")]
         if not pending:
             return
@@ -223,7 +173,6 @@ class Job:
                 self.reports.pop(command)
         self.engine.registry.save()
 
-    # ---- the pass
 
     async def version(self, provider: str) -> str | None:
         name = provider + "_version"
@@ -249,7 +198,6 @@ class Job:
             self.clear(name)
 
     async def read_list(self, provider: str, version: str | None):
-        """Read the provider's list and hold the result: the list, or only the reason."""
         name = provider + "_list"
         if provider == "codex" and not version:
             held = dict(ok=False, reason="the `codex --version` read gave no version, so the Codex list is not read")
@@ -268,12 +216,9 @@ class Job:
             self.clear(name)
         else:
             self.fault(name, str(held.get("reason") or "the list is unreadable"))
-        # A list from an earlier read is not kept in place of an unreadable one.
         self.resident.lists[provider] = held
 
     async def choices(self) -> dict:
-        """{role: choice} as committed on the local main of this checkout. A file
-        that cannot be read, or a role it does not choose for, is a fault."""
         try:
             data = providers.parse_models(await self.child(providers.committed_argv(self.checkout), MODELS_READ_S))
         except (CommandFailed, providers.ChoiceRefused) as exc:
@@ -289,9 +234,6 @@ class Job:
         return found
 
     def check_choices(self, choices: dict) -> dict:
-        """Check every role's choice against the held lists; the roles offered.
-        A role whose provider's list is unreadable was not found not offered:
-        the list's own fault says why."""
         offered = {}
         for role, choice in choices.items():
             if not (self.resident.lists.get(choice["provider"]) or {}).get("ok"):
@@ -336,11 +278,8 @@ class Job:
         self.engine.registry.save()
 
     async def run(self):
-        """One pass."""
         before = {p: await self.version(p) for p in providers.PROVIDERS}
         if self.first:
-            # The first read of what the providers offer, before any update, so
-            # a start never waits for an update that does not end.
             for provider in providers.PROVIDERS:
                 await self.read_list(provider, before[provider])
             self.resident.lists_ready.set()
@@ -358,7 +297,6 @@ class Job:
             by_choice.setdefault((choice["provider"], choice["model"], choice["effort"]), []).append(role)
         for (provider, model, effort), roles in by_choice.items():
             held = self.resident.lists.get(provider) or {}
-            # Claude's version is the one its list names; Codex's the version read after the update.
             version = held.get("version") if provider == "claude" else versions.get(provider)
             if not version or json.dumps([provider, version, model, effort]) in self.tries:
                 continue

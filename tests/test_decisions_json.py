@@ -1,8 +1,3 @@
-"""Guards for decision records as one JSON file each (t-ah-20261112-202643).
-
-docs/specs/decisions-json.md, Finished items 2-8. Every test uses a
-disposable repository, never the ledger itself.
-"""
 from __future__ import annotations
 
 import json
@@ -75,8 +70,6 @@ def repo(tmp_path):
     git(path, "config", "user.name", "fixture")
     git(path, "config", "user.email", "fixture@invalid")
     git(path, "config", "commit.gpgsign", "false")
-    # The checks read main as the configured remote's main
-    # (check_decision_records.main_base); here it follows the local main.
     (path / ".agent-harness.json").write_text(json.dumps(
         {"service": "github", "repository": "fixture/repo", "remote": "origin",
          "main_branch": "main", "landing_mode": "pr"}) + "\n")
@@ -91,7 +84,6 @@ def test_migrate_writes_each_record_as_parsed_and_markdown_is_refused_after(repo
         "- type: supersedes\n- object: d-ah-20261101-000001\n- provenance: date=2026-11-01\n")
     git(repo, "add", "-A")
     git(repo, "commit", "-qm", "markdown ledger")
-    # A self-supersession is a cycle: the result would fail check, so nothing is written.
     refused = tool(repo, "migrate")
     assert refused.returncode != 0 and "cycle" in refused.stderr
     assert sorted(p.name for p in (repo / "docs/decisions").rglob("*.json")) == []
@@ -118,7 +110,6 @@ def test_show_follows_supersedes_to_the_current_answer(repo):
     a, b, c, d = (f"d-ah-20261101-00000{n}" for n in range(1, 5))
     for identity in (a, b, c, d):
         put(repo, "units", unit(identity))
-    # b replaces part of a (no extent: read as partial); c replaces all of b.
     put(repo, "relations", relation("r-ah-20261101-000011", b, "supersedes", a))
     put(repo, "relations", relation("r-ah-20261101-000012", c, "supersedes", b, extent="whole"))
     put(repo, "relations", relation("r-ah-20261101-000013", c, "constrained-by", d))
@@ -153,8 +144,6 @@ def test_new_relation_carries_description_and_supersedes_extent(repo):
     put(repo, "units", unit("d-ah-20261101-000002"))
     git(repo, "add", "-A")
     git(repo, "commit", "-qm", "units")
-    # On a branch of its own the record is written and nothing is committed
-    # (docs/specs/hands-off.md item 5), so the file is read where it was written.
     git(repo, "switch", "-qc", "session")
     body = ("- subject: d-ah-20261101-000002\n- type: supersedes\n"
             "- object: d-ah-20261101-000001\n- provenance: date=2026-11-01; actor=test\n")
@@ -169,7 +158,6 @@ def test_new_relation_carries_description_and_supersedes_extent(repo):
     assert path.suffix == ".json"
     record = json.loads(path.read_text())
     assert (record["description"], record["extent"]) == ("replaces it", "whole")
-    # A relation not on main and not migrated, written by hand without them, fails check.
     put(repo, "relations", relation("r-ah-20261101-000009", "d-ah-20261101-000002",
                                     "supersedes", "d-ah-20261101-000001"))
     failed = tool(repo, "check")
@@ -188,7 +176,7 @@ def test_admission_markdown_unit_counts_unchanged_when_migrated(repo, monkeypatc
     git(repo, "add", "-A")
     git(repo, "commit", "-qm", "migrate")
     head = git(repo, "rev-parse", "HEAD")
-    reached_without_mark(monkeypatch)  # integrate.py removes the mark as it starts.
+    reached_without_mark(monkeypatch)
     assert integrate.migrated_unit(repo, admitted, head, path)
     json_path = repo / Path(path).with_suffix(".json")
     json_path.write_text(json_path.read_text().replace("One JSON file.", "Something else."))
@@ -197,7 +185,6 @@ def test_admission_markdown_unit_counts_unchanged_when_migrated(repo, monkeypatc
 
 
 def test_unit_nesting_a_relation_is_refused_in_the_json_form(repo):
-    # A branch of its own: the unborn main has no HEAD to make a worktree at.
     git(repo, "switch", "-qc", "session")
     put(repo, "units", unit("d-ah-20261101-000001"))
     body = ("- question: Q?\n- choice: C\n- rejected:\n  - R - why\n"
@@ -213,8 +200,6 @@ def test_unit_nesting_a_relation_is_refused_in_the_json_form(repo):
 
 
 def test_migrate_keeps_a_field_line_that_starts_with_a_relation_name(repo):
-    # The markdown rule never judged the field line's own text, so a unit
-    # whose value starts with `supersedes:` migrates and passes check after.
     (repo / "docs/decisions/units/d-ah-20261101-000001.md").write_text(UNIT)
     (repo / "docs/decisions/units/d-ah-20261101-000002.md").write_text(
         UNIT.replace("d-ah-20261101-000001", "d-ah-20261101-000002").replace(

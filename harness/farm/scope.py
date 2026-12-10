@@ -1,16 +1,4 @@
 #!/usr/bin/env python3
-"""Does this diff touch a forbidden path?
-
-`fnmatch` alone is wrong here: its `*` crosses `/`, so `harness/*` would match
-`harness/farm/deep/file.py` and a pattern naming one directory would silently
-reach the tree beneath it. Patterns are translated by hand so `**` crosses
-separators and a single `*` does not, which is what everyone reading a glob in
-a contract expects.
-
-Only forbidden paths refuse a change (owner, 2026-10-29: 「本来触れるのを決めるのではなく
-触っていけないファイル/フォルダだけを指定されているべきだ」 and 「GO」). Lanes that
-touch the same file meet at the PR and landing.
-"""
 from __future__ import annotations
 
 import re

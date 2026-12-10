@@ -1,26 +1,3 @@
-"""The Claude Code adapter (docs/specs/agent-host.md item 5).
-
-Claude Code runs through `claude-agent-sdk`, pinned in requirements.txt, with a
-`Transport` of this adapter's own that writes through the host's FIFO and reads
-the record, so the SDK neither starts nor ends the process: its `close()` and
-`end_input()` only detach it from the host. Only this module imports
-`claude_agent_sdk`, and only inside functions, so `show`, `audit`, `whoami` and
-the item 10 command run without it.
-
-The argv is what the pinned SDK's own transport builds for the same options,
-with the CLI the SDK bundles (not the installed `claude`), the stream-json
-input and output, `--permission-prompt-tool stdio`, `--permission-mode` with
-the mode `start.json` names (never `dontAsk`), `--setting-sources project`,
-`--prompt-suggestions`, `--plugin-dir` naming the main checkout, whose skills
-the agent so gets, and an inline `--settings` that holds the settings of
-`start.json` and `crossSessionInbound` `refuse`.
-
-The settings are the filled `harness/config/claude-settings.json` over the
-settings of the role, with the `permissions.ask` and `autoMode` of the owner's
-`~/.claude/settings.json` as it stands at the agent's start
-(docs/specs/tool-approval.md item 2): the guards are Claude Code's own hooks,
-and the Supervisor relays and judges no tool call.
-"""
 from __future__ import annotations
 
 import asyncio
@@ -33,8 +10,6 @@ from . import guards
 from .adapter import Adapter, Launch, NeedsOwner, Refused
 
 PERMISSION_MODES = ('default', 'acceptEdits', 'plan', 'bypassPermissions', 'auto')
-# What the SDK's own transport adds to the environment of the CLI beyond the options' `env`,
-# and what this adapter adds so the process reports its state.
 EMIT_STATE = 'CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS'
 APPROVAL_SUBTYPES = ('can_use_tool',)
 QUESTION_SUBTYPES = ('elicitation', 'user_dialog', 'ask_user_question')
@@ -61,7 +36,6 @@ def text_of(content):
 
 
 def settings_of(start):
-    """The `--settings` value: the settings `start.json` holds and the entry this work owns."""
     settings = json.loads(json.dumps(start.get('settings') or {}))
     settings['crossSessionInbound'] = 'refuse'
     return settings
@@ -72,20 +46,14 @@ class ClaudeAdapter(Adapter):
     operations = frozenset({'send_input', 'steer', 'interrupt', 'answer', 'set_model', 'set_permission_mode',
                             'note', 'control'})
     can_resume = True
-    # A message sent with `priority` `later` waits in the CLI's own queue until the running turn ends, so one is
-    # handed over at once even while a turn runs (docs/specs/leave-herdr.md item 8).
     queues_input = True
 
     def __init__(self, cli_path=None):
-        # A path to another CLI is for the tests' stand-in only; the agent's own is the one the SDK bundles.
         self.cli_path = cli_path
 
-    # --- argv and environment -------------------------------------------------------------------
 
     def declare(self, start):
-        """Put the template's settings, the owner's questions and the repository's plugin into `start`."""
         settings = dict(start.get('settings') or {})
-        # A `start.json` made before the guards holds the `[env]` of settings.toml, which the template now holds.
         start.pop('env_table', None)
         try:
             filled = guards.claude_template(self.guards.interpreter(), self.guards.checkout)
@@ -112,15 +80,12 @@ class ClaudeAdapter(Adapter):
             cwd=start['cwd'], setting_sources=['project'], settings=json.dumps(settings_of(start)),
             env=dict(start.get('env') or {}),
             system_prompt={'type': 'preset', 'preset': 'claude_code'},
-            # The terminal screen suggests the next message; headless, the CLI does so only when asked.
             extra_args={'prompt-suggestions': None},
             resume=(start.get('session_id') or None) if resume else None)
         if start.get('disallowed_tools'):
             keyword['disallowed_tools'] = list(start['disallowed_tools'])
         if start.get('plugin_dir'):
             keyword['plugins'] = [dict(type='local', path=start['plugin_dir'])]
-        # An earlier conversation the owner took up in a new agent (`/resume`, `/branch`), for its first start only:
-        # a resume of this agent goes by the session id its own record gave.
         if not resume and start.get('resume_from'):
             keyword['resume'] = start['resume_from']
             keyword['fork_session'] = bool(start.get('fork'))
@@ -146,7 +111,6 @@ class ClaudeAdapter(Adapter):
         env[EMIT_STATE] = '1'
         return Launch(argv=argv, env=env, cwd=str(options.cwd))
 
-    # --- the record to events -------------------------------------------------------------------
 
     def new_state(self):
         state = super().new_state()
@@ -202,8 +166,6 @@ class ClaudeAdapter(Adapter):
                     events.append(dict(kind='request_closed', request_id=request_id, how='answered'))
             return events
         if kind == 'conversation_reset':
-            # `session_id` is the session that was reset; the next message carries the new one (the pinned SDK's
-            # `ConversationResetMessage`). The old id is let go of at once.
             state['reset_from'] = message.get('session_id') or state.get('session')
             state['session'] = None
             state['title'] = None
@@ -299,7 +261,6 @@ class ClaudeAdapter(Adapter):
             outcome = 'completed'
             reset = None
             reason = str(message.get('terminal_reason') or message.get('subtype') or '')
-            # Claude Code ends an interrupted turn with is_error and a terminal_reason such as aborted_streaming.
             if 'interrupt' in reason or 'abort' in reason:
                 outcome = 'interrupted'
             elif message.get('is_error'):
@@ -319,14 +280,12 @@ class ClaudeAdapter(Adapter):
         return events
 
     def learned(self, state, changed):
-        """What the CLI or a request of the owner's says the session now runs with, as an event when it changes."""
         changed = {k: v for k, v in changed.items() if v is not None and state['info'].get(k) != v}
         if not changed:
             return []
         state['info'].update(changed)
         return [dict(kind='info', **changed)]
 
-    # --- the SDK on the host --------------------------------------------------------------------
 
     async def attach(self, link, state):
         client_module = sdk()
@@ -365,7 +324,6 @@ class ClaudeAdapter(Adapter):
             transport.replay(held['message'])
 
     async def drain(self, client):
-        # The SDK's stream of messages is read so that its control requests are served.
         try:
             async for _ in client.receive_messages():
                 pass
@@ -401,8 +359,6 @@ class ClaudeAdapter(Adapter):
             drain.cancel()
 
     def user_line(self, text, composed, identity=None, priority=None, images=None, query=True):
-        """One user message. The owner's carries `origin` of kind `human`; a text the harness composes carries
-        `client_composed` and no origin."""
         content = text
         if images:
             content = [{'type': 'image', 'source': {'type': 'base64', 'media_type': i['media_type'], 'data': i['data']}}
@@ -422,7 +378,6 @@ class ClaudeAdapter(Adapter):
         return json.dumps(message)
 
     async def control(self, link, state, request, timeout=CONTROL_TIMEOUT):
-        """One control request of the owner's, written as the SDK writes its own, answered from the record."""
         if not isinstance(request, dict) or not isinstance(request.get('subtype'), str):
             raise Refused('a control request is an object with a subtype')
         identity = 'ah-' + uuid.uuid4().hex
@@ -463,8 +418,6 @@ class ClaudeAdapter(Adapter):
         return {}
 
     def server_info(self, link, state):
-        """What the CLI answered `initialize` with (its commands, models, agents and output styles) and what the
-        session now runs with."""
         info = link.data.get('info') or {}
         return dict({k: info.get(k) for k in ('commands', 'models', 'agents', 'output_style',
                                                'available_output_styles', 'account', 'claude_code_version')},
@@ -490,7 +443,6 @@ class ClaudeAdapter(Adapter):
         allow = arguments.get('allow', False)
         if future is not None and not future.done():
             if allow:
-                # "Always" is the rules the CLI itself suggested for this request, as its terminal screen offers.
                 rules = link.data['suggestions'].get(key) if arguments.get('always') else None
                 future.set_result(sdk().PermissionResultAllow(updated_input=arguments.get('updated_input'),
                                                               updated_permissions=rules or None))
@@ -509,17 +461,10 @@ _TRANSPORT = []
 
 
 def owners_alone(message):
-    """A question of the CLI's that the SDK has no callback for, and would answer with an error: it is not fed
-    to the SDK, and waits for the owner's answer."""
     return (message.get('request') or {}).get('subtype') in QUESTION_SUBTYPES
 
 
 def HostTransport(link, state):
-    """The adapter's own `Transport`, built when first wanted so that importing this module needs no SDK.
-
-    It writes through the host's FIFO and reads the record, from where the Supervisor's attach found its end:
-    what the CLI sent before then is not fed to the SDK, except the requests still open, which are fed once
-    each by their id. `close()` and `end_input()` only detach: the process is the host's."""
     if not _TRANSPORT:
         from claude_agent_sdk._internal.transport import Transport
 
@@ -533,7 +478,6 @@ def HostTransport(link, state):
                 self.ready = False
 
             def replay(self, request):
-                """A request the CLI holds open, fed to the SDK once by its id."""
                 identity = request.get('request_id')
                 if identity in self.seen or owners_alone(request):
                     return
@@ -584,7 +528,6 @@ def HostTransport(link, state):
                 return self.ready and not self.detached
 
             async def end_input(self):
-                # The host's input stays open: the SDK ending its prompt stream does not close the vendor's.
                 return None
 
         _TRANSPORT.append(Host)

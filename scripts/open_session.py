@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""Open an owner-operated Claude session, or save, merge and close it.
-
-The repository is located from this file, never from the caller's cwd. Session
-names map to stable sibling worktrees and session/* branches, so close still
-finds the worktree if its HEAD has been detached or switched to another branch.
-"""
 
 from __future__ import annotations
 
@@ -21,10 +15,10 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.append(str(Path(__file__).resolve().parent))
-from one_line_parser import OneLineParser  # noqa: E402
+from one_line_parser import OneLineParser
 try:
     from harness.supervisor.supervisor import rpc
-except ImportError:  # A copy of this script alone has no Supervisor to record the opener with.
+except ImportError:
     rpc = None
 
 
@@ -33,8 +27,6 @@ class SessionError(Exception):
 
 
 def git_env() -> dict[str, str]:
-    # Hooks and callers may supply these for their own repository/index. They
-    # must not override the checkout selected by this script's location.
     local = {
         "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE",
         "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
@@ -70,7 +62,6 @@ def herdr(root: Path, *args: str) -> dict:
 
 def main_checkout() -> Path:
     here = Path(__file__).resolve().parent
-    # -z avoids quoting or splitting worktree names containing whitespace.
     listing = git(here, "worktree", "list", "--porcelain", "-z").stdout
     first = listing.split("\0", 1)[0]
     if not first.startswith("worktree "):
@@ -124,8 +115,6 @@ def open_session(root: Path, name: str, role: str) -> dict:
         try:
             launch = rpc(dict(op="launch", record=dict(name=name, repository=str(worktree))))
         except (OSError, ValueError) as error:
-            # Opening does not depend on the Supervisor: the new session still
-            # registers itself on SessionStart, with no opener recorded.
             result["opener_unrecorded"] = str(error)
     git(root, "worktree", "add", "-b", branch, str(worktree), base)
     try:
@@ -139,19 +128,14 @@ def open_session(root: Path, name: str, role: str) -> dict:
             try:
                 rpc(dict(op="launch_target", token=launch['token'], target=dict(tab=result["tab"], pane=pane)))
             except (OSError, ValueError) as error:
-                # As above: the launch stays incomplete and no token is passed.
                 result["opener_unrecorded"] = str(error)
                 launch = None
         if launch:
-            # Only a generated token enters the shell, before the runtime starts.
-            # The SessionStart hook reports it; the Supervisor owns the join.
             herdr(root, "pane", "run", pane,
                   "export AGENT_SUPERVISOR_LAUNCH_TOKEN=" + launch['token'])
         herdr(root, "agent", "start", name, "--kind", "claude", "--pane", pane,
               "--", "--name", name)
     except (OSError, ValueError, SessionError) as exc:
-        # Allocation/start failures do not authorize another herdr call or
-        # discarding work. Return the allocated resources for the caller.
         result["reason"] = str(exc)
         result["opened"] = False
         return result
@@ -164,16 +148,12 @@ def save_work(worktree: Path, name: str) -> None:
         git(worktree, "add", "-A")
         git(worktree, "commit", "-m", f"Save uncommitted work of session {name} at close")
     except SessionError as exc:
-        # A mixed reset changes only the index, retaining edits and new files.
-        # If an existing index lock prevented add, leave that lock alone too.
         undo = git(worktree, "reset", "--mixed", "HEAD", check=False)
         detail = f"; could not unstage: {undo.stderr.strip()}" if undo.returncode else ""
         raise SessionError(f"Autosave failed with the work kept: {exc}{detail}") from exc
 
 
 def remove_ignored(worktree: Path) -> None:
-    # worktree remove refuses ignored files too. Remove only Git's ignored
-    # paths explicitly, then let ordinary worktree remove enforce cleanliness.
     ignored = git(worktree, "ls-files", "--others", "--ignored", "--exclude-standard",
                   "--directory", "-z").stdout
     for relative in ignored.split("\0"):
@@ -230,8 +210,6 @@ def close_session(root: Path, name: str, tab: str) -> int:
         result["reason"] = finish_work(root, worktree, branch, name, result)
     except (OSError, SessionError) as exc:
         result["reason"] = str(exc)
-    # Closing our own tab can terminate this process. Publish the whereabouts
-    # of kept work before making that final call; no more Git work follows it.
     print(json.dumps(result, ensure_ascii=False), flush=True)
     herdr(root, "tab", "close", tab)
     return 0
@@ -244,12 +222,12 @@ def nonempty(value: str) -> str:
 
 
 def main() -> int:
-    parser = OneLineParser(description=__doc__)
+    parser = OneLineParser()
     verbs = parser.add_subparsers(dest="verb", required=True)
-    opening = verbs.add_parser("open", help="open a session on the owner's request")
+    opening = verbs.add_parser("open")
     opening.add_argument("--name", required=True, type=nonempty)
-    opening.add_argument("--role", type=nonempty, help="role given by the owner; ask the owner if missing")
-    closing = verbs.add_parser("close", help="save, merge and close on the owner's word")
+    opening.add_argument("--role", type=nonempty)
+    closing = verbs.add_parser("close")
     closing.add_argument("--name", required=True, type=nonempty)
     closing.add_argument("--tab", required=True, type=nonempty)
     args = parser.parse_args()
@@ -268,6 +246,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    # Its git goes beyond what the git guard lists (docs/specs/main-guard.md item 4).
     os.environ.pop("AGENT_HARNESS_GIT_GUARD", None)
     raise SystemExit(main())

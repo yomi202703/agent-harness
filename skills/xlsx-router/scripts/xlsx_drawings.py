@@ -1,54 +1,11 @@
 #!/usr/bin/env python3
-"""xlsx 内の drawings (図形・画像・グループ) を抽出し、アンカー情報付きで manifest 化する。
-
-OOXML の xl/drawings/drawing*.xml を zipfile + stdlib で直接パースする。
-openpyxl は Picture は拾えるがテキストボックス / グループ図形 / SmartArt の
-読み込みに既知の欠損があるため、drawing 系は一切 openpyxl に依存しない。
-
-抽出対象:
-  - <xdr:pic>  : 画像 (embed rId → xl/media/* 解決)
-  - <xdr:sp>   : シェイプ (txBody 内のテキストを抽出)
-  - <xdr:grpSp>: グループ化図形 (再帰展開)
-  - <xdr:cxnSp>: コネクタ (テキスト付きなら拾う)
-
-アンカーは twoCellAnchor / oneCellAnchor / absoluteAnchor 全てを扱う。
-cell anchor は 0-indexed → Excel 表記 ("G17" 等) に変換して出力する。
-
-使い方:
-  python3 xlsx_drawings.py <file.xlsx>                    # stdout に manifest JSON
-  python3 xlsx_drawings.py <file.xlsx> --extract-to DIR   # media 実体を DIR/<sheet>/media/ に展開
-  python3 xlsx_drawings.py <file.xlsx> --sheet "シート名"  # 1 シートのみ
-
-manifest 形式 (1ファイル分):
-  {
-    "file": "<path>",
-    "sheets": {
-      "<sheet_name>": {
-        "has_drawings": bool, "has_vml_drawings": bool,
-        "shapes": [
-          {"kind": "shape"|"pic"|"cxn", "anchor_type": "twoCell"|"oneCell"|"absolute",
-           "anchor_from": "G17", "anchor_to": "G17",
-           "anchor_range": "G17", "anchor_from_rc": [16, 6], "anchor_to_rc": [16, 6],
-           "text": "...",                    # shape / cxn のみ
-           "media_path": "xl/media/image1.png",  # pic のみ
-           "extracted_path": "/tmp/.../image1.png",  # --extract-to 指定時のみ
-           "name": "図 2", "id": "3"},
-          ...
-        ],
-        "counts": {"shape": n, "pic": n, "cxn": n},
-      },
-      ...
-    }
-  }
-"""
-import argparse
 import hashlib
 import json
 import zipfile
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 from xml.etree import ElementTree as ET
-from one_line_parser import OneLineParser  # noqa: E402
+from one_line_parser import OneLineParser
 
 NS = {
     "r":   "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
@@ -63,10 +20,8 @@ DRAWING_REL_TYPE = "http://schemas.openxmlformats.org/officeDocument/2006/relati
 VML_REL_TYPE     = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/vmlDrawing"
 
 
-# ---------- helpers ----------
 
 def col_letter(idx0: int) -> str:
-    """0-indexed column → Excel letters. 0→A, 25→Z, 26→AA."""
     n = idx0 + 1
     s = ""
     while n > 0:
@@ -89,14 +44,12 @@ def anchor_range(f: Optional[str], t: Optional[str]) -> Optional[str]:
     return f"{f}:{t}"
 
 
-# ---------- package graph ----------
 
 def _parse_xml(data: bytes) -> ET.Element:
     return ET.fromstring(data)
 
 
 def _read_relationships(z: zipfile.ZipFile, rels_path: str) -> Dict[str, Dict[str, str]]:
-    """Return {rId: {Type, Target}} for a .rels file (returns {} if missing)."""
     try:
         data = z.read(rels_path)
     except KeyError:
@@ -109,12 +62,6 @@ def _read_relationships(z: zipfile.ZipFile, rels_path: str) -> Dict[str, Dict[st
 
 
 def _resolve_target(base_path: str, target: str) -> str:
-    """Resolve a relationship Target (possibly '../foo' / '/abs/path') against its .rels base.
-
-    base_path is the path that owns the .rels (e.g. xl/worksheets/sheet3.xml);
-    rels live at xl/worksheets/_rels/sheet3.xml.rels and their Target is
-    relative to base_path's directory.
-    """
     if target.startswith("/"):
         return target.lstrip("/")
     base_dir = "/".join(base_path.split("/")[:-1])
@@ -132,7 +79,6 @@ def _resolve_target(base_path: str, target: str) -> str:
 
 
 def _sheet_map(z: zipfile.ZipFile) -> List[Tuple[str, str]]:
-    """Return [(sheet_name, sheet_xml_path)] in workbook order."""
     try:
         wb_xml = _parse_xml(z.read("xl/workbook.xml"))
     except KeyError:
@@ -152,10 +98,8 @@ def _sheet_map(z: zipfile.ZipFile) -> List[Tuple[str, str]]:
     return sheets
 
 
-# ---------- drawing parse ----------
 
 def _iter_anchors(root: ET.Element):
-    """Yield (anchor_element, anchor_type) for every top-level anchor in wsDr."""
     for tag, t in (("twoCellAnchor", "twoCell"),
                    ("oneCellAnchor", "oneCell"),
                    ("absoluteAnchor", "absolute")):
@@ -164,7 +108,6 @@ def _iter_anchors(root: ET.Element):
 
 
 def _anchor_cell(elem: ET.Element, tag: str) -> Tuple[Optional[int], Optional[int]]:
-    """Extract (col0, row0) from xdr:from or xdr:to. Returns (None, None) when absent."""
     sub = elem.find("{%s}%s" % (NS["xdr"], tag))
     if sub is None:
         return None, None
@@ -176,10 +119,6 @@ def _anchor_cell(elem: ET.Element, tag: str) -> Tuple[Optional[int], Optional[in
 
 
 def _unwrap_alternate(elem: ET.Element) -> ET.Element:
-    """If the child is an mc:AlternateContent, prefer <mc:Choice> over <mc:Fallback>.
-
-    Returns the effective container to iterate children from.
-    """
     alt = elem.find("{%s}AlternateContent" % NS["mc"])
     if alt is None:
         return elem
@@ -189,7 +128,6 @@ def _unwrap_alternate(elem: ET.Element) -> ET.Element:
 
 
 def _extract_shape_text(elem: ET.Element) -> str:
-    """Concatenate all <a:t> text in a shape's txBody, preserving paragraph breaks."""
     tx = elem.find("{%s}txBody" % NS["xdr"])
     if tx is None:
         return ""
@@ -201,7 +139,6 @@ def _extract_shape_text(elem: ET.Element) -> str:
 
 
 def _extract_nvpr_meta(elem: ET.Element, inner_tags: List[str]) -> Tuple[Optional[str], Optional[str]]:
-    """Return (id, name) from nv*Pr/cNvPr. inner_tags = ['nvSpPr'] or ['nvPicPr'] etc."""
     for tag in inner_tags:
         nv = elem.find("{%s}%s" % (NS["xdr"], tag))
         if nv is None:
@@ -215,9 +152,6 @@ def _extract_nvpr_meta(elem: ET.Element, inner_tags: List[str]) -> Tuple[Optiona
 
 def _walk_objects(container: ET.Element, anchor_info: dict, rels: Dict[str, Dict[str, str]],
                   drawing_path: str) -> List[dict]:
-    """Walk immediate object children (pic / sp / cxnSp / grpSp) of an anchor or group,
-    recursing into groups. Returns a flat list of shape dicts with anchor_info merged in.
-    """
     out: List[dict] = []
     container = _unwrap_alternate(container)
     for child in list(container):
@@ -268,7 +202,6 @@ def _walk_objects(container: ET.Element, anchor_info: dict, rels: Dict[str, Dict
 
 
 def parse_drawing(z: zipfile.ZipFile, drawing_path: str) -> List[dict]:
-    """Parse a single xl/drawings/drawingN.xml and return a list of shape dicts."""
     try:
         root = _parse_xml(z.read(drawing_path))
     except KeyError:
@@ -292,11 +225,9 @@ def parse_drawing(z: zipfile.ZipFile, drawing_path: str) -> List[dict]:
     return shapes
 
 
-# ---------- sheet-level orchestration ----------
 
 def collect_sheet_drawings(z: zipfile.ZipFile, sheet_name: str, sheet_xml_path: str,
                            extract_dir: Optional[Path]) -> dict:
-    """Parse all drawings linked from one worksheet. Optionally stage media files."""
     sheet_rels_path = sheet_xml_path.rsplit("/", 1)[0] + "/_rels/" + sheet_xml_path.rsplit("/", 1)[1] + ".rels"
     sheet_rels = _read_relationships(z, sheet_rels_path)
 
@@ -344,14 +275,12 @@ def collect_sheet_drawings(z: zipfile.ZipFile, sheet_name: str, sheet_xml_path: 
 
 
 def _safe_dirname(name: str) -> str:
-    """Filesystem-safe version of a sheet name for staging subdirs."""
     import re
     s = re.sub(r"[^a-zA-Z0-9_\u3040-\u30ff\u4e00-\u9fff\-]", "_", name.strip())
     s = re.sub(r"_+", "_", s).strip("_")
     return s[:64] or "sheet"
 
 
-# ---------- entry point ----------
 
 def extract(xlsx_path: Path, only_sheet: Optional[str] = None,
             extract_dir: Optional[Path] = None) -> dict:
@@ -370,12 +299,11 @@ def extract(xlsx_path: Path, only_sheet: Optional[str] = None,
 
 
 def main():
-    p = OneLineParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = OneLineParser()
     p.add_argument("file")
-    p.add_argument("--sheet", help="limit to one sheet")
-    p.add_argument("--extract-to", help="directory to stage media files into")
-    p.add_argument("--compact", action="store_true",
-                   help="omit 'shapes' arrays from output (counts only)")
+    p.add_argument("--sheet")
+    p.add_argument("--extract-to")
+    p.add_argument("--compact", action="store_true")
     args = p.parse_args()
 
     extract_dir = Path(args.extract_to).resolve() if args.extract_to else None

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Supported agent boundary: detached sends and bounded inspection."""
 import argparse
 import ast
 import json
@@ -96,13 +95,12 @@ and proves the exact new user message and the sent exchange's completion.
 
 The allocator owns managed targets; ordinary operations refuse selectors.
 signin, --show, plain read and render-check belong to the direct owner CLI.
-Code integrations: see client.py docstrings; direct maintenance: ask.py --help.
+Code integrations: read the API of client.py from its code; direct maintenance: ask.py --help.
 Nonzero commands print ERROR and NEXT diagnostics. Runtime exit meanings:
 {ask.help_text()}"""
 
 
 class VerificationParser(argparse.ArgumentParser):
-    """One line for a wrong command line (docs/specs/error-text.md item 7)."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -116,7 +114,6 @@ class VerificationParser(argparse.ArgumentParser):
 
 
 def unregistered_tests(tests):
-    """Kept test functions that no EVIDENCE.jsonl guard line registers."""
     registered = set()
     with open(tests / "EVIDENCE.jsonl", encoding="utf-8") as handle:
         for line in handle:
@@ -135,24 +132,10 @@ def unregistered_tests(tests):
 
 
 def verify(argv):
-    """Run the retained repair guards.
-
-    The repairer classifies the behavior changed. 'other' covers documentation,
-    CLI help and maintenance outside prompt loading/insertion/send/proof paths.
-    Every kept test needs its guard line in tests/EVIDENCE.jsonl: a permanent
-    test is added only with separate owner authorization, so an unregistered
-    test refuses before any check runs. The real-app checks were deleted with
-    the Spec-derived tests (d-ah-20261108-054540).
-    """
     parser = VerificationParser(
-        prog="agent.py verify",
-        description="Run the existing guards. Refuses tests without a "
-                    "scripts/tests/EVIDENCE.jsonl guard line: a permanent test "
-                    "needs separate owner authorization.")
+        prog="agent.py verify")
     parser.add_argument("--area", required=True,
-                        choices=("prompt-loading", "insertion", "sending", "verification", "other"),
-                        help="behavior changed; verification means stored-prompt/completion proof; "
-                             "other is documentation/help or non-prompt maintenance")
+                        choices=("prompt-loading", "insertion", "sending", "verification", "other"))
     args = parser.parse_args(argv)
     tests = HERE / "tests"
     unregistered = unregistered_tests(tests)
@@ -179,7 +162,6 @@ def verify(argv):
 
 
 def invocation_path(identity):
-    # Reuse the strict opaque-id validation without touching attempt state.
     ask.attempt_file(identity)
     return Path(ask.ISSUED_PATH + ".invocations") / identity
 
@@ -201,8 +183,6 @@ def inspect(identity):
     result["issued_id"] = next((row["issued_id"] for row in reversed(rows)
                                 if row.get("issued_id") in issued),
                                candidate if candidate in issued else None)
-    # Keep complete attempt receipts, including saved_composer_path, length
-    # and sha256; inspection never opens the private draft copy itself.
     result["attempts"] = rows
     if result.get("exit_code"):
         context = rows[-1] if rows else {"reason": result.get("reason")}
@@ -212,15 +192,10 @@ def inspect(identity):
     return result
 
 
-# Between the waiting form's reads of the invocation record.
 WAIT_EVERY_S = 1
 
 
 def launch_and_wait(argv):
-    """The waiting form: the same detached launch, then its outcome.
-
-    The launcher is a process of its own that exits at once, so the supervisor
-    is no child of this one and the send goes on if this command is ended."""
     done = subprocess.run([sys.executable, str(Path(__file__).resolve()), *argv],
                           stdout=subprocess.PIPE, text=True)
     print(done.stdout, end="", flush=True)
@@ -230,7 +205,6 @@ def launch_and_wait(argv):
     identity = started["invocation_id"]
     record = invocation_path(identity) / "invocation.json"
     while True:
-        # Asked before the read: a supervisor that ended has written all it will.
         gone = not alive(started["supervisor_pid"])
         with open(record, encoding="utf-8") as handle:
             if json.load(handle)["state"] == "finished" or gone:
@@ -255,8 +229,6 @@ def alive(pid):
 
 
 def look(identity):
-    """Where an invocation stands, as text lines. Reads its record and, while
-    it runs, the page it claimed; writes to neither."""
     with open(invocation_path(identity) / "invocation.json", encoding="utf-8") as handle:
         record = json.load(handle)
     with ask.issued_lock():
@@ -286,7 +258,6 @@ def look(identity):
     target = next((t for t in ask.chat_targets(port) if t["id"] == target_id), None)
     if target is None:
         return lines + ["the page could not be read: the window is gone"]
-    # A bare connection: ask.connect would install the request gate in the page.
     ws = ask.cdp.WS(target["webSocketDebuggerUrl"])
     try:
         page = ask.look_page(ws)
@@ -316,7 +287,6 @@ def shown(value):
 
 
 def worker(identity):
-    """Supervisor survives the caller's shell; never retries a child."""
     directory = invocation_path(identity)
     with open(directory / "invocation.json", encoding="utf-8") as handle:
         record = json.load(handle)
@@ -342,7 +312,6 @@ def worker(identity):
 
 
 def launch(argv, reply=False):
-    """Snapshot a private prompt file before returning its durable invocation ref."""
     timeout = ask.DEFAULT_TIMEOUT
     if "--timeout" in argv:
         at = argv.index("--timeout")
@@ -355,7 +324,6 @@ def launch(argv, reply=False):
     directory = invocation_path(identity)
     directory.mkdir(mode=0o700, parents=True)
     with ask.SendClock(min(timeout, 300), started).bounded():
-        # Parse only supported mutation flags. The existing CLI owns sending.
         options, positionals = [], []
         source = None
         takes_value = {"--effort", "--wait", "--max-instances", "--meta", "--prompt-file",
@@ -400,8 +368,6 @@ def launch(argv, reply=False):
         if refusal:
             shutil.rmtree(directory)
             raise ValueError(f"{refusal}, and nothing was sent")
-        # Each file under its own name, in a directory of its own, so the
-        # background send reads what was there when this was called.
         for number, path in enumerate(files):
             copy = directory / "files" / str(number) / os.path.basename(os.path.abspath(path))
             copy.parent.mkdir(mode=0o700, parents=True)
@@ -456,17 +422,13 @@ def main(argv):
         with ask.SendClock(60).bounded():
             print("\n".join(look(argv[1])))
         return 0
-    # Plain read and render-check open the conversation in the visible viewer;
-    # read --all does not.
     if command in ("signin", "render-check") or "--show" in argv \
             or command == "read" and "--all" not in argv:
         print("ERROR: this action belongs to the direct owner CLI, so " + format_outcome(2, reason="owner_only"),
               file=sys.stderr)
         return 2
     if command == "repair":
-        # Explicit read-only repair surface; never sends or bypasses managed isolation.
         repair = argv[1:]
-        # ask.py keeps the last --port, so exactly one keeps the check below binding.
         if not repair or repair[0] not in ("status", "windows") or repair.count("--port") != 1:
             raise ValueError("repair supports status/windows --port MANAGED [--window ID]")
         port = int(repair[repair.index("--port") + 1])
@@ -491,7 +453,6 @@ def main(argv):
         raise ValueError("unsupported agent command")
     rc = None
     try:
-        # Covers claim, file I/O and output too, not just fetch's polling loop.
         with ask.SendClock(300).bounded():
             sys.argv = [str(HERE / "ask.py"), *argv]
             rc = ask.run()
@@ -501,8 +462,6 @@ def main(argv):
         outcome = getattr(ask.main, "outcome", {})
         if outcome.get("phase") != "fetch":
             raise
-        # Preserve rate-limit evidence even when the foreground OS timer
-        # interrupts the reader or its cleanup instead of the polling loop.
         rc = ask.fetch_timeout_code()
         print(f"ERROR: {ask.EXIT_MEANING[rc]}, so " + format_outcome(rc, **ask.outcome_context(rc)),
               file=sys.stderr)

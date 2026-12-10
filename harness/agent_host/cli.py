@@ -1,44 +1,36 @@
-"""`supervisor.py agent ...`: the command that starts an agent through the host, sends it input, shows its
-events and closes it (docs/specs/agent-host.md item 10).
-
-Every subcommand is a request to the running `serve` over `control.sock`, because only `serve` writes a host's
-FIFO. The command imports no vendor SDK.
-"""
 from __future__ import annotations
 
 import json
 from pathlib import Path
 import time
 
-# A start waits for the host and the vendor's answer to its first request.
 TIMEOUT = 120
 
 
 def add_parser(commands):
-    agent = commands.add_parser('agent', help='start an agent through a host, send it input, show its events, close it')
+    agent = commands.add_parser('agent')
     sub = agent.add_subparsers(dest='agent_op', required=True)
     start = sub.add_parser('start')
-    start.add_argument('--vendor', help='needed without --harness-role; a workflow role runs on the one models.toml names')
+    start.add_argument('--vendor')
     start.add_argument('--cwd', type=Path, default=Path.cwd())
     start.add_argument('--role', choices=('owner', 'worker'), default='worker')
     start.add_argument('--model')
     start.add_argument('--effort')
     start.add_argument('--permission-mode', default='default')
     start.add_argument('--prompt')
-    # A role of the harness's, started as its start in herdr starts it (docs/specs/leave-herdr.md items 4 and 9).
     start.add_argument('--harness-role', choices=('main', 'investigate', 'writer', 'reviewer'))
-    start.add_argument('--repository', type=Path, help='the repository of the role; the one --cwd is in by default')
-    start.add_argument('--investigation', help='the investigate agent\'s investigation')
-    start.add_argument('--lane', help='the writer\'s or reviewer\'s lane')
+    start.add_argument('--repository', type=Path)
+    start.add_argument('--investigation')
+    start.add_argument('--lane')
     start.add_argument('--round', type=int)
     send = sub.add_parser('send')
     send.add_argument('id')
     send.add_argument('text')
-    send.add_argument('--steer', action='store_true', help='steer the turn that runs instead of starting one')
-    send.add_argument('--composed', action='store_true', help='the text was composed by a program, not typed by the owner')
+    send.add_argument('--steer', action='store_true')
+    send.add_argument('--composed', action='store_true')
     events = sub.add_parser('events')
     events.add_argument('id')
-    events.add_argument('--after', type=int, default=-1, help='only events after this offset of the record')
+    events.add_argument('--after', type=int, default=-1)
     events.add_argument('--follow', action='store_true')
     answer = sub.add_parser('answer')
     answer.add_argument('id')
@@ -47,10 +39,10 @@ def add_parser(commands):
     allowed.add_argument('--allow', action='store_true')
     allowed.add_argument('--deny', action='store_true')
     answer.add_argument('--message')
-    operation = sub.add_parser('op', help='any operation the agent\'s adapter declares')
+    operation = sub.add_parser('op')
     operation.add_argument('id')
     operation.add_argument('name')
-    operation.add_argument('--arguments', default='{}', help='a JSON object')
+    operation.add_argument('--arguments', default='{}')
     for name in ('interrupt', 'close', 'cancel-reset'):
         sub.add_parser(name).add_argument('id')
     sub.add_parser('list')
@@ -111,7 +103,6 @@ def run(args, directory, rpc):
 
 
 def _number(text):
-    """A Codex request id is a number and a Claude Code one a string; the record says which."""
     try:
         return int(text)
     except ValueError:

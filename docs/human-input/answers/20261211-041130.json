@@ -1,0 +1,5 @@
+{
+  "input": "2a44524e5f2209cbb402",
+  "answer": "The command that removes .git was declined: the owner's rule forbids rm -rf .git*, even in a scratch copy. Do not remove .git. Copy the tree to a new empty directory without it instead (for example: rsync -a --exclude .git --exclude .agent-harness.json base/ base2/), then git init there, or compare with diff -r and no git at all. Then go on with your review and send your report.",
+  "closed_at": "2026-12-11T04:11:30.338181+09:00"
+}

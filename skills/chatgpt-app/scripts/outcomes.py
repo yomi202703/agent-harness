@@ -1,6 +1,4 @@
-"""Executable outcome definitions shared by the CLI, launcher and client."""
 
-# Numeric meanings and recovery instructions have one owner here.
 OUTCOMES = {
     0: ("completed", ""),
     1: ("application or local proof could not be read", "report the diagnostic to the owner"),
@@ -51,7 +49,6 @@ def format_outcome(code, *, phase=None, click="no", issued_id=None,
                    saved_composer_path=None,
                    retry_after=None,
                    **_):
-    """One actionable recovery line, based on proof and actual issuance state."""
     action = OUTCOMES.get(code, OUTCOMES[1])[1]
     if code == 9:
         action = OUTCOMES[9][1]

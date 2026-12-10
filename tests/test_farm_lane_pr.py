@@ -1,11 +1,3 @@
-"""The farm's lane PR on Bitbucket: which PRs count as open, and what Left out says.
-
-Ground: failures f-ah-20261116-161404 and f-ah-20261116-164812
-(`Bitbucket.open_prs` returned merged PRs as open, so open_pr.py updated a
-merged PR and row_material declined merged ones), and f-ah-20261116-192444
-(a lane PR's Left out said no finding was left while the round's open items
-held two minor outside-check findings).
-"""
 import importlib.util
 import sys
 from pathlib import Path

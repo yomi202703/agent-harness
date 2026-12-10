@@ -1,44 +1,4 @@
 #!/usr/bin/env python3
-"""Create a new tab and start one agent in it; record both in the run ledger.
-
-Always `tab create --no-focus`, never a split of an existing pane: a split
-shares a tab with its parent and `tab close` would take the parent down. The
-tab id is written to the ledger before `agent start` runs, so a start that
-times out still leaves a tab cleanup.py can close.
-
-A run spawned into a farm lane (`--worktree`, or a `--cwd` inside one)
-records the lane on its entry, and scratch.py removes its scratch when the
-lane closes.
-
-`--origin RUNTIME:SESSION` names the entry's origin, for a run started on behalf
-of a session other than the caller (`investigate.py spin-off`).
-
-`--write` makes the worker a writer: it runs in a worktree of its own
-(`_worktree.py`), passed in with `--worktree` (a farm lane, which this script
-never cuts), or cut here from HEAD on a `deleg/*` branch. The worktree
-outlives the tab; cleanup.py never removes it, worktrees.py does. Without
-`--write` the worker is a reader in `--cwd`, and the tree's status is recorded
-so cleanup.py can tell whether it wrote.
-
-A kind whose CLI takes a first prompt on its command line (claude, codex) is
-not started here: the entry is left `spawn_state: deferred` with its argv, and
-the first deliver.py launches it with one line naming the brief file as the
-last argument, so no prompt is typed into the agent (see `_start.py`).
-`--start-now` keeps the immediate start for those kinds.
-
-`--report` overrides a fresh per-attempt report path allocated beside the ledger.
-Report/status channels cannot overlap another live entry or an existing report.
-The client, server and socket pin is checked before any tab or writer worktree.
-A Claude or Codex worker is started on the provider, model and effort of its
-role's choice (docs/specs/model-choice.md): `--kind`, `--model` and `--effort`
-are required and passed to the provider by name, after the Supervisor's list
-shows the provider offers them; no worker starts on a CLI default. Codex is not
-updated here: the Supervisor updates the providers hourly. `--profile
-investigate` starts the investigate agent, which keeps every tool, in place of
-a lane worker. Other kinds take explicit argv after --.
-For separate sign-ins pass --env KEY=VALUE (for example CLAUDE_CONFIG_DIR);
-credentials and HERDR_* keys are refused. Sign in before dispatch.
-"""
 from __future__ import annotations
 
 import hashlib
@@ -52,16 +12,16 @@ import time
 import uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import _common as C  # noqa: E402
-import _run_state as R  # noqa: E402
-import _worker_failure as F  # noqa: E402
-import _worktree as W  # noqa: E402
-import _start as S  # noqa: E402
-import flags  # noqa: E402
-import providers  # noqa: E402
+import _common as C
+import _run_state as R
+import _worker_failure as F
+import _worktree as W
+import _start as S
+import flags
+import providers
 import _reports as P
-import scratch  # noqa: E402
-import pin_check  # noqa: E402
+import scratch
+import pin_check
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from harness.supervisor.supervisor import row_origin, rpc
@@ -75,7 +35,6 @@ TAB_TIMEOUT_S = 30
 ENV_TIMEOUT_S = 30
 PROCESS_INFO_TIMEOUT_S = 10
 AGENT_ARGV0 = providers.agent_names()
-# Refusals that leave nothing behind are usage errors, like bad_name.
 WRITER_USAGE_CODES = {"not_git", "bad_worktree"}
 
 
@@ -117,15 +76,12 @@ def export_environment(pane_id, environment):
     if not environment:
         return
     marker = "HERDR_ENV_READY_" + uuid.uuid4().hex
-    # Values never enter diagnostics, even when herdr echoes the input command.
-    # Octal encoding also keeps PTY control characters out of the shell input.
     commands = []
     for key, value in environment.items():
         encoded = "".join(f"\\0{byte:03o}" for byte in value.encode("utf-8"))
         expression = f"$(printf '%b_' {shlex.quote(encoded)})"
         commands.extend([f"export {key}={expression}", f'export {key}="${{{key}%_}}"'])
         commands.append(f'[ "${{{key}}}_" = "{expression}" ]')
-    # The contiguous marker does not occur in the echoed command itself.
     commands.append(f"printf '\\n%s%s\\n' {shlex.quote(marker[:16])} {shlex.quote(marker[16:])}")
     try:
         call = C.run_herdr(["pane", "run", pane_id, " && ".join(commands)], TAB_TIMEOUT_S)
@@ -205,7 +161,6 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
     label = args.label or args.name
     if agent_args is not None and (args.model or args.effort):
         C.emit_error(VERB, "model_and_argv", "pass --model/--effort or agent argv after --, not both", exit_code=2)
-    # Refuse a conflicting run before client updates or worker creation.
     with R.lock(R.run_dir(args.created_file) / "ledger.lock"):
         R.admit_ledger(args.created_file, load_admission_ledger(args.created_file))
     with C.stage("pin_check"):
@@ -226,33 +181,25 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
         role = "investigate" if args.profile == "investigate" else args.role or "worker"
         choice = {"provider": args.kind, "model": args.model, "effort": args.effort}
         try:
-            # Nothing is created before the provider is known to offer the choice.
             providers.require_offered(role, choice)
-            # The investigate agent's name is its investigation's, and its
-            # working directory the main checkout it is started in.
             own = ({"investigation": args.name, "checkout": os.path.realpath(cwd)}
                    if args.profile == "investigate" else {})
             agent_args = provider.worker_args(args.model, args.effort, profile=args.profile, **own)
         except providers.ChoiceRefused as exc:
             C.emit_error(VERB, exc.code, str(exc), exit_code=2)
         except flags.CodexOpsError as exc:
-            # the Codex client refused the dispatch (an untested binary or no binary).
-            # A refusal, not a crash: nothing is created yet.
             C.emit_error(VERB, "codex_refused", str(exc), exit_code=2)
     elif args.kind in providers.PROVIDERS:
         C.emit_error(VERB, "choice_missing",
                      f"a {args.kind} worker takes --model and --effort of its role's choice, not agent argv",
                      exit_code=2)
 
-    # Serialize allocation through tab/start publication: concurrent spawns cannot
-    # overwrite the ledger or allocate each other's report/status channels.
     with R.lock(R.run_dir(args.created_file) / "ledger.lock"), spawn_lifecycle(lifecycle):
         existing_ledger = load_admission_ledger(args.created_file)
         ledger = existing_ledger or C.new_ledger(workspace)
         R.admit_ledger(args.created_file, ledger)
         dispatch_key = [ledger["run_id"], args.task_id or args.name, args.name, args.attempt_number]
         dispatch_id = hashlib.sha256(json.dumps(dispatch_key).encode()).hexdigest()
-        # Hash the requested configuration: values never enter a diagnostic or ledger.
         configuration = hashlib.sha256(json.dumps([cwd, args.kind, agent_args, args.write,
             args.worktree, args.report, environment], sort_keys=True).encode()).hexdigest()
         if ledger.get("cleaned_at"):
@@ -294,19 +241,14 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
             cwd = writer["worktree"]
         elif W.repo_root(cwd) is not None:
             status_before = W.porcelain(cwd)
-        # A run in a farm lane keeps its scratch until the lane closes; listed
-        # before any tab exists, so close_lane.py finds every tab it created.
         lane = W.farm_lane(cwd) if args.write or args.cwd else None
         if lane is not None:
             scratch.record_lane_run(lane, args.created_file)
 
-        # Persist the identity before reserving ownership so failed allocation
-        # can retry with this same ledger rather than an orphan reservation.
         if existing_ledger is None:
             R.atomic_json(args.created_file, ledger)
         R.admit_ledger(args.created_file, ledger, claim=True)
 
-        # G2: an uncertain allocation is never silently issued again.
         ledger["dispatches"][dispatch_id] = {"identity": dispatch_key, "configuration": configuration}
         C.write_ledger(args.created_file, ledger)
         attempts = 0
@@ -317,15 +259,11 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
                     TAB_TIMEOUT_S,
                 )
             except C.HerdrCallError:
-                # The herdr process never started, so it made no tab: withdraw
-                # the intent as for a definite refusal.
                 del ledger["dispatches"][dispatch_id]
                 C.write_ledger(args.created_file, ledger)
                 raise
         if F.observation(tab) is not None:
             if definite_refusal(tab):
-                # herdr answered and created no tab: withdraw the intent so the
-                # same dispatch can be issued again cleanly.
                 del ledger["dispatches"][dispatch_id]
                 C.write_ledger(args.created_file, ledger)
             kept = f"; worktree {writer['worktree']} on {writer['branch']} is kept (worktrees.py)" if writer else ""
@@ -345,16 +283,12 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
             started_by = None
         row = None
         try:
-            # Each row as its latest state record holds it (local-main-pr-only item 2).
             sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'scripts'))
             import records
             rows = records.current_rows(Path(cwd))
             row = next((row for row in rows if row.get('id') == args.task_id), None)
         except (OSError, ValueError):
             pass
-        # Work outside a row has the session that started the run as origin; a
-        # row's origin is the row's own, and a legacy row without one has none
-        # (an unknown origin is never guessed, item 12).
         origin = row_origin(row) if row is not None else started_by
         if args.origin is not None:
             origin = args.origin
@@ -412,8 +346,6 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
                          extra={"env_keys": list(environment), **F.fields(F.TRANSIENT_FAILURE)})
 
         if args.kind in S.ARGV_PROMPT_KINDS and not args.start_now:
-            # The first deliver.py starts it with a line naming the brief on its command line
-            # (d-ah-20261009-120938); nothing is typed into the pane.
             entry.update(spawn_state="deferred", agent_argv=list(agent_args or []),
                          start_timeout_ms=args.timeout_ms)
             C.write_ledger(args.created_file, ledger)
@@ -503,8 +435,6 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
 
 
 def definite_refusal(call):
-    """A tab create that certainly made no tab: herdr never ran, or answered with
-    a named error. A timeout or an unparseable answer leaves the tab unknown."""
     code = C.error_code(call)
     if code == "herdr_missing":
         return True

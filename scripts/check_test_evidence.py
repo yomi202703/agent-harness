@@ -1,13 +1,4 @@
 #!/usr/bin/env python3
-"""Validate the guard evidence ledgers. Tests run in the suites themselves.
-
-EVIDENCE.jsonl has a {"base": "<revision>"} header and a record per guard:
-node id, contract or accepted finding, RED rev/assertion, GREEN rev and
-VERIFIED status. External repositories keep the original static check and
-base grandfathering. This repository's adopted reset uses Git's empty tree
-as the base, so legacy tests cannot bypass evidence.
-
-"""
 from __future__ import annotations
 
 import ast
@@ -18,7 +9,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parent))
-from one_line_parser import OneLineParser  # noqa: E402
+from one_line_parser import OneLineParser
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -28,7 +19,6 @@ TEST_DIRECTORIES = ("tests", "skills/*/scripts/tests", "skills/*/tests", "harnes
 TEST_FILE_PATTERNS = ("test_*.py", "*_test.py")
 GROUNDS = ("finding", "contract")
 STATUSES = ("VERIFIED", "UNVERIFIED")
-# Its presence marks this repository's adopted reset; elsewhere the original check holds.
 RESET_SPEC = "_dev/archive/plan/evidence-driven-review-spec.md"
 
 
@@ -58,7 +48,6 @@ def is_test_file(name: str) -> bool:
 
 
 def node_ids(source: str, relative: str) -> set[str]:
-    """Test node ids a file defines, by its syntax tree alone."""
     tree = ast.parse(source, filename=relative)
     found: set[str] = set()
 
@@ -106,7 +95,6 @@ def base_tests(root: Path, base: str, directory: str) -> set[str]:
         try:
             found |= node_ids(shown.stdout, relative)
         except SyntaxError:
-            # A file that did not parse at the base grandfathers nothing.
             continue
     return found
 
@@ -118,11 +106,6 @@ def resolves(root: Path, revision: str) -> bool:
 
 
 def empty_tree(root: Path) -> str:
-    """Git's built-in empty tree, in this repository's object format.
-
-    No -w: setup leaves the branch, index and object store alone. Git can
-    ls-tree this value even when the object store has never held it.
-    """
     return subprocess.run(
         ("git", "-C", str(root), "hash-object", "-t", "tree", "--stdin"),
         input="", capture_output=True, text=True, check=True).stdout.strip()
@@ -133,7 +116,6 @@ def nonempty(value: object) -> bool:
 
 
 def line_problem(record: object, directory: str) -> str | None:
-    """Why a guard line is malformed, or None when it is well formed."""
     if not isinstance(record, dict):
         return "not a JSON object"
     guard = record.get("guard")
@@ -218,11 +200,6 @@ def check_directory(root: Path, directory: str, reset: bool = False) -> list[str
 
 
 def test_directories(root: Path) -> list[str]:
-    """Matched directories holding a file Git does not ignore.
-
-    A suite deleted by a merge leaves its directory behind when ignored
-    files such as __pycache__ remain; that leftover holds no tests.
-    """
     found: list[str] = []
     for pattern in TEST_DIRECTORIES:
         for path in sorted(root.glob(pattern)):
@@ -264,8 +241,8 @@ def check_root(root: Path) -> Result:
 
 def main(argv: list[str] | None = None) -> int:
     started = time.time()
-    parser = OneLineParser(description="Validate guard evidence ledgers.")
-    parser.add_argument("--root", default=None, help=f"the tree to check (default: {ROOT})")
+    parser = OneLineParser()
+    parser.add_argument("--root", default=None)
     args = parser.parse_args(argv)
     root = (Path(args.root).expanduser() if args.root else ROOT).resolve()
     result = check_root(root)

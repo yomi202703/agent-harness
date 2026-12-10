@@ -1,29 +1,3 @@
-"""The owner's tools for an investigate agent (docs/specs/inv-toolkit.md,
-docs/specs/review-rethink.md item 3, docs/specs/bare-discussed.md).
-
-The owner types `/inv TOOL` (`$inv TOOL` in Codex) in the agent's tab; the
-skill `inv` has the agent run `scripts/inv NAME tool WORDS`, which asks the
-Supervisor on its socket. The Supervisor tells the asking session by its
-ancestry, answers only the agent's session (`answer`), records under the
-investigation's lock what the tool allows, and prints the tool's text. That
-WORDS are what the owner typed is stated by the skill and the role, and not
-checked: nothing here reads a conversation record or a prompt's text.
-
-`/inv discussed` has the Supervisor start a bare check of the Spec, a fresh
-agent that has not seen the discussion (scripts/investigation_bare.py), and
-tells the agent that it has started, without waiting for it; its findings come
-back as a `[review] ` message. It is refused while one runs. `/inv adopt` keeps
-nothing: once the Supervisor has answered it, `investigate.py tool` starts the
-adoption or tells why it is held back.
-
-`status.json` records, under RECORD, the allowances not yet used (`split` with
-its NEW; `merge` with its OTHER; `send` with its TARGET) and whether `narrow`
-was typed. What an investigation started before docs/specs/review-rethink.md
-recorded of `auto` and of `discussed` allowances holds nothing back and starts
-nothing (its item 8). An investigation started before docs/specs/inv-toolkit.md
-records nothing of it; no gate applies to it, the tool records nothing in it,
-and only `discussed` and `adopt` are taken for it (item 4).
-"""
 from __future__ import annotations
 
 import json
@@ -33,9 +7,7 @@ import investigate as I
 
 RECORD = "inv"
 TOOLS = ("discussed", "adopt", "split", "merge", "send", "narrow")
-# Taken until the investigation ends; the others only in discussing.
 UNTIL_ENDED = ("send", "split")
-# Taken for an investigation started before docs/specs/inv-toolkit.md too.
 UNRECORDED = ("discussed", "adopt")
 WHAT = {
     "discussed": "a bare check of the Spec starts, by an agent that has not seen the discussion; its findings "
@@ -55,13 +27,10 @@ class Refused(I.Refused):
 
 
 def fresh() -> dict:
-    """The record of an investigation started under this work: no allowance,
-    `narrow` not typed."""
     return {"allowances": [], "narrow": False}
 
 
 def under(status: dict) -> bool:
-    """Whether the investigation was started under this work."""
     return isinstance(status.get(RECORD), dict)
 
 
@@ -78,7 +47,6 @@ def holds(status: dict, kind: str, value: str | None = None) -> bool:
 
 
 def add(status: dict, kind: str, value: str | None = None) -> None:
-    """Add the allowance unless one of that kind and target is there."""
     wanted = allowance(kind, value)
     held = status[RECORD].setdefault("allowances", [])
     if wanted not in held:
@@ -86,7 +54,6 @@ def add(status: dict, kind: str, value: str | None = None) -> None:
 
 
 def take(status: dict, kind: str, value: str | None = None) -> bool:
-    """Use the allowance up; False when it is not there."""
     if not holds(status, kind, value):
         return False
     status[RECORD]["allowances"].remove(allowance(kind, value))
@@ -94,7 +61,6 @@ def take(status: dict, kind: str, value: str | None = None) -> bool:
 
 
 def target_of(words) -> str:
-    """TARGET as one string: `main`, `lane LANE` or an investigation's name."""
     words = words.split() if isinstance(words, str) else list(words)
     if words[:1] == ["lane"] and len(words) == 2:
         return f"lane {words[1]}"
@@ -103,7 +69,6 @@ def target_of(words) -> str:
     raise Refused("TARGET is `main`, `lane LANE` or the name of another investigation")
 
 
-# ---------------------------------------------------------------- the texts
 
 
 def do(name: str) -> str:
@@ -128,7 +93,6 @@ def narrow_text(name: str) -> str:
             f"directory, _dev/explore/{name}/, and its path is given relative to the top of the main checkout.")
 
 
-# What the owner's `/inv discussed` prints to the agent once the check has started.
 CHECK_STARTED = ("The owner's `/inv discussed` started a bare check of the Spec as it stands, by a fresh agent that has "
                  "not seen your discussion. What it finds comes to you as a message that begins with `[review] `: show "
                  "it to the owner, and change the Spec only on the owner's word. Do not wait for it. A change to the "
@@ -167,13 +131,9 @@ def answered(text: str, refused: bool = False, **fields) -> dict:
     return {"text": text, "refused": refused, **fields}
 
 
-# ---------------------------------------------------------------- the Supervisor's answer
 
 
 def agent_session(status: dict) -> str | None:
-    """`runtime:session` of the investigation's agent, from its ledger entry;
-    for an agent the host runs, from its `start.json` (docs/specs/leave-herdr.md
-    item 8)."""
     herdr = status.get("herdr") or {}
     if herdr.get("host_agent"):
         try:
@@ -216,13 +176,6 @@ def valid_target(root: Path, name: str, target: str) -> None:
 
 def answer(root: Path, name: str, words: list[str], caller: str | None, accepts,
            unidentified: str | None, in_background) -> dict:
-    """The Supervisor's answer to `inv NAME tool WORDS`: {text, refused}, and
-    `adopt` for the owner's `/inv adopt`, which `investigate.py tool` then
-    carries out. `caller` is the asking session's key, None with `unidentified`
-    when it could not be told; `accepts(agent, caller)` says whether CALLER is
-    the agent's session AGENT, in whatever process holds it or one its
-    conversation went on in; `in_background(caller)` whether Claude Code runs
-    CALLER in the background."""
     import investigation_states as states
     name = I.component(name)
     directory = I.run_path(root, name)
@@ -278,7 +231,6 @@ def answer(root: Path, name: str, words: list[str], caller: str | None, accepts,
                 return answered(f"Refused: {error}.", True)
             return answered(tool_text(name, tool, value))
         if tool == "adopt":
-            # Nothing is changed here (docs/specs/review-rethink.md item 3).
             return answered(tool_text(name, tool, value), adopt=True)
         if tool == "narrow":
             status[RECORD]["narrow"] = True
@@ -288,7 +240,6 @@ def answer(root: Path, name: str, words: list[str], caller: str | None, accepts,
         return answered(tool_text(name, tool, value))
 
 
-# ---------------------------------------------------------------- the gates
 
 
 def owner_line(tool: str, value: str | None = None) -> str:
@@ -296,7 +247,6 @@ def owner_line(tool: str, value: str | None = None) -> str:
 
 
 def gate(name: str, status: dict, kind: str, value: str) -> None:
-    """`spin-off`, `merge` and `send` (item 5); the caller uses the allowance up."""
     if under(status) and not holds(status, kind, value):
         tool = "split" if kind == "split" else kind
         raise Refused(f"`{kind}` of {value} is refused, as the owner has not typed {owner_line(tool, value)} in the "

@@ -1,23 +1,4 @@
 #!/bin/bash
-# Build the converter that xlsx_artifact.sh runs, outside the skill.
-#
-# Copies skills/xlsx-router/converter/ to a temporary directory and, there, runs
-# npm ci, npm run build and npm prune --omit=dev. Only when all three succeed are
-# the skill's converter/dist/ and converter/node_modules/ replaced with the
-# temporary directory's, so the skill ends up holding, untracked, only the bundle
-# and the runtime packages: the build tools never enter it, and one of them
-# carries a SKILL.md that skillctl.py validate refuses inside a skill
-# (docs/specs/fold-repos.md). On a failure the skill's dist/ and node_modules/
-# are left as they were. The temporary directory is removed either way.
-#
-# Run it on a fresh machine and again after the converter's source changes.
-#
-# Usage: setup_converter.sh [--test]
-#   --test  also runs the converter's own npm test after the build; a failing
-#           test is a failure like the other three steps.
-# stdout: nothing; npm's output and progress go to stderr.
-# Exit 0 when the converter is built into the skill, 1 when an npm step failed
-# (ERROR and NEXT lines on stderr), 2 on refusal.
 set -eu
 case "$0" in */*) HERE=$(cd "${0%/*}" && pwd) ;; *) HERE=$(pwd) ;; esac
 CONVERTER=$(cd "$HERE/../converter" && pwd)

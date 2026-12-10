@@ -1,33 +1,6 @@
 #!/usr/bin/env python3
-"""The provider table, and the provider, model and effort each workflow role runs.
-
-docs/specs/model-choice.md. Each of the four roles (`investigate`, `bare`,
-`writer`, `reviewer`) is started on the provider, model and effort
-`harness/config/models.toml` names, passed to the provider by name. This
-module:
-
-* reads that file as committed on the local `main` of the harness checkout
-  whose scripts start the role (`committed_choice`), never a branch's,
-  working tree's or another copy;
-* holds the provider table (`PROVIDERS`), the one place that knows how each
-  provider is started, prompted, read, updated and tried;
-* asks the resident Supervisor, through its socket, for the models and efforts
-  each provider offers, which it reads hourly (`supervisor_lists`), and
-  refuses a start whose choice the provider does not offer
-  (`require_offered`);
-* reads and tries what a provider offers, as child processes the Supervisor
-  runs (`read-list`, `update-codex` and `try`, below).
-
-    providers.py                     print what each provider offers, as the Supervisor holds it
-    providers.py --check FILE        check a models.toml before it lands
-    providers.py read-list|try|update-codex ...   the Supervisor's hourly job; prints one JSON object
-
-Nobody who runs a start chooses a model: there is no flag, setting or
-environment variable that moves a role (owner, 2026-11-29: 「上書きをなくす」).
-"""
 from __future__ import annotations
 
-import argparse
 import json
 import os
 from pathlib import Path
@@ -45,23 +18,20 @@ from typing import Callable
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(HERE))
-import flags  # noqa: E402
-import codex_client as cx  # noqa: E402
+import flags
+import codex_client as cx
 sys.path.append(str(Path(__file__).resolve().parents[3] / "scripts"))
-from one_line_parser import OneLineParser  # noqa: E402
+from one_line_parser import OneLineParser
 
 ROLES = ("investigate", "bare", "writer", "reviewer")
 KEYS = ("provider", "model", "effort")
 MODELS_PATH = "harness/config/models.toml"
 
 TRY_PROMPT = "Answer with one word: ok."
-# The Claude flags that keep the owner's settings and extensions out of a list
-# read, a try and a bare check (scripts/investigation_bare.py).
 CLAUDE_ISOLATING = ("--safe-mode", "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands")
 
 
 class ChoiceRefused(Exception):
-    """A start refused before anything started; the message names the reason."""
 
     def __init__(self, message: str, code: str = "choice_refused"):
         super().__init__(message)
@@ -69,18 +39,15 @@ class ChoiceRefused(Exception):
 
 
 class ListUnreadable(Exception):
-    """A provider's list could not be read, or is not the form this module reads."""
+    pass
 
 
-# ---- the choice -------------------------------------------------------------
 
 def committed_argv(root: Path) -> list:
-    """The command that prints models.toml as committed on the local `main` of the checkout `root`."""
     return ["git", "-C", str(root), "show", f"main:{MODELS_PATH}"]
 
 
 def committed_text(root: Path) -> str:
-    """What `committed_argv` prints. The Supervisor's job runs that command itself, without blocking."""
     try:
         proc = subprocess.run(committed_argv(root), capture_output=True, text=True, check=False, timeout=30)
     except (OSError, subprocess.TimeoutExpired) as exc:
@@ -92,9 +59,6 @@ def committed_text(root: Path) -> str:
 
 
 def parse_models(text: str) -> dict:
-    """The file's tables by role. A table other than the roles, or a key
-    other than provider, model and effort in a role's table, makes the whole
-    file unreadable: every role is refused, naming it."""
     try:
         data = tomllib.loads(text)
     except tomllib.TOMLDecodeError as exc:
@@ -121,7 +85,6 @@ def provider_entry(role: str, name: object) -> "Provider":
 
 
 def role_choice(role: str, data: dict) -> dict:
-    """{"provider", "model", "effort"} of `role` in parsed models.toml `data`."""
     if role not in ROLES:
         raise ChoiceRefused(f"{role!r} is not one of the roles ({', '.join(ROLES)})", "role_unknown")
     table = data.get(role)
@@ -135,13 +98,10 @@ def role_choice(role: str, data: dict) -> dict:
 
 
 def committed_choice(role: str, root: Path | None = None) -> dict:
-    """The role's choice from main of the harness checkout `root` (default: the
-    checkout this module is in)."""
     return role_choice(role, parse_models(committed_text(Path(root) if root else ROOT)))
 
 
 def committed_choices(roles, root: Path | None = None) -> dict:
-    """{role: choice} for `roles`, from one read of main of the checkout `root`."""
     data = parse_models(committed_text(Path(root) if root else ROOT))
     return {role: role_choice(role, data) for role in roles}
 
@@ -150,11 +110,8 @@ def choice_text(choice: dict) -> str:
     return f"{choice['provider']} {choice['model']} at {choice['effort']}"
 
 
-# ---- what a provider offers --------------------------------------------------
 
 def supervisor_lists() -> dict:
-    """The Supervisor's held lists, `{provider: {"ok", ...}}`. A Supervisor that
-    does not answer, or refuses, refuses the start with the reason named."""
     sys.path.insert(0, str(ROOT))
     try:
         from harness.supervisor.supervisor import Refused, rpc
@@ -175,7 +132,6 @@ def supervisor_lists() -> dict:
 
 
 def offered_efforts(models: list, model: str) -> tuple[list | None, dict | None]:
-    """(efforts, upgrade) of `model` in a list's entries; efforts None when absent."""
     for entry in models:
         if entry.get("model") == model:
             return list(entry.get("efforts") or []), entry.get("upgrade")
@@ -183,11 +139,6 @@ def offered_efforts(models: list, model: str) -> tuple[list | None, dict | None]
 
 
 def check_offered(role: str, choice: dict, lists: dict) -> None:
-    """Raise ChoiceRefused unless the provider offers the choice's model at its effort.
-
-    The refusal names the role, its choice and what the provider offers for
-    that model, or that the model is not offered. A list that could not be read
-    refuses with its reason."""
     entry = provider_entry(role, choice.get("provider"))
     held = lists.get(entry.name)
     head = f"role {role} ({choice_text(choice)}) is refused"
@@ -215,22 +166,18 @@ def check_offered(role: str, choice: dict, lists: dict) -> None:
 
 
 def require_offered(role: str, choice: dict) -> None:
-    """Ask the Supervisor and refuse a choice its provider does not offer."""
     check_offered(role, choice, supervisor_lists())
 
 
 def require_choice(role: str, choice: object) -> dict:
-    """A role's recorded choice, or a refusal: a record stored before this work holds none."""
     if (not isinstance(choice, dict) or not all(isinstance(choice.get(k), str) and choice[k] for k in KEYS)):
         raise ChoiceRefused(f"role {role} holds no recorded provider, model and effort", "choice_missing")
     provider_entry(role, choice["provider"])
     return {key: choice[key] for key in KEYS}
 
 
-# ---- reading a provider's list (the Supervisor's hourly job) -----------------
 
 def claude_models(response: dict) -> dict:
-    """The offered models of an `initialize` response's `response` object."""
     models = response.get("models") if isinstance(response, dict) else None
     version = response.get("claude_code_version") if isinstance(response, dict) else None
     if not isinstance(models, list) or not all(isinstance(m, dict) for m in models):
@@ -241,7 +188,6 @@ def claude_models(response: dict) -> dict:
     for entry in models:
         model = entry.get("resolvedModel")
         if not isinstance(model, str) or not model:
-            # The SDK documents `resolvedModel` as optional: no model, none offered.
             continue
         levels = entry.get("supportedEffortLevels")
         if levels is not None and not (isinstance(levels, list) and all(isinstance(x, str) for x in levels)):
@@ -255,9 +201,6 @@ def claude_models(response: dict) -> dict:
 
 
 def read_claude_list() -> dict:
-    """An `initialize` control request to `claude -p` in a new empty directory,
-    with the Claude roles' `--settings` and the flags that keep the owner's
-    settings and extensions out, so no hook of the owner's runs."""
     argv = ["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
             *CLAUDE_ISOLATING, "--settings", json.dumps(flags.claude_role_settings())]
     request = json.dumps({"type": "control_request", "request_id": "req_" + uuid.uuid4().hex[:8],
@@ -285,9 +228,6 @@ def read_claude_list() -> dict:
 
 
 def codex_models(catalog: dict, cache: dict, version: str) -> dict:
-    """The offered models of `codex debug models`' catalog, taken only when it
-    is the service's: its entries, less `base_instructions`, equal the cache's
-    `models`, and the cache's `client_version` is the running codex's."""
     entries = catalog.get("models") if isinstance(catalog, dict) else None
     cached = cache.get("models") if isinstance(cache, dict) else None
     if not isinstance(entries, list) or not isinstance(cached, list):
@@ -322,8 +262,6 @@ def codex_models(catalog: dict, cache: dict, version: str) -> dict:
 
 
 def read_codex_list(version: str) -> dict:
-    """`codex debug models` under a new CODEX_HOME of its own that holds only a
-    link to the owner's auth.json, removed afterwards."""
     owner_auth = cx.codex_home() / "auth.json"
     root = Path(tempfile.mkdtemp(prefix="codex-list-"))
     try:
@@ -350,7 +288,6 @@ def read_codex_list(version: str) -> dict:
         shutil.rmtree(root, ignore_errors=True)
 
 
-# ---- trying a choice (the Supervisor's hourly job) ----------------------------
 
 def claude_transcript_lines(session: str) -> list:
     projects = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
@@ -367,7 +304,6 @@ def claude_transcript_lines(session: str) -> list:
 
 
 def forget_claude_session(session: str) -> None:
-    """Remove the transcript the session left under ~/.claude/projects."""
     projects = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
     for path in projects.glob(f"*/{session}.jsonl"):
         path.unlink(missing_ok=True)
@@ -379,12 +315,6 @@ def forget_claude_session(session: str) -> None:
 
 
 def judge_claude_try(lines: list, model: str, effort: str) -> dict:
-    """What a Claude try's transcript recorded against the choice.
-
-    Returns {"status": "recorded", "version", "matches", "found"/"differs"} or
-    {"status": "unrecorded", "reason"}: a record is not read when there is no
-    `assistant` line or one lacks `message.model`, `effort` or
-    `message.usage.speed`."""
     assistants = [line for line in lines if line.get("type") == "assistant"]
     if not assistants:
         return {"status": "unrecorded", "reason": "the transcript holds no assistant line"}
@@ -416,9 +346,6 @@ def judge_claude_try(lines: list, model: str, effort: str) -> dict:
 
 
 def claude_error(stdout: str) -> str:
-    """The error text of a `--output-format json` result, without its session id
-    and durations, which differ at every run: a fault is told again only when
-    its reason changes."""
     try:
         return str(json.loads(stdout)["result"])[-300:]
     except (ValueError, KeyError, TypeError):
@@ -426,9 +353,6 @@ def claude_error(stdout: str) -> str:
 
 
 def try_claude(model: str, effort: str) -> dict:
-    """One `claude -p` turn on the choice, in a new empty directory, with the
-    flags that keep the owner's settings and extensions out and the Claude
-    roles' `--settings` with `availableModels` holding only the chosen model."""
     session = str(uuid.uuid4())
     settings = flags.claude_role_settings(available_model=model)
     argv = ["claude", "-p", *CLAUDE_ISOLATING, "--output-format", "json", "--model", model, "--effort", effort,
@@ -453,7 +377,6 @@ def try_claude(model: str, effort: str) -> dict:
 
 
 def judge_codex_try(stdout: str, rollout: list, model: str, effort: str) -> dict:
-    """What a Codex try's rollout and `--json` stream recorded against the choice."""
     contexts = [line.get("payload") or {} for line in rollout if line.get("type") == "turn_context"]
     if not contexts:
         return {"status": "unrecorded", "reason": "the rollout holds no turn_context line"}
@@ -490,8 +413,6 @@ def judge_codex_try(stdout: str, rollout: list, model: str, effort: str) -> dict
 
 
 def try_codex(model: str, effort: str) -> dict:
-    """One `codex exec --json` turn on the choice, under the Codex client's
-    prompt-only call's directories, `-m` and the effort as chosen, standard speed."""
     try:
         run, rollout = cx.prompt_chosen(TRY_PROMPT, model=model, effort=effort)
     except cx.CodexOpsError as exc:
@@ -505,23 +426,12 @@ def try_codex(model: str, effort: str) -> dict:
 
 
 def own_argv(*arguments: str) -> list:
-    """This module's own command line, as the Supervisor runs it as a child process."""
     return [sys.executable, str(Path(__file__).resolve()), *arguments]
 
 
-# ---- the provider table -------------------------------------------------------
 
 def claude_worker_args(model: str, effort: str, *, profile: str = "lane", investigation: str | None = None,
                        checkout: str | None = None) -> list:
-    """A Claude pane worker: `--settings`, `--model`, `--effort`. The investigate
-    agent keeps every tool (`--permission-mode bypassPermissions`, owner,
-    2026-11-10); a lane worker denies Monitor, Agent and Workflow. The guards
-    are in the user settings a pane session reads, where `harnessctl install`
-    writes the template (harness/config/claude-settings.json). The `--settings`
-    of the investigate agent of `investigation`, started in the main checkout
-    `checkout`, also registers the write guard told both, so that it is held to
-    them in whatever session its terminal goes on in
-    (docs/specs/session-carry.md item 4)."""
     if profile != "investigate":
         return flags.claude_args(model, effort)
     return [*flags.claude_args(model, effort, worker=False, hooks=claude_investigate_hooks(investigation, checkout)),
@@ -530,26 +440,20 @@ def claude_worker_args(model: str, effort: str, *, profile: str = "lane", invest
 
 def codex_worker_args(model: str, effort: str, *, profile: str = "lane", investigation: str | None = None,
                       checkout: str | None = None) -> list:
-    """A Codex pane worker, with the guards. The command of the investigate agent
-    of `investigation`, started in the main checkout `checkout`, tells its write
-    guard both (docs/specs/stay-in-main.md item 2)."""
     args = flags.codex_args(model, effort)
     if profile != "investigate":
         return guarded_codex_args(args)
     return guarded_codex_args(args, investigation, checkout)
 
 
-# ---- the guards of a Codex pane worker ----------------------------------------
 
 def main_checkout() -> Path:
-    """The main checkout of the repository holding this module, whose scripts the guards are."""
     found = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--path-format=absolute", "--git-common-dir"],
                            capture_output=True, text=True)
     return Path(found.stdout.strip()).parent if found.returncode == 0 else ROOT
 
 
 def host_guards():
-    """tool-approval's `harness/agent_host/guards.py`, of the repository holding this module."""
     if str(ROOT) not in sys.path:
         sys.path.append(str(ROOT))
     from harness.agent_host import guards
@@ -557,7 +461,6 @@ def host_guards():
 
 
 def claude_investigate_hooks(investigation: str, checkout: str | None) -> dict:
-    """The write guard a Claude investigate agent's launch registers."""
     guards = host_guards()
     try:
         return guards.claude_write_guard(guards.machine_python(ROOT), main_checkout(), investigation=investigation,
@@ -567,14 +470,6 @@ def claude_investigate_hooks(investigation: str, checkout: str | None) -> dict:
 
 
 def guarded_codex_args(args: list, investigation: str | None = None, checkout: str | None = None) -> list:
-    """`args` plus those that give the session the hooks of
-    harness/config/codex-hooks.json and trust each by the hash Codex gives for
-    it (docs/specs/tool-approval.md item 4).
-
-    Both go in `-c`, so no file of the owner's changes, no other session gets
-    the hooks, and the hooks of `~/.codex/hooks.json` run as in any session.
-    Raises ChoiceRefused unless `hooks/list`, asked with the arguments as they
-    are launched, lists each guard once, enabled and trusted."""
     guards = host_guards()
 
     def refused(reason: str) -> ChoiceRefused:
@@ -609,26 +504,16 @@ def guarded_codex_args(args: list, investigation: str | None = None, checkout: s
 
 @dataclass
 class Provider:
-    """One provider (docs/specs/model-choice.md item 2)."""
     name: str
     executable: str
-    # (model, effort, profile=, investigation=, checkout=) -> the model and effort flags and those that start an
-    # unattended worker; the last two are the investigate agent's.
     worker_args: Callable[..., list]
-    # The first prompt is one command-line line naming the brief file, the last argument.
     first_prompt: str
-    # How a later prompt reaches a running worker: "herdr" (herdr agent prompt) or "codex-queue".
     later_prompt: str
-    # Seconds a launch may read as blocked before it is called blocked; None is the full observation window.
     blocked_hold_s: float | None
     version_argv: list
     update_argv: list
-    # One read of what it offers, given the version its `--version` printed ->
-    # {"version", "models"}, and one try of a (model, effort) -> its judged record.
     read_list: Callable[[str], dict]
     try_choice: Callable[[str, str], dict]
-    # Whether a bare check's process group and scratch can outlive the investigate agent's
-    # tab, so row_material.py waits on the tab's cleanup and keeps an orphaned group's scratch.
     leaves_review_process: bool = False
 
 
@@ -657,11 +542,9 @@ def get(name: str) -> Provider:
 
 
 def agent_names() -> set:
-    """argv0 of every provider's agent process, for the pane checks."""
     return {entry.executable for entry in PROVIDERS.values()}
 
 
-# ---- the command line ----------------------------------------------------------
 
 def print_lists(lists: dict) -> None:
     for name in PROVIDERS:
@@ -686,8 +569,6 @@ def print_lists(lists: dict) -> None:
 
 
 def check_file(path: Path, lists: dict) -> int:
-    """Print, for each role of the given models.toml, whether its provider offers
-    its choice now; 0 when every role is offered."""
     try:
         data = parse_models(Path(path).read_text(encoding="utf-8"))
     except OSError as exc:
@@ -710,13 +591,12 @@ def check_file(path: Path, lists: dict) -> int:
 
 
 def main(argv=None) -> int:
-    parser = OneLineParser(prog="providers.py", description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--check", metavar="FILE", help="check a models.toml against what the providers offer now")
+    parser = OneLineParser(prog="providers.py")
+    parser.add_argument("--check", metavar="FILE")
     commands = parser.add_subparsers(dest="command")
     read = commands.add_parser("read-list")
     read.add_argument("provider", choices=sorted(PROVIDERS))
-    read.add_argument("--version", required=True, help="the version the provider's binary printed")
+    read.add_argument("--version", required=True)
     tried = commands.add_parser("try")
     tried.add_argument("provider", choices=sorted(PROVIDERS))
     tried.add_argument("model")
@@ -724,9 +604,6 @@ def main(argv=None) -> int:
     commands.add_parser("update-codex")
     args = parser.parse_args(argv)
     if args.command in ("read-list", "try"):
-        # The Supervisor ends a command at its limit with SIGTERM: the child is
-        # killed, a login codex refreshed goes back to the owner's, and the
-        # directories are removed, as on any other end.
         signal.signal(signal.SIGTERM, lambda *_: sys.exit(128 + signal.SIGTERM))
     if args.command == "read-list":
         try:

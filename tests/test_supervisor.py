@@ -1,4 +1,3 @@
-"""Guards for the owner-adopted agent-supervisor2 delivery contract."""
 import asyncio
 import copy
 import fcntl
@@ -31,7 +30,7 @@ class Clock:
 
 @pytest.fixture
 def engine(tmp_path, monkeypatch):
-    reached_without_mark(monkeypatch)  # The engine runs in the Supervisor, whose environment lacks it.
+    reached_without_mark(monkeypatch)
     clock = Clock()
     table = {10: dict(pid=10, parent=1, start='runtime-1', name='claude'),
              11: dict(pid=11, parent=10, start='shell-1', name='sh'),
@@ -55,7 +54,6 @@ def session(e, runtime='claude', native='one', pid=10, pane='pane-1', worker=Tru
 
 
 def bind_pane(e, key, pane):
-    # Stand-in for a herdr fetch: the pane comes from herdr, never the hook (item 3).
     e.s['sessions'][key].setdefault('pane', pane)
 
 
@@ -69,24 +67,19 @@ INPUTS = 'docs/human-input'
 
 
 def queue_records(repo):
-    """The queue's items as a reader sees them, status derived."""
     sys.path.insert(0, str(ROOT / 'scripts'))
     import records as R
     return R.input_items(repo) if (repo / INPUTS).is_dir() else []
 
 
 def resolve(repo, identity, status):
-    """An answer or withdrawal is a new file naming the item; the item is unchanged."""
     kind = dict(answered='answers', withdrawn='withdrawals')[status]
     directory = repo / INPUTS / kind
     directory.mkdir(parents=True, exist_ok=True)
-    # A record file is written once and never rewritten: one name per record.
     (directory / f'{kind}-{identity}.json').write_text(json.dumps(dict(input=identity)))
 
 
 def queue(tmp_path, records=()):
-    # The queue as record files (local-main-pr-only item 2): one file per
-    # item, and an answer or withdrawal file where an item is resolved.
     repo = tmp_path / 'queue'
     (repo / 'docs/rows').mkdir(parents=True, exist_ok=True)
     shutil.rmtree(repo / INPUTS, ignore_errors=True)
@@ -94,7 +87,6 @@ def queue(tmp_path, records=()):
     for record in records:
         record = dict(record)
         status = record.pop('status', 'pending')
-        # One name per record, never rewritten with another (supervisor-stall item 6).
         (repo / INPUTS / 'items' / f'item-{record["id"]}.json').write_text(json.dumps(record))
         if status in {'answered', 'withdrawn'}:
             resolve(repo, record['id'], status)
@@ -140,7 +132,6 @@ def test_single_writer_lock_and_restart_preserve_attempts(engine, tmp_path):
         assert not recovered.s['deliveries'][a['delivery']]['confirmed']
     finally:
         recovered.close()
-    # fixture owns the replacement only to close it at teardown
     engine.registry = S.Registry(engine.directory)
     engine.lock = open(engine.directory / 'unused-test-lock', 'a')
 
@@ -220,12 +211,10 @@ def test_only_queue_answer_or_withdrawal_resolves_and_bad_reads_keep_last_state(
     key = session(engine)
     n = notice(engine, tmp_path, key)
     repo = tmp_path / 'queue'
-    # Its rows ending resolves nothing, and no staleness is judged (supervisor-stall item 8).
     (repo / 'docs/rows/20260101-000000.json').write_text(json.dumps(dict(id='row', status='done')) + '\n')
     engine.read_queue(repo)
     assert n in engine.s['notices'] and 'stale_reason' not in engine.s['notices'][n]
     assert 'stale:' not in engine.show(n, None)
-    # An unreadable new record is a queue fault; the notice keeps its last state.
     broken = repo / INPUTS / 'items' / 'item-broken.json'
     broken.write_text('{')
     engine.read_queue(repo)
@@ -238,7 +227,6 @@ def test_only_queue_answer_or_withdrawal_resolves_and_bad_reads_keep_last_state(
     assert not engine.s['faults'].get(json.dumps([str(repo.resolve()), 'queue']), {}).get('active')
     resolve(repo, 'A', 'withdrawn')
     engine.read_queue(repo)
-    # A resolved notice leaves with its deliveries (supervisor-stall item 16).
     assert n not in engine.s['notices']
     assert not [d for d in engine.s['deliveries'].values() if d['notice'] == n]
 
@@ -271,13 +259,13 @@ def test_unavailable_queue_keeps_notices_and_other_queues_readable(engine, tmp_p
 def test_show_alone_confirms_live_matching_peer_after_dispatch(engine, tmp_path, runtime, pid):
     key = session(engine, runtime, 'one', pid)
     n = notice(engine, tmp_path, key)
-    engine.show(n, pid)  # Before sending cannot confirm.
+    engine.show(n, pid)
     a = send(engine, key)
     d = engine.s['deliveries'][a['delivery']]
     assert not d['confirmed']
     observe(engine, key, 'working')
     assert not d['confirmed']
-    engine.show(n, None)  # Inbox use has no live chain.
+    engine.show(n, None)
     assert not d['confirmed']
     engine.show(n, 999)
     assert not d['confirmed']
@@ -378,8 +366,6 @@ def test_usage_limit_preserves_slot_and_repeat_budget(engine, tmp_path):
 
 @pytest.mark.parametrize('state', ['waiting', 'working', 'blocked', 'unknown', 'closed'])
 def test_reset_time_reapplies_state_rules_and_holds_b(engine, tmp_path, state):
-    """A reset time is only a trigger (item 10): its hand-off follows the
-    session's state then, and B waits until A's is settled (item 8)."""
     key = session(engine)
     a_key = notice(engine, tmp_path, key)
     notice(engine, tmp_path, key, 'B')
@@ -387,7 +373,7 @@ def test_reset_time_reapplies_state_rules_and_holds_b(engine, tmp_path, state):
     a['phase'] = 'timed_out'
     engine.finish_without_show(a['id'], dict(windows=[dict(used_percent=100, reset_at=1100)]))
     d = engine.s['deliveries'][a['delivery']]
-    assert engine.reserve(key) is None  # Before the reset time: none, B neither.
+    assert engine.reserve(key) is None
     engine.test_clock.advance(100)
     if state == 'closed':
         engine.test_table.pop(10)
@@ -403,14 +389,14 @@ def test_reset_time_reapplies_state_rules_and_holds_b(engine, tmp_path, state):
         assert d in S.audit_sections(engine.s, engine.directory)['closed_origins']
         return
     if state != 'waiting':
-        assert retry is None and d['slot']  # Waits; B is not handed over.
+        assert retry is None and d['slot']
         observe(engine, key, 'working')
         observe(engine, key, 'idle')
         retry = engine.reserve(key)
     assert retry['notice'] == a_key
     assert engine.dispatching(retry['id'])
     engine.result(retry['id'], dict(result='submitted'))
-    assert engine.reserve(key) is None  # A's reset-time hand-off is not settled yet.
+    assert engine.reserve(key) is None
     engine.show(a_key, 12)
     b = engine.reserve(key)
     assert b and b['notice'].endswith('#B')
@@ -433,12 +419,11 @@ def test_routes_waiter_lock_and_handoff_text(engine, tmp_path):
     key = session(engine, worker=False)
     n = notice(engine, tmp_path, key)
     assert engine.route(engine.s['sessions'][key]) == 'waiter'
-    assert S.audit_sections(engine.s, engine.directory)['wake_kinds'][key] == 'waiter'  # Item 13.
+    assert S.audit_sections(engine.s, engine.directory)['wake_kinds'][key] == 'waiter'
     assert engine.reserve(key) is None
     assert engine.s['sessions'][key]['cannot_wake']
     lock_path = S.addressed_path(engine.directory, key, '.lock')
     lock_path.parent.mkdir(exist_ok=True)
-    # A waiter is another process; a record lock reads as free to its owner.
     holder = subprocess.Popen([sys.executable, '-c', 'import fcntl, sys\n'
         'stream = open(sys.argv[1], "a"); fcntl.lockf(stream, fcntl.LOCK_EX)\n'
         'print("held", flush=True); sys.stdin.read()', str(lock_path)],
@@ -454,8 +439,6 @@ def test_routes_waiter_lock_and_handoff_text(engine, tmp_path):
     finally:
         holder.stdin.close()
         holder.wait(timeout=5)
-    # The hand-off text is the one sentence of docs/specs/error-text.md item 5,
-    # which replaced the text of docs/specs/agent-supervisor2.md item 11.
     text = a['text']
     assert text == S.handoff(engine.s['notices'][n])
     for word in ('Supervisor', n, 'in this turn', 'show', 'not an error'):
@@ -463,7 +446,6 @@ def test_routes_waiter_lock_and_handoff_text(engine, tmp_path):
 
 
 def test_handoff_show_command_keeps_path_and_key_as_single_shell_words(monkeypatch):
-    # protected: fixing review 150258-2-c2 round 10, handed item 43:2.
     import re, shlex
     monkeypatch.setattr(S, 'ROOT', Path('/tmp/a b/agent-harness'))
     key = '/tmp/my repo;touch x#abc'
@@ -541,7 +523,6 @@ def test_progress_heartbeat_and_worker_verdicts(engine, tmp_path):
     report.write_text('two units')
     resident.read_work(work)
     assert not work['stalled_suspect']
-    # A worker's files are neither read nor watched (supervisor-stall item 10).
     engine.register_work(dict(id='w', kind='worker', runtime='claude', status_file=str(status), report=str(report)))
     resident.read_files()
     assert {'heartbeat', 'progress_at', 'stalled_suspect'}.isdisjoint(engine.s['work']['w'])
@@ -552,8 +533,6 @@ def test_launch_tokens_join_only_their_verified_session(engine):
     token = engine.handle(dict(op='launch', record=dict(name='child')), 12)['token']
     engine.handle(dict(op='launch_target', token=token, target=dict(pane='new-pane', tab='tab')), 12)
     engine.test_table[30] = dict(pid=30, parent=1, start='new', name='claude')
-    # A session herdr shows in another pane never joins the launch, whatever
-    # pane its hook environment claims: the hook reports no pane (item 3).
     engine.test_table[31] = dict(pid=31, parent=1, start='foreign', name='claude')
     engine.register(dict(runtime='claude', session_id='foreign-pane', token=token, pane='new-pane'), 31)
     bind_pane(engine, 'claude:foreign-pane', 'wrong')
@@ -565,7 +544,6 @@ def test_launch_tokens_join_only_their_verified_session(engine):
     observe(engine, 'claude:new', 'idle')
     assert engine.s['sessions']['claude:new']['opener'] == opener
     reused = engine.register(dict(runtime='claude', session_id='foreign', token=token, pane='new-pane'), 30)
-    # the session still registers; only the join of a reused token is refused
     assert reused.get('token_refused') and engine.s['launches'][token]['session'] == 'claude:new'
     assert not engine.s['sessions']['claude:foreign'].get('opener')
     missing = engine.handle(dict(op='launch', record={}), 12)['token']
@@ -644,7 +622,6 @@ def test_parts_receive_usage_before_each_wake_and_never_switch_routes(engine, tm
     asyncio.run(resident.dispatch(attempt))
     assert called == ['usage', 'herdr']
     assert engine.reserve(key) is None
-    # A full usage window prevents all outside sends and retains the slot.
     engine.trigger(key, 'route-return-1')
     async def full(runtime):
         called.append('usage-full')
@@ -660,7 +637,6 @@ def test_waiter_consumes_only_its_address_and_duplicate_waiter_exits(engine, tmp
     lock_path = S.addressed_path(engine.directory, key, '.lock')
     lock_path.parent.mkdir(exist_ok=True)
     script = ROOT / 'harness/hooks/supervisor_waiter.py'
-    # A session starts its waiter, so the waiter has the mark the engine lacks.
     env = dict(os.environ, AGENT_SUPERVISOR_STATE_DIR=str(engine.directory), **{MARK: '1'})
     with lock_path.open('a') as lock:
         fcntl.lockf(lock, fcntl.LOCK_EX)
@@ -678,7 +654,6 @@ def test_waiter_consumes_only_its_address_and_duplicate_waiter_exits(engine, tmp
 
 
 def test_resolved_notice_cancels_reserved_dispatch(engine, tmp_path):
-    """A queue answer arriving during the usage read must prevent a send."""
     key = session(engine)
     n = notice(engine, tmp_path, key)
     attempt = engine.reserve(key)
@@ -686,7 +661,6 @@ def test_resolved_notice_cancels_reserved_dispatch(engine, tmp_path):
     resolve(repo, queue_records(repo)[0]['id'], 'answered')
     engine.read_queue(repo)
     assert not engine.dispatching(attempt['id'])
-    # The resolved notice left with its delivery and attempt (supervisor-stall item 16).
     assert n not in engine.s['notices'] and attempt['delivery'] not in engine.s['deliveries']
     assert attempt['id'] not in engine.s['attempts']
 
@@ -699,7 +673,6 @@ def test_backup_confirmation_does_not_heal_failed_routine_route(engine, tmp_path
     engine.finish_without_show(first['id'], UNREADABLE)
     backup = engine.handle(dict(op='backup', repository=str(tmp_path / 'queue'), event_id='owner-input'), 12)
     engine.handle(dict(op='printed', attempt=backup['attempt']), 12)
-    # Reloaded JSON object key order must not decide which handoff was latest.
     engine.s['attempts'] = dict(reversed(list(engine.s['attempts'].items())))
     observe(engine, key, 'working')
     engine.show(n, 12)
@@ -755,8 +728,6 @@ def test_closed_binding_ends_handoff_without_later_timeout_or_repeat(engine, tmp
 
 
 def test_closed_origin_is_handed_again_only_when_the_same_session_resumes(engine, tmp_path):
-    # Item 10: a closed origin is only listed; the owner resuming the same
-    # session key manages it as open again, and no other session gets it.
     key = session(engine)
     other = session(engine, 'codex', 'two', 20, 'pane-2')
     n = notice(engine, tmp_path, key)
@@ -764,12 +735,10 @@ def test_closed_origin_is_handed_again_only_when_the_same_session_resumes(engine
     del engine.test_table[10]
     observe(engine, key, 'unknown')
     assert attempt['phase'] == 'closed_origin' and engine.reserve(other) is None
-    # Its worker record left with the closed session (supervisor-stall item 11).
     assert 'worker-one' not in engine.s['work']
     engine.test_table[30] = dict(pid=30, parent=1, start='runtime-3', name='claude')
     engine.register(dict(runtime='claude', session_id='one', source='resume'), 30)
     bind_pane(engine, key, 'pane-3')
-    # The worker tools register the resumed worker again (round.py after a reboot).
     engine.register_work(dict(id='worker-one', kind='worker', runtime='claude', origin=key, pane_id='pane-3',
                               runtime_pid=30, runtime_start='runtime-3', name='worker-one', row='row'))
     observe(engine, key, 'idle')
@@ -840,7 +809,6 @@ def test_crash_around_a_dispatch_loses_nothing_and_never_confirms(engine, tmp_pa
     if crash in {'answered', 'confirming'}:
         engine.result(a['id'], dict(result='submitted'))
     if crash == 'confirming':
-        # The process dies inside show, before the confirmation is stored.
         def die():
             raise KeyboardInterrupt
         engine.registry.save = die
@@ -856,7 +824,7 @@ def test_crash_around_a_dispatch_loses_nothing_and_never_confirms(engine, tmp_pa
         assert attempt['session'] == key and attempt['phase'] != 'confirmed'
     finally:
         again.close()
-    engine.registry, engine.lock = again.registry, again.lock  # the fixture closes these
+    engine.registry, engine.lock = again.registry, again.lock
 
 
 def test_audit_reports_a_supervisor_that_holds_its_lock_but_does_not_answer(engine):
@@ -865,8 +833,6 @@ def test_audit_reports_a_supervisor_that_holds_its_lock_but_does_not_answer(engi
 
 
 def test_audit_lists_an_orphaned_lane_with_its_notices_and_invalid_origins(engine, tmp_path):
-    """Items 6 and 13: an open lane whose origin closed is listed with its
-    notices, and a new record with no valid origin is listed, not broadcast."""
     key = session(engine, worker=False)
     engine.register_work(dict(id='lane-a', kind='lane', lane='lane-a', row='lane-row', origin=key, status='running'))
     lane_notice = notice(engine, tmp_path, key, 'L', lane='lane-a')
@@ -890,8 +856,6 @@ def test_audit_lists_an_orphaned_lane_with_its_notices_and_invalid_origins(engin
 
 
 def test_reconciliation_after_a_restart_takes_up_the_status_subscription(engine, tmp_path, monkeypatch):
-    """The subscription names each followed pane, after the fresh herdr read,
-    and is not asked again while that set is unchanged (supervisor-stall item 19)."""
     import socket as socketlib
     import threading
     monkeypatch.chdir(tmp_path)
@@ -908,10 +872,9 @@ def test_reconciliation_after_a_restart_takes_up_the_status_subscription(engine,
                 return
             with connection, connection.makefile('rb') as stream:
                 requests.append(json.loads(stream.readline()))
-                # herdr 0.9.0 accepts a subscription whose entries each name a pane.
                 connection.sendall((json.dumps(dict(id='supervisor-status',
                     result=dict(type='subscription_started'))) + '\n').encode())
-                stream.read()  # Held open until the Supervisor lets it go.
+                stream.read()
     thread = threading.Thread(target=accept, daemon=True)
     thread.start()
     monkeypatch.setenv('HERDR_SOCKET_PATH', path)
@@ -921,7 +884,7 @@ def test_reconciliation_after_a_restart_takes_up_the_status_subscription(engine,
                  ready=True, pid=s['pid'], start=s['start'])]
     engine.fault('herdr', 'subscription', 'invalid_request: missing field pane_id')
     try:
-        for start in range(1, 3):  # the first start, then a restart on the same state
+        for start in range(1, 3):
             resident = S.Resident(engine, dict(queues=[], file_notifications=False))
             asked_before_read = []
             async def snapshot():
@@ -934,7 +897,6 @@ def test_reconciliation_after_a_restart_takes_up_the_status_subscription(engine,
                 while len(requests) < start and time.monotonic() < deadline:
                     await asyncio.sleep(.02)
                 await asyncio.sleep(.1)
-                # The accepting reply forces a herdr read; it finds the same panes.
                 await resident.fetch()
                 await asyncio.sleep(.1)
                 resident.subscription_task.cancel()
@@ -956,7 +918,6 @@ def registry_bytes(directory):
 
 
 class FakeFacts:
-    """Stand-in for the herdr reader a wake part loads; records every herdr call."""
     def __init__(self, facts, prompt_error=None):
         self.facts, self.prompt_error, self.calls = facts, prompt_error, []
     def herdr_snapshot(self):
@@ -1058,8 +1019,6 @@ def test_supervisor_opens_no_transcript_and_probes_no_network(engine, tmp_path, 
 
 
 def test_session_start_stamped_before_a_herdr_fetch_still_joins_its_launch(engine):
-    # protected: a herdr fetch that finds a launched session first must not
-    # make its own SessionStart registration look old (item 3).
     opener = session(engine)
     token = engine.handle(dict(op='launch', record=dict(name='child')), 12)['token']
     engine.handle(dict(op='launch_target', token=token, target=dict(pane='new-pane', tab='tab')), 12)
@@ -1081,15 +1040,13 @@ def test_session_start_stamped_before_a_herdr_fetch_still_joins_its_launch(engin
 
 
 def test_new_session_id_in_the_same_process_ends_the_older_binding(engine):
-    # protected: Claude Code /clear or /resume registers a new session id from
-    # the same runtime process; the caller must stay one session (items 2, 9).
     old = session(engine, native='before-clear', worker=False)
     engine.register(dict(runtime='claude', session_id='after-clear', pane='pane-1', repository='/repo'), 12)
     new = S.session_key('claude', 'after-clear')
     assert engine.identify(12)['key'] == new
     assert engine.s['sessions'][old]['liveness'] == 'closed'
     resident = S.Resident(engine, {})
-    async def snapshot():  # herdr still names the older id
+    async def snapshot():
         return [dict(agent='agent', pane='pane-1', runtime='claude', native='before-clear',
                      status='idle', ready=True, pid=10, start='runtime-1')]
     resident.snapshot = snapshot
@@ -1101,8 +1058,6 @@ def test_new_session_id_in_the_same_process_ends_the_older_binding(engine):
     assert engine.s['sessions'][new]['liveness'] == 'closed'
 
 
-# spawn.py checks the herdr pin first (pin_check.py): a stand-in herdr answers
-# `status --json` and the socket `ping` with the pinned 0.9.0 values.
 HERDR_PIN_STATUS = dict(
     client=dict(version='0.9.0', protocol=22, endpoint_protocol_generation=1),
     server=dict(running=True, version='0.9.0', protocol=22, compatible=True,
@@ -1113,8 +1068,6 @@ HERDR_PIN_STATUS = dict(
 def herdr_pin(monkeypatch, tmp_path):
     import socket
     import threading
-    # The real spawn subprocess inherits this cwd and can connect with the
-    # same short address even when the fixture's absolute path exceeds sun_path.
     monkeypatch.chdir(tmp_path)
     path = 'herdr.sock'
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -1141,8 +1094,6 @@ def herdr_pin(monkeypatch, tmp_path):
 
 @pytest.mark.parametrize('case', ['nothing_sent', 'deferred', 'wake_fault'])
 def test_wait_shows_a_notice_no_attempt_presented(engine, tmp_path, case):
-    # controller.py wait uses the backup's delivery state (item 11): a wake
-    # that sent nothing, was deferred or was never seen presented nothing.
     key = session(engine)
     n = notice(engine, tmp_path, key)
     if case == 'nothing_sent':
@@ -1177,9 +1128,6 @@ def test_wait_does_not_repeat_a_notice_already_presented(engine, tmp_path):
 
 
 def test_a_wait_found_at_dispatch_frees_the_slot_and_is_not_a_route_fault(engine, tmp_path):
-    # Item 8: nothing_sent ends the hand-off and frees the slot; item 10:
-    # the same waiting fetched again is no trigger, and a normal wait is
-    # told apart from a broken route.
     key = session(engine)
     notice(engine, tmp_path, key)
     a = engine.reserve(key)
@@ -1197,8 +1145,6 @@ def test_a_wait_found_at_dispatch_frees_the_slot_and_is_not_a_route_fault(engine
 
 
 def test_a_worker_not_ready_in_an_unknown_state_is_a_wait_not_a_route_fault(engine, tmp_path):
-    # Item 10: a gone target, a broken route and a normal wait are told
-    # apart; item 4: an unknown state hands nothing over and records why.
     key = session(engine)
     notice(engine, tmp_path, key)
     a = engine.reserve(key)
@@ -1214,9 +1160,6 @@ def test_a_worker_not_ready_in_an_unknown_state_is_a_wait_not_a_route_fault(engi
 
 
 def test_finished_work_and_its_faults_leave_the_registry(engine, tmp_path):
-    # The registry was rewritten whole on every save; finished workers and
-    # faults about their vanished files made it 40MB and never shrank. No run
-    # root or ledger is searched or read (supervisor-stall item 9).
     run = tmp_path / 'runs' / 'run-1'
     run.mkdir(parents=True)
     entry = lambda name: dict(worker_id=name, kind='claude', task_id='row', cwd=str(tmp_path),
@@ -1238,8 +1181,6 @@ def test_finished_work_and_its_faults_leave_the_registry(engine, tmp_path):
 
 
 def test_a_slow_reply_and_a_long_hold_are_recorded_outside_the_registry(engine, monkeypatch):
-    # supervisor-stall items 1 to 5: what held up a reply is kept in
-    # stalls.jsonl beside the registry, by name, time, duration and size only.
     import socket as socketlib
     import struct
     import threading
@@ -1275,7 +1216,7 @@ def test_a_slow_reply_and_a_long_hold_are_recorded_outside_the_registry(engine, 
         def write(self, data):
             pass
         async def drain(self):
-            raise BrokenPipeError(32, 'Broken pipe')  # The caller has left.
+            raise BrokenPipeError(32, 'Broken pipe')
         def close(self):
             pass
         async def wait_closed(self):
@@ -1292,10 +1233,9 @@ def test_a_slow_reply_and_a_long_hold_are_recorded_outside_the_registry(engine, 
         ready.set()
         with resident.stalls.part('first'):
             time.sleep(.6)
-            # Returns without suspending: the hold goes on (item 3).
             await asyncio.wait_for(ready.wait(), 1)
             time.sleep(.6)
-        await asyncio.sleep(0)  # Suspends: the hold ends.
+        await asyncio.sleep(0)
     async def main():
         await resident.spawn('dispatch', held())
     asyncio.run(main())
@@ -1311,7 +1251,6 @@ def test_a_slow_reply_and_a_long_hold_are_recorded_outside_the_registry(engine, 
 
 
 def test_queue_files_are_read_once_and_a_notice_keeps_only_what_is_used(engine, tmp_path, monkeypatch):
-    # supervisor-stall items 6, 7 and 16.
     sys.path.insert(0, str(ROOT / 'scripts'))
     import records as R
     key = session(engine)
@@ -1344,16 +1283,15 @@ def test_queue_files_are_read_once_and_a_notice_keeps_only_what_is_used(engine, 
     again = S.Supervisor(engine.directory, clock=engine.test_clock, processes=lambda: engine.test_table)
     try:
         reads.clear()
-        again.read_queue(repo)  # A start reads every file once.
+        again.read_queue(repo)
         assert sorted(reads) == ['answers-A.json', 'answers-done.json', 'item-A.json', 'item-B.json', 'item-done.json']
         assert n not in again.s['notices'] and str(repo) + '#B' in again.s['notices']
     finally:
         again.close()
-    engine.registry, engine.lock = again.registry, again.lock  # the fixture closes these
+    engine.registry, engine.lock = again.registry, again.lock
 
 
 def test_an_unchanged_state_and_a_continuing_fault_are_not_written(engine, monkeypatch):
-    # supervisor-stall items 14 and 15.
     engine.fault('herdr', 'watch', 'down')
     engine.registry.save()
     fault = engine.s['faults'][json.dumps(['herdr', 'watch'])]

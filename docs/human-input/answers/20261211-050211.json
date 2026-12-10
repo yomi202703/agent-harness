@@ -1,0 +1,5 @@
+{
+  "input": "21aad02cd3e0ffcd6750",
+  "answer": "That command was declined: rm -rf on an unchecked variable path ($S/$n) is blocked. Do not remove anything. Extract each tree into a new directory that does not exist yet, with a literal path or \"${S:?}/${n:?}\" checked first, for example mkdir \"${S:?}/base2\" and git archive into it. Then go on with your review and send your report.",
+  "closed_at": "2026-12-11T05:02:11.101504+09:00"
+}

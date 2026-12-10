@@ -1,52 +1,4 @@
 #!/usr/bin/env python3
-"""Open a lane: anchor its contract and cut the worktree.
-
-Overlapping lanes run in separate trees; integration checks their combined
-result, so opening checks no paths against other lanes (d-ah-20261112-150202).
-
-Anchoring is the whole reason this is a command rather than a note in a doc.
-The hash has to be taken and recorded at the moment the lane starts, by
-something other than the lane, or there is nothing to compare the contract
-against later.
-
-Three things follow from where the gate sits:
-
-  the set of open lanes is read from the ref store, `git for-each-ref
-  refs/heads/lane/`, through `lane_refs`. Never from the lane records. A
-  record is a file that `git reset --hard` or a cleanup can take away, so a
-  gate counting lanes there could read "no lanes" and open
-  (d-ah-20260805-008). The open records are still read, but only so a corrupt
-  one refuses.
-
-  every check runs and every failing one is printed. A gate that stops at the
-  first problem makes the caller run it once per defect.
-
-  nothing is written until every check has passed.
-
-Once the checks pass, open-lane cuts the worktree and branch from `--repo`'s
-HEAD, writes the lane's open record (docs/lanes/opened/, scripts/records.py)
-in the main checkout, where it stays uncommitted beside the contract the
-controller wrote there, and commits those two files at their repository paths
-on the lane branch in the new worktree ("farm: open LANE"), so the lane's PR
-carries them and the lane's base on main is unchanged by the open
-(docs/specs/local-main-pr-only.md item 4). The main checkout keeps both
-under `_dev/farm/records/`,
-which git ignores, and the contract is loaded, hashed and checked there
-(docs/specs/controller-no-main.md item 3). A commit that fails takes the
-record, the worktree and the branch back with it, so a refused open leaves
-nothing.
-
-With `--existing`, `--worktree` is the worktree an adoption made for its
-investigation, whose branch holds the row's admission (docs/specs/branch-lanes.md item 4): no worktree or
-branch is cut. The row is read from that branch, the lane's base is the main
-commit the branch last joined, and once every check has passed the branch is
-renamed `lane/LANE`; the worktree stays where it is and the open record names
-it, with the branch's admission commit as `admitted`.
-
-`--independent-of` is the inversion the stage is for: the caller does not
-assert "these look parallelisable", it names every lane it has checked against.
-A lane it failed to name is a lane it did not check.
-"""
 from __future__ import annotations
 
 import importlib.util
@@ -59,7 +11,7 @@ from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parents[2] / "scripts"))
-from one_line_parser import OneLineParser  # noqa: E402
+from one_line_parser import OneLineParser
 
 HERE = Path(__file__).resolve().parent
 
@@ -82,7 +34,6 @@ def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
 
 
 def lane_refs(repo: Path) -> list[str]:
-    """Every live branch in the lane namespace, read from the ref store."""
     result = subprocess.run(("git", "-C", str(repo), "for-each-ref", "--format=%(refname)",
                              LANE_REF_PREFIX), capture_output=True, text=True)
     if result.returncode != 0:
@@ -92,7 +43,6 @@ def lane_refs(repo: Path) -> list[str]:
 
 def gather(repo: Path, registry_mod, self_lane: str,
            registry_path: Path) -> tuple[list[str], str | None]:
-    """(open lane names, registry error). Lanes come from the refs."""
     registry_error = None
     try:
         registry_mod.read(registry_path)
@@ -104,10 +54,6 @@ def gather(repo: Path, registry_mod, self_lane: str,
 
 
 def check_base(repo: Path, base_commit: str, acceptance: list) -> list[str]:
-    """Run gating acceptance in a disposable detached checkout; return refusals.
-
-    An entry declaring red_at_base is not run; only its program is checked.
-    """
     halts = []
     temporary_parent = Path(tempfile.gettempdir()).resolve()
     if temporary_parent.is_relative_to(repo.resolve()):
@@ -129,9 +75,6 @@ def check_base(repo: Path, base_commit: str, acceptance: list) -> list[str]:
                 program = command[0] if command else ""
                 found = program and shutil.which(
                     str(worktree / program) if os.sep in program else program)
-                # A declared red_at_base may fail or pass at base and the open
-                # proceeds either way, so only the gating entries need a base
-                # run; a declared entry whose program cannot start still halts.
                 if item.red_at_base is not None:
                     if found:
                         print(f"open-lane: {item.name}: not run at base; "
@@ -140,15 +83,11 @@ def check_base(repo: Path, base_commit: str, acceptance: list) -> list[str]:
                         halts.append(f"(base-check) {item.name}: cannot run command: "
                                      f"{program!r} not found")
                     continue
-                # Through run.sh a base result already proven on an unchanged
-                # fingerprint is reused; live entries always run. A program
-                # that cannot start still runs bare so it halts as before.
                 receipt = None
                 if runner.is_file() and found:
                     receipt = Path(temporary) / f"receipt-{index}.json"
                     command = ["bash", str(runner), "--out", str(receipt),
                                *(["--live"] if item.live else []), "--", *command]
-                # Spool both streams to disk so a noisy suite cannot fill memory.
                 with tempfile.TemporaryFile(mode="w+", encoding="utf-8",
                                             errors="replace") as output:
                     try:
@@ -161,8 +100,6 @@ def check_base(repo: Path, base_commit: str, acceptance: list) -> list[str]:
                     if code != 0:
                         output.seek(0)
                         tail = deque(output, maxlen=20)
-                        # Without its receipt run.sh itself failed, not the
-                        # acceptance, so the open halts without blaming the base.
                         if receipt is not None and not receipt.is_file():
                             halts.append("\n".join([
                                 f"(base-check) {item.name}: run.sh failed (exit {code}) "
@@ -179,9 +116,6 @@ def check_base(repo: Path, base_commit: str, acceptance: list) -> list[str]:
             removed = _git(repo, "worktree", "remove", "--force", "--force",
                            str(worktree))
             if removed.returncode != 0:
-                # A failed or interrupted add can register a checkout whose
-                # directory is incomplete or absent. Remove its files before
-                # pruning so git can discard that stale registration.
                 shutil.rmtree(worktree, ignore_errors=True)
                 pruned = _git(repo, "worktree", "prune", "--expire", "now")
                 if pruned.returncode != 0:
@@ -192,10 +126,6 @@ def check_base(repo: Path, base_commit: str, acceptance: list) -> list[str]:
 
 def undo_open(repo: Path, record: Path | None,
               worktree: Path, lane: str, base_commit: str) -> list[str]:
-    """Take back only this open's record, worktree and branch; return what stayed.
-
-    The record is this call's own uncommitted file, so removing it is not
-    the deletion of a record already on main."""
     left = []
     try:
         if record is not None:
@@ -205,8 +135,6 @@ def undo_open(repo: Path, record: Path | None,
     removed = _git(repo, "worktree", "remove", "--force", str(worktree))
     if removed.returncode != 0:
         left.append(f"worktree {worktree}: {removed.stderr.strip()}")
-    # Deleted only at the commit it was cut from, so a branch someone moved in
-    # the meantime is kept rather than lost.
     deleted = _git(repo, "update-ref", "-d", f"refs/heads/lane/{lane}", base_commit)
     if deleted.returncode != 0:
         left.append(f"branch lane/{lane}: {deleted.stderr.strip()}")
@@ -214,7 +142,6 @@ def undo_open(repo: Path, record: Path | None,
 
 
 def joined_main(repo: Path, head: str) -> str:
-    """The main commit `head` last joined, using the repository's setting."""
     scripts = HERE.parents[1] / "scripts"
     if str(scripts) not in sys.path:
         sys.path.insert(0, str(scripts))
@@ -229,8 +156,6 @@ def joined_main(repo: Path, head: str) -> str:
 
 def undo_existing(repo: Path, record: Path | None, worktree: Path, lane: str,
                   branch: str, files: list[str]) -> list[str]:
-    """Take back a branch lane's open: its record, the copies made in the
-    worktree and the rename; the worktree and its branch stay."""
     left = []
     try:
         if record is not None:
@@ -249,10 +174,6 @@ def undo_existing(repo: Path, record: Path | None, worktree: Path, lane: str,
 
 
 def commit_open(worktree: Path, files: dict[str, Path], message: str) -> str:
-    """Copy each file to its path in the lane worktree and commit them there.
-
-    The commit is on the lane branch, never on main; the repository's own
-    hooks judge it as any other commit."""
     for rel, source in files.items():
         dest = worktree / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -272,18 +193,15 @@ def commit_open(worktree: Path, files: dict[str, Path], message: str) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = OneLineParser(description=__doc__)
+    parser = OneLineParser()
     parser.add_argument("lane")
     parser.add_argument("--worktree", required=True)
-    parser.add_argument("--contract", help="default: contracts/<lane>.toml")
+    parser.add_argument("--contract")
     parser.add_argument("--repo", default=".")
-    parser.add_argument("--existing", action="store_true",
-                        help="--worktree is the adoption's worktree, whose branch becomes the lane's")
-    parser.add_argument("--now", help="ISO8601, for tests")
+    parser.add_argument("--existing", action="store_true")
+    parser.add_argument("--now")
     parser.add_argument(
-        "--independent-of", nargs="*", required=True, metavar="LANE",
-        help="every lane currently open that this one has been checked "
-             "against; pass it with no names when none are open")
+        "--independent-of", nargs="*", required=True, metavar="LANE")
     args = parser.parse_args(argv)
 
     repo = Path(args.repo).resolve()
@@ -411,6 +329,5 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    # Its git goes beyond what the git guard lists (docs/specs/main-guard.md item 4).
     os.environ.pop("AGENT_HARNESS_GIT_GUARD", None)
     sys.exit(main())

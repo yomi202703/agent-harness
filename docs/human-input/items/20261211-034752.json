@@ -1,0 +1,22 @@
+{
+  "id": "601fd71e17fb50f1860f",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261115-133911"
+  ],
+  "lane": "133911-1",
+  "decision": "needs-decision: [key=agent-help-docstring] skills/chatgpt-app/scripts/agent.py line 98, inside help_text that item 5 keeps, still prints 'Code integrations: see client.py docstrings', but this lane removed every docstring of skills/chatgpt-app/scripts/client.py (30 triple-quote marks on main, 0 now), so agent.py --help points users to text that no longer exists; item 6 fixed the same pointer in SKILL.md, while item 5 and the Verification require agent.py --help to print help_text as on main: should I change that line to say 'read the API of client.py from its code' as SKILL.md now does, accepting that agent.py --help then differs from main by that one line, or leave it as the Spec states?\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id 601fd71e17fb50f1860f --text W`.",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/133911-1/round-8.json",
+    "resume": 12,
+    "starts_round": true
+  },
+  "created_at": "2026-12-11T03:47:52.708476+09:00",
+  "origin_writer": true,
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude",
+  "kept": "no-comments"
+}

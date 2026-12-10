@@ -1,48 +1,3 @@
-"""The farm, run by the Supervisor (docs/specs/farm-rebuild.md).
-
-One thread with its own kqueue and its own registry connection. Every step the
-farm runs is a child process of `step_launch.py`, in a session and process group
-of its own, whose entry in the registry's `steps` table holds what the Supervisor
-knows of it; the requests handed to the Supervisor are rows of the `requests`
-table. A lane is read from its records; of the farm's work the Supervisor keeps
-only the lanes it opened (the adoption request that opened a lane stays, unfinished,
-until the lane is closed, its row dropped or its PR read closed), which step each
-is running or waits to run, and the requests handed over to it.
-
-While a lane's round runs, the farm reads the run state of its workers
-(docs/specs/worker-alive.md): it raises one ESCALATION for a worker that rests
-and for the texts that failed to reach one, withdraws it when the worker goes on
-or the round's wait for it ends, and sends an answer to that same worker as a
-`send-text` step. What it holds of these is the registry's `workers` table.
-
-It also runs the steps that carry an investigation (docs/specs/spec-form.md) and
-the items of a lane with a kept agent (docs/specs/keep-investigate.md):
-`investigate-watch` (the messages of an investigation to its agent,
-docs/specs/notice-route.md), `investigate-opened` (the message that its lane is
-open, recorded for the watcher to send), `kept-item` (one item for the kept
-agent) and `investigate-stop` (the removal of an investigation given up). They
-take no turn, and one left without an exit status, as by a reboot, is started
-again. A Supervisor that starts runs a watcher for each investigation of its
-repositories whose review runs or that has a message not ended.
-`investigate-merge` (the merge of one investigation into another) and
-`investigate-send` (an investigate agent's text to a lane's workers) carry the
-owner's `/inv merge` and `/inv send lane` (docs/specs/inv-toolkit.md items 7
-and 8); they take no turn either and are not started again.
-
-A finished lane is taken from its round to main (docs/specs/automerge.md item
-3): `check-only` judges it, `landing` has the farm merge its PR, `read-pr` waits
-for a merge the service took and does not show yet (ctx `taken`, the time of the
-landing step's exit), and `follow-main` follows a merge found there. Every new
-round of a lane with a round on record starts after a `selected-main` step, in a
-turn of its own or in that of the step that found a conflict, and is given the
-commit it printed.
-
-Entry fields: repository, lane, row, request, name, argv, cwd, status
-('waiting', 'started', 'escalated'), turns (the turns of the repository the entry
-belongs to: its own key for the first step of a turn), due, ctx, pid, start, exit,
-exit_at (the time of the exit, as `step_launch.py` wrote it),
-escalation (the id of the ESCALATION item that holds it).
-"""
 from __future__ import annotations
 
 import errno
@@ -64,15 +19,15 @@ from pathlib import Path
 import store as registry_store
 
 HERE = Path(__file__).resolve().parent
-LANE_REFS = 'refs/heads/lane/'  # open_lane.py LANE_REF_PREFIX
+LANE_REFS = 'refs/heads/lane/'
 ROOT = HERE.parents[1]
 for _path in (ROOT / 'scripts', ROOT / 'harness/workers/scripts', ROOT):
     sys.path.insert(0, str(_path))
 sys.path.append(str(ROOT / 'harness/farm'))
-import kept  # noqa: E402
-import records  # noqa: E402
-import todo_v3 as V  # noqa: E402
-import _run_state as R  # noqa: E402
+import kept
+import records
+import todo_v3 as V
+import _run_state as R
 
 TOOLS = ROOT
 RUNTIME = Path('_dev/farm/controller')
@@ -81,37 +36,25 @@ REVIEW = 'lane-review'
 REVIEW_PERIOD = 3
 LANE_START = 'lane-start'
 PR_READ_SECONDS = 60
-MERGE_WAIT_SECONDS = 600  # how long a merge the service took may stay unfinished
-# The item of a merge the service has not finished; its answer judges the lane again.
+MERGE_WAIT_SECONDS = 600
 MERGE_UNFINISHED = 'merge-unfinished'
-# The steps of a lane that, ending when the lane is closed, are not acted on
-# (but for those `kept_after_close` keeps).
 LANE_STEPS = ('round', 'deliver', 'check-only', 'landing', 'read-pr', 'follow-main', 'selected-main')
-CAP = 1024  # the bytes of a step's output an ESCALATION carries (`_common.STDOUT_CAP`)
+CAP = 1024
 EXIT_CANDIDATE, EXIT_FETCH, EXIT_UNMERGED, EXIT_PREPARATION = 5, 8, 9, 10
 CARRIERS = ('investigate-watch', 'investigate-opened', 'kept-item', 'investigate-stop')
 CARRIER_RESTART_SECONDS = 15
-# The steps whose answer, when one failed, starts a round of the lane.
 ROUND_STEPS = ('round', 'deliver', 'selected-main')
 LANE_STOPS = (kept.TESTS, kept.LOOK, kept.CORRECTION)
-# The items of a live worker: it rests, or texts for it failed (worker-alive).
 WORKER_REST, WORKER_TEXT = 'worker-rest', 'worker-text'
 WORKER_ITEMS = (WORKER_REST, WORKER_TEXT)
 WORKER_POLL_SECONDS = 2
-# The follow of main without a lane, started for each repository this long
-# after its last `follow-main` step ended (docs/specs/landing-guard.md item 6).
 FOLLOW_PERIOD_SECONDS = 600
 EXIT_BUSY, EXIT_UNCLOSED = 4, 6
-# The item of what the check after a follow found (docs/specs/landing-guard.md item 8).
 FINDINGS = 'follow-findings'
-FINDING_PREFIX = 'finding: '  # follow.py FINDING
+FINDING_PREFIX = 'finding: '
 
 
 def kept_after_close(entry) -> bool:
-    """A step kept for a closed lane (item 5): the drop's `row_material.py` step,
-    and a landing step or main follow that can go on after it closed the lane:
-    one started or escalated, and its rerun of item 10. A first run still
-    waiting starts no step for a lane already closed (items 5 and 7)."""
     if entry['name'] == 'row-material':
         return True
     return entry['name'] in ('landing', 'follow-main') and (
@@ -119,15 +62,10 @@ def kept_after_close(entry) -> bool:
 
 
 def step_env():
-    """serve's environment with HERDR_ENV=1: the herdr scripts the steps run (round.py,
-    spawn.py, cleanup.py, deliver.py) refuse without it, and the controller's steps
-    carried it from the herdr pane that asked for the pass; serve's own START_ENV
-    names no HERDR_ENV, so it is set for the steps alone."""
     return dict(os.environ, HERDR_ENV='1')
 
 
 def shared(value):
-    """Keep machine home paths out of the committed input queue."""
     if isinstance(value, dict):
         return {k: shared(v) for k, v in value.items()}
     if isinstance(value, list):
@@ -150,36 +88,31 @@ def command_line(argv) -> str:
 
 
 class Fatal(BaseException):
-    """A refusal or ESCALATION that could not be written: it ends `serve` (item 5),
-    passing through every piece, which catch `Exception` only."""
+    pass
 
 
 class Farm:
     def __init__(self, directory, checkout, *, notify, enroll, submit, fault, precise_start, row_origin,
                  identify=None, kept_main=None, python=sys.executable):
         self.directory = Path(directory)
-        # None: a run with a config naming no checkout drives no repository and serves only requests.
         self.checkout = Path(checkout).resolve() if checkout else None
         self.notify, self.enroll, self.submit_message, self.fault = notify, enroll, submit, fault
         self.precise_start, self.row_origin, self.identify = precise_start, row_origin, identify
         self.kept_main = kept_main
         self.python, self.clock = python, time.time
-        self.procs = {}      # entry key -> (Popen, start): launches this serve holds as children
-        self.drops_seen = {}  # drop-record directory -> names read since the start
-        self.served = {}     # repository -> main checkout path served
-        self.follow_ended = {}  # repository -> when its last `follow-main` step ended
+        self.procs = {}
+        self.drops_seen = {}
+        self.served = {}
+        self.follow_ended = {}
         self.started_at = None
         self.stopping = False
 
-    # ---- the thread
 
     def err(self, text):
         with open(self.directory / 'serve.err', 'a') as stream:
             stream.write(text if text.endswith('\n') else text + '\n')
 
     def piece(self, label, function, *args, on_error=None):
-        """One piece of work: an exception does not end the Supervisor; it is
-        written to serve.err and told to the main session by `on_error`."""
         try:
             return function(*args)
         except Exception:
@@ -197,7 +130,7 @@ class Farm:
         self.kq = select.kqueue()
         self.stop_r, self.stop_w = socket.socketpair()
         self.kq.control([select.kevent(self.stop_r.fileno(), select.KQ_FILTER_READ, select.KQ_EV_ADD)], 0, 0)
-        self.watches = {}  # (ident, filter) -> (kind, data)
+        self.watches = {}
         self.descriptors = []
         try:
             self.startup()
@@ -246,16 +179,12 @@ class Farm:
         dues += list(self.follow_dues().values())
         wait = max(0.0, min(dues) - self.clock()) if dues else None
         if self.watched_rounds() or self.store.all('workers'):
-            # A worker's run state is written by its round, which tells nobody.
             wait = WORKER_POLL_SECONDS if wait is None else min(wait, WORKER_POLL_SECONDS)
         return wait
 
-    # ---- start
 
     def startup(self):
         self.started_at = self.clock()
-        # `main` created registry.wake before this thread started; the watch comes
-        # before the first read of the request rows.
         self.vnode(self.directory / registry_store.WAKE, select.KQ_NOTE_ATTRIB, 'wake')
         if self.checkout is not None:
             home = _load_home(TOOLS / 'harness/farm/home.py')
@@ -268,23 +197,17 @@ class Farm:
             self.serve_repository(self.checkout)
             self.read_repositories()
         self.clean_files()
-        # A waiting PR read runs a minute after this Supervisor's start (item 5).
         due = self.clock() + PR_READ_SECONDS
         with self.store.transaction():
             for key, entry in self.store.all('steps'):
                 if entry['status'] == 'waiting' and entry['name'] == 'read-pr':
                     self.store.update('steps', key, lambda e: e.update(due=due))
-        # Every lane and request taken over: a dropped row is served and a closed
-        # lane held no longer before any of their entries is acted on (item 5).
         self.check_held()
-        # An answer request already taken is recorded first, then the other requests are served.
         for key, request in self.store.all('requests'):
             if request.get('taken') and request.get('kind') == 'answer':
                 self.piece(f'answer request {key}', self.serve_answer, key, request,
                            on_error=lambda text, k=key, r=request: self.answer_raised(k, r, text))
             elif request.get('taken') and request.get('kind') == 'submit':
-                # Taken by an earlier Supervisor and not finished: handled again,
-                # its event id keeping a message handled once (item 2).
                 self.submit_message(request['message'], key)
         self.read_requests()
         for root in self.served.values():
@@ -294,7 +217,6 @@ class Farm:
                 self.piece(f'entry {key}', self.take_over, key, entry)
 
     def clean_files(self):
-        """An output or error file with neither an entry nor an unanswered ESCALATION is removed."""
         keep = {key for key, _ in self.store.all('steps')}
         for path in self.directory.glob('step-*'):
             number = re.match(r'step-(\d+)(\.err)?\Z', path.name)
@@ -313,7 +235,6 @@ class Farm:
             self.drops_seen[str(directory)] = {p.name for p in directory.glob('*.json')}
             self.vnode(directory, select.KQ_NOTE_WRITE, 'drops', (str(root), str(directory)))
         except OSError as error:
-            # A fault while the other repositories are served (item 8).
             return self.fault_drops(directory, error)
         self.read_drops((str(root), str(directory)))
         for status in sorted((root / kept.EXPLORE).glob('*/status.json')):
@@ -323,7 +244,6 @@ class Farm:
         for repository in self.home.listed(self.checkout):
             self.piece(f'repository {repository}', self.serve_repository, repository)
 
-    # ---- requests
 
     def read_requests(self):
         for key, request in self.store.all('requests'):
@@ -362,12 +282,6 @@ class Farm:
         return self.row_origin(record) if record.get('session') else None
 
     def handed_by(self, request):
-        """The session that handed an adoption over, named from the ancestry
-        `investigate.py adopt` recorded: an idea row holds no session, so the
-        refusals and ESCALATIONs made before its row is admitted reach that
-        session (item 3). A binding that is ambiguous or not yet confirmed names
-        no session: the adoption is served all the same, since item 6 refuses
-        no caller it cannot identify, and its notices then reach nobody."""
         if not request or request.get('kind') != 'adopt':
             return {}
         if request.get('session'):
@@ -381,8 +295,6 @@ class Farm:
     def serve_request(self, key, request):
         kind = request.get('kind')
         if kind == 'submit':
-            # Marked taken here; the loop removes the row in the write that records
-            # the message handled (item 6).
             self.store.update('requests', key, lambda r: r.update(taken=True))
             self.submit_message(request['message'], key)
         elif kind == 'adopt':
@@ -406,14 +318,12 @@ class Farm:
             self.store.delete('requests', key)
             self.to_main(request['repository'], request['id'])
         elif kind == 'inv-merge':
-            # docs/specs/inv-toolkit.md item 7: a step of the Supervisor's own.
             root, name = request['repository'], request['investigation']
             step = self.make('investigate-merge', [self.python, TOOLS / 'scripts/investigate.py', 'merge-step',
                                                    '--name', name, '--with', request['other']], root,
                              ctx=dict(investigation=name, other=request['other']))
             self.apply(add=[step], delete_requests=[key])
         elif kind == 'inv-send':
-            # docs/specs/inv-toolkit.md item 8: the text to a lane's workers.
             root, name = request['repository'], request['investigation']
             step = self.make('investigate-send', [self.python, TOOLS / 'scripts/investigate.py', 'lane-send',
                                                   '--name', name, '--lane', request['lane'], '--text-file',
@@ -422,19 +332,14 @@ class Farm:
         else:
             raise ValueError(f'unsupported request {kind}')
 
-    # ---- entries
 
     def make(self, name, argv, repository, *, lane=None, row=None, request=None, cwd=None,
              turn=None, due=None, ctx=None):
-        """An entry waiting to run. `turn` is 'own' (the first step of a turn), a
-        turn's key (a later step of that turn) or None."""
         return dict(name=name, argv=[str(a) for a in argv], repository=str(repository), lane=lane, row=row,
                     request=request, cwd=str(cwd or repository), status='waiting', turn=turn, turns=[],
                     due=due, ctx=ctx or {}, exit=None, pid=None, start=None)
 
     def apply(self, remove=(), add=(), requests=(), delete_requests=()):
-        """One registry write: the entries the step ended removed, the next
-        written, the requests updated or finished."""
         added = []
         with self.store.transaction():
             for key in remove:
@@ -461,14 +366,8 @@ class Farm:
     def err_file(self, key):
         return self.directory / f'step-{key}.err'
 
-    # ---- scheduling and launches
 
     def schedule(self):
-        """Start each due waiting entry. A turn's first step starts only when its
-        turn is the oldest held in its repository (turns run in the order of their
-        keys, one at a time); the turns held are read again after each launch, so a
-        turn given up at its launch lets the next one start, and each entry is
-        tried once per call."""
         tried = set()
         self.piece('follows of main', self.plan_follows)
         while True:
@@ -493,9 +392,6 @@ class Farm:
                        on_error=lambda text, k=due: self.entry_raised(k, text))
 
     def follow_dues(self):
-        """{repository: when its follow without a lane is due} for each served
-        repository with no `follow-main` step running, waiting to run or
-        waiting at its item (docs/specs/landing-guard.md item 6)."""
         if self.started_at is None:
             return {}
         busy = {e['repository'] for _, e in self.store.all('steps') if e['name'] == 'follow-main'}
@@ -503,8 +399,6 @@ class Farm:
                 for root in self.served if root not in busy}
 
     def plan_follows(self):
-        """A `follow-main` step without a lane, in a turn of its own, for each
-        repository whose follow is due."""
         now = self.clock()
         due = [root for root, at in sorted(self.follow_dues().items()) if at <= now]
         if due:
@@ -516,7 +410,6 @@ class Farm:
                          request=request, turn='own')
 
     def lane_closed(self, entry) -> bool:
-        """Whether an entry's lane has its close record."""
         if not entry.get('lane'):
             return False
         record = next((r for r in records.lanes(Path(entry['repository'])) if r['lane'] == entry['lane']), None)
@@ -533,11 +426,8 @@ class Farm:
                 self.lane_gone(entry)
                 return
         if entry['name'] == 'adopt-close-tab':
-            # Held from before: adoption closes no tab (item 1).
             return self.on_adopt_admit(key, entry, 0)
         argv = [str(a) for a in self.resolve(entry)]
-        # The command line resolved at the turn is kept in the entry, which every
-        # ESCALATION of it and a drop's notice name (items 5 and 8).
         self.store.update('steps', key, lambda e: e.update(status='started', launched_at=self.clock(), argv=argv))
         out = open(self.out(key), 'ab')
         err = open(self.err_file(key), 'ab')
@@ -551,8 +441,6 @@ class Farm:
             err.close()
         start = self.precise_start(process.pid)
         self.procs[key] = (process, start)
-        # Registered first, then the exit is looked for: a launch that has already
-        # exited is still this process's unreaped child and answers ESRCH.
         gone = False
         try:
             self.kq.control([select.kevent(process.pid, select.KQ_FILTER_PROC,
@@ -567,7 +455,6 @@ class Farm:
         except Exception:
             text = traceback.format_exc()
             self.err(f'farm: the launch id of entry {key} was not written:\n{text}')
-            # Item 5: this ESCALATION carries the traceback's last 1,024 bytes.
             self.escalate_no_exit(key, 'The launch id of the step was not written; its launch is held and watched. '
                                        'The write raised:\n' + text[-CAP:])
         if gone:
@@ -575,10 +462,6 @@ class Farm:
 
     def resolve(self, entry):
         if entry['name'] == 'open-lane':
-            # Named at the turn, so no lane that opened since is left out, and read
-            # as open_lane.py `lane_refs` reads the open lanes, from the lane
-            # branches (a failed listing naming none, as there), so a branch left
-            # of a closed lane does not refuse the open.
             ctx = entry['ctx']
             refs = subprocess.run(['git', '-C', entry['repository'], 'for-each-ref', '--format=%(refname)',
                                    LANE_REFS], capture_output=True, text=True).stdout.split()
@@ -589,8 +472,6 @@ class Farm:
         return entry['argv']
 
     def process_ended(self, key):
-        """A launch ended: this process's child is reaped through its Popen, an
-        earlier Supervisor's launch is read from the entry."""
         held = self.procs.pop(key, None)
         if held:
             process, _ = held
@@ -606,20 +487,14 @@ class Farm:
         if entry['status'] == 'escalated':
             return
         if entry['name'] in LANE_STEPS and not kept_after_close(entry):
-            # A lane closed by the time its step ended is ended: no step follows
-            # and no item is written, whatever the exit. None: the read raised,
-            # and the item of that holds the step.
             if self.piece(f'close record of entry {key}', self.ended_with_lane, entry,
                           on_error=lambda text: self.entry_raised(key, text)) is not False:
                 return
         code = entry.get('exit')
         if code is None and entry['name'] == 'send-text':
-            # A send that ended without an exit status has failed (worker-alive).
             return self.piece(f'exit of entry {key}', self.on_send_text, key, entry, None,
                               on_error=lambda text: self.entry_raised(key, text))
         if code is None:
-            # At once the ESCALATION of an entry without an exit status; only its
-            # answer reads a `step-launch: exit N` line (items 5 and 10).
             self.escalate_no_exit(key, 'the step has no exit status')
             return
         self.piece(f'exit of entry {key}', self.act, key, entry, code,
@@ -646,7 +521,6 @@ class Farm:
             return self.settle(key, entry)
         self.watches[(pid, select.KQ_FILTER_PROC)] = ('proc', key)
 
-    # ---- ESCALATIONs
 
     def row_record(self, root, row, tree=None):
         if not row:
@@ -672,13 +546,10 @@ class Farm:
         return next((i for i in V.input_records(Path(root)) if i.get('id') == identity), None)
 
     def escalate(self, root, row, lane, condition, decision, evidence, tree=None, request=None):
-        """One pending ESCALATION item, the main session's to read. An unresolved
-        item of the same rows, lane, condition and Spec blob is taken instead of
-        a new one; once answered or withdrawn, the same condition is a new item."""
         root = Path(root)
         rows = [row] if row else []
         if tree and not Path(tree).is_dir():
-            tree = None  # An adoption's worktree is made by its second step.
+            tree = None
         blob = self.spec_blob(root, row, tree)
         with V.queue_lock(root):
             source = self.row_record(root, row, tree)
@@ -705,8 +576,6 @@ class Farm:
                         item['runtime'] = origin.split(':', 1)[0]
                 data = kept.load(root, lane) if lane else None
                 if data and not data.get('closed') and kept.kind_of(evidence):
-                    # It goes to the kept agent, and to the session above only
-                    # once the agent does not answer it (item 2).
                     item['kept'] = data['investigation']
                     with kept.locked(root, lane) as current:
                         current['items'].setdefault(identity, {'state': 'new'})
@@ -716,9 +585,6 @@ class Farm:
         return item
 
     def escalate_step(self, key, entry, code, why=None, resume='step', extra=None):
-        """The ESCALATION of a failed step: the lane, the step, its command line and
-        exit status with its output; the entry is kept, marked escalated, with its
-        output and error files, until the item is answered."""
         argv = command_line(entry['argv'])
         status = 'none' if code is None else code
         text = (f"Step {entry['name']} of lane {entry.get('lane') or '(none)'} "
@@ -746,8 +612,6 @@ class Farm:
         if entry['name'] in CARRIERS and key not in self.procs:
             return self.apply(remove=[key], add=[self.again(entry, self.clock() + CARRIER_RESTART_SECONDS)])
         resume = 'stop' if entry['name'] == 'round' else 'step'
-        # Rows still to remove after this step (then_rows) were not started, as
-        # its exit was never acted on: its answer's rerun carries them (item 8).
         rows = (entry.get('ctx') or {}).get('then_rows') or []
         self.escalate_step(key, entry, None, why, resume=resume, extra=dict(rows=rows) if rows else None)
 
@@ -758,7 +622,6 @@ class Farm:
         self.escalate_step(key, entry, entry.get('exit'),
                            'Handling the exit status raised:\n' + text[-CAP:], resume='handling-raised')
 
-    # ---- the exit of a step
 
     def act(self, key, entry, code):
         if entry['name'] == 'adopt-close-tab':
@@ -781,7 +644,6 @@ class Farm:
     def request_of(self, entry):
         return self.store.get('requests', entry['request']) if entry.get('request') else None
 
-    # -- adoption
 
     def serve_adopt(self, key, request):
         root = Path(request['repository'])
@@ -810,10 +672,6 @@ class Farm:
                          ctx=dict(worktree=request['worktree'], **extra))
 
     def refuse_adoption(self, key, entry, request):
-        """An adoption step's refusal (exit 3): it admits nothing, ends the
-        adoption and reaches the investigation's agent with the step's whole
-        output (a refused admit's leak-scan hits head it), or, with no agent to
-        take it, the origin session as a notice."""
         import investigation_states
         origin = self.row_origin_of(Path(request['repository']), request['row'], request['worktree'], request)
         reason = self.stdout_of(key).strip()
@@ -845,7 +703,6 @@ class Farm:
             return self.fail(key, entry, code)
         self.apply(remove=[key], add=[self.adopt_step(request, 'admit', entry['request'])])
 
-    # The name of a step held from before.
     on_adopt_merge = on_adopt_worktree
 
     def on_adopt_admit(self, key, entry, code):
@@ -895,17 +752,12 @@ class Farm:
                                   '--lane', entry['lane']], entry['repository'], lane=entry['lane'],
                                  row=entry['row']))
         self.apply(remove=[key], add=add)
-        # A kept agent is told in the main session's stead, which hears of it
-        # only when the agent cannot be (docs/specs/notice-route.md item 5).
         if origin and len(add) == 1:
             self.notify(origin, entry['repository'],
                         f"Row {entry['row']} is admitted and its lane {entry['lane']} is open.")
 
-    # -- the kept agent and the investigations (docs/specs/keep-investigate.md)
 
     def keep_agent(self, root, lane, name, row):
-        """Keep the investigation's agent for the lane it opened, unless its tab
-        was closed by then (item 1)."""
         herdr = kept.status_of(root, name).get('herdr') or {}
         try:
             ledger = json.loads(Path(herdr['ledger']).read_text())
@@ -917,7 +769,6 @@ class Farm:
         return True
 
     def again(self, entry, due=None):
-        """A new entry that runs this one's command once more."""
         again = self.make(entry['name'], entry['argv'], entry['repository'], lane=entry.get('lane'),
                           row=entry.get('row'), request=entry.get('request'), cwd=entry['cwd'], due=due,
                           ctx=dict(entry['ctx']))
@@ -933,12 +784,10 @@ class Farm:
                    for _, e in self.store.all('steps'))
 
     def investigation_waits(self, root, name):
-        """`needs_watch` of the investigation, read under its lock so that a
-        change being made is seen whole."""
         import investigation_states as states
         directory = Path(root) / kept.EXPLORE / name
         if (directory / states.I.investigation_lock.ENDING).exists():
-            return False  # Its removal holds the lock for long.
+            return False
         with states.I.investigation_lock.locked(directory, missing_ok=True) as held:
             status = kept.status_of(Path(root), name) if held is not None else {}
             return bool(status) and states.needs_watch(Path(root), name, status)
@@ -957,21 +806,17 @@ class Farm:
                                   ctx=dict(item=identity))])
 
     def to_main(self, repository, identity):
-        """The item goes to the main session (rows T67 and T68)."""
         if self.kept_main:
             self.kept_main(str(repository), identity)
 
     def on_investigate_watch(self, key, entry, code):
         if code != 0:
             return self.fail(key, entry, code)
-        # A state set while the watcher was ending is watched by the next one.
         name = entry['ctx']['investigation']
         waits = self.investigation_waits(entry['repository'], name)
         self.apply(remove=[key], add=[self.again(entry, self.clock() + CARRIER_RESTART_SECONDS)] if waits else [])
 
     def on_investigate_merge(self, key, entry, code):
-        """The merge step reports to the agent itself; an exit other than 0 or 1
-        (a merge that stopped, reported) is one it could not report."""
         if code not in (0, 1):
             return self.fail(key, entry, code)
         self.apply(remove=[key])
@@ -990,23 +835,19 @@ class Farm:
         root, lane, identity = Path(entry['repository']), entry['lane'], entry['ctx']['item']
         add = []
         if code != 0:
-            # An item nothing carries is the main session's.
             self.err(f'farm: the step carrying item {identity} for the agent exited {code}')
             with kept.locked(root, lane) as current:
                 if current:
                     item = current['items'].setdefault(identity, {})
-                    if item.get('state') != 'main':  # Else the step has said why.
+                    if item.get('state') != 'main':
                         item.update(state='main', case='step')
                     if item.get('result') or (current.get('testing') or {}).get('item') == identity:
-                        # A result of its lane tests still has to follow it there (T65).
                         add = [self.again(entry, self.clock() + CARRIER_RESTART_SECONDS)]
         self.apply(remove=[key], add=add)
         if code != 0:
             self.to_main(root, identity)
 
     def serve_stop(self, key, request):
-        """`state stopped` (item 12): a failed step of its adoption goes with
-        it, then the investigation is removed."""
         root, name = request['repository'], request['investigation']
         held = [k for k, r in self.store.all('requests') if r.get('kind') == 'adopt'
                 and r.get('repository') == root and r.get('investigation') == name]
@@ -1038,7 +879,6 @@ class Farm:
             self.notify(origin, entry['repository'], text)
 
     def lane_item(self, entry, record, path):
-        """The item of a round that stopped before its PR opens."""
         stop = record['lane_stop']
         text = (stop['text'] + '\nThe lane is stopped until this item is answered.')
         return self.escalate(entry['repository'], entry['row'], entry['lane'],
@@ -1046,7 +886,6 @@ class Farm:
                              dict(kind=stop['kind'], resume='lane', record=str(path), commit=stop['commit'],
                                   starts_round=True))
 
-    # -- rounds
 
     def round_dir(self, root, lane):
         return Path(root) / '_dev/farm/rounds' / lane
@@ -1079,7 +918,6 @@ class Farm:
                          ctx=dict(number=number, before=before, flags=flags))
 
     def waiting_item(self, entry, code, record, path, stdout):
-        """The round stop of a lane: the same item as `controller.py` `waiting` wrote."""
         lane = entry['lane']
         if record is None and code == 12:
             refusal = stdout.get('error', stdout)
@@ -1139,14 +977,13 @@ class Farm:
         number = entry['ctx']['number']
         path = self.round_dir(root, lane) / f'round-{number}.json'
         if stdout.get('error', {}).get('code') == 'round_busy' or stdout.get('code') == 'round_busy':
-            # A second round.py of the lane: the round stops again.
             return self.round_stop(key, entry, code, None, path, stdout)
         try:
             record = json.loads(path.read_text())
             if record.get('round') != number or record.get('exit_code') != code:
                 record = None
             elif entry['ctx'].get('before') == hashlib.sha256(json.dumps(record, sort_keys=True).encode()).hexdigest():
-                record = None  # A startup refusal on a resume can have the old exit code.
+                record = None
         except (OSError, ValueError):
             record = None
         if record is None:
@@ -1155,7 +992,6 @@ class Farm:
             if code == 10 and record['lane_stop']['kind'] == kept.CORRECTION:
                 review = self.review_due(entry)
                 if review is not None and review.get('status') == 'pending':
-                    # The round stops at another item, so the correction stays wanted (row T18).
                     with kept.locked(Path(entry['repository']), entry['lane']) as current:
                         current['stop'] = 'wanted'
                     return self.hold_for(key, review)
@@ -1175,7 +1011,6 @@ class Farm:
         self.hold_for(key, item)
 
     def hold_for(self, key, item):
-        """The step's entry stays, escalated, until the item is answered."""
         self.store.update('steps', key, lambda e: e.update(status='escalated', escalation=item['id']))
 
     def round_dirs(self, root, lane):
@@ -1206,12 +1041,8 @@ class Farm:
                              dict(kind=REVIEW, cycle=cycle, resume='review', round_dirs=self.round_dirs(root, lane),
                                   starts_round=True))
 
-    # -- landing
 
     def next_round(self, root, lane, row, request):
-        """The entry of a new round that is due: the step that reads the selected
-        main for it, in a turn of its own, or, for a lane with no round on record,
-        the round itself."""
         if self.history(self.round_dir(root, lane)):
             return self.main_entry(root, lane, row, request, 'own')
         return self.round_entry(root, lane, row, request, [])
@@ -1261,7 +1092,6 @@ class Farm:
         if code == EXIT_CANDIDATE:
             return self.send_back(key, entry)
         if code == EXIT_UNMERGED:
-            # A launch that could not write the exit status wrote no time of it.
             taken = entry.get('exit_at') or self.clock()
             return self.apply(remove=[key], add=[self.read_pr_entry(entry, taken)])
         if code == EXIT_FETCH:
@@ -1276,11 +1106,6 @@ class Farm:
         self.fail(key, entry, code, extra=dict(rows=rows))
 
     def hold_follow(self, key, entry, code, rows):
-        """A landing step that stopped after its merge (exit 6) is held, in its
-        place, as a failed `follow-main` step of the same lane, with the landing
-        step's output and the rows not removed in its item; answering it runs
-        `follow.py follow-main --lane LANE`, which reads no PR journal
-        (docs/specs/landing-guard.md item 7)."""
         outputs = []
         for path in (self.out(key), self.err_file(key)):
             try:
@@ -1303,7 +1128,6 @@ class Farm:
         self.apply(remove=[key], delete_requests=[entry['request']] if entry.get('request') else [])
 
     def read_pr_entry(self, entry, taken):
-        """The read of a PR whose merge the service took at `taken`, in no turn."""
         root = entry['repository']
         return self.make('read-pr', [self.python, HERE.parent / 'farm/follow.py', 'read-pr', '--repo', root,
                                      '--lane', entry['lane']], root, lane=entry['lane'], row=entry['row'],
@@ -1326,14 +1150,12 @@ class Farm:
             return
         taken = entry['ctx'].get('taken')
         if taken is None:
-            # A step stored when the owner merged hosted PRs: the lane is judged and merged.
             return self.apply(remove=[key], add=[self.judging_entry(entry, 'own')])
         if self.clock() - taken < MERGE_WAIT_SECONDS:
             return self.apply(remove=[key], add=[self.read_pr_entry(entry, taken)])
         self.hold_for(key, self.unfinished_item(entry, read['number'], taken))
 
     def unfinished_item(self, entry, number, taken):
-        """The item of a merge the service took and has not finished."""
         lane = entry['lane']
         when = datetime.fromtimestamp(taken).astimezone().isoformat(timespec='seconds')
         text = (f"The service took the merge of PR #{number} of lane {lane} at {when} and the PR is still open. "
@@ -1344,7 +1166,6 @@ class Farm:
     def on_follow_main(self, key, entry, code):
         self.follow_ended[entry['repository']] = self.clock()
         if code == EXIT_BUSY and not entry.get('lane'):
-            # Another landing holds the lock: no failure, and no state (F10).
             return self.apply(remove=[key])
         if code != EXIT_BUSY:
             self.piece(f'findings of entry {key}', self.read_findings, key, entry)
@@ -1353,15 +1174,12 @@ class Farm:
         rows = re.findall(r'^row-material: (\S+): not removed$', self.stdout_of(key), re.M)
         self.fail(key, entry, code, extra=dict(rows=rows))
 
-    # -- the item of findings (docs/specs/landing-guard.md item 8)
 
     def findings_items(self, root):
         return [i for i in V.input_records(Path(root)) if i.get('type') == 'ESCALATION'
                 and isinstance(i.get('evidence'), dict) and i['evidence'].get('kind') == FINDINGS]
 
     def findings_state(self, root):
-        """(state, item) of the repository's newest item of findings: 'none'
-        when it has none or the newest was withdrawn, else its status."""
         items = self.findings_items(root)
         if not items:
             return 'none', None
@@ -1371,8 +1189,6 @@ class Farm:
         return ('none' if status == 'withdrawn' else status), newest
 
     def read_findings(self, key, entry):
-        """The end of a `follow-main` step whose output can be read is an event
-        of the table of item 8."""
         try:
             text = self.out(key).read_text(errors='replace')
         except OSError:
@@ -1383,16 +1199,16 @@ class Farm:
         held = sorted((item or {}).get('evidence', {}).get('findings') or [])
         if state == 'pending':
             if lines == held:
-                return  # F3
+                return
             V.withdraw_input(Path(root), item['id'], 'a later follow of main found '
-                             + ('other findings' if lines else 'nothing'))  # F4, F5
+                             + ('other findings' if lines else 'nothing'))
             if lines:
                 self.findings_item(root, lines)
         elif state == 'answered':
             if lines and lines != held:
-                self.findings_item(root, lines)  # F8; F7 and F9 keep the state
+                self.findings_item(root, lines)
         elif lines:
-            self.findings_item(root, lines)  # F2; F1 keeps none
+            self.findings_item(root, lines)
 
     def findings_item(self, root, lines):
         command = command_line(['python3', TOOLS / 'harness/farm/follow.py', 'check', '--repo', root])
@@ -1432,18 +1248,13 @@ class Farm:
         record = failure.get('answer_record')
         return failure.get('code') == 'delivery_unconfirmed' and bool(record) and Path(record).expanduser().is_file()
 
-    # ---- live workers (docs/specs/worker-alive.md)
 
     def watched_rounds(self):
-        """(repository, lane, row) of each lane whose round runs, or may: an
-        entry escalated without an exit status may still be running."""
         return sorted({(e['repository'], e['lane'], e.get('row') or '') for _, e in self.store.all('steps')
                        if e['name'] == 'round' and (e['status'] == 'started'
                                                     or e['status'] == 'escalated' and e.get('exit') is None)})
 
     def watch_workers(self):
-        """Withdraw what has ended, then raise what the running rounds hold. A
-        rest or text already over when it is read raises nothing."""
         for key, held in self.store.all('workers'):
             if held['kind'] != 'send':
                 self.piece(f"item {held['item']}", self.review_worker_item, key, held)
@@ -1452,8 +1263,6 @@ class Farm:
         self.piece('texts to workers', self.start_sends)
 
     def hold_worker_items(self, root):
-        """At start: an item an earlier Supervisor wrote and ended before it
-        held it is watched, and so withdrawn, like any other."""
         for item in V.input_records(root):
             if item.get('status') == 'pending' and self.items_evidence(item).get('kind') in WORKER_ITEMS:
                 self.hold_worker_item(root, item)
@@ -1467,8 +1276,6 @@ class Farm:
                                        episode=evidence.get('episode'), item=item['id']))
 
     def review_worker_item(self, key, held):
-        """Withdraw the item of a worker that went on, or whose round waits for
-        it no longer; a failed text's item stays when the worker goes on."""
         root = Path(held['repository'])
         item = self.item(root, held['item'])
         if item is None or item.get('status') != 'pending':
@@ -1506,12 +1313,9 @@ class Farm:
                 worker = dict(repository=root, lane=lane, row=row, run=str(run), attempt=attempt,
                               round=record['round'], role=failed['role'], pane=workers[attempt].get('pane_id'))
                 self.tell_texts(worker, path.stem, failed['texts'])
-            # Kept until a Supervisor has acted on it.
             path.rename(path.with_suffix('.told'))
 
     def tell_rest(self, worker, rest):
-        """The one item of a rest. None while an answer to this worker's rest is
-        being sent: the 10 s start again once that is over (row T9)."""
         for _, held in self.store.all('workers'):
             if (held['run'], held['attempt']) != (worker['run'], worker['attempt']):
                 continue
@@ -1536,7 +1340,6 @@ class Farm:
         self.hold_worker_item(worker['repository'], item)
 
     def tell_texts(self, worker, source, texts):
-        """The one item of texts that did not reach the worker (item 8)."""
         text = (f"Text for the {worker['role']} of round {worker['round']} of lane {worker['lane']}, pane "
                 f"{worker['pane']}, failed to be delivered; the round goes on waiting for this worker.")
         for failed in texts:
@@ -1556,8 +1359,6 @@ class Farm:
                     role=worker['role'], pane=worker['pane'])
 
     def answer_worker(self, root, item, evidence, words):
-        """Queue the answer for the item's worker; answers of one worker are
-        sent one after the other, in the order recorded (item 5)."""
         held = [(k, r) for k, r in self.store.all('workers') if r['item'] == item['id']]
         if any(r['kind'] == 'send' for _, r in held):
             return
@@ -1579,7 +1380,6 @@ class Farm:
             worker = (send['run'], send['attempt'])
             if send['step'] is not None:
                 if self.store.get('steps', send['step']) is None:
-                    # A drop or a closed lane removed the step.
                     self.tell_not_sent(send, "the lane's steps were stopped")
                     self.store.delete('workers', key)
                 else:
@@ -1615,7 +1415,6 @@ class Farm:
             reason = f"{error.get('code')}: {error.get('message')}"
             nothing = error.get('nothing_sent') is True
             if error.get('code') == 'wait_ended' or R.wait_ended(send['run'], send['attempt']):
-                # No item for a wait that is over (rows T10 and T14); the session is told.
                 self.tell_not_sent(send, reason if nothing else f'{reason}; part of it may have arrived')
             else:
                 self.tell_texts({k: send[k] for k in ('repository', 'lane', 'row', 'run', 'attempt', 'round',
@@ -1627,11 +1426,8 @@ class Farm:
         self.apply(remove=[key])
         self.start_sends()
 
-    # ---- the lane's end
 
     def lane_gone(self, entry):
-        """The lane's close record: no step starts and the hold ends, but for the
-        steps kept for a closed lane (item 5)."""
         keys = [k for k, e in self.store.all('steps') if e['repository'] == entry['repository']
                 and e.get('lane') == entry.get('lane') and not kept_after_close(e)]
         requests = [k for k, r in self.store.all('requests')
@@ -1640,25 +1436,21 @@ class Farm:
         self.apply(remove=keys, delete_requests=requests)
 
     def dropped(self, root, row) -> bool:
-        """Whether the row reads dropped; when it does, the drop is served at once,
-        unless its `row_material.py` step is already held (item 5)."""
         if not row:
             return False
         record = next((r for r in records.current_rows(Path(root)) if r['id'] == row), None)
         if record is None or record.get('status') != 'dropped' or records.ended_into(record):
-            return False  # A row `merge` or `split` ended is not served as a drop.
+            return False
         if not self.drop_held(root, row):
             self.piece(f'drop of {row}', self.serve_drop, root, record,
                        on_error=lambda text: self.drop_raised(root, record, text))
         return True
 
     def drop_held(self, root, row) -> bool:
-        """Whether the row's `row_material.py` step, or its rerun, is held (item 5)."""
         return any(e['repository'] == str(root) and e.get('row') == row and e['name'] == 'row-material'
                    for _, e in self.store.all('steps'))
 
     def check_held(self):
-        """At start, for every lane and request taken over."""
         held = {(e['repository'], e.get('row'), e.get('lane')) for _, e in self.store.all('steps')}
         held |= {(r['repository'], r.get('row'), r.get('lane')) for _, r in self.store.all('requests')
                  if r.get('kind') == 'adopt' and r.get('taken')}
@@ -1670,7 +1462,6 @@ class Farm:
                     self.lane_gone(dict(repository=root, lane=lane))
             self.piece(f'held lane {lane} of row {row}', check)
 
-    # ---- drops
 
     def read_drops(self, where):
         root, directory = where
@@ -1714,11 +1505,8 @@ class Farm:
             stop = (f"{entry['pid']}:{entry['start']}" if entry.get('pid') and entry.get('start')
                     else f'{held[0].pid}:{held[1]}' if held and held[1] else None)
             if stop:
-                # The drop's step names the turn of each step it stops (item 2).
                 stops.append(stop)
                 turns.extend(entry['turns'])
-            # Taken over without an id: marked started by an earlier Supervisor with no
-            # id written, escalated or not yet (item 8); not a launch this serve holds.
             if (entry['status'] != 'waiting' and entry.get('exit') is None and entry.get('pid') is None
                     and key not in self.procs):
                 unknown.append(f"{entry['name']}: {command_line(entry['argv'])}")
@@ -1740,7 +1528,6 @@ class Farm:
                              f"Serving the drop of row {record['id']} raised:\n{text[-CAP:]}\nAnswering serves it again.",
                              dict(kind='drop-failed', resume='drop', record=record))
 
-    # ---- answers
 
     def serve_answer(self, key, request):
         root = Path(request['repository'])
@@ -1756,8 +1543,6 @@ class Farm:
                 return self.refuse_answer(key, item, root, f'it is {why}')
             self.store.update('requests', key, lambda r: r.update(taken=True))
         if item.get('status') == 'pending':
-            # Under the lock `amend` and `lane-tests` hold from their checks: one
-            # that began before this answer was handed over has finished.
             with V.queue_lock(root):
                 testing = kept.holds_answer(root, item)
             if testing:
@@ -1770,7 +1555,6 @@ class Farm:
                     raise
             item = self.item(root, request['id'])
         if item.get('status') == 'withdrawn':
-            # Of an answer and a withdrawal the one recorded first stands.
             return self.refuse_answer(key, item, root, 'it is withdrawn')
         self.end_kept_item(root, item)
         self.resume(root, item)
@@ -1783,7 +1567,6 @@ class Farm:
             self.notify(origin, str(root), f"The answer to item {item['id']} was refused: {why}.")
 
     def end_kept_item(self, root, item):
-        """An answered item ends, whoever gave the answer (row T70)."""
         if not item.get('lane'):
             return
         with kept.locked(root, item['lane']) as current:
@@ -1833,18 +1616,15 @@ class Farm:
                                               recorded_at=datetime.now().astimezone().isoformat()), 'answers')
 
     def resume(self, root, item):
-        """What an answered item starts: the lane's next round, a delivery, a
-        rerun of its step, or nothing."""
         evidence = item.get('evidence') if isinstance(item.get('evidence'), dict) else {}
         lane = item.get('lane')
         row = (item.get('rows') or [None])[0]
         words = self.words(root, item)
         kind, resume = evidence.get('kind'), evidence.get('resume')
         if kind in WORKER_ITEMS:
-            # No round starts and no tab closes: the worker is sent the words.
             return self.answer_worker(root, item, evidence, words)
         if kind == FINDINGS:
-            return None  # Its answer resumes nothing (docs/specs/landing-guard.md item 8).
+            return None
         held = next(((k, r) for k, r in self.store.all('requests') if r.get('repository') == str(root)
                      and r.get('kind') == 'adopt' and r.get('lane') == lane and lane), None)
         if kind == REVIEW and lane:
@@ -1855,7 +1635,6 @@ class Farm:
         if kind == 'drop-failed':
             return self.serve_drop(str(root), evidence['record'])
         if kind == 'answer-raised':
-            # Resumed from the answer already recorded (item 5).
             answered = self.item(root, evidence['answered'])
             return self.resume(root, answered) if answered else None
         if entry and (kind in ('step-failed', LANE_START) or resume in ('step', 'handling-raised')):
@@ -1876,7 +1655,6 @@ class Farm:
         old_key = entry[0] if entry else None
         if self.lane_closed(dict(repository=str(root), lane=lane)):
             self.lane_gone(dict(repository=str(root), lane=lane))
-            # An entry of a landing step that held a round's item stays no longer either.
             return self.apply(remove=[old_key] if old_key and self.store.get('steps', old_key) else [])
         dropped = row is not None and self.row_status(root, row) == 'dropped'
         if held is None or dropped:
@@ -1891,23 +1669,18 @@ class Farm:
                 self.brief_answer(root, lane, item, f"Round {record['round']} crossed a reboot at stage "
                                   f"{record['stage']} while its worker's question was open: {item['decision']}", words)
             elif not self.asking_choice(record):
-                # Stored before docs/specs/model-choice.md: its worker is not resumed (item 3). round.py
-                # refuses the round, and the next round's workers are told the answer.
                 self.brief_answer(root, lane, item, item['decision'], words)
                 flags = ['--resume']
             else:
                 return self.deliver(root, lane, row, hkey, item, record, words, old_key)
         elif kind != REVIEW:
             self.brief_answer(root, lane, item, item.get('decision', ''), words)
-        # `--resume` and `--go-on` take a round up again; without them a new one is due.
         nxt = (self.round_entry(root, lane, row, hkey, flags) if flags
                else self.next_round(root, lane, row, hkey))
-        # An answer given and its round not started (item 7).
         nxt['ctx']['answered'] = True
         self.apply(remove=[old_key] if old_key else [], add=[nxt])
 
     def after_lane_stop(self, root, lane, item, words):
-        """The flags of the round that follows the answer to a lane's stop."""
         kind = self.items_evidence(item).get('kind')
         self.brief_answer(root, lane, item, item.get('decision', ''), words)
         if kind != kept.CORRECTION:
@@ -1917,7 +1690,6 @@ class Farm:
             current['stop'] = 'none'
         record = (self.history(self.round_dir(root, lane)) or [{}])[-1]
         amended = len(data['amendments']) > data['correction']['amendments']
-        # T21, T22: a round left with open items and no amendment is followed by the next one.
         return ['--go-on'] if amended or record.get('exit_code') == 0 else []
 
     def read_review(self, root, lane):
@@ -1927,8 +1699,6 @@ class Farm:
             return dict(lane=lane, judgments=[])
 
     def asking_choice(self, record):
-        """Whether the asking worker's record holds a provider, model and effort.
-        A round stored before roles had a choice may name a model alone."""
         asking = next(record[role] for role in record['roles']
                       if record[role].get('attempt_id') == record['question']['attempt_id'])
         return all(asking.get(key) for key in ('provider', 'model', 'effort'))
@@ -1952,11 +1722,6 @@ class Farm:
         self.apply(remove=[old_key] if old_key else [], add=[step])
 
     def rerun(self, key, entry, item, resume):
-        """The answer to the ESCALATION of a failed step: the step runs once more,
-        at a turn of its own when it takes one, with an entry of its own. For an
-        entry escalated without an exit status, an exit status its launch wrote
-        since (in the entry, or as the last `step-launch: exit N` line of its error
-        file) is acted on instead (item 10)."""
         evidence = self.items_evidence(item)
         code = entry.get('exit')
         if code is None:
@@ -1967,14 +1732,10 @@ class Farm:
             self.store.update('steps', key, lambda e: e.update(status='started', escalation=None, exit=code))
             entry = self.store.get('steps', key)
             if entry['turns']:
-                # Its turn ended when it was escalated: the next step it writes
-                # takes a turn of its own, due now (items 2 and 5).
                 entry['turns'] = ['own']
             return self.piece(f'exit of entry {key}', self.act, key, entry, code,
                               on_error=lambda text: self.entry_raised(key, text))
         if entry['name'] == 'round':
-            # The round stop of item 4: its answer reaches the next round's workers,
-            # as any other round stop's answer does (item 10).
             self.brief_answer(entry['repository'], entry['lane'], item, item.get('decision', ''),
                               self.words(entry['repository'], item))
             nxt = self.next_round(entry['repository'], entry['lane'], entry['row'], entry.get('request'))
@@ -1984,19 +1745,16 @@ class Farm:
         for field in ('status', 'exit', 'exit_at', 'pid', 'start', 'escalation', 'launched_at'):
             again.pop(field, None)
         again.update(status='waiting', exit=None, pid=None, start=None, turns=[])
-        # A step that took a turn takes one of its own; a row_material.py rerun takes none (item 2).
         again['turn'] = 'own' if entry.get('turns') and entry['name'] != 'row-material' else None
         again['ctx'] = dict({k: v for k, v in entry['ctx'].items() if k != 'then_rows'}, rerun=True)
         if entry['name'] in ROUND_STEPS:
             again['ctx']['answered'] = True
         rows = evidence.get('rows') or []
         if rows:
-            # Started one at a time once this rerun has ended, whatever its exit status (item 8).
             again['ctx']['then_rows'] = rows
         return self.apply(remove=[key], add=[again])
 
     def row_material_entry(self, root, rows):
-        """The `row_material.py remove --row` step of the first row, carrying the rest."""
         row, rest = rows[0], rows[1:]
         return self.make('row-material', [self.python, TOOLS / 'harness/farm/row_material.py', 'remove', '--repo',
                                           root, '--row', row], root, row=row,

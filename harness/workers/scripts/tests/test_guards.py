@@ -1,8 +1,3 @@
-"""Small guards for the approved reset guarantees, not legacy case preservation.
-
-Oracles: test-reset-design.md §4 and evidence-driven-review-spec.md Part 2 Q2.
-External process responses below are constructed boundary inputs, not captures.
-"""
 import contextlib
 import io
 import importlib
@@ -36,7 +31,6 @@ def isolated(monkeypatch, tmp_path):
     monkeypatch.setenv('HERDR_WORKSPACE_ID', 'guard-workspace')
     monkeypatch.setenv('HERDR_OPS_TRACE', str(tmp_path / 'trace.jsonl'))
     monkeypatch.setenv('HERDR_OPS_RUNS_ROOT', str(tmp_path / 'runs'))
-    # The machine's live infrastructure monitor must not decide a guard's verdict.
     monkeypatch.setenv('AGENT_HARNESS_INFRA_STATE_DIR', str(tmp_path / 'infrastructure'))
 
 
@@ -65,7 +59,6 @@ ROLE_CHOICE = dict(provider='claude', model='claude-opus-5-5', effort='high')
 
 @pytest.fixture(autouse=True)
 def offered(monkeypatch):
-    """No Supervisor answers here: every choice counts as offered."""
     monkeypatch.setattr(spawn.providers, 'require_offered', lambda role, choice: None)
 
 
@@ -81,7 +74,6 @@ def publish(entry, text='The work is complete.\n'):
 
 
 def test_a_refused_tab_create_withdraws_its_dispatch_and_a_timeout_keeps_it(monkeypatch, tmp_path):
-    """G2: only an uncertain allocation is refused again; a definite refusal made no tab."""
     path = tmp_path / 'run' / 'ledger.json'
     answers = {'tab': (1, {'error': {'code': 'workspace_not_found', 'message': 'no such workspace'}})}
     events = []
@@ -118,7 +110,6 @@ def test_a_refused_tab_create_withdraws_its_dispatch_and_a_timeout_keeps_it(monk
 
 
 def test_a_tab_create_herdr_could_not_launch_withdraws_its_dispatch(monkeypatch, tmp_path):
-    """G2: a herdr that never started (not herdr_missing) made no tab either."""
     path = tmp_path / 'run' / 'ledger.json'
     answers = {'launch': False}
 
@@ -144,8 +135,6 @@ def test_a_tab_create_herdr_could_not_launch_withdraws_its_dispatch(monkeypatch,
 
 
 def test_a_launch_herdr_never_registered_is_tracked_sealed_and_closed_by_its_process(monkeypatch, tmp_path):
-    """G5/G6/G7: herdr not naming a launched worker leaves its launched process as its identity."""
-    # These synthetic process observations have no machine outage or sleep.
     monkeypatch.setattr(F, "infrastructure", lambda: None)
     entry = dict(worker(tmp_path, 'unregistered'), shell_pid=4242, launch_line='launch-line', start_pid=777,
                  launch_state='launched_unregistered')
@@ -183,8 +172,6 @@ def test_a_launch_herdr_never_registered_is_tracked_sealed_and_closed_by_its_pro
 
 
 def test_a_published_unregistered_launch_ends_both_waits_and_a_corrupt_ledger_is_one_envelope(monkeypatch, tmp_path):
-    """G5/G7: a launch herdr never shows, once published, still ends a wait; every refusal is one JSON envelope."""
-    # These synthetic process observations have no machine outage or sleep.
     monkeypatch.setattr(F, "infrastructure", lambda: None)
     entry = dict(worker(tmp_path, 'unregistered'), shell_pid=4242, launch_line='launch-line', start_pid=777,
                  launch_state='launched_unregistered')
@@ -216,7 +203,6 @@ def test_a_published_unregistered_launch_ends_both_waits_and_a_corrupt_ledger_is
 
 
 def test_a_recorded_dispatch_on_a_cleaned_ledger_is_refused_as_the_cleaned_ledger(monkeypatch, tmp_path):
-    """G2: a cleaned ledger refuses every spawn as report_in_use, as spawn.py's ERROR line says."""
     path = tmp_path / 'run' / 'ledger.json'
 
     class Interrupted(BaseException):
@@ -238,7 +224,6 @@ def test_a_recorded_dispatch_on_a_cleaned_ledger_is_refused_as_the_cleaned_ledge
 
 
 def test_a_corrupt_idle_marker_restarts_its_hold_and_a_spawn_timeout_names_its_attempt(monkeypatch, tmp_path):
-    """G2/G7: an unreadable idle marker is one envelope's worth of state; a timed-out start names what to clean."""
     entry = worker(tmp_path, 'marker')
     publish(entry)
     Path(entry['report'] + '.settled.json').write_text('{not json')
@@ -269,7 +254,6 @@ def test_a_corrupt_idle_marker_restarts_its_hold_and_a_spawn_timeout_names_its_a
 
 
 def test_round_closes_the_reviewer_tab_before_the_common_check(monkeypatch, tmp_path):
-    """f-ah-20261023-023714: a finished reviewer's tab stayed open through the hours-long check that followed."""
     monkeypatch.setattr(ROUND, 'task_text', lambda *a: 'Approved assignment')
     args = SimpleNamespace(worktree=str(tmp_path), row='row', round_dir=str(tmp_path))
     record = dict(round=1, loop_round=1, roles=['reviewer'], stage='review_summary', writer=dict(ROLE_CHOICE),
@@ -295,7 +279,6 @@ def test_round_closes_the_reviewer_tab_before_the_common_check(monkeypatch, tmp_
 
 
 def test_rounds_on_different_lanes_get_distinct_worker_names(monkeypatch, tmp_path):
-    # f-ah-20261007-011922: parallel rounds collided on agent name w-r1 (role and round only).
     class Spawned(Exception):
         pass
 
@@ -319,7 +302,6 @@ def test_rounds_on_different_lanes_get_distinct_worker_names(monkeypatch, tmp_pa
 
 
 def test_deliver_confirms_a_done_agent_whose_state_moved_after_the_prompt(monkeypatch):
-    """t-ah-20261110-160809: a fast turn went done -> done; herdr's state_change_seq moving proves the input was taken."""
     entry = dict(name='w', pane_id='w-pane', tab_id='w-tab', kind='claude')
     seq = [7]
     monkeypatch.setattr(C, 'run_herdr', lambda *args: agent(entry, 'done', state_change_seq=seq[0]))
@@ -334,8 +316,6 @@ def test_deliver_confirms_a_done_agent_whose_state_moved_after_the_prompt(monkey
 
 
 def test_deliver_gives_a_done_agent_time_to_start(monkeypatch):
-    """f-ah-20261204-132359: herdr's wait returns at once on the `done` shown before the prompt, so an agent
-    already working on the text was reported as not having taken it."""
     entry = dict(name='w', pane_id='w-pane', tab_id='w-tab', kind='claude')
     sent, after = [], ['done', 'done', 'working']
     monkeypatch.setattr(C, 'run_herdr', lambda *args: agent(
@@ -347,7 +327,6 @@ def test_deliver_gives_a_done_agent_time_to_start(monkeypatch):
 
 
 def test_cleanup_counts_the_tabs_of_a_closed_workspace_as_gone(monkeypatch, tmp_path):
-    """A workspace herdr no longer has holds no tabs: its ledger's tabs are already gone, not a failure."""
     entry = worker(tmp_path, 'gone-workspace')
     path = tmp_path / 'ledger-gone-workspace.json'
     R.atomic_json(path, {'run_id': entry['run_id'], 'workspace': 'wGone', 'created': [entry]})
@@ -358,8 +337,6 @@ def test_cleanup_counts_the_tabs_of_a_closed_workspace_as_gone(monkeypatch, tmp_
 
 
 def test_a_later_text_to_a_submitted_launch_is_sent_once_the_launch_is_confirmed(monkeypatch, tmp_path):
-    """t-ah-20261117-152522: a bare check's findings to an investigate agent whose launch
-    stayed submitted exited 0 without being sent; only the launch's own brief is a rerun."""
     import _start as S
     monkeypatch.setattr(F, 'infrastructure', lambda: None)
     brief = 'the launch brief\n'
@@ -395,7 +372,6 @@ def test_a_later_text_to_a_submitted_launch_is_sent_once_the_launch_is_confirmed
 
 @pytest.mark.parametrize('kind', ['claude', 'codex'])
 def test_a_live_smoke_given_no_model_names_one_to_spawn(monkeypatch, tmp_path, kind):
-    """The default smoke ended at spawn.py's choice_missing; a Codex one runs on the Codex client's pin."""
     monkeypatch.setenv('HERDR_OPS_LIVE', '1')
     monkeypatch.setattr(spawn.flags.codex_client, 'check_version', lambda *a, **k: '1.2.3')
     monkeypatch.setattr(spawn.providers, 'committed_choice', lambda role, root=None: dict(ROLE_CHOICE))
@@ -419,7 +395,6 @@ def test_a_live_smoke_given_no_model_names_one_to_spawn(monkeypatch, tmp_path, k
 
 
 def test_a_live_worker_that_stops_working_rests_and_is_never_ended(monkeypatch, tmp_path):
-    """docs/specs/worker-alive.md items 1, 2 and 7: eight rounds ended a live worker as died, with no saved screen."""
     monkeypatch.setattr(F, 'infrastructure', lambda: None)
     entry = worker(tmp_path, 'resting')
     ledger = {'run_id': entry['run_id'], 'created': [entry]}

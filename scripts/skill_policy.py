@@ -1,10 +1,3 @@
-"""Project one common skill switch into native settings without taking foreign keys.
-
-The registry owns enabled state. Disabled skills have no discovery link on any
-target, and every client also carries a native switch. Claude presentation modes
-such as name-only are retained while enabled. Native UI changes are drift,
-reported by audit and reconciled by the next harness install.
-"""
 
 from __future__ import annotations
 
@@ -109,12 +102,6 @@ def merge_pi(settings: dict, context: SkillContext, modes=None) -> dict:
 
 
 def local_override_paths(spec, home: Path, directory: Path | None = None) -> list[Path]:
-    """Read local overrides within HOME or the nearest external Git worktree.
-
-    A supplied HOME can be a sibling of the invocation repository. In that
-    case its ancestors are not this operation's global configuration scope.
-    Without a Git boundary, inspect only the invocation directory itself.
-    """
     home = home.resolve()
     global_path = spec.path(home)
     local_name = global_path.stem + '.local' + global_path.suffix
@@ -131,7 +118,6 @@ def local_override_paths(spec, home: Path, directory: Path | None = None) -> lis
             break
     git_root = next((root for root in roots if (root / '.git').exists()), None)
     if git_root is not None and (git_root / '.git').is_file():
-        # Claude reads shared/local settings at the primary checkout root.
         result = subprocess.run(['git', '-C', str(git_root), 'worktree', 'list', '--porcelain'],
                                 text=True, capture_output=True, check=True, timeout=3)
         first = result.stdout.splitlines()[0] if result.stdout else ''
@@ -171,8 +157,6 @@ def owned_pi(settings: dict, context: SkillContext) -> dict:
     for index, entry in enumerate(settings.get('skills', [])):
         name = pi_owner(entry, context)
         if name is not None:
-            # Pi evaluates ordered patterns. Position relative to foreign
-            # globs is part of the owned switch's observable meaning.
             result.setdefault(name, []).append({'entry': entry, 'index': index})
     return result
 
@@ -233,8 +217,6 @@ class NativePlan:
                 for name in context.identities]
 
 
-# One declaration enrolls a client in projection, observation, retirement and
-# audit. Physical roots remain in registry.toml; native differences live here.
 CLIENTS = (
     NativeClient('claude', 'claude', '.claude/settings.json', 'json', merge_claude, owned_claude, clear_local_switches),
     NativeClient('codex', 'codex', '.codex/config.toml', 'toml', merge_codex, owned_codex),
@@ -251,7 +233,6 @@ def active_clients(context: SkillContext):
 
 
 def project_override_paths(spec, context: SkillContext) -> list[Path]:
-    """Local overrides in HOME scope; per-project overrides are not tracked."""
     return sorted(set(local_override_paths(spec, context.home)))
 
 

@@ -1,14 +1,3 @@
-"""What each role the host starts is started with (docs/specs/leave-herdr.md items 4 and 9).
-
-A workflow role (investigate agent, lane writer, lane reviewer) is started with
-what its start in herdr gives it: the arguments `providers.py` builds for the
-same choice, translated into what the host passes the vendor. The arguments are
-kept beside the translation in `start.json` (`herdr_argv`), and an argument this
-module does not know how to carry refuses the start, so none is dropped in
-silence.
-
-A main session runs in the permission mode `auto`, as it does in herdr.
-"""
 from __future__ import annotations
 
 import json
@@ -21,7 +10,6 @@ WORKERS = ROOT / 'harness/workers/scripts'
 
 ROLES = ('main', 'investigate', 'writer', 'reviewer')
 WORKFLOW_ROLES = ('investigate', 'writer', 'reviewer')
-# agent-host's own two: an `owner` session waits for the owner after a restart, a `worker` is told to go on.
 HOST_ROLE = dict(main='owner', investigate='owner', writer='worker', reviewer='worker')
 
 
@@ -37,7 +25,6 @@ def workers():
 
 
 def toml_value(text):
-    """A `-c` value as codex reads it: TOML, or else the text itself."""
     try:
         return tomllib.loads('value = ' + text)['value']
     except tomllib.TOMLDecodeError:
@@ -51,7 +38,6 @@ def put(table, path, value):
 
 
 def from_claude_argv(argv):
-    """What the host passes Claude Code for the arguments a herdr start gives it."""
     found = dict(permission_mode='auto', settings={}, disallowed_tools=[])
     index = 0
     while index < len(argv):
@@ -72,9 +58,6 @@ def from_claude_argv(argv):
 
 
 def from_codex_argv(argv, bypass):
-    """What the host passes Codex's app-server for the arguments a herdr start gives its terminal screen: the
-    `-c` and `--disable` entries as the thread's config, the bypass flag as the thread's approval policy and
-    sandbox."""
     found = dict(codex_config={})
     config = found['codex_config']
     index = 0
@@ -102,9 +85,6 @@ def from_codex_argv(argv, bypass):
 
 
 def start_of(role, vendor, model=None, effort=None, *, investigation=None, checkout=None):
-    """The fields of `AgentService.start_agent` for one role. May start a `codex app-server` to read the hashes
-    of a Codex agent's guards, so it is not called on the Supervisor's own loop. The guards the host gives are
-    declared by the agent's adapter, in place of any these arguments translate to (docs/specs/tool-approval.md)."""
     if role not in ROLES:
         raise Refused(f'role is one of {", ".join(ROLES)}')
     if vendor not in ('claude', 'codex'):

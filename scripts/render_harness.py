@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Render portable Claude and Codex surfaces from canonical harness config."""
 
 from __future__ import annotations
 
@@ -24,19 +23,12 @@ SECRET_PATTERN = re.compile(
     r"(?i)(?:sk-[a-z0-9_-]{12,}|gh[pousr]_[a-z0-9]{12,}|bearer\s+[a-z0-9._-]{12,}|-----BEGIN [A-Z ]+PRIVATE KEY-----)"
 )
 ENV_REFERENCE = re.compile(r"\{env:([A-Za-z_][A-Za-z0-9_]*)\}")
-# A claude agent's model tier maps onto the Codex client's one pin, read from its
-# client rather than restated here: a copy of the pair drifted to a model the
-# catalogue no longer lists. Both tiers get the same pair because the owner
-# settled one model and one effort for codex exec dispatches
-# (d-ah-20261119-175814; d-ah-20261119-181603; d-ah-20261203-003916 takes the
-# workflow roles off the pin; d-ah-20261203-135445, partly superseded
-# by d-ah-20261203-224914, leaves four).
 sys.path.insert(0, str(ROOT / "harness" / "workers" / "scripts"))
-import codex_client  # noqa: E402
+import codex_client
 sys.path.append(str(Path(__file__).resolve().parent))
-from one_line_parser import OneLineParser  # noqa: E402
+from one_line_parser import OneLineParser
 sys.path.append(str(ROOT))
-from harness.agent_host import guards  # noqa: E402
+from harness.agent_host import guards
 
 MODEL_MAP = {
     "sonnet": (codex_client.MODEL, codex_client.EFFORT),
@@ -185,7 +177,6 @@ def expected() -> dict[Path, str]:
 
 
 def rendered_templates(context: RenderContext) -> tuple[dict[str, Any], dict[str, Any]]:
-    """The guards' template and the herdr integration's hooks, filled for this machine."""
     python, repo = context.values["python"], context.repo
     claude = guards.claude_template(python, repo, repo=repo)
     herdr = {surface: guards.herdr_hooks(surface, python, repo, repo=repo) for surface in ("claude", "codex")}
@@ -200,9 +191,6 @@ def rendered_templates(context: RenderContext) -> tuple[dict[str, Any], dict[str
 
 
 def render_hooks(context: RenderContext) -> tuple[dict[str, Any], dict[str, Any]]:
-    """(Claude Code's, Codex's) hooks the install writes into the user's own files, which an agent started in
-    herdr reads (docs/specs/tool-approval.md item 4): for Claude Code the guards of the template and the herdr
-    integration's hooks, for Codex the latter alone, as a Codex agent is given its guards when it is started."""
     claude, herdr = rendered_templates(context)
     if any(hook.get("asyncRewake") for groups in herdr["codex"].values() for group in groups
            for hook in group["hooks"]):
@@ -214,7 +202,6 @@ def render_hooks(context: RenderContext) -> tuple[dict[str, Any], dict[str, Any]
 
 
 def render_settings(context: RenderContext) -> dict[str, Any]:
-    """The Claude settings.json keys of the guards' template, hooks aside."""
     claude, _ = rendered_templates(context)
     return {key: value for key, value in claude.items() if key != "hooks"}
 
@@ -322,7 +309,7 @@ def write_values(values: dict[Path, str], *, check: bool = False) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = OneLineParser(description=__doc__)
+    parser = OneLineParser()
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--runtime-out", type=Path)
     parser.add_argument("--machine")

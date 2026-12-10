@@ -13,7 +13,6 @@ from git_fixtures import configure, reached_without_mark, unmarked
 
 @pytest.fixture(autouse=True)
 def without_mark(monkeypatch):
-    # row_material.py removes the mark as it starts.
     reached_without_mark(monkeypatch)
 
 

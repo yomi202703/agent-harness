@@ -1,36 +1,4 @@
 #!/usr/bin/env python3
-"""PreToolUse Bash guard ── refuse `git commit` typed by a main session.
-stdlib only.
-
-A main session makes no commit itself (docs/specs/hands-off.md): the records
-it used to commit by hand are committed and landed by the scripts that write
-or carry them, `scripts/new_decision.py` for a decision or failure record and
-`scripts/records.py carry` for the records left in the main checkout. Owner,
-2026-11-16: 「私が結局避けたいのはmainが直接commitすることなんですよね。」
-
-Refused (exit 2) when both hold:
-
-  - the session is a main session: the directory it started in, which
-    Claude Code passes as `CLAUDE_PROJECT_DIR`, is inside the main worktree
-    of a git repository (its git directory is the common directory). The
-    payload's `cwd` follows Claude's `cd` and worktree moves, so it is not
-    read for this; a session started in a linked worktree (a lane's) is not
-    a main session. An investigate agent starts in the main checkout, so it is
-    one here (docs/specs/keep-investigate.md item 14).
-  - a command in the Bash command line is `git`, after any leading variable
-    assignments, whose subcommand is `commit`. The subcommand is the first
-    word after git's global options (`-C PATH`, `-c NAME=VALUE`,
-    `--git-dir=…`, `--work-tree=…`, and flags such as `--no-pager`, `-P`).
-
-Passes: every other git subcommand, every other command, and git run inside a
-script or interpreter (`investigate.py`, `todo_v3.py`, `new_decision.py`),
-whose command line does not run `git commit`.
-
-Fail direction: OPEN on an unreadable payload or shell syntax it cannot
-tokenize (exec-guard already denies an unreadable Bash payload), and CLOSED
-once a main session's `git commit` is identified. Claude only: codex was not
-verified to carry PreToolUse.
-"""
 from __future__ import annotations
 
 import json
@@ -44,9 +12,7 @@ from pathlib import Path
 SEPARATORS = {";", "&&", "||", "|", "&", "|&", "(", ")", ";;"}
 HEREDOC = re.compile(r"<<(-?)\s*(\\?)(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\3")
 ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.*")
-# Global options whose value is the next word when not joined by `=`.
 VALUED = {"-C", "-c", "--git-dir", "--work-tree"}
-# The scripts that commit, in the tree this hook runs from.
 SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 def _git_dirs(directory: str) -> tuple[str, str] | None:
     try:
@@ -64,7 +30,6 @@ def _git_dirs(directory: str) -> tuple[str, str] | None:
 
 
 def main_session(project_dir: str | None) -> bool:
-    """Whether the session started inside a repository's main worktree."""
     if not project_dir or not os.path.isdir(project_dir):
         return False
     dirs = _git_dirs(project_dir)
@@ -72,7 +37,6 @@ def main_session(project_dir: str | None) -> bool:
 
 
 def strip_heredocs(command: str) -> str:
-    """Drop heredoc bodies; the opener line stays."""
     lines, out, index = command.split("\n"), [], 0
     while index < len(lines):
         line = lines[index]
@@ -89,7 +53,6 @@ def strip_heredocs(command: str) -> str:
 
 
 def commands(command: str) -> list[list[str]] | None:
-    """The words of each simple command, or None when it cannot be tokenized."""
     text = strip_heredocs(command).replace("\\\n", " ").replace("\n", " ; ")
     lexer = shlex.shlex(text, posix=True, punctuation_chars=";&|()<>")
     lexer.whitespace_split = True
@@ -112,7 +75,6 @@ def commands(command: str) -> list[list[str]] | None:
 
 
 def subcommand(args: list[str]) -> str | None:
-    """The first word after git's global options."""
     index = 0
     while index < len(args):
         word = args[index]
@@ -144,7 +106,7 @@ def main() -> int:
     tool_input = payload.get("tool_input")
     command = tool_input.get("command") if isinstance(tool_input, dict) else None
     if not isinstance(command, str) or "commit" not in command:
-        return 0  # cheap: no git call unless a commit could be involved
+        return 0
     if not runs_commit(command) or not main_session(os.environ.get("CLAUDE_PROJECT_DIR")):
         return 0
     print(

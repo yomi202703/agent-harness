@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""Refuse a numeric claim that carries no freeze point and no n.
-
-Placed at the paragraph level on purpose: a freeze stated three paragraphs above
-does not travel with a number a reader will quote on its own. The exclusion list
-is what keeps this usable ── dates, line references, decision ids, hashes and
-versions are numerals that are not measurements, and a gate that flags them gets
-switched off within a day.
-"""
 from __future__ import annotations
 
 import re
@@ -18,16 +10,14 @@ MEASURED = re.compile(rf"\d[\d,\.]*\s*{UNIT}")
 BIG_SEPARATED = re.compile(r"\b\d{1,3}(?:,\d{3})+\b")
 
 EXCLUDE = (
-    re.compile(r"\b\d{4}-\d{2}-\d{2}(?:T[\d:]+Z?)?"),      # ISO date
-    re.compile(r"[\w./-]+\.\w+:\d+(?:-\d+)?"),              # file.py:123
-    re.compile(r":\d+(?:-\d+)?\b"),                         # :330-334
-    re.compile(r"\bd-[a-z]+-\d{8}-\d{3}\b"),                # decision id
-    re.compile(r"\b[0-9a-f]{7,}\b"),                        # commit hash
-    re.compile(r"https?://\S+"),                            # url
-    re.compile(r"\bv?\d+\.\d+\.\d+\b"),                     # version
-    re.compile(r"\bn\s*=\s*\d+\b"),                         # the n itself
-    # Someone's exact words, quoted, are not this text's claim; records must
-    # quote the owner verbatim (f-ah-20261024-192320).
+    re.compile(r"\b\d{4}-\d{2}-\d{2}(?:T[\d:]+Z?)?"),
+    re.compile(r"[\w./-]+\.\w+:\d+(?:-\d+)?"),
+    re.compile(r":\d+(?:-\d+)?\b"),
+    re.compile(r"\bd-[a-z]+-\d{8}-\d{3}\b"),
+    re.compile(r"\b[0-9a-f]{7,}\b"),
+    re.compile(r"https?://\S+"),
+    re.compile(r"\bv?\d+\.\d+\.\d+\b"),
+    re.compile(r"\bn\s*=\s*\d+\b"),
     re.compile(r"「[^」]*」"),
     re.compile(r"『[^』]*』"),
 )
@@ -48,12 +38,10 @@ def _scrub(text: str) -> str:
 
 
 def _spans_once(scrubbed: str) -> list[str]:
-    """Report each character span once; on overlap keep the longer match."""
     candidates: list[tuple[int, int, str]] = []
     for pattern in (MEASURED, BIG_SEPARATED):
         for m in pattern.finditer(scrubbed):
             candidates.append((m.start(), m.end(), m.group(0)))
-    # Longer first so an overlapping shorter match is dropped.
     candidates.sort(key=lambda t: (-(t[1] - t[0]), t[0]))
     kept: list[tuple[int, int, str]] = []
     for start, end, text in candidates:

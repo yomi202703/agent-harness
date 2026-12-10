@@ -1,16 +1,4 @@
 #!/usr/bin/env python3
-"""Spec-driven TODO operations (docs/specs/todo-v3.md).
-
-The controller uses admit, drop, contract, ready and reconcile; workers only
-read the spec and run acceptance. `ready` lists adopted rows and `ideas` the
-rows not yet adopted. An idea row is recorded with `idea` and reshaped with
-`merge` (with one row it adds to that row, which keeps its id), `split` and
-`reopen`, each one run that commits and lands what it writes; its text is never
-rewritten (docs/specs/idea-flex.md). Every row change is one new state record
-under docs/rows/ and every human-input item, answer and withdrawal one new file
-under docs/human-input/ (scripts/records.py); nothing is rewritten.
---root makes copied rehearsals explicit.
-"""
 from __future__ import annotations
 
 import sys as _supervisor_sys
@@ -37,36 +25,22 @@ import time
 import tomllib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import records  # noqa: E402
-from one_line_parser import OneLineParser  # noqa: E402
+import records
+from one_line_parser import OneLineParser
 
 INSTALL_ROOT = Path(__file__).resolve().parents[1]
 ARCHIVE = "docs/archive/TODO.v2.jsonl"
 FIELDS = {"id", "spec", "status", "depends_on", "reason"}
 OPTIONAL_FIELDS = {"runtime", "session", "hold", "summary", "summary_date", "owner_words", "owner_date",
                    "landed", "yolo", "merged_from", "split_from", "failures"}
-# Fields of a state record that are not the row's: a reconciliation's note.
 RECORD_ONLY = {"note"}
-# `idea` is a row with no Spec yet: the session's summary of a topic and its
-# date (a row recorded before docs/specs/discard-words.md holds `owner_words`
-# and `owner_date` instead), never handed to a lane. Owner, 2026-11-07: 「todoってstatusがまだ構想段階なら
-# specなしでも受け入れるんじゃないの？……statusを追加するべきだと思う。」
 IDEA = "idea"
 STATUSES = {"open", "blocked", "done", "dropped", IDEA}
 TERMINAL = {"done", "dropped"}
 HEADINGS = ("Scope",)
-# A lane is judged by the repository's common check, not by a check its Spec
-# names; a Spec carries no test case (owner, 2026-11-08: 「specでtestを作成する
-# こと自体が間違いだろう」, 「共通の検査で判定」; d-ah-20261108-054540).
 COMMON_CHECK = "python3 scripts/check.py"
-# A repository sets the command that judges its lanes here, at the root of its
-# tree; its first nonblank line is run as a shell command string from that
-# root. Absent, the common check judges it (docs/specs/farm-any-repo.md item 5).
 CHECK_FILE = ".agent-harness-check"
-# `records.ROW_ID`; the date and time of an id made from the clock is checked.
 ID_RE = re.compile(r"t-ah-(?:(\d{8}-\d{6})|[0-9a-f]{32})\Z")
-# An idea row's text and its date: `summary` from docs/specs/discard-words.md
-# on, `owner_words` on a row recorded before it.
 IDEA_PAIRS = (("summary", "summary_date"), ("owner_words", "owner_date"))
 
 
@@ -108,16 +82,10 @@ def queue_root(queue: Path) -> Path:
 
 
 def v3_queue(queue: Path) -> bool:
-    """Whether the repository a queue path names keeps its rows as state records.
-
-    The path is only a locator now: `docs/TODO.jsonl` is read by no tool."""
     return (queue_root(queue) / records.ROWS).is_dir()
 
 
 def git(root: Path, *args: str, check=True, input: bytes | None = None) -> subprocess.CompletedProcess:
-    # Like check_failure_records: a linked-worktree hook inherits GIT_DIR with
-    # no GIT_WORK_TREE, so drop both; GIT_INDEX_FILE stays, since a partial
-    # commit stages into a temporary index the staged guard has to read.
     env = {k: v for k, v in os.environ.items()
            if k not in ("GIT_DIR", "GIT_WORK_TREE")}
     result = subprocess.run(["git", "-C", str(root), *args], env=env,
@@ -133,7 +101,6 @@ def normal_path(name: str, *, spec=False) -> str:
     pure = PurePosixPath(name)
     if not pure.parts or pure.is_absolute() or pure.as_posix() != name or ".." in pure.parts:
         raise V3Error(f"path must be normalized and repository relative: {name!r}")
-    # Directly under docs/specs/, the only place check_repo_shape admits one.
     if spec and (pure.parent.as_posix() != "docs/specs" or pure.suffix != ".md"):
         raise V3Error(f"spec must be a Markdown file directly under docs/specs/: {name!r}")
     return name
@@ -148,7 +115,6 @@ def file_text(root: Path, name: str) -> str:
 
 
 def unfenced_lines(text: str):
-    """Each line outside a code fence: its number, its offset and the line with its end."""
     fence, offset = None, 0
     for number, raw in enumerate(text.splitlines(keepends=True), 1):
         marker = re.match(r"^\s{0,3}(`{3,}|~{3,})", raw)
@@ -165,7 +131,6 @@ def unfenced_lines(text: str):
 
 
 def header_positions(text: str):
-    """Exact level-two headings outside fences, stopping at opaque source."""
     headers = []
     for _, offset, raw in unfenced_lines(text):
         heading = re.fullmatch(r"## ([^\r\n]+)", raw.rstrip("\r\n"))
@@ -177,7 +142,6 @@ def header_positions(text: str):
 
 
 def sections(text: str) -> dict[str, str]:
-    """Exact level-two headings, outside fences; Source text is opaque."""
     found, headers = {}, header_positions(text)
     for index, (name, start, body) in enumerate(headers):
         if name == "Source text":
@@ -189,12 +153,8 @@ def sections(text: str) -> dict[str, str]:
     return found
 
 
-# The headings of a Spec, in their order (docs/specs/spec-form.md item 1).
 SPEC_HEADINGS = ("Aim", "Scope", "Verification", "Preconditions", "Narrow path", "Constraints",
                  "Non-goals", "Follow-ups")
-# What `## Narrow path` holds (docs/specs/narrow-path.md item 1): items whose
-# fixes reach main at the Spec's adoption, before its lane opens. Every break
-# of the form says it, as it says the order of the headings.
 NARROW_PATH_FIELDS = ("change", "reason", "script")
 NARROW_ITEM_ID = re.compile(r"N[1-9][0-9]*")
 NARROW_FIELD = re.compile(r"- ([^\s:]+): ")
@@ -207,8 +167,6 @@ NARROW_PATH_HOLDS = (
     "under the investigation's `_dev/explore/NAME/` that makes the fix), in this order, each a line beginning `- `, "
     "the field's name and `: `, going on over the indented lines after it, with Scope written with each item's "
     "change as done")
-# What `## Verification` holds (docs/specs/real-env-tests.md item 6). A break of
-# it says all of this, so an agent whose start brief is older can write it.
 VERIFICATION_HOLDS = (
     "`## Verification` holds one or more items and nothing else but blank lines, where an item begins a line "
     "with `- Test: ` (what a test can decide before the work lands) or `- Owner: ` (what only the owner's eye can "
@@ -219,14 +177,10 @@ VERIFICATION_ITEM = re.compile(r"- (Test|Owner): \s*\S")
 
 
 def has_verification(text: str) -> bool:
-    """Whether the Spec `text` holds `## Verification`; one without it is an
-    earlier Spec (docs/specs/real-env-tests.md), and a lane keeps that kind."""
     return any(heading == "Verification" for heading, _, _ in header_positions(text))
 
 
 def verification_items(lines: list[str]) -> tuple[list[tuple[str, str]], list[int]]:
-    """(each item of the lines of `## Verification` as its kind and its whole
-    text, the index of each non-blank line that belongs to no item)."""
     items: list[tuple[str, list[str]]] = []
     strays = []
     for index, line in enumerate(lines):
@@ -241,10 +195,6 @@ def verification_items(lines: list[str]) -> tuple[list[tuple[str, str]], list[in
 
 
 def unchanged_template_items(lines: list[str]) -> list[tuple[int, str]]:
-    """(the index of its first line, that line) of each item of the lines of
-    `## Verification` whose kind and text are those of an item of the template's
-    own `## Verification`, each run of whitespace read as one space
-    (docs/specs/verify-kinds.md)."""
     from investigate import SPEC_TEMPLATE
 
     def read(held):
@@ -256,19 +206,11 @@ def unchanged_template_items(lines: list[str]) -> list[tuple[int, str]]:
 
 
 def heading_lines(text: str) -> list[tuple[int, str]]:
-    """The headings of `text` with their line numbers: each line outside a code
-    fence that begins with one to six `#` and a space."""
     return [(number, raw.rstrip("\r\n")) for number, _, raw in unfenced_lines(text)
             if re.match(r"#{1,6} ", raw)]
 
 
 def narrow_path_items(lines: list[str], first: int, heading_numbers=None) -> tuple[list[dict], list[str]]:
-    """(the items of `## Narrow path`, the breaks of its form), for `lines`, the
-    lines of the section after its heading, the first of them line `first` of
-    the Spec. `heading_numbers` are the numbers of the Spec's heading lines (all
-    lines that look like one when None). Each item is a dict of `id`, `number`,
-    `line` and the fields of NARROW_PATH_FIELDS, each field's text its lines
-    with the indentation of the continued ones taken off, joined by spaces."""
     items, breaks, ids = [], [], {}
     current = None
     for index, line in enumerate(lines):
@@ -280,7 +222,7 @@ def narrow_path_items(lines: list[str], first: int, heading_numbers=None) -> tup
         if is_heading:
             current = None
             if not line.startswith("### "):
-                continue  # Not a heading a Spec holds, which the headings' check names.
+                continue
             text = line[4:]
             if not NARROW_ITEM_ID.fullmatch(text):
                 breaks.append(f"`{line}` in ## Narrow path is not the heading of an item, `### N` followed "
@@ -326,8 +268,6 @@ def narrow_path_items(lines: list[str], first: int, heading_numbers=None) -> tup
 
 
 def narrow_path(text: str) -> list[dict]:
-    """The items of the Spec `text`'s `## Narrow path`, in the increasing order of
-    the number of their ids; V3Error when the section breaks its form."""
     lines = text.splitlines()
     headings = heading_lines(text)
     start = next((number for number, line in headings if line == "## Narrow path"), None)
@@ -341,37 +281,23 @@ def narrow_path(text: str) -> list[dict]:
 
 
 def spec_form_breaks(text: str, name: str) -> list[str]:
-    """Each way `text`, the Spec of the file `name`.md, breaks the form: the line
-    `# NAME`, then SPEC_HEADINGS as level-two headings, each once and in order,
-    with no other heading, an item's heading in `## Narrow path` aside, and
-    nothing before the first of them; `Scope` holds text, `Verification` holds
-    items and nothing else (`verification_items`), none of them an unchanged
-    item of the template (`unchanged_template_items`), `Narrow path` holds items
-    of its form and nothing else (`narrow_path_items`), and `Follow-ups` that
-    holds text gives an item to `follow_ups`. Each break names its line where
-    it has one, and says the headings in order and the form of a narrow-path
-    item. A missing `## Narrow path` is no break (docs/specs/inv-toolkit.md
-    item 9)."""
     lines, breaks = text.splitlines(), []
     headings = heading_lines(text)
     title = f"# {name}"
     titled = bool(lines) and lines[0] == title
     if not titled:
         breaks.append(f"the first line is not `{title}` (line 1)")
-        # A level-one heading in its place is the title written wrong, not one more heading.
         titled = bool(headings) and headings[0][0] == 1 and headings[0][1].startswith("# ")
     if titled:
         headings = [item for item in headings if item[0] != 1]
     known = {f"## {heading}": heading for heading in SPEC_HEADINGS}
     found: dict[str, int] = {}
     order = []
-    # The lines of the first `## Narrow path`, up to the next level-two heading,
-    # where a level-three heading is an item's (narrow_path_items judges it).
     narrow_start = next((number for number, line in headings if line == "## Narrow path"), None)
     narrow_end = (next((n for n, line in headings if n > narrow_start and line.startswith("## ")), len(lines) + 1)
                   if narrow_start is not None else None)
     for number, line in headings:
-        heading = known.get(line)  # Exactly, as `header_positions` reads a section.
+        heading = known.get(line)
         if heading is None and narrow_start is not None and narrow_start < number < narrow_end \
                 and line.startswith("### "):
             continue
@@ -421,7 +347,6 @@ def spec_form_breaks(text: str, name: str) -> list[str]:
         breaks.append(f"## Follow-ups gives no item (line {found['Follow-ups']})")
     if not breaks:
         return []
-    # `## Narrow path` is held only when wanted (docs/specs/inv-toolkit.md item 9).
     order_said = ", ".join(f"`## {heading}`" + (" (which a Spec may leave out)" if heading == "Narrow path" else "")
                            for heading in SPEC_HEADINGS)
     return [f"{each}, and after `{title}` the headings are, in order, {order_said}, and {NARROW_PATH_HOLDS}"
@@ -429,7 +354,6 @@ def spec_form_breaks(text: str, name: str) -> list[str]:
 
 
 def farm_scope():
-    # Reuse the farm's glob semantics for forbidden paths.
     if str(INSTALL_ROOT) not in sys.path:
         sys.path.insert(0, str(INSTALL_ROOT))
     from harness.farm import scope
@@ -458,7 +382,6 @@ def read_spec(root: Path, path: str, texts: dict[str, str] | None = None) -> Spe
 
 
 def check_command(root: Path) -> str:
-    """The command that judges a lane of the tree at `root` (farm-any-repo item 5)."""
     try:
         text = read_utf8(Path(root) / CHECK_FILE)
     except FileNotFoundError:
@@ -507,7 +430,6 @@ def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
                                 or not isinstance(row["landed"], str) or not row["landed"].strip()):
             raise V3Error(f"{identity}: landed names the PR that finished a spec-less idea row")
         if row["status"] == IDEA or row["spec"] is None:
-            # An idea row has no Spec; dropping it, or landing it by a PR, keeps none (section 3.7).
             if row["status"] not in {IDEA, "dropped"} and "landed" not in row:
                 raise V3Error(f"{identity}: only an idea row, a dropped one or a landed one has no Spec")
             if row["spec"] is not None:
@@ -582,8 +504,6 @@ def failure_checker():
 
 
 def main_failures(root: Path) -> list[dict]:
-    """The repository's failure records committed on its main, as
-    `scripts/check_failure_records.py` reads them there (six fields each)."""
     reference = main_ref(root)
     if git(root, "rev-parse", "--verify", "--quiet", reference + "^{commit}", check=False).returncode:
         raise V3Error(f"{reference} does not resolve as the main commit that failures are read from")
@@ -591,8 +511,6 @@ def main_failures(root: Path) -> list[dict]:
 
 
 def known_failure_ids(root: Path) -> set[str]:
-    """Ids a row's `failures` may name: the failure records on main, and
-    those of this checkout's HEAD, which a row reaching main lands beside."""
     found = set()
     try:
         found |= {r["id"] for r in main_failures(root)}
@@ -604,9 +522,6 @@ def known_failure_ids(root: Path) -> set[str]:
 
 
 def discarded_failures(root: Path) -> set[str]:
-    """The failure ids the discard records committed on main name
-    (docs/specs/october-failures.md item 3), read at the ref the failures
-    are read at."""
     reference = main_ref(root)
     parent, sub = records.FAILURE_DISCARDS.rsplit("/", 1)
     found = set()
@@ -617,10 +532,6 @@ def discarded_failures(root: Path) -> set[str]:
 
 
 def unmerged_failures(root: Path) -> list[dict]:
-    """Each failure on main that no row but a dropped one names in `failures`
-    and no discard record on main names, oldest observed first: id, observed,
-    premise and broke. A discarded failure stays off the list whatever later
-    happens to the rows that name it."""
     held = {f for r in joined_rows(root) if r["status"] != "dropped" for f in r.get("failures", [])}
     held |= discarded_failures(root)
     checker = failure_checker()
@@ -640,7 +551,6 @@ def valid_day(value) -> bool:
 
 
 def spec_of(row: dict) -> str:
-    """The row's Spec path; an idea row has none to implement, brief or accept."""
     if row["spec"] is None:
         raise V3Error(f"{row['id']} is an idea row with no Spec, which is never handed to a lane")
     return row["spec"]
@@ -658,17 +568,10 @@ ROW_PREFIX = "t-ah-"
 
 
 def new_row_id() -> str:
-    """A new row's id, from the system's source of randomness."""
     return ROW_PREFIX + secrets.token_hex(16)
 
 
 def input_records(root: Path, read=None) -> list[dict]:
-    """Human-input items with their derived status, from the main checkout.
-
-    Items, answers and withdrawals are written as new files in the main
-    checkout's working tree, so an item and its answer are seen before the PR
-    that carries them merges (local-main-pr-only item 2).
-    """
     try:
         return records.input_items(records.main_checkout(root))
     except records.RecordError as error:
@@ -683,23 +586,19 @@ def write_input(root: Path, directory: str, record: dict) -> Path:
 
 
 def owner_inputs(root: Path) -> list[dict]:
-    """Pending controller escalations for either recipient."""
     return [item for item in input_records(root) if item.get("status") == "pending"
             and item.get("type") == "ESCALATION"]
 
 
 def main_ref(root: Path) -> str:
-    """Main's ref as `.agent-harness.json` configures it."""
     import repo_policy
     try:
         return repo_policy.main_ref(root)
     except repo_policy.PolicyError as error:
-        # A missing or invalid setting fails closed as this tool's refusal.
         raise V3Error(str(error)) from error
 
 
 def selected_main_ref(root: Path) -> str:
-    """The selected main as the repository holds it, fetching nothing."""
     import repo_policy
     try:
         return repo_policy.selected_main_ref(repo_policy.settings(root, required=True))
@@ -708,16 +607,6 @@ def selected_main_ref(root: Path) -> str:
 
 
 def lane_records(root: Path, issues: list[str] | None = None) -> list[dict]:
-    """Every lane's open record, closed ones with their close fields.
-
-    Read from the main checkout, where open_lane.py writes the open record
-    and contract and they stay uncommitted until the lane's PR merges, and
-    where a lane closed without a merge gets its close record
-    (local-main-pr-only item 5); a configured repository keeps them under
-    `_dev/farm/records/` there (controller-no-main items 3 and 4). A close record carried only by an unmerged
-    lane branch is not there, so it does not close the lane.
-    """
-    # The setting names main; an invalid one is refused here as its own error.
     main_ref(root)
     try:
         found = records.lanes(records.main_checkout(root))
@@ -736,12 +625,6 @@ def lane_records(root: Path, issues: list[str] | None = None) -> list[dict]:
 
 
 def admission_lane(root: Path, identity: str | None = None, spec: str | None = None) -> dict | None:
-    """The unclosed lane record of a row admitted on its investigation's
-    branch, which carries its admission commit (`admitted`), or None.
-
-    Until that lane lands, main holds the row as the idea row it was, and the
-    row, its Spec and its admission are the lane branch's
-    (docs/specs/branch-lanes.md items 4 and 5)."""
     try:
         found = lane_records(root)
     except V3Error:
@@ -755,11 +638,6 @@ def admission_lane(root: Path, identity: str | None = None, spec: str | None = N
 
 
 def row_tree(root: Path, identity: str | None) -> Path:
-    """The tree the farm reads `identity`'s row and Spec from.
-
-    For a read made from the main checkout, that is the worktree of the row's
-    branch lane while it has not landed (docs/specs/branch-lanes.md item 5);
-    every other read, and a read made in any other tree, keeps `root`."""
     root = Path(root)
     if not identity:
         return root
@@ -776,8 +654,6 @@ def row_tree(root: Path, identity: str | None) -> Path:
 
 
 def record_rows(root: Path, *others: Path) -> list[dict]:
-    """Every row, swept v2 rows included, as its latest state record holds it,
-    in the order of each row's first record; with `others`, their records too."""
     try:
         return [{k: v for k, v in row.items() if k not in RECORD_ONLY}
                 for row in records.current_rows(root, *others)]
@@ -786,23 +662,14 @@ def record_rows(root: Path, *others: Path) -> list[dict]:
 
 
 def load(root: Path, queue: Path | None = None):
-    """The v3 rows of this tree's state records, validated.
-
-    A swept v2 row (migrated from TODO.done.jsonl) has no `spec` and is kept
-    only so its id is never reused.
-    """
     rows = [row for row in record_rows(root) if "spec" in row]
     return rows, validate_rows(root, rows, conflicted_specs(root))
 
 
 def conflicted_specs(root: Path) -> dict[str, str]:
-    """Each Spec a merge in progress left conflicted, as this checkout's last
-    commit has it: its file holds both sides, and the worker who resolves it is
-    started from the rows and Specs (docs/specs/automerge.md item 8)."""
     listed = git(root, "ls-files", "--unmerged", "-z", "--", "docs/specs", check=False)
     if listed.returncode:
         return {}
-    # Each entry is `MODE BLOB STAGE<TAB>PATH`; stage 2 is this checkout's side.
     entries = [entry.split("\t", 1) for entry in listed.stdout.decode().split("\0") if entry]
     return {path: git(root, "cat-file", "blob", meta.split()[1]).stdout.decode()
             for meta, path in entries if meta.split()[2] == "2"}
@@ -813,11 +680,6 @@ atomic_write = records.replace_whole
 
 @contextmanager
 def queue_lock(root: Path):
-    """Serialize controller writes using the existing worktree git directory.
-
-    Copied non-git rehearsals use the docs directory's descriptor instead.
-    This is a queue transaction lock, not another lane/ownership manager.
-    """
     result = git(root, "rev-parse", "--absolute-git-dir", check=False)
     if result.returncode == 0:
         path = Path(result.stdout.decode().strip()) / "todo-v3.lock"
@@ -834,13 +696,11 @@ def queue_lock(root: Path):
 
 
 def snapshot(rows: list[dict]) -> dict[str, str]:
-    """What each row held when an operation read it, to find what it changed."""
     return {row["id"]: json.dumps(row, sort_keys=True) for row in rows}
 
 
 @contextmanager
 def locked_rows(root: Path):
-    """The validated rows, their Specs and their snapshot, under the queue lock."""
     with queue_lock(root):
         rows, specs = load(root)
         yield rows, specs, snapshot(rows)
@@ -864,12 +724,6 @@ def unfinished_row(rows: list[dict], identity: str) -> dict:
 
 def publish(root: Path, before: dict[str, str], rows: list[dict], texts=None,
             notes: dict[str, str] | None = None) -> list[str]:
-    """Write one new state record for each row the operation added or changed.
-
-    No record is rewritten: a changed row is a new record, and the newest
-    record by the clock is the row's current state. `notes` are fields of the
-    state records written here, never Spec edits. Returns the paths written.
-    """
     validate_rows(root, rows, texts)
     for name, text in (texts or {}).items():
         normal_path(name, spec=True)
@@ -896,7 +750,6 @@ def publish(root: Path, before: dict[str, str], rows: list[dict], texts=None,
 
 
 def migrate(root: Path):
-    """Turn the old shared files into record files (records.py migrate)."""
     with queue_lock(root):
         try:
             records.migrate(root)
@@ -907,13 +760,6 @@ def migrate(root: Path):
 
 
 def active_contracts(root: Path) -> list[dict]:
-    """Unclosed lanes with their contracts. A lane whose contract cannot be
-    read carries `error` and no contract; it is reported on stderr and only
-    validation of that lane fails on it.
-
-    The lane's open record and contract are read from the main checkout,
-    where open_lane.py wrote them, committed or kept under
-    `_dev/farm/records/` (records.locate; controller-no-main item 4)."""
     refs = git(root, "for-each-ref", "--format=%(refname:short)", "refs/heads/lane/", check=False)
     names = {r.removeprefix("lane/") for r in refs.stdout.decode().splitlines()}
     issues = []
@@ -947,12 +793,6 @@ def active_contracts(root: Path) -> list[dict]:
 
 
 def readmitted_rows(root: Path) -> set[str]:
-    """Rows whose lane `--readmit` closed while local main still lacks that close.
-
-    Local main holds the row's old Spec until the records PR carrying the
-    readmission merges, so the row waits for the fast-forward that brings
-    the close record in with the rewritten Spec (local-main-pr-only item 6).
-    """
     checkout = records.main_checkout(root)
     held = set()
     for identity, record in records.listing(checkout, records.LANES_CLOSED):
@@ -972,7 +812,6 @@ def ready_rows(root: Path):
     by_id = {r["id"]: r for r in rows}
     lanes = active_contracts(root)
     busy = held_rows(lanes) | readmitted_rows(root)
-    # Only open rows are ready: an idea row has no Spec and never is.
     return [r for r in rows
             if r["status"] == "open" and not r.get("hold") and r["id"] not in busy
             and all(by_id[d]["status"] == "done" for d in r["depends_on"])]
@@ -991,7 +830,6 @@ def contract_for(root: Path, identity: str, lane: str, *, committed=True) -> str
         if result.returncode or result.stdout != spec.text.encode():
             raise V3Error(f"dispatch requires the committed Markdown spec: {spec.path}")
     forbidden = ["contracts/**"]
-    # registry.toml stays forbidden unless the Spec's Scope names it.
     if not re.search(r"(?<![\w./-])registry\.toml\b", sections(spec.text).get("Scope", "")):
         forbidden.append("registry.toml")
     quote = lambda x: json.dumps(x, ensure_ascii=False)
@@ -999,21 +837,15 @@ def contract_for(root: Path, identity: str, lane: str, *, committed=True) -> str
             f"forbidden_paths = {quote(forbidden)}\n"
             "on_deviation = \"stop_and_report\"\n\n[[acceptance]]\n"
             "name = \"spec-acceptance\"\n"
-            # Farm runs argv without a shell. The adapter resolves the spec's
-            # single invocation (including legacy glob arguments) at run time.
             f"command = {quote(['python3', 'scripts/todo_v3.py', 'acceptance', '--row', identity])}\n"
             "red_at_base = \"This lane implements the Spec; its outcome check may fail before implementation.\"\n")
 
 
-# A Spec's `## Follow-ups` items are later work the owner decided, made into
-# idea rows on admission, not the implementing lane's (docs/specs/row-queue.md).
 FOLLOW_UPS_NOT_LANE_WORK = ("A Spec's `## Follow-ups` items are later work, not this lane's: "
                             "neither its worker nor any check of it judges the lane by them.")
 
 
 def follow_ups(text: str) -> list[str]:
-    """The items of a Spec's `## Follow-ups`: each top-level `- ` item, its
-    continuation lines joined by single spaces."""
     items = []
     for line in sections(text).get("Follow-ups", "").splitlines():
         if line.startswith("- "):
@@ -1023,8 +855,6 @@ def follow_ups(text: str) -> list[str]:
     return items
 
 
-# What a lane's writer is told first among its instructions, after the Spec
-# and the round's texts (docs/specs/lane-review-text.md item 6).
 WRITER_PREFACE = ("Implement the Spec above. Read relevant code, implement, and report results, and any premise "
                   "that turned out wrong, with concise Execution notes. Do not create Design, Phase, review-plan "
                   "or questionnaire deliverables. " + FOLLOW_UPS_NOT_LANE_WORK
@@ -1032,8 +862,6 @@ WRITER_PREFACE = ("Implement the Spec above. Read relevant code, implement, and 
 
 
 def worker_brief(root: Path, identity: str) -> str:
-    """The row's Spec between its tags, which opens the task of a lane's writer
-    and reviewer (docs/specs/lane-review-text.md items 5 and 6)."""
     rows, specs = load(root)
     spec = specs[spec_of(row_named(rows, identity))]
     text = spec.text if spec.text.endswith("\n") else spec.text + "\n"
@@ -1041,16 +869,10 @@ def worker_brief(root: Path, identity: str) -> str:
 
 
 def held_rows(lanes):
-    """The rows the open lanes implement."""
     return {c["row_id"] for c in lanes if c["row_id"] is not None}
 
 
 def close_for_readmission(root: Path, lane: str, *, check: bool):
-    """Close a lane an owner's readmission of a Spec goes over, or only check it can be.
-
-    close_lane.py --readmit abandons unlanded commits and discards uncommitted
-    changes; every other refusal it makes, a working worker tab among them,
-    refuses the readmission before anything is written."""
     command = [sys.executable, str(INSTALL_ROOT / "harness/farm/close_lane.py"), lane,
                "--repo", str(root), "--target", main_ref(root), "--readmit",
                *(["--check-only"] if check else [])]
@@ -1076,7 +898,6 @@ def without_notes(text: str) -> str:
 
 
 def admission_files(root: Path, commit: str) -> list[str]:
-    """The paths an admission commit added or changed."""
     listed = git(root, "diff-tree", "--no-commit-id", "--no-renames", "--name-only", "-r", "-z",
                  "--root", commit, check=False)
     return [p for p in listed.stdout.decode().split("\0") if p] if not listed.returncode else []
@@ -1102,19 +923,12 @@ def validate_lane(root: Path, lane: str, rows, specs):
     base, head = entry.get("base_commit"), f"refs/heads/lane/{lane}"
     if not isinstance(base, str) or not base:
         raise V3Error(f"lane {lane} records no base_commit")
-    # Main merged into the lane is main's change, not the lane's: judge from
-    # where the lane last joined main, when that is at or after its base.
     joined = git(root, "merge-base", head, selected_main_ref(root), check=False)
     if not joined.returncode:
         joined = joined.stdout.decode().strip()
         if not git(root, "merge-base", "--is-ancestor", base, joined, check=False).returncode:
             base = joined
-    # --no-renames yields both sides of a rename, even with odd path bytes.
     paths = git(root, "diff", "--no-renames", "--name-only", "-z", f"{base}..{head}").stdout
-    # The lane's own contract and open record, which open_lane.py committed on
-    # the lane branch, are the farm's, not the worker's change; integrate.py
-    # judges them against the open commit (local-main-pr-only item 4).
-    # A lane opened before they were committed there has none of its own.
     home = records.main_checkout(root)
     own = set()
     opened = records.lane_open_record(home, lane)
@@ -1122,16 +936,9 @@ def validate_lane(root: Path, lane: str, rows, specs):
         record = records.repo_path(home, opened)
         if git(root, "log", "--format=%H", "--diff-filter=A", f"{base}..{head}", "--", record).stdout.strip():
             own = {entry.get("contract"), record}
-    # A branch lane's admission commit is the admission's, not the worker's
-    # change: its row state record and decision unit are judged as the open
-    # record is, and its Spec against the admission's content
-    # (docs/specs/branch-lanes.md item 4).
     admitted = entry.get("admitted") if isinstance(entry.get("admitted"), str) else ""
     if admitted:
         own |= set(admission_files(root, admitted)) - {spec.path}
-    # An amendment is the owner's, not the worker's: its decision unit is judged
-    # as the admission's, and the Spec against its content
-    # (docs/specs/keep-investigate.md item 7).
     amended = amendments(home, lane)
     for commit in amended:
         own |= set(admission_files(root, commit)) - {spec.path}
@@ -1150,7 +957,6 @@ def validate_lane(root: Path, lane: str, rows, specs):
 
 
 def amendments(main: Path, lane: str) -> list[str]:
-    """The commits that amended this lane's adopted Spec, in order."""
     try:
         data = json.loads((Path(main) / "_dev/farm/controller/kept" / f"{lane}.json").read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -1159,22 +965,11 @@ def amendments(main: Path, lane: str) -> list[str]:
 
 
 def acceptance_command(root: Path, row: dict) -> str:
-    # Every row of a tree has the same check, its `.agent-harness-check` or
-    # the common one; an Acceptance left in an older Spec is not run
-    # (d-ah-20261108-054540).
     read_spec(root, spec_of(row))
     return check_command(root)
 
 
 def notes_only_issue(root: Path, spec: Spec) -> str | None:
-    """A lane edit of its own Spec outside Execution notes (sections 2.6, 5.4).
-
-    Reviewers
-    judge the meaning of Scope and Non-goals; the structural gate only grants
-    workers Execution notes (sections 2.6 and 5.4).
-    """
-    # A branch lane's Spec is judged against its admission commit, which
-    # added it (docs/specs/branch-lanes.md item 4), or its latest amendment.
     entry = admission_lane(root, spec=spec.path) or {}
     admitted = entry.get("admitted")
     amended = amendments(records.main_checkout(root), entry["lane"]) if entry.get("lane") else []
@@ -1195,23 +990,22 @@ def notes_only_issue(root: Path, spec: Spec) -> str | None:
     return None
 
 
-KILL_GRACE_S = 5  # between SIGTERM to the group and SIGKILL
+KILL_GRACE_S = 5
 
 
 def end_group(process: subprocess.Popen, grace: float) -> None:
-    """Terminate the process group led by process, then kill what remains."""
     try:
         os.killpg(process.pid, signal.SIGTERM)
     except (ProcessLookupError, PermissionError):
         pass
     deadline = time.monotonic() + grace
     while time.monotonic() < deadline:
-        process.poll()  # reap the leader so it no longer counts as a member
+        process.poll()
         try:
             os.killpg(process.pid, 0)
         except ProcessLookupError:
             break
-        except PermissionError:  # a member we may not signal; still present
+        except PermissionError:
             pass
         time.sleep(0.05)
     else:
@@ -1223,18 +1017,6 @@ def end_group(process: subprocess.Popen, grace: float) -> None:
 
 
 def run_in_group(command: str, *, cwd: Path):
-    """Run command through the shell in a new session, with no time limit.
-
-    Output is captured as subprocess.run(capture_output=True) captures it,
-    so the command has answered only when every holder of its output has
-    closed it and the shell has exited. When the wait is interrupted the
-    group is ended and the pipes are closed unread rather than drained,
-    since a holder outside the group could keep them open forever.
-    """
-    # Under a non-live `todo_v3.py acceptance` run by harness/verify/run.sh in
-    # this checkout, the Spec's command goes through the fingerprinting runner
-    # so an unchanged result may be reused. Any other run cannot prove outside
-    # state unchanged and runs the command itself.
     nested = os.environ.get("HARNESS_VERIFY_NESTED")
     receipt = None
     argv = command
@@ -1261,8 +1043,6 @@ def run_in_group(command: str, *, cwd: Path):
 
 
 def run_acceptance(root: Path, row: dict):
-    # run_in_group owns the process group and child cleanup; acceptance has
-    # no time limit (docs/specs/escalation.md item 9).
     completed = run_in_group(acceptance_command(root, row), cwd=root)
     detail = (completed.stdout + completed.stderr).strip()
     if completed.returncode:
@@ -1271,13 +1051,6 @@ def run_acceptance(root: Path, row: dict):
 
 
 def landed(root: Path, commit: str) -> str:
-    """The commit a reconciliation names.
-
-    Reconciliation runs before the merge, in the farm's temporary detached
-    checkout of the judged head, whose HEAD must be that head, and its records
-    go into the lane's PR (local-main-pr-only item 4); the merge commit does
-    not exist yet.
-    """
     revision = git(root, "rev-parse", "--verify", f"{commit}^{{commit}}").stdout.decode().strip()
     head = git(root, "rev-parse", "--verify", "HEAD").stdout.decode().strip()
     if git(root, "symbolic-ref", "-q", "HEAD", check=False).stdout.strip() or head != revision:
@@ -1286,19 +1059,12 @@ def landed(root: Path, commit: str) -> str:
 
 
 def unmet_dependencies(rows, row) -> list[tuple[str, str]]:
-    """The rows `row` waits for that are not done."""
     by_id = {r["id"]: r for r in rows}
     return [(row["id"], dep) for dep in row["depends_on"] if by_id[dep]["status"] != "done"]
 
 
 def reconcile(root: Path, identity: str, outcome: str, commit: str, *, note: str,
               lane: str | None = None):
-    """Apply one controller judgement at the judged head; never perform a merge.
-
-    Writes only new state records: the reconciliation note is a field of
-    the state records, so two lane PRs never conflict over it. With `lane`,
-    each reason names the lane beside the judged head, since the merge commit
-    does not exist yet (local-main-pr-only item 4)."""
     revision = landed(root, commit)
     if outcome not in {"DONE", "CONTINUE"} or not note.strip():
         raise V3Error("reconciliation needs a named outcome and evidence/reason in note")
@@ -1307,7 +1073,6 @@ def reconcile(root: Path, identity: str, outcome: str, commit: str, *, note: str
     with locked_rows(root) as (rows, specs, before):
         row = row_named(rows, identity)
         marker = f"Reconciliation {revision} {identity} {outcome}:"
-        # The retry check is the row's state record, never a Spec note.
         if row["reason"].startswith(marker):
             return row
         if row["status"] in TERMINAL:
@@ -1324,7 +1089,6 @@ def reconcile(root: Path, identity: str, outcome: str, commit: str, *, note: str
             row.update(status="done", reason=f"{marker} {note}")
         elif outcome == "CONTINUE":
             row.update(status="open", reason=f"{marker} {note}")
-        # Notes are fields of the state records, not Spec edits (item 4).
         notes[identity] = f"{marker} {note}"
         publish(root, before, rows, notes=notes)
         return row
@@ -1340,21 +1104,15 @@ def add_note(text: str, note: str) -> str:
     return text[:source].rstrip("\r\n") + "\n\n## Execution notes\n\n" + note + "\n\n" + text[source:]
 
 
-# Another session's commit can hold index.lock for minutes (f-ah-20261024-193840).
 INDEX_LOCK_WAIT_S = 600
 
 
 def commit_paths(root: Path, paths: list[str], message: str):
-    """Commit just these paths; the caller holds the queue lock when needed.
-
-    A copied non-git rehearsal has nothing to commit into, as in queue_lock.
-    """
     if git(root, "rev-parse", "--is-inside-work-tree", check=False).returncode:
         return
     dirty = git(root, "status", "--porcelain", "--", *paths).stdout
     if not dirty:
         return
-    # --only includes worktree contents, so unrelated staged paths stay staged.
     tracked = set(git(root, "ls-files", "-z", "--", *paths).stdout.decode().split("\0"))
     new = [p for p in paths if p not in tracked and (root / p).exists()]
     if new:
@@ -1376,12 +1134,6 @@ def commit_paths(root: Path, paths: list[str], message: str):
 
 
 def resolve_input(root: Path, identity: str, answer: str):
-    """Record an answer as a new answer file naming the item.
-
-    The item's file is not changed; the item is answered because the answer
-    file exists. Nothing is committed: the file is written in the main
-    checkout and reaches main in the PR that carries it.
-    """
     if not answer.strip():
         raise V3Error("an answer must be nonempty")
     with queue_lock(root):
@@ -1398,15 +1150,10 @@ def resolve_input(root: Path, identity: str, answer: str):
         write_input(root, records.INPUT_ANSWERS, dict(
             input=identity, answer=answer, closed_at=datetime.now().astimezone().isoformat()))
         item.update(status="answered", answer=answer)
-        # Recording an answer is not a merge or permission to mark done. The
-        # controller carries out the approved operation and reconciles it.
         return item
 
 
 def withdraw_input(root: Path, identity: str, reason: str) -> bool:
-    """Withdraw a pending item with a withdrawal file naming it; False for an
-    item that is not pending. Of an answer and a withdrawal only the one
-    recorded first stands: both are written under the queue lock."""
     with queue_lock(root):
         item = next((r for r in input_records(root) if r.get("id") == identity), None)
         if item is None or item.get("status") != "pending":
@@ -1417,21 +1164,11 @@ def withdraw_input(root: Path, identity: str, reason: str) -> bool:
 
 
 def drop_command(main: Path, row: str) -> str:
-    """The drop that ends a row's work in the repository whose main checkout
-    is `main`, run by this agent-harness checkout (docs/specs/row-end.md item 2)."""
     return shlex.join(["python3", str(INSTALL_ROOT / "scripts" / "todo_v3.py"), "drop",
                        "--root", str(main), "--row", row]) + " --reason TEXT"
 
 
 def drop(root: Path, identity: str, reason: str):
-    """Drop one unfinished row by one new state record holding the session's
-    reason.
-
-    In a repository configured by `.agent-harness.json` the record is written
-    only in the main checkout, where the Supervisor reads it and removes the
-    row's material, its open lane included
-    (docs/specs/farm-rebuild.md item 8); any other root is refused.
-    """
     main = records.main_checkout(Path(root))
     if Path(root).resolve() != main.resolve() and (Path(main) / records.POLICY_FILE).is_file():
         raise V3Error(f"{root} is not the main checkout {main}, so run the drop there: "
@@ -1449,7 +1186,6 @@ def drop(root: Path, identity: str, reason: str):
 
 
 def material_left(main: Path, identity: str) -> str | None:
-    """What of the row's material is still being removed, or None."""
     from investigate import stopping_rows
     import investigation_states
     if identity in (leaving := stopping_rows(main)):
@@ -1465,25 +1201,18 @@ def material_left(main: Path, identity: str) -> str | None:
     return None
 
 
-# --- idea rows (docs/specs/idea-flex.md) ------------------------------------
-# A row's states are item 9's: an idea row is "idea", "investigated" or
-# "held" by what has taken it up, and `merge` and `split` end it.
 
 
 def idea_text(row: dict) -> tuple[str, str]:
-    """An idea row's (date, text): its summary, or, recorded before
-    docs/specs/discard-words.md, its owner words."""
     return ((row["summary_date"], row["summary"]) if "summary" in row
             else (row["owner_date"], row["owner_words"]))
 
 
-# The date a merged piece, and a follow-up's path, put before a row's text.
 DATE_PREFIX = re.compile(r"\d{4}-\d{2}-\d{2}: ")
 FROM_PREFIX = re.compile(r"From docs/specs/[^\s,]+\.md(?:, docs/specs/[^\s,]+\.md)*(?:: |\.\n\n)")
 
 
 def without_prefixes(text: str) -> str:
-    """A row's text without the dates and `From` paths it begins with."""
     text = text.strip()
     while found := DATE_PREFIX.match(text) or FROM_PREFIX.match(text):
         text = text[found.end():].strip()
@@ -1491,7 +1220,6 @@ def without_prefixes(text: str) -> str:
 
 
 def paragraphs(text: str) -> list[str]:
-    """The parts of a text that a blank line separates, word for word."""
     found, current = [], []
     for line in text.split("\n"):
         if line.strip():
@@ -1505,33 +1233,25 @@ def paragraphs(text: str) -> list[str]:
 
 
 def undated(paragraph: str) -> str:
-    """A paragraph without a date before it."""
     found = DATE_PREFIX.match(paragraph)
     return (paragraph[found.end():] if found else paragraph).strip()
 
 
 def date_of(paragraph: str) -> str | None:
-    """The date a paragraph begins with, or None."""
     return paragraph[:10] if DATE_PREFIX.match(paragraph) and valid_day(paragraph[:10]) else None
 
 
 def dated(text: str, day: str) -> str:
-    """The text with the date before its first paragraph, unless that begins
-    with one; blank lines before it stay before the date."""
     start = re.match(r"(?:[^\S\n]*\n)*", text).end()
     return text if DATE_PREFIX.match(text, start) else f"{text[:start]}{day}: {text[start:]}"
 
 
 def row_piece(row: dict) -> str:
-    """A row's text as merging and adding keep it: its date is put before it,
-    unless it begins with one or its paragraphs hold the dates they have."""
     day, text = idea_text(row)
     return text if "merged_from" in row or "split_from" in row else dated(text, day)
 
 
 def holds_already(text: str, addition: str) -> bool:
-    """Whether `addition` is, apart from a date before either, one whole
-    paragraph of `text` or several that follow one another there."""
     def comparable(parts):
         return [undated(parts[0]), *(part.strip() for part in parts[1:])]
 
@@ -1541,9 +1261,6 @@ def holds_already(text: str, addition: str) -> bool:
 
 
 def dated_paragraphs(row: dict) -> list[tuple[str, str | None]]:
-    """Each paragraph of an idea row with its date: the one it begins with, or
-    that of the nearest paragraph before it that begins with one. Where none
-    does, the row's date, or none for a row that was merged or split off."""
     day, text = idea_text(row)
     current = None if "merged_from" in row or "split_from" in row else day
     out = []
@@ -1554,8 +1271,6 @@ def dated_paragraphs(row: dict) -> list[tuple[str, str | None]]:
 
 
 def compose(selected: list[tuple[str, str | None]]) -> list[str]:
-    """The paragraphs of a new row: one whose date it does not begin with gets
-    it when it is the first or the one before it has another date or none."""
     out, before = [], None
     for number, (paragraph, day) in enumerate(selected):
         if day and not date_of(paragraph) and (number == 0 or before != day):
@@ -1566,8 +1281,6 @@ def compose(selected: list[tuple[str, str | None]]) -> list[str]:
 
 
 def current_of(by_id: dict[str, dict], identity: str) -> list[str]:
-    """The current rows of a row: the reasons of `merge` and `split` followed
-    until a row neither of them ended."""
     found, seen = [], set()
 
     def follow(each):
@@ -1586,8 +1299,6 @@ def current_of(by_id: dict[str, dict], identity: str) -> list[str]:
 
 
 def not_idea(rows: list[dict], identity: str) -> str:
-    """Why a row that is no idea row is refused, and the run that does what was
-    wanted, when there is one."""
     by_id = {r["id"]: r for r in rows}
     row = by_id[identity]
     ended = records.ended_into(row)
@@ -1608,17 +1319,12 @@ def not_idea(rows: list[dict], identity: str) -> str:
 
 
 def dropped_refusal(root: Path, identity: str) -> str | None:
-    """`not_idea` of a row that is no idea row, as the checkouts of `root` read
-    it; None for an idea row or an unknown id."""
     rows = joined_rows(root)
     row = next((r for r in rows if r["id"] == identity), None)
     return None if row is None or row["status"] == IDEA else not_idea(rows, identity)
 
 
 def investigations_by_row(root: Path) -> dict[str, list[str]]:
-    """The investigations present for each row: the names, in order, of the
-    `_dev/explore/*/status.json` of the repository's main checkout that name
-    it as their `idea_row`, whether or not their agent still runs."""
     found: dict[str, list[str]] = {}
     for status in sorted((records.main_checkout(root) / "_dev/explore").glob("*/status.json")):
         try:
@@ -1632,11 +1338,7 @@ def investigations_by_row(root: Path) -> dict[str, list[str]]:
 
 
 def lanes_by_row(root: Path) -> dict[str, str]:
-    """The unclosed lane that holds each row. An unreadable lane record is
-    refused, never read as no lane."""
     import repo_policy
-    # A lane's main is named by `.agent-harness.json`: a repository without it
-    # holds no lane, and a run there must still commit.
     if not repo_policy.enabled(records.main_checkout(root)):
         return {}
     issues: list[str] = []
@@ -1650,11 +1352,6 @@ def lanes_by_row(root: Path) -> dict[str, str]:
 
 
 def standing(root: Path, identity: str, held: ExitStack | None = None, gone=()):
-    """(state, investigations, lane) of an idea row: "idea", "investigated"
-    (each investigation in escalation or checking, and no unclosed lane) or
-    "held". `investigations` are (name, directory, state). With `held`, the
-    lock of each is taken before its state is read and kept there. `gone`
-    names investigations that were removed."""
     import investigation_lock
     import investigation_states
     main = records.main_checkout(root)
@@ -1663,7 +1360,6 @@ def standing(root: Path, identity: str, held: ExitStack | None = None, gone=()):
         if name in gone:
             continue
         directory = main / "_dev/explore" / name
-        # A removal holds the lock for long and has ended the investigation.
         if (directory / investigation_lock.ENDING).exists():
             found.append((name, directory, "ended"))
             continue
@@ -1691,11 +1387,6 @@ def taken_by(identity: str, investigations, lane) -> list[str]:
 
 
 def refuse_taken_up(root: Path, identities: list[str], what: str = "merged"):
-    """Refuse to merge, split or reopen a row an investigation was started
-    from, or an unclosed lane holds (docs/specs/idea-flex.md item 9)."""
-    # One sentence with one next step, chosen by the rows' state
-    # (docs/specs/error-text.md item 3): a held row's matter becomes an idea
-    # of its own; an investigated row's is added to that row.
     found, held, investigated = [], False, None
     for identity in identities:
         state, investigations, lane = standing(root, identity)
@@ -1713,19 +1404,14 @@ def refuse_taken_up(root: Path, identities: list[str], what: str = "merged"):
     raise V3Error(f"not {what}: {' and '.join(found)}, so {step}")
 
 
-# --- one run does the whole (item 7) ----------------------------------------
 
 
 def configured(root: Path) -> bool:
-    """Whether `root` is a checkout of a repository with `.agent-harness.json`."""
     main = records.main_checkout(Path(root))
     return records.common_dir(main) is not None and (main / records.POLICY_FILE).is_file()
 
 
 def read_roots(root: Path) -> tuple[Path, ...]:
-    """The checkouts whose records are read together for `root`: in a
-    configured repository, the main checkout, stored records included, and
-    `root`; anywhere else, `root`."""
     root = Path(root)
     if not configured(root):
         return (root,)
@@ -1734,8 +1420,6 @@ def read_roots(root: Path) -> tuple[Path, ...]:
 
 
 def joined_rows(root: Path) -> list[dict]:
-    """The v3 rows by their newest state in the checkouts of `read_roots`, in
-    the order of each row's first record; not validated."""
     return [row for row in record_rows(*read_roots(root)) if "spec" in row]
 
 
@@ -1747,8 +1431,6 @@ def complete_note_locked(main: Path):
 
 
 def complete_note(root: Path):
-    """What a completing run does before it reads a row: store what an earlier
-    run noted and did not store (rows T19 and T20)."""
     if records.common_dir(root) is None:
         return
     main = records.main_checkout(root)
@@ -1757,10 +1439,6 @@ def complete_note(root: Path):
 
 
 def bring_records(tree: Path, root: Path, rows: list[dict]) -> tuple[list[str], list[Path]]:
-    """Write into `tree` every state record its HEAD lacks of each row in
-    `rows` and of each row their `merged_from`, `split_from` and `depends_on`
-    name, followed to the end, as the checkouts of `read_roots(root)` hold
-    them. Returns the paths HEAD lacks and the files made here."""
     roots = read_roots(root)
     states = records.row_states(*roots)
     held_files = {path.name: path for path in records.row_files(*roots)}
@@ -1793,13 +1471,11 @@ def bring_records(tree: Path, root: Path, rows: list[dict]) -> tuple[list[str], 
 
 @dataclass
 class Change:
-    """What a run decided: the new and changed rows in the order they are
-    stored (new rows first, ended rows last), and the rows it prints."""
     message: str
     rows: list
     printed: list
     notes: dict | None = None
-    after: object = None  # Runs once the rows are stored, before the landing.
+    after: object = None
 
 
 def applied(rows: list[dict], changed: list[dict]) -> list[dict]:
@@ -1808,7 +1484,6 @@ def applied(rows: list[dict], changed: list[dict]) -> list[dict]:
 
 
 def commit_rows(root: Path, rows: list[dict], change: Change, brought: list[str]) -> list[str]:
-    """Publish the change's rows at `root` and commit them in one commit."""
     written = publish(root, snapshot(rows), applied(rows, change.rows), notes=change.notes)
     try:
         commit_paths(root, [*brought, *written], change.message)
@@ -1820,9 +1495,6 @@ def commit_rows(root: Path, rows: list[dict], change: Change, brought: list[str]
 
 
 def store_rows(main: Path, root: Path, tree: Path, kind: str, change: Change):
-    """Commit the change on a new `records/` branch in `tree`, a worktree of
-    its own, then store in the main checkout each record of the commit it
-    lacks, under a note that a later run completes (rows T16 to T21)."""
     brought, _ = bring_records(tree, root, change.rows)
     held = [row for row in record_rows(tree) if "spec" in row]
     written = commit_rows(tree, held, change, brought)
@@ -1839,13 +1511,6 @@ def store_rows(main: Path, root: Path, tree: Path, kind: str, change: Change):
 
 
 def run_rows(root: Path, kind: str, decide) -> tuple[list[dict], dict | None]:
-    """One run that changes rows (docs/specs/idea-flex.md item 7).
-
-    `decide(rows, held)` judges the rows and returns a `Change`, or refuses;
-    locks it enters into `held` are kept until `Change.after` has run. Returns
-    the rows to print and the landing's result, None when nothing was
-    committed. In a repository without `.agent-harness.json` the run commits
-    in the checkout it is given."""
     root = Path(root)
     if not configured(root):
         with ExitStack() as held, locked_rows(root) as (rows, _, _before):
@@ -1865,7 +1530,6 @@ def run_rows(root: Path, kind: str, decide) -> tuple[list[dict], dict | None]:
                 store_rows(main, root, tree, kind, change)
             if change.after:
                 change.after()
-        # Outside the queue lock: following main after the landing takes it.
         landing = land_records.land_quietly(tree) if tree else None
     return change.printed, landing
 
@@ -1887,8 +1551,6 @@ def print_run(root: Path, printed: list[dict], landing: dict | None):
 
 
 def reopen(root: Path, identity: str, reason: str):
-    """Make a dropped row that never held a Spec an idea row again, and take it
-    to main in the same run (docs/specs/idea-flex.md item 6)."""
     if not reason.strip():
         raise V3Error("reopening a row requires a reason")
 
@@ -1933,10 +1595,6 @@ def refuse_whole_text(summary: str, rows: list[dict]):
 
 def add(root: Path, identity: str, summary: str | None = None, *, failures: list[str] = (), gone=(),
         whole_refused: bool = True):
-    """Add to one idea row, which keeps its id (items 1 and 2): one more dated
-    piece after its text, and failures after those it names. What the row holds
-    is not added again. The agent of each investigation of the row is given
-    what the row has gained."""
     given = list(dict.fromkeys(failures))
 
     def decide(rows, held):
@@ -1975,8 +1633,6 @@ def add(root: Path, identity: str, summary: str | None = None, *, failures: list
 
 
 def add_to_idea(root: Path, identity: str, summary: str, *, gone=()):
-    """Add to an idea row what is to be kept of an investigation given up and
-    removed, which `gone` names (item 9, "Adding")."""
     return add(root, identity, summary, gone=gone, whole_refused=False)
 
 
@@ -1989,14 +1645,6 @@ def new_idea(identity: str, text: str, day: str, failures: list[str], **fields) 
 
 
 def merge(root: Path, identities: list[str], summary: str | None = None, *, failures: list[str] = ()):
-    """With one row, add to it (`add`). With several, gather them, optionally
-    failure records on main and the session's further summary, into one new
-    idea row; each merged row becomes dropped (docs/specs/idea-merge.md,
-    docs/specs/failure-merge.md).
-
-    Each merged row gives one piece, the new summary one more, each placed by
-    one date; a failure gives no piece. The summary is only what is added, and
-    a row already taken up is not merged."""
     order = list(dict.fromkeys(identities))
     given = list(dict.fromkeys(failures))
     if not order:
@@ -2022,7 +1670,6 @@ def merge(root: Path, identities: list[str], summary: str | None = None, *, fail
         if summary is not None:
             today = datetime.now().strftime("%Y-%m-%d")
             pieces.append((today, dated(summary, today)))
-        # sorted() is stable: equal dates keep --row order, the new summary last.
         pieces = sorted(pieces, key=lambda piece: piece[0])
         identity = new_row_id()
         row = new_idea(identity, "\n\n".join(text for _, text in pieces), pieces[0][0],
@@ -2042,14 +1689,6 @@ def merge(root: Path, identities: list[str], summary: str | None = None, *, fail
 
 
 def merge_investigated(root: Path, kept: str, other: str, taken) -> str:
-    """The merge of two idea rows that two investigations hold, which `merge`
-    refuses, for the merge of investigation OTHER into NAME only
-    (docs/specs/inv-toolkit.md item 7): one new idea row holding both texts and
-    failures, `merged_from` the two rows (KEPT, NAME's, first) and an empty
-    `depends_on`. `taken(ID)` runs once the new row is stored and before the
-    two rows end, so that NAME holds the new row first; then each of the two
-    ends with the reason `Merged into ID`, and each row that waited for one of
-    them waits for the new row. Returns the new row's id."""
     order = [kept, other]
     if kept == other:
         raise V3Error("the two investigations share an idea row")
@@ -2086,7 +1725,6 @@ def merge_investigated(root: Path, kept: str, other: str, taken) -> str:
 
 
 def read_parts(source: str) -> list[dict]:
-    """The parts `split --parts` takes from a file, or standard input for `-`."""
     try:
         text = sys.stdin.read() if source == "-" else read_utf8(Path(source))
         return json.loads(text, object_pairs_hook=object_pairs)
@@ -2111,7 +1749,6 @@ def check_parts(parts) -> None:
 
 
 def parts_rows(row: dict, parts: list[dict], rest: bool, leave: bool) -> list[dict]:
-    """The new rows `split --parts` makes of an idea row (item 4)."""
     identity, held, failures = row["id"], dated_paragraphs(row), row.get("failures", [])
     wanted = [(sorted(set(p.get("paragraphs", []))), p.get("text"), set(p.get("failures", [])))
               for p in parts]
@@ -2147,8 +1784,6 @@ def parts_rows(row: dict, parts: list[dict], rest: bool, leave: bool) -> list[di
 
 
 def unmerged_rows(rows: list[dict], row: dict) -> tuple[list[dict], list[dict]]:
-    """(the rows `split --merged` makes idea rows again, the new row for what
-    came from none of them) (item 5)."""
     identity, sources = row["id"], row.get("merged_from")
     if not sources:
         raise V3Error(f"{identity} has no merged_from, so split it with `split --parts`")
@@ -2157,11 +1792,9 @@ def unmerged_rows(rows: list[dict], row: dict) -> tuple[list[dict], list[dict]]:
         if records.ended_into(by_id.get(source, {})) != ("Merged", [identity]):
             raise V3Error(f"the newest state of {source} is not its merge into {identity}")
     held, used, start = dated_paragraphs(row), set(), 0
-    # The merge laid the rows' texts one after another, the oldest first.
     for source in sorted(sources, key=lambda each: idea_text(by_id[each])[0]):
         day, text = idea_text(by_id[source])
         first, *others = paragraphs(text)
-        # It may have put the row's date before its text.
         forms = [[first, *others], [f"{day}: {first}", *others]]
         length = len(forms[0])
         found = next((i for i in range(start, len(held) - length + 1)
@@ -2187,8 +1820,6 @@ def unmerged_rows(rows: list[dict], row: dict) -> tuple[list[dict], list[dict]]:
 
 def split(root: Path, identity: str, *, parts=None, merged: bool = False, rest: bool = False,
           leave: bool = False):
-    """End an idea row: make a new idea row for each part of `parts` (item 4),
-    or, with `merged`, put it back to the rows it was merged from (item 5)."""
     if merged == (parts is not None):
         raise V3Error("split takes either --parts or --merged")
     if rest and leave:
@@ -2216,11 +1847,6 @@ def split(root: Path, identity: str, *, parts=None, merged: bool = False, rest: 
 
 
 def idea(root: Path, summary: str):
-    """Record an idea row holding the session's summary of a topic; no Spec,
-    never ready. An investigation of it is adopted on the owner's `/inv adopt`.
-
-    Like an admission, it is committed on the branch the checkout names (the
-    session's own branch, or the one `record_checkout` makes)."""
     if not summary.strip():
         raise V3Error("an idea row requires a nonempty --summary")
     complete_note(root)
@@ -2240,17 +1866,10 @@ def idea(root: Path, summary: str):
         return row
 
 
-# A paragraph is cut to this many characters in the `ideas` listing.
 IDEA_CUT = 150
 
 
 def idea_listing(root: Path, only: list[str] = ()) -> list[dict]:
-    """The idea rows, oldest first, as `ideas` prints them; writes nothing.
-
-    Each paragraph of a text is cut to its first IDEA_CUT characters. With
-    `only`, the rows it names, any rows, are given instead, each paragraph
-    whole with its number; one that is no idea row also gives its status,
-    reason and Spec, and one `merge` or `split` ended its current rows."""
     rows = record_rows(*read_roots(root))
     by_id = {r["id"]: r for r in rows}
     for identity in only:
@@ -2283,10 +1902,6 @@ def idea_listing(root: Path, only: list[str] = ()) -> list[dict]:
 
 
 def discard(root: Path, failures: list[str], reason: str) -> dict:
-    """Write one discard record naming failures on main, in the order given,
-    with the owner's words as its reason, and commit it
-    (docs/specs/october-failures.md item 2). No row is written; every row
-    that names a discarded failure keeps naming it."""
     if not failures:
         raise V3Error("discard needs at least one --failure")
     if not reason.strip():
@@ -2309,14 +1924,6 @@ def discard(root: Path, failures: list[str], reason: str) -> dict:
 
 @contextmanager
 def record_checkout(root: Path):
-    """The checkout an idea row, a discard, or a record `new_decision.py`
-    writes is committed and landed from.
-
-    In a repository configured by `.agent-harness.json` whose checkout `root`
-    has main or a detached HEAD, a worktree of its own at that HEAD, where
-    `land_row` puts the committed row on a new branch of its own and lands it
-    as from a session branch while `root`'s HEAD stays where it was
-    (docs/specs/discard-words.md item 1). Anywhere else, `root` itself."""
     import repo_policy
     branch = git(root, "symbolic-ref", "-q", "HEAD", check=False).stdout.decode().strip()
     if (not (records.main_checkout(root) / records.POLICY_FILE).is_file()
@@ -2329,7 +1936,6 @@ def record_checkout(root: Path):
 
 @contextmanager
 def own_worktree(root: Path):
-    """A temporary detached worktree at the HEAD of `root`."""
     head = git(root, "rev-parse", "HEAD").stdout.decode().strip()
     with tempfile.TemporaryDirectory(prefix="records-") as temporary:
         tree = Path(temporary) / "tree"
@@ -2341,10 +1947,6 @@ def own_worktree(root: Path):
 
 
 def land_row(root: Path, tree: Path, kind: str = "idea") -> dict:
-    """Land the record an `idea` or `discard` (or `new_decision.py`, naming its
-    `kind`) committed in `tree`, the checkout `record_checkout(root)` gave. In
-    a worktree of its own, the branch is made only once a record is committed
-    there, so a duplicate idea row makes none."""
     import land_records
     if tree != root:
         if git(tree, "rev-parse", "HEAD").stdout == git(root, "rev-parse", "HEAD").stdout:
@@ -2354,8 +1956,6 @@ def land_row(root: Path, tree: Path, kind: str = "idea") -> dict:
 
 
 def started_in_a_worktree(root: Path, name: str | None) -> bool:
-    """Whether the investigation has a worktree of its own from its start, so
-    its Spec takes the older Constraints."""
     from investigate import run_path
     if not name:
         return False
@@ -2367,10 +1967,8 @@ def started_in_a_worktree(root: Path, name: str | None) -> bool:
 
 
 def investigated_spec(root: Path, name: str) -> str:
-    """The Spec the investigation recorded, else docs/specs/NAME.md."""
     from investigate import run_path
     try:
-        # An investigation runs in the main checkout, whichever checkout admits it.
         status = json.loads((run_path(records.main_checkout(root), name) / "status.json").read_text(encoding="utf-8"))
     except (OSError, ValueError, RuntimeError):
         status = {}
@@ -2384,7 +1982,6 @@ def spec_title(root: Path, path: str) -> str:
 
 
 def relativize_own_home(text: str, root: Path) -> str:
-    """The leak-check commit gate's rewrite of own-home absolute paths."""
     source = Path(__file__).resolve().parents[1] / "harness/leak-check/relativize.py"
     spec = importlib.util.spec_from_file_location("leak_check_relativize", source)
     if spec is None or spec.loader is None:
@@ -2396,11 +1993,7 @@ def relativize_own_home(text: str, root: Path) -> str:
 
 
 def scan_admission(root: Path, spec_text: str, *own: str):
-    """In a hosted repository, refuse an admission whose Spec text, or whose
-    own free text committed beside it, fails the leak scan or cannot be
-    scanned (docs/specs/email-version.md)."""
     import repo_policy
-    # A copied non-git rehearsal commits nothing, as in commit_paths.
     if git(root, "rev-parse", "--is-inside-work-tree", check=False).returncode:
         return
     try:
@@ -2409,11 +2002,8 @@ def scan_admission(root: Path, spec_text: str, *own: str):
         raise V3Error(str(error)) from error
     if config is None or config["service"] == "local":
         return
-    # The Spec comes first, so its line numbers hold in the scanner's report.
     parts = [spec_text]
     for text in own:
-        # As given, which a commit message holds, and on one line, which a
-        # decision unit holds.
         parts += dict.fromkeys([text, " ".join(text.splitlines())])
     try:
         repo_policy.scan_text(root, "\n".join(parts), "Spec and adoption text")
@@ -2422,27 +2012,15 @@ def scan_admission(root: Path, spec_text: str, *own: str):
 
 
 def adoption_basis(investigation: str | None) -> str:
-    """What an admission of a new Spec rests on (docs/specs/review-rethink.md
-    item 4): the investigation, and the owner's `/inv adopt` that started its
-    adoption."""
     if not investigation:
         raise V3Error("a new Spec requires --investigation NAME")
     return f"investigation {investigation}, adopted on the owner's /inv adopt"
 
 
 def admit(root: Path, path: str, *, why: str, model="UNKNOWN", investigation=None, idea_row=None):
-    """Register an adopted Spec or readmit its existing row.
-
-    A new Spec is admitted only for an investigation; the decision unit rests on
-    the investigation and the owner's `/inv adopt` that started its adoption.
-
-    With idea_row, the adopted Spec goes to that idea row, which becomes open
-    in place, so adopting an idea makes no second row (section 3.7)."""
     if not why.strip():
         raise V3Error("admission requires a reason")
     normal_path(path, spec=True)
-    # Refuse before even creating the queue lock. Recheck under the lock in
-    # case another controller changed which Specs are registered meanwhile.
     registered = next((r for r in record_rows(root) if r.get("spec") == path), None)
     if idea_row is not None:
         if registered:
@@ -2454,7 +2032,6 @@ def admit(root: Path, path: str, *, why: str, model="UNKNOWN", investigation=Non
             why_not = dropped_refusal(root, idea_row)
             raise V3Error(f"{idea_row} is not an idea row" + (f": {why_not}" if why_not else ""))
     original = file_text(root, path)
-    # The default is prepared in memory; only the allocated id is published.
     if registered:
         prepared = original
     else:
@@ -2464,8 +2041,6 @@ def admit(root: Path, path: str, *, why: str, model="UNKNOWN", investigation=Non
         if breaks:
             raise V3Error(f"{path} breaks the Spec form: " + " and ".join(breaks))
         adoption_basis(investigation)
-    # A readmission whose Spec changed since its last admission is a corrected
-    # hand-off: it closes the lane that holds the row (section 5.4).
     revised = False
     if registered:
         last = git(root, "log", "-1", "--format=%H", "-F", f"--grep=Admit {path} as ",
@@ -2475,8 +2050,6 @@ def admit(root: Path, path: str, *, why: str, model="UNKNOWN", investigation=Non
             committed = git(root, "show", f"{commit}:{path}", check=False)
             revised = not committed.returncode and without_notes(committed.stdout.decode()) != without_notes(original)
     spec = read_spec(root, path, {path: prepared})
-    # The adoption's commit holds the records its branch lacks of the idea row
-    # and of the rows reached from it.
     brought, made = (bring_records(root, root, [target]) if idea_row is not None and configured(root)
                      else ([], []))
     try:
@@ -2490,17 +2063,11 @@ def admit(root: Path, path: str, *, why: str, model="UNKNOWN", investigation=Non
 
 def admit_rows(root: Path, path: str, spec: Spec, original: str, prepared: str, revised: bool, *,
                why: str, model: str, investigation, idea_row, brought: list[str]):
-    """`admit` once its Spec is prepared, under the queue lock."""
     with locked_rows(root) as (rows, specs, before):
         existing = next((r for r in rows if r["spec"] == path), None)
         if existing:
-            # An open lane's Spec/contract pair is not extended (section 5.4).
-            # A done or dropped row is terminal (section 3.7); its Spec stays.
             if revised and existing["status"] in TERMINAL:
                 raise V3Error(f"{existing['id']} is terminal, so return the work through another Spec")
-            # The owner's readmission is the word for closing the lane that holds
-            # the row: the readmission closes it, then a fresh lane opens from
-            # main on the readmitted Spec. The lane is closed, not extended.
             closing = [lane for lane in active_contracts(root)
                        if lane["row_id"] == existing["id"]] if revised else []
             for lane in closing:
@@ -2512,25 +2079,19 @@ def admit_rows(root: Path, path: str, spec: Spec, original: str, prepared: str, 
                 reopened = True
             text = original
             if revised:
-                # Section 2.6: the reason for the readmission is recorded.
                 text = add_note(original, "Readmitted: " + " ".join(why.split()))
-            # Before any lane is closed or anything is written.
             scan_admission(root, text, why)
             if revised:
                 validate_rows(root, rows, {path: text})
                 paths = [path]
                 closed = []
                 try:
-                    # The lane is closed, then the readmission written (the
-                    # Spec's order): a close refused here writes nothing else.
                     for lane in closing:
                         close_for_readmission(root, lane["lane"], check=False)
                         closed.append(lane["lane"])
                     atomic_write(root / path, text)
                     if reopened:
                         paths += publish(root, before, rows)
-                    # Committed on the branch this checkout names: the
-                    # session's own, never main (local-main-pr-only item 7).
                     commit_paths(root, paths, f"Readmit {existing['id']}: {why}")
                 except BaseException:
                     atomic_write(root / path, original)
@@ -2542,10 +2103,6 @@ def admit_rows(root: Path, path: str, spec: Spec, original: str, prepared: str, 
                               file=sys.stderr)
                     raise
             return existing
-        # Readmission writes no origin; a new row needs
-        # its admitting session. The resident checks
-        # the live peer's ancestry; inherited session variables cannot
-        # attribute a new row to another conversation.
         try:
             from harness.supervisor.supervisor import caller_identity
             admitting = caller_identity()
@@ -2557,32 +2114,22 @@ def admit_rows(root: Path, path: str, spec: Spec, original: str, prepared: str, 
             idea = next((r for r in rows if r["id"] == idea_row), None)
             if idea is None or idea["status"] != IDEA:
                 raise V3Error(f"{idea_row} is not an idea row")
-        # Each follow-up row's text: its item behind the Spec it came from,
-        # which says where to read what the text leans on.
-        # An item that begins with the id of a row `investigate.py follow-up`
-        # recorded has its row already (docs/specs/keep-investigate.md item 11).
         import investigation_states
         recorded = tuple(f"{i}:" for i in investigation_states.recorded_follow_ups(
             records.main_checkout(root), investigation))
         later_texts = [f"From {path}: {text}" for text in follow_ups(prepared)
                        if not text.startswith(recorded)]
-        # Before an id is allocated or anything is written. The follow-up rows
-        # below commit each Follow-ups item joined onto one line.
         scan_admission(root, prepared, why, basis, *later_texts)
         if idea is None:
             identity = new_row_id()
             row = new_row(identity, path)
         else:
-            # The idea row itself becomes open.
             identity = idea["id"]
             row = dict(idea, spec=path, status="open", reason="")
         row["depends_on"] = []
-        # The adopting session, as for a new row: the controller starts an
-        # assigned row only in its own session (section 3.2).
         row.pop("session", None)
         row.update(session=admitting["session"], runtime=admitting["runtime"])
         rows = [r for r in rows if r is not idea]
-        # One idea row per `## Follow-ups` item, written with the admission.
         later = []
         for text in later_texts:
             later.append(new_idea(new_row_id(), text, datetime.now().strftime("%Y-%m-%d"), []))
@@ -2600,7 +2147,6 @@ def admit_rows(root: Path, path: str, spec: Spec, original: str, prepared: str, 
                 f"- confirmation: `python3 scripts/todo_v3.py validate`\n"
                 f"- provenance: date={datetime.now():%Y-%m-%d}; actor=agent-harness; model={clean(model)}; "
                 f"basis={clean(basis)}; note={clean(why)}; kind=spec\n")
-        # The ledger's own namespace, as new_decision reads it, never a fixed one.
         prefix = new_decision.infer_prefix(directory, "d")
         if prefix is None:
             raise V3Error("empty decision ledger: record its first unit with new_decision.py --prefix")
@@ -2608,19 +2154,11 @@ def admit_rows(root: Path, path: str, spec: Spec, original: str, prepared: str, 
         raw = (root / path).read_bytes()
         written = []
         try:
-            # The commit reads the worktree, so write the verified snapshot
-            # even when rendering did not change the draft we read.
             atomic_write(root / path, prepared)
             written = publish(root, before, [*rows, row, *later])
-            # Committed on the branch this checkout names, the session's own:
-            # the row is ready only after its records PR merges and local
-            # main fast-forwards to it (local-main-pr-only item 7).
             commit_paths(root, [*brought, *written, path, unit.relative_to(root).as_posix()],
                          f"Admit {path} as {identity}" + (" (idea row adopted)" if idea else ""))
         except BaseException:
-            # The unit and state record are append-only once committed;
-            # uncommitted, they are this call's own files. A refused publish
-            # leaves no record without its row, so a retry writes exactly one.
             unit.unlink(missing_ok=True)
             for name in written:
                 (root / name).unlink(missing_ok=True)
@@ -2702,14 +2240,10 @@ def main(argv=None):
                                    investigation=args.investigation,
                                    idea_row=args.idea_row)))
         elif args.mode == "idea":
-            # An idea row, the session's record of a topic, lands without the
-            # owner's merge (land_records.py); `investigate.py start` reads it
-            # from main.
             with record_checkout(root) as tree:
                 print(json.dumps(idea(tree, args.summary), ensure_ascii=False))
                 print(json.dumps(land_row(root, tree), ensure_ascii=False), file=sys.stderr)
         elif args.mode in ("merge", "split", "reopen"):
-            # Each is one run that commits, stores and lands what it writes.
             if args.mode == "merge":
                 result = merge(root, args.row, args.summary, failures=args.failure)
             elif args.mode == "reopen":
@@ -2720,8 +2254,6 @@ def main(argv=None):
                                leave=args.leave)
             print_run(root, *result)
         elif args.mode == "discard":
-            # A discard, written only on the owner's word, lands as an idea
-            # row does, without the owner's merge (land_records.py).
             with record_checkout(root) as tree:
                 print(json.dumps(discard(tree, args.failure, args.reason), ensure_ascii=False))
                 print(json.dumps(land_row(root, tree, "discard"), ensure_ascii=False), file=sys.stderr)
@@ -2755,6 +2287,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    # Its git goes beyond what the git guard lists (docs/specs/main-guard.md item 4).
     os.environ.pop("AGENT_HARNESS_GIT_GUARD", None)
     raise SystemExit(main())

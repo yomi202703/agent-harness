@@ -1,9 +1,3 @@
-"""The one form a prompt has (docs/specs/chatgpt-images.md item 10).
-
-ask.py checks the trimmed prompt with form_refusal() before any instance is
-touched, and agent.py with the same call before it starts a background send.
-No option turns the check off.
-"""
 import re
 
 HEADINGS = ("## Request", "## Background", "## Current state",
@@ -15,18 +9,12 @@ _FENCE = re.compile(r"(`{3,}(?=[^`]*$)|~{3,})")
 _LIST_ITEM = re.compile(r"( {0,3})(?:[-+*]|\d{1,9}[.)])(?:[ \t]+|$)")
 _MARKER = re.compile(r"(?:[-+*]|\d{1,9}[.)]) +")
 _BREAK = re.compile(r" {0,3}([*_-])[ \t]*(?:\1[ \t]*){2,}$")
-# Lines that start another block, so an underline below them heads nothing.
 _OTHER_BLOCK = re.compile(r" {0,3}[>|]")
 
 
 def lines_of(text):
-    """(line, fenced, nested) for each line of Markdown `text`.
-
-    `fenced` is True for a fenced code block's lines, its fences among them;
-    `nested` for a line inside a list item, which is no top-level block.
-    """
     fence = None
-    item = None          # the open list item's content indent
+    item = None
     blank = False
     for line in re.split(r"\r\n|\r|\n", text):
         shape = line.expandtabs(4)
@@ -40,7 +28,6 @@ def lines_of(text):
                     fence, blank = None, True
                 yield line, True, column is not None
                 continue
-            # The list item that holds the block ended, and the block with it.
             fence, blank = None, True
         if not stripped:
             blank = True
@@ -53,9 +40,6 @@ def lines_of(text):
             item = len(match.group(0))
             nested = True
         else:
-            # A line left of the item's content ends the list after a blank
-            # line or when it opens a block of its own; otherwise it is the
-            # item's lazy continuation.
             if item is not None and (blank or _ATX.match(shape) or _BREAK.match(shape)
                                      or _FENCE.match(stripped)
                                      or stripped.startswith(">")):
@@ -64,7 +48,6 @@ def lines_of(text):
         blank = False
         column = indent
         if nested:
-            # A fence may stand right after the markers that open its items.
             column = item
             while marker := _MARKER.match(shape, indent):
                 indent = column = marker.end()
@@ -76,12 +59,10 @@ def lines_of(text):
 
 
 def _headings(prompt):
-    """[(line index, heading as written)] of the top-level headings, and the
-    lines."""
     lines = list(lines_of(prompt))
     found = []
-    paragraph = None     # first line index of the open top-level paragraph
-    quoted = False       # a block quote's paragraph may go on without its mark
+    paragraph = None
+    quoted = False
     for index, (line, fenced, nested) in enumerate(lines):
         if fenced or nested or not line.strip():
             paragraph, quoted = None, False
@@ -106,8 +87,6 @@ def _headings(prompt):
 
 
 def _in_order(names):
-    """The headings of `names` outside a longest run already in HEADINGS'
-    order."""
     best = []
     for name in names:
         rank = HEADINGS.index(name)
@@ -119,8 +98,6 @@ def _in_order(names):
 
 
 def form_refusal(prompt):
-    """Why `prompt` is not in the one form, naming each heading that is
-    missing, added, repeated, out of order or empty; or None."""
     found, lines = _headings(prompt)
     named = [(index, title) for index, title in found if title in HEADINGS]
     first = []

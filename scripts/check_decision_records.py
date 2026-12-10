@@ -1,21 +1,4 @@
 #!/usr/bin/env python3
-"""Validate per-unit decision records and independent relation records.
-
-A record is written once. The one change made to a record afterwards is the
-mark of a replaced unit, `"relation": true` on a line of its own after the
-unit's `id`, which new_decision.py writes (docs/specs/relation-auto.md
-item 2). A unit may hold `relation` only as that JSON value and only when a
-`supersedes` relation has it as its object; a replaced unit without the mark
-is not reported.
-
-Scope is only docs/decisions/units/ and docs/decisions/relations/. Frozen prose
-ADRs under docs/decisions/ are out of scope by captain decision.
-
-Contract source (in force over any restatement):
-  - docs/decisions/README.md
-  - docs/decisions/relations/README.md
-  - harness/global/reference/governance-decisions.md (per-unit decision record)
-"""
 
 from __future__ import annotations
 
@@ -27,7 +10,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parent))
-from one_line_parser import OneLineParser  # noqa: E402
+from one_line_parser import OneLineParser
 
 _GATE = Path(__file__).resolve().parents[1] / "harness" / "metrics" / "gate_metrics.py"
 
@@ -50,89 +33,36 @@ UNIT_FIELDS = (
     "provenance",
 )
 
-# Requirements added to the form after records already existed. The ledger is
-# append-only, so a frozen record cannot grow a field it was never written
-# with, and a flat requirement would fail the whole back catalogue on the day
-# it lands. A late requirement therefore binds only records dated on or after
-# the day it was adopted.
-#
-# The date is read off the record id (d-<namespace>-YYYYMMDD-NNN), never off provenance
-# and never off the file: provenance carries a date the author typed, which is
-# editable until the record is committed, and an mtime is a fact about the
-# filesystem rather than about the decision.
 VERSIONED_UNIT_FIELDS = (("confirmation", "20260731"),)
 
-# Sub-keys required inside `provenance` from a given date, checked as a plain
-# substring of the field value. `provenance` is otherwise unparsed prose.
-# `date=` and `actor=` are dated forward for the same reason as the
-# confirmation-content rule below, but the measurement points the other way:
-# this is not a template that never described the corpus, it is a two-day
-# regression. Measured 2026-10-01 over n=499 units: 460 carry both sub-keys and
-# 39 carry neither, and all 39 are dated 2026-09-30 (19) or 2026-10-01 (20).
-# Every record from 2026-07-26 through 2026-09-29 has them. The separator holds
-# too -- 489 of 499 use the documented semicolon -- so the form is being
-# enforced here rather than rewritten to match what drifted.
 VERSIONED_PROVENANCE_KEYS = (
     ("model=", "20260731"),
     ("date=", "20261002"),
     ("actor=", "20261002"),
 )
 
-# From this date, the options in `rejected` are nested bullets beneath the
-# field, which is the shape the contract shows. The field line itself carries
-# nothing but an optional UNKNOWN. Measured 2026-10-01 over n=499 units, and
-# dated forward for the same reason: through 2026-09-29 the split was 342
-# nested against 2 on one line, then 30 against 37 on 2026-09-30 and 11 against
-# 77 on 2026-10-01. The one-line form is this week's drift, not the convention.
 VERSIONED_REJECTED_SHAPE = "20261002"
 
-# What UNKNOWN means for each provenance sub-key, so the violation says what to
-# write instead of repeating one key's wording for all of them.
 PROVENANCE_KEY_FALLBACK = {
     "model=": "no model applies or none is known",
     "date=": "the day the decision was reached cannot be recovered",
     "actor=": "who reached it cannot be recovered",
 }
 
-# From this date, `confirmation` must say HOW the decision is checked, not
-# merely be present. The contract already says what the field is for -- "how
-# you would check the decision is in force, not whether it was right"
-# (governance-decisions.md) -- and presence was the only thing enforced, so
-# the field filled up with values that answer nothing. Measured 2026-10-01
-# over n=491 units: 51 carry no field, 202 carry prose with no command, and of
-# the 80 written that day 60 would fail this rule, 45 of them because the
-# field is the literal UNKNOWN with nothing after it.
-#
-# Dated forward rather than at adoption, unlike the two rules above. Those
-# were adopted on a day when the back catalogue predated them; this one would
-# fail three quarters of the units written the same day it was written, in a
-# tree whose index is shared with other sessions, and an append-only ledger
-# cannot go back and fix them.
 VERSIONED_CONFIRMATION_CONTENT = "20261002"
 
-# A backticked span whose first token is one of these is a check a machine can
-# re-run. Derived 2026-10-01 from the n=238 units whose confirmation already
-# carries one: python3 in 178, grep in 72, git in 60, sh in 16, ls in 14, find
-# in 6, test in 4, bash in 3, cat in 3, and one or two each of pytest, curl,
-# diff, rg and wc. The list is what the record uses, not what a good check
-# ought to look like -- the rule asks whether a machine can re-run the line,
-# and judging whether the check is worth running stays the reader's.
 CONFIRMATION_RUNNERS = (
     "python3", "python", "bash", "sh", "pytest", "grep", "rg", "git",
     "make", "find", "ls", "cat", "diff", "wc", "curl", "jq", "node",
     "npm", "sed", "awk", "test", "[",
 )
 
-# The reason floor on the UNKNOWN escape, in characters after the token. The
-# note is the entire record of what was traded, so a bare token is the thing
-# being refused. Without a floor the escape is the old behaviour spelled longer.
 CONFIRMATION_REASON_FLOOR = 40
 
 RELATION_FIELDS = ("id", "subject", "type", "object", "provenance")
 
 RELATION_TYPES = frozenset({"supersedes", "constrained-by", "enabled-by"})
 
-# Nested-relation smell: these names belong on relation records only.
 UNIT_FORBIDDEN_FIELDS = frozenset(
     {
         "relations",
@@ -145,17 +75,9 @@ UNIT_FORBIDDEN_FIELDS = frozenset(
     }
 )
 
-# Mirror new_decision.py's ID_RE namespace and suffix shapes, with the record
-# kind fixed to d/r. Importing it here would create a cycle: the allocator
-# imports this validator (and temporarily overrides these two patterns).
 UNIT_ID_RE = re.compile(r"^d-[a-z0-9]+-\d{8}-\d{3,}$")
 RELATION_ID_RE = re.compile(r"^r-[a-z0-9]+-\d{8}-\d{3,}$")
 
-# The date inside an id, read by pattern rather than by counting characters in
-# from the left. The namespace prefix is per-repo, so an offset that is right
-# for `d-ah-` is wrong for a repo whose prefix is a different length, and the
-# two id shapes in use (a sequence suffix and a clock suffix) differ in length
-# on the other side as well.
 ID_DATE_RE = re.compile(r"-(\d{8})-\d{3,}$")
 
 FIELD_LINE_RE = re.compile(r"^- ([^:]+):(.*)$")
@@ -165,13 +87,6 @@ BODY_FIELD_RE = re.compile(r"^(?:-\s+)?([A-Za-z][A-Za-z0-9_-]*)\s*:")
 UNKNOWN = "UNKNOWN"
 SKIP_NAMES = frozenset({"README.md"})
 
-# Places a new decision may not cite (docs/specs/work-placement.md item 1).
-# A tool-prepared place was made by the operating system, Claude Code or this
-# harness's own code, not by the owner, so the owner does not know it and it
-# does not persist; a drafts place is `_dev/`, which the repository shape
-# calls drafts and whose gitignored part is removed when its row ends. A
-# decision about such a directory names it in words; the path is in the code
-# that makes or removes it. Records already on main are never judged.
 _PATH_END = r"[^\s`'\"()\[\]<>,;]*"
 _HOME_FORMS = r"(?:~|\$HOME|\$\{HOME\}|/Users/[^/\s`'\"]+|/home/[^/\s`'\"]+)"
 PLACE_PATTERNS = (
@@ -187,7 +102,6 @@ PLACE_PATTERNS = (
 
 
 def cited_places(text: str) -> list[tuple[str, str]]:
-    """Each (kind, place as written) the text names, in order, once each."""
     home = re.escape(str(Path.home()))
     patterns = [*PLACE_PATTERNS,
                 ("tool-prepared place", re.compile(
@@ -206,22 +120,17 @@ def cited_places(text: str) -> list[tuple[str, str]]:
 
 
 def place_message(kind: str, place: str) -> str:
-    """The error for one cited place: what it is and how to fix the record."""
     return (f"cites {place!r}, a {kind}: put the content this decision draws "
             "from that place into the decision itself instead of citing the "
             "place (a decision about such a directory names it in words; the "
             "path is in the code that makes or removes it)")
 
 
-# The mark of a replaced unit (docs/specs/relation-auto.md item 2).
 MARK_FIELD = "relation"
 _ID_LINE_RE = re.compile(r'^([ \t]*)"id"[ \t]*:[ \t]*"[^"\\\n]*"[ \t]*,[ \t]*(\r?\n)', re.M)
 
 
 def marked_text(text: str) -> str | None:
-    """`text`, a unit's `.json` file, with the mark on a line of its own after
-    the line of its `id` and no other line changed; None when the unit already
-    holds the field or the text has no such line to put it after."""
     try:
         data = json.loads(text)
     except ValueError:
@@ -236,10 +145,8 @@ def marked_text(text: str) -> str | None:
 
 
 def _adds_only_the_mark(root: Path, rel: str) -> bool:
-    """Whether what is staged for `rel` is its text at HEAD with the mark added
-    and its file mode unchanged."""
     if _git_out(root, "diff", "--cached", "--summary", "--", rel) != "":
-        return False  # a mode change, or a file HEAD does not hold
+        return False
     texts = []
     for revision in (f"HEAD:{rel}", f":{rel}"):
         done = subprocess.run(("git", "-C", str(root), "show", revision), capture_output=True, check=False)
@@ -259,11 +166,6 @@ def _git_out(cwd: Path, *args: str) -> str | None:
 
 
 def main_base(top: Path) -> str | None:
-    """The selected main ref as available locally, or None if it does not resolve.
-
-    For a repository with no configuration, inspect local `main`
-    (docs/specs/work-placement.md item 1).
-    """
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import repo_policy
     config = repo_policy.settings(top)
@@ -273,11 +175,6 @@ def main_base(top: Path) -> str | None:
 
 def new_record_files(units_dir: Path, relations_dir: Path, suffix: str = ".md",
                      git_dirs: tuple[Path, Path] | None = None) -> list[Path] | None:
-    """Record files the checked tree holds and main does not, or None when no
-    main can be read (outside git, or no main ref). `git_dirs`, when given,
-    are the directories whose repository and paths main is read for, while
-    the files are listed from the two checked ones (a tree `migrate` builds
-    elsewhere before it writes)."""
     pairs = list(zip((units_dir, relations_dir), git_dirs or (units_dir, relations_dir)))
     existing = [(d, g) for d, g in pairs if g.is_dir()]
     if not existing:
@@ -304,9 +201,6 @@ def new_record_files(units_dir: Path, relations_dir: Path, suffix: str = ".md",
 
 
 def migrated_ids(units_dir: Path, relations_dir: Path) -> set[str]:
-    """Ids whose `.md` record is in a commit reachable from the tree's HEAD:
-    a `.json` record of such an id is a migrated record, judged as one
-    already on main (docs/specs/decisions-json.md item 2). Empty outside git."""
     existing = [d for d in (units_dir, relations_dir) if d.is_dir()]
     if not existing:
         return set()
@@ -322,8 +216,6 @@ def migrated_ids(units_dir: Path, relations_dir: Path) -> set[str]:
             continue
     if not relatives:
         return set()
-    # -m and --full-history: a record can enter history only in a merge,
-    # whose diff git log otherwise neither shows nor follows.
     listed = _git_out(top, "log", "--format=", "--name-only", "--no-renames",
                       "--diff-filter=A", "-m", "--full-history", "HEAD", "--", *relatives)
     if listed is None:
@@ -342,11 +234,6 @@ def _check_cited_places(paths: list[Path]) -> list[Issue]:
 
 
 def fresh_issues(record: ParsedRecord, kind: str) -> list[Issue]:
-    """The rules that bind only a `.json` record not yet on main and not
-    migrated: no cited tool-prepared or drafts place
-    (docs/specs/work-placement.md item 1), and on a relation a `description`
-    and, on a `supersedes` relation, an `extent`
-    (docs/specs/decisions-json.md items 5 and 6)."""
     issues: list[Issue] = []
     for name, line in record_values(record.raw or {}):
         for place_kind, place in cited_places(line):
@@ -375,9 +262,6 @@ class Issue:
 
 
 def _check_metric_claims(path: Path) -> list[Issue]:
-    """Unqualified numeric claims in one unit file (paragraph-level gate). A
-    `.json` unit is read as render_text gives it, so its line numbers count
-    lines of that rendering."""
     gate = _load_gate()
     if gate is None:
         return []
@@ -401,12 +285,6 @@ def _check_metric_claims(path: Path) -> list[Issue]:
 
 
 def _staged_unit_names() -> set[str]:
-    """Basenames of decision unit files currently staged in git.
-
-    Empty when not in a git tree or when the index has no unit paths. The
-    numeric gate is forward-only: it never sweeps the whole existing tree, and
-    a unit whose staged change only adds the mark is an existing one.
-    """
     try:
         proc = subprocess.run(
             ["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR"],
@@ -447,21 +325,6 @@ def _repo_root() -> Path | None:
 
 
 def _staged_rewrites(units_dir: Path, relations_dir: Path) -> list[Issue]:
-    """Staged modifications and deletions of records that already exist, other
-    than a change that adds the mark to a unit and changes nothing else.
-
-    The ledger is append-only, so a record is written once and never edited:
-    a change to an existing file is either a rewrite of settled history or the
-    tail of an id collision, where one session allocated an id another session
-    had already used and overwrote it. Neither is visible to the form checks,
-    which read whatever the file says now and find it well formed. This is the
-    one signal that survives the overwrite, so it is read off the index.
-
-    Correct a recorded decision by a new unit and a `supersedes` relation.
-    Paths are matched by resolved parent directory, so a run whose validation
-    target is somewhere other than this repo sees nothing from this repo's
-    index.
-    """
     root = _repo_root()
     if root is None:
         return []
@@ -489,8 +352,6 @@ def _staged_rewrites(units_dir: Path, relations_dir: Path) -> list[Issue]:
         label = watched.get(path.parent)
         if label is None:
             continue
-        # `migrate` removes a markdown record once its `.json` file holds it
-        # (docs/specs/decisions-json.md item 2); that removal is no rewrite.
         if status.startswith("D") and path.suffix == ".md" and path.with_suffix(".json").is_file():
             continue
         if status == "M" and label == "unit" and path.suffix == ".json" and _adds_only_the_mark(root, rel):
@@ -515,10 +376,7 @@ class ParsedRecord:
     field_lines: dict[str, int]
     order: list[str]
     body_lines: list[tuple[int | None, str]]
-    # Per field, its parts in order: (True, text) for a nested bullet,
-    # (False, text) for the field line's own text or a wrapped continuation.
     parts: dict[str, list[tuple[bool, str]]] = field(default_factory=dict)
-    # The JSON object a `.json` record holds; None for a markdown record.
     raw: dict | None = None
 
 
@@ -533,17 +391,10 @@ def _iter_record_files(directory: Path, suffix: str = ".md") -> list[Path]:
 
 
 def parse_record(path: Path) -> tuple[ParsedRecord, list[Issue]]:
-    """Parse a markdown record file; see parse_text."""
     return parse_text(path.read_text(encoding="utf-8"), path)
 
 
 def parse_text(text: str, path: Path) -> tuple[ParsedRecord, list[Issue]]:
-    """Parse a top-level markdown field list into a record.
-
-    Multi-line field bodies are the indented lines that follow a field: nested
-    bullets (the rejected list shape) and wrapped continuations of the value.
-    Free prose at column 0 after a field is not part of the form.
-    """
     issues: list[Issue] = []
     lines = text.splitlines()
     fields: dict[str, str] = {}
@@ -568,7 +419,6 @@ def parse_text(text: str, path: Path) -> tuple[ParsedRecord, list[Issue]]:
         if not line.strip():
             continue
         if line.startswith("#"):
-            # Title line is allowed; it is not a field.
             continue
         match = FIELD_LINE_RE.match(line)
         if match:
@@ -593,19 +443,12 @@ def parse_text(text: str, path: Path) -> tuple[ParsedRecord, list[Issue]]:
             current_parts.append((nested is not None, value))
             body_lines.append((number, value))
             continue
-        # Anything else at column 0 that is not a field is ignored for parsing
-        # but nested-relation detection still sees field names collected above.
 
     commit()
     return ParsedRecord(path, fields, field_lines, order, body_lines, parts), issues
 
 
 def json_object(record: ParsedRecord) -> dict:
-    """The `.json` form of a parsed markdown record (docs/specs/decisions-json.md
-    items 1 and 2): every field as parsed, each value a string, except a
-    `rejected` written as nested bullets, which is an array holding one string
-    per bullet. A wrapped line under a bullet stays in that bullet's string,
-    joined by a newline as the parser joins every value."""
     result: dict = {}
     for name in record.order:
         value = record.fields[name]
@@ -624,14 +467,10 @@ def json_object(record: ParsedRecord) -> dict:
 
 
 def dump_json(record: dict) -> str:
-    """The text of one record file, in the form failure records take."""
     return json.dumps(record, ensure_ascii=False, indent=2) + "\n"
 
 
 def render_text(record: dict) -> str:
-    """A record as a markdown field list, for readers that search its text: a
-    multi-line value continues on indented lines and an array is one nested
-    bullet per element."""
     lines = [f"# {record.get('id', '')}", ""]
     for name, value in record.items():
         if isinstance(value, list):
@@ -648,12 +487,6 @@ def render_text(record: dict) -> str:
 
 
 def load_json_record(path: Path) -> tuple[ParsedRecord | None, list[Issue]]:
-    """Read one `.json` record into the shape the form checks read.
-
-    A `rejected` array is folded into the value with newlines, as the markdown
-    parser folds nested bullets, so the field checks see one string; the array
-    itself stays in `raw` for the rejected-shape rule.
-    """
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, ValueError) as error:
@@ -664,7 +497,6 @@ def load_json_record(path: Path) -> tuple[ParsedRecord | None, list[Issue]]:
     fields: dict[str, str] = {}
     body_lines: list[tuple[int | None, str]] = []
     for name, value in data.items():
-        # The mark; validate_tree judges where it may stand.
         if name == MARK_FIELD and value is True:
             fields[name] = "true"
             continue
@@ -679,15 +511,11 @@ def load_json_record(path: Path) -> tuple[ParsedRecord | None, list[Issue]]:
             issues.append(Issue(path, f"field '{name}' must be a string"))
             value = json.dumps(value, ensure_ascii=False)
         fields[name] = value.strip()
-        # Every line but the first, as the markdown form's body lines hold
-        # every line but the field line's own text; validate_tree judges the
-        # first line of a unit not migrated.
         body_lines.extend((None, line) for line in value.splitlines()[1:])
     return ParsedRecord(path, fields, {}, list(data), body_lines, raw=data), issues
 
 
 def record_values(record: dict) -> list[tuple[str, str]]:
-    """(field, line) for every line of every value, in order."""
     found: list[tuple[str, str]] = []
     for name, value in record.items():
         items = value if isinstance(value, list) else [value]
@@ -697,9 +525,6 @@ def record_values(record: dict) -> list[tuple[str, str]]:
 
 
 def unit_file(units_dir: Path, unit_id: str) -> Path:
-    """Where the unit `unit_id` is read: its `.json` file, or its `.md` file
-    in a ledger holding no `.json` record (docs/specs/decisions-json.md
-    item 1)."""
     json_path = units_dir / f"{unit_id}.json"
     markdown = units_dir / f"{unit_id}.md"
     if json_path.is_file() or not markdown.is_file():
@@ -708,10 +533,6 @@ def unit_file(units_dir: Path, unit_id: str) -> Path:
 
 
 def _record_date(record: ParsedRecord) -> str | None:
-    """The YYYYMMDD embedded in the record id, or None when the id is absent
-    or malformed. A record whose id cannot be read carries no late
-    requirement: the id-shape check reports that defect on its own, and
-    stacking a second failure on it would hide the first."""
     value = record.fields.get("id", "")
     if not UNIT_ID_RE.match(value):
         return None
@@ -720,8 +541,6 @@ def _record_date(record: ParsedRecord) -> str | None:
 
 
 def _unit_fields_for(record: ParsedRecord) -> tuple[str, ...]:
-    """UNIT_FIELDS plus every versioned field already in force for this
-    record's own date."""
     date = _record_date(record)
     if date is None:
         return UNIT_FIELDS
@@ -735,7 +554,7 @@ def _check_provenance_keys(record: ParsedRecord) -> list[Issue]:
         return []
     value = record.fields.get("provenance")
     if value is None or value == "":
-        return []  # absence is already reported by the required-field check
+        return []
     issues: list[Issue] = []
     for key, since in VERSIONED_PROVENANCE_KEYS:
         if date >= since and key not in value:
@@ -752,19 +571,10 @@ def _check_provenance_keys(record: ParsedRecord) -> list[Issue]:
 
 
 def _check_rejected_shape(record: ParsedRecord) -> list[Issue]:
-    """One option per nested bullet, or UNKNOWN. Binds records dated on or
-    after VERSIONED_REJECTED_SHAPE.
-
-    The parser folds nested bullets into the field value, so the shape is only
-    visible in the raw line: this reads the one line the field sits on rather
-    than re-parsing the record.
-    """
     date = _record_date(record)
     if date is None or date < VERSIONED_REJECTED_SHAPE:
         return []
     if record.raw is not None:
-        # The `.json` form: an array, one option per element, or one string
-        # opening with UNKNOWN (docs/specs/decisions-json.md item 10).
         value = record.raw.get("rejected")
         if not isinstance(value, str) or not value.strip() or value.strip().upper().startswith(UNKNOWN):
             return []
@@ -801,12 +611,6 @@ def _check_rejected_shape(record: ParsedRecord) -> list[Issue]:
 
 
 def _names_a_runnable_check(value: str) -> bool:
-    """True if some backticked span in the field opens with a known runner.
-
-    Backticks because that is how every unit in the ledger already writes a
-    command, and the first token because a span like `--staged` is a flag the
-    prose quotes rather than a line anyone can run.
-    """
     for span in re.findall(r"`([^`]+)`", value):
         head = span.strip().split()
         if head and head[0] in CONFIRMATION_RUNNERS:
@@ -815,28 +619,12 @@ def _names_a_runnable_check(value: str) -> bool:
 
 
 def _check_confirmation_content(record: ParsedRecord) -> list[Issue]:
-    """`confirmation` names a check a machine can re-run, or says UNKNOWN and
-    why. Binds records dated on or after VERSIONED_CONFIRMATION_CONTENT.
-
-    Both arms exist because the asymmetry is real. A work item that cannot
-    state its finish is not a work item; a
-    decision that cannot be mechanically confirmed still happened, and the
-    record of it is worth keeping. So the rule cannot be "there must be a
-    check" -- forcing one where none is possible produces a fake check, which
-    is worse than prose because it reads as enforcement. It can only be: name
-    the enforcer, or record that there is none, greppably.
-
-    `grep -l '"confirmation": "UNKNOWN' docs/decisions/units/*.json` is what the
-    second arm buys: the units with no mechanical check become countable, and
-    the ones whose check exists but is never run stay visible as the larger
-    problem they are.
-    """
     date = _record_date(record)
     if date is None or date < VERSIONED_CONFIRMATION_CONTENT:
         return []
     value = record.fields.get("confirmation")
     if value is None or value == "":
-        return []  # absence and emptiness are already reported elsewhere
+        return []
     if _names_a_runnable_check(value):
         return []
     if value.startswith(UNKNOWN):
@@ -970,8 +758,6 @@ EXTENTS = ("whole", "partial")
 
 
 def supersedes_cycles(relations: list[ParsedRecord]) -> list[tuple[list[str], list[ParsedRecord]]]:
-    """Each cycle of `supersedes` relations, as (unit ids around it, the
-    relations forming it), found once."""
     edges: dict[str, list[ParsedRecord]] = {}
     for record in relations:
         if record.fields.get("type") == "supersedes":
@@ -981,8 +767,6 @@ def supersedes_cycles(relations: list[ParsedRecord]) -> list[tuple[list[str], li
     for start in sorted(edges):
         if state.get(start):
             continue
-        # Iterative depth-first walk from object to subject; a node met again
-        # while still on the path closes a cycle.
         path: list[str] = [start]
         via: list[ParsedRecord] = []
         state[start] = 1
@@ -1010,9 +794,6 @@ def supersedes_cycles(relations: list[ParsedRecord]) -> list[tuple[list[str], li
 
 
 def resolvable_unit_ids(units: list[ParsedRecord]) -> set[str]:
-    """The unit ids a relation's subject or object may name: those of `units`
-    carrying a well-formed id. `validate_tree` resolves endpoints against this
-    set, and `new_decision.py relation` refuses against the same one."""
     return {
         record.fields["id"]
         for record in units
@@ -1022,8 +803,6 @@ def resolvable_unit_ids(units: list[ParsedRecord]) -> set[str]:
 
 
 def load_unit_records(units_dir: Path) -> list[ParsedRecord]:
-    """The unit records `validate_tree` reads from `units_dir` in the JSON
-    form: every `.json` file that loads."""
     loaded = (load_json_record(path)[0] for path in _iter_record_files(units_dir, ".json"))
     return [record for record in loaded if record is not None]
 
@@ -1035,19 +814,6 @@ def validate_tree(
     staged_only: bool = True,
     git_dirs: tuple[Path, Path] | None = None,
 ) -> list[Issue]:
-    """Validate every unit and relation file under the two directories.
-
-    A ledger holding a `.json` record is read in that form and refuses every
-    markdown record (docs/specs/decisions-json.md items 4 and 10); a ledger
-    holding none is read in the markdown form as before.
-
-    The two gates that read the git index - the numeric-claim gate and the
-    append-only rewrite guard - run when staged_only is true (the default).
-    Neither sweeps the whole existing tree: existing units are forward-only
-    and are not retro-fixed. Pass staged_only=False to skip both (form checks
-    still run). `git_dirs` names the real directories whose repository main
-    and history are read, when the checked ones are a copy.
-    """
     issues: list[Issue] = []
     units: list[ParsedRecord] = []
     relations: list[ParsedRecord] = []
@@ -1084,8 +850,6 @@ def validate_tree(
             )
         ]
 
-    # A migrated record is judged as one already on main
-    # (docs/specs/decisions-json.md item 2). Read lazily: it walks history.
     migrated: set[str] | None = None
 
     def is_migrated(path: Path) -> bool:
@@ -1107,8 +871,6 @@ def validate_tree(
         issues.extend(_check_id_shape(record, UNIT_ID_RE, "d-<namespace>-"))
         nested = _check_nested_relation(record)
         if json_form and not nested:
-            # A value's first line may have been a nested bullet; a migrated
-            # unit passed the markdown rule, where it was the field line.
             first = [(None, value.splitlines()[0]) for value in record.fields.values() if value]
             nested = _check_nested_relation(ParsedRecord(path, {}, {}, [], first))
             if nested and is_migrated(path):
@@ -1155,9 +917,6 @@ def validate_tree(
                     )
                 )
 
-    # One namespace per ledger, read from a well-formed unit id first. A
-    # relation-only tree can still be checked (the allocator uses one), but
-    # its relations must also agree. Malformed ids are reported above.
     namespace: str | None = None
     for records, pattern, kind in (
         (units, UNIT_ID_RE, "d"),
@@ -1182,7 +941,6 @@ def validate_tree(
                     )
                 )
 
-    # Identifier reuse across the whole set (units and relations together).
     seen: dict[str, Path] = {}
     for record in (*units, *relations):
         record_id = record.fields.get("id")
@@ -1234,8 +992,6 @@ def validate_tree(
                             + " -> ".join(ids) + " (relations "
                             + ", ".join(r.fields.get("id", "?") for r in cycle) + ")"))
 
-    # A record not yet on main may not cite a tool-prepared or drafts place
-    # (docs/specs/work-placement.md item 1); a record on main never fails.
     if json_form:
         fresh = new_record_files(units_dir, relations_dir, ".json", git_dirs)
         kinds = {record.path: (record, "unit") for record in units}
@@ -1248,8 +1004,6 @@ def validate_tree(
         if fresh:
             issues.extend(_check_cited_places(fresh))
 
-    # Index-reading gates. Both look at what is staged rather than at the
-    # tree, and both are off with staged_only=False.
     if staged_only:
         staged_names = _staged_unit_names()
         for path in unit_files:
@@ -1261,7 +1015,6 @@ def validate_tree(
 
 
 def default_dirs(start: Path | None = None) -> tuple[Path, Path]:
-    """Resolve units/ and relations/ from a repo root or a decisions root."""
     base = start or Path.cwd()
     candidates = [
         base / "docs" / "decisions",
@@ -1276,25 +1029,21 @@ def default_dirs(start: Path | None = None) -> tuple[Path, Path]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = OneLineParser(description=__doc__)
+    parser = OneLineParser()
     parser.add_argument(
         "--units",
         type=Path,
         default=None,
-        help="directory of decision unit records (default: docs/decisions/units)",
     )
     parser.add_argument(
         "--relations",
         type=Path,
         default=None,
-        help="directory of relation records (default: docs/decisions/relations)",
     )
     parser.add_argument(
         "--root",
         type=Path,
         default=None,
-        help="decisions root containing units/ and relations/ "
-        "(ignored when --units/--relations are set)",
     )
     args = parser.parse_args(argv)
 

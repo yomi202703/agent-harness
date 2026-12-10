@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""List and close the worktrees writing workers ran in.
-
-The registry is the ref store, `refs/heads/deleg/`, never a file. Nothing here merges: merging is the owner's act, and `close` removes a worktree only once its branch is
-merged, or when `--discard` says the owner dropped it. A dirty worktree is
-refused either way. Farm lanes (`lane/*`) are closed by
-`~/harness/agent-harness/harness/farm/close_lane.py --repo <repository>`, never
-here.
-
-Git only; no herdr call, so it runs outside a herdr pane too.
-"""
 from __future__ import annotations
 
 import os
@@ -16,10 +6,10 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import _common as C  # noqa: E402
-import _worktree as W  # noqa: E402
+import _common as C
+import _worktree as W
 sys.path.append(str(Path(__file__).resolve().parents[3] / "scripts"))
-from one_line_parser import OneLineParser  # noqa: E402
+from one_line_parser import OneLineParser
 
 VERB = "worktrees"
 
@@ -85,7 +75,6 @@ def main(argv: list[str] | None = None) -> None:
                          f"{branch} is {row['ahead']} commit(s) ahead of {into}; merge it, or pass --discard if the owner dropped it")
         if row["worktree"]:
             W.git(root, "worktree", "remove", row["worktree"])
-        # Merged into --into was checked above; `-d` would re-check against HEAD only.
         W.git(root, "branch", "-D", branch)
         C.emit_result(VERB, {"closed": branch, "worktree_removed": row["worktree"], "discarded": args.discard,
                              "merged": row["merged"]})

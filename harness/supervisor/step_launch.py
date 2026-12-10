@@ -1,17 +1,4 @@
 #!/usr/bin/env python3
-"""The launch of one farm step (docs/specs/farm-rebuild.md item 5).
-
-The Supervisor starts this as the leader of a session and process group of its
-own, with the step's output file and error file as its standard output and
-standard error. It starts the step's command as its child, waits for it, writes
-the command's exit status and its time into the step's entry of the registry as one
-transaction, and exits. It writes no file of its own. A launch that finds its
-entry gone, which a drop removed, writes nothing. A write that fails is not tried
-again: SQLite's error (or the error of opening the registry) and then `step-launch: exit N` go to the error file and the
-launch exits 1, so the entry is left without an exit status.
-
-Usage: step_launch.py --state-dir DIR --key KEY -- COMMAND [ARG ...]
-"""
 import argparse
 import sqlite3
 import subprocess
@@ -20,13 +7,13 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import store  # noqa: E402
+import store
 sys.path.append(str(Path(__file__).resolve().parents[2] / "scripts"))
-from one_line_parser import OneLineParser  # noqa: E402
+from one_line_parser import OneLineParser
 
 
 def main(argv=None):
-    parser = OneLineParser(description=__doc__)
+    parser = OneLineParser()
     parser.add_argument('--state-dir', required=True, type=Path)
     parser.add_argument('--key', required=True, type=int)
     parser.add_argument('command', nargs=argparse.REMAINDER)

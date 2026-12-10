@@ -1,11 +1,9 @@
-"""A third adapter for the agent-host tests, declaring other operations than the two this work builds and no
-resume. The Supervisor is given it by its config and is changed in no way."""
 import json
 from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from harness.agent_host.adapter import Adapter, Launch  # noqa: E402
+from harness.agent_host.adapter import Adapter, Launch
 
 VENDOR = Path(__file__).resolve().with_name('stand_in_echo.py')
 

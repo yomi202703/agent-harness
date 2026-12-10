@@ -1,6 +1,3 @@
-"""Serialize an investigation's writes with the removal of its row's material.
-
-The mark's name is from the review docs/specs/review-rethink.md removed."""
 
 from contextlib import contextmanager
 import fcntl
@@ -12,8 +9,6 @@ ENDING = "bare-ending"
 
 @contextmanager
 def locked(directory, *, missing_ok=False, expected=None):
-    """Yield the locked directory's descriptor, or None if absence is allowed."""
-    # Lock the directory itself so a waiter cannot recreate a removed lock file.
     try:
         fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
     except FileNotFoundError:
@@ -37,7 +32,6 @@ def locked(directory, *, missing_ok=False, expected=None):
         try:
             yield fd
         finally:
-            # A caller can keep a duplicate to pin the inode between locks.
             fcntl.flock(fd, fcntl.LOCK_UN)
     finally:
         os.close(fd)

@@ -1,48 +1,4 @@
 #!/usr/bin/env python3
-"""The steps of an adoption the Supervisor runs (docs/specs/farm-rebuild.md item 3,
-docs/specs/keep-investigate.md items 1, 8 and 14).
-
-The owner's `/inv adopt` hands the Supervisor one adoption request
-(docs/specs/review-rethink.md item 3); the Supervisor then runs these
-commands, one step each, in the repository's main checkout, and `open_lane.py`
-after them:
-
-  check        refuse an adoption whose idea row is already admitted (exit 3,
-               the reason on standard output); otherwise land the Spec's
-               narrow-path items on main (`narrow_path.py`,
-               docs/specs/narrow-path.md item 2): each item's script run on a
-               copy of the selected main's files, one commit per item on the
-               branch `narrow/NAME`, the common check run on them in a
-               detached worktree, and the branch merged through
-               `merge_branch` of `scripts/land_records.py`, so that the
-               steps after it go on from a main that holds the items; a
-               landing refused, before or after its branch left the step,
-               is exit 3 naming why
-  worktree     make the branch `investigate/NAME` and the worktree
-               `investigate-NAME` beside the main checkout from the selected
-               main, and write the investigation's draft there as
-               `docs/specs/NAME.md`; for an investigation that has a worktree
-               from its start, merge the selected main into its branch
-               (`merge` is its earlier name, which a step already held uses)
-  admit        admit on that branch with `todo_v3.py admit` the investigation's
-               Spec, which rests on the investigation and the owner's
-               `/inv adopt`; a refused admit (a failed leak
-               scan among its refusals) admits nothing and is exit 3 with
-               admit's whole output on standard output; an admit that crashes
-               (an uncaught exception) or ends otherwise is a failed step,
-               exit 1 with that output
-  contract     choose the lane's name and write its contract in the main checkout,
-               which `open_lane.py` commits on the lane branch
-
-A refusal removes the worktree and branch this adoption made; a failed step
-keeps them for its retry. The investigation agent's tab stays open: it is the
-lane's kept agent.
-
-Usage: adopt.py COMMAND --repo ROOT --investigation NAME
-
-`--words TEXT` is still taken, from a Supervisor that runs from before
-docs/specs/auto-adopt.md or a step held from before, and does nothing.
-"""
 from __future__ import annotations
 
 import argparse
@@ -56,22 +12,22 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(HERE))
-import investigate as I  # noqa: E402
-import narrow_path  # noqa: E402
-import investigation_states as S  # noqa: E402
-import records  # noqa: E402
-import todo_v3 as V  # noqa: E402
-from one_line_parser import OneLineParser  # noqa: E402
+import investigate as I
+import narrow_path
+import investigation_states as S
+import records
+import todo_v3 as V
+from one_line_parser import OneLineParser
 
 EXIT_REFUSED = 3
 
 
 class AdoptionRefused(ValueError):
-    """An adoption the request names is refused; it admits nothing."""
+    pass
 
 
 class StepFailed(RuntimeError):
-    """A step that failed without refusing; the Supervisor escalates it (item 3)."""
+    pass
 
 
 def status_of(root: Path, name: str) -> dict:
@@ -79,7 +35,6 @@ def status_of(root: Path, name: str) -> dict:
 
 
 def record(root: Path, name: str, **changes) -> None:
-    """Change the investigation's status.json; a value of None removes the key."""
     directory = I.run_path(root, name)
     with I.investigation_lock.locked(directory):
         status = I.read_json(directory / "status.json")
@@ -97,8 +52,6 @@ def branch_exists(root: Path, branch: str) -> bool:
 
 
 def remove_made(root: Path, name: str) -> None:
-    """Remove the worktree and branch this adoption made; an investigation that
-    had a worktree from its start keeps it."""
     status = status_of(root, name)
     if not status.get("draft") or not status.get("worktree"):
         return
@@ -114,8 +67,6 @@ def check(root: Path, name: str) -> None:
     status = status_of(root, name)
     idea_row = status["idea_row"]
     tree = I.worktree_of(status) if status.get("worktree") else None
-    # The idea row's newest state in the main checkout and the adoption's
-    # worktree together (docs/specs/idea-flex.md item 7).
     rows = records.current_rows(root, *([tree] if tree and tree.is_dir() else []))
     held = {row["id"]: row for row in rows}
     row = held.get(idea_row, {})
@@ -144,7 +95,6 @@ def make_worktree(root: Path, name: str) -> None:
             raise AdoptionRefused(f"branch {branch} already exists")
         if worktree.exists() or worktree.is_symlink():
             raise AdoptionRefused(f"{worktree} already exists")
-        # Recorded first, so a step run again knows them as its own.
         record(root, name, branch=branch, worktree=str(worktree))
     if not worktree.exists():
         if branch_exists(root, branch):
@@ -166,12 +116,7 @@ def admit(root: Path, name: str) -> dict:
                              "--investigation", name, "--row", status["idea_row"]],
                             cwd=worktree, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     if result.returncode:
-        # Whole, not a tail: a refused leak scan's hits head the scanner's
-        # report, which admit leaves on its output (docs/specs/email-version.md).
         output = f"todo_v3.py admit exited {result.returncode}: {(result.stdout + result.stderr).strip()}"
-        # A refusal is an error admit reports itself (exit 1, no traceback), after
-        # which it has taken back what it wrote, so the adoption admits nothing;
-        # a crash may leave its records, so it stays a failed step (item 3).
         if result.returncode != 1 or "Traceback (most recent call last):" in result.stderr:
             raise StepFailed(output)
         raise AdoptionRefused(output)
@@ -184,14 +129,10 @@ def contract(root: Path, name: str) -> dict:
     row = next(r for r in V.record_rows(worktree) if r["id"] == status["idea_row"])
     used = {r["lane"] for r in V.lane_records(root)}
     last = row["id"].rsplit("-", 1)[-1]
-    # A random id gives its first 8 digits; one made from the clock, its time.
     stem, number = last[:8] if len(last) == 32 else last, 1
     while f"{stem}-{number}" in used:
         number += 1
     lane = f"{stem}-{number}"
-    # Written in the main checkout and left uncommitted there, under
-    # `_dev/farm/records/` in a configured repository, which git ignores;
-    # open_lane.py commits it on the lane branch.
     written = V.records.target(root, f"contracts/{lane}.toml")
     with V.queue_lock(root):
         V.atomic_write(written, V.contract_for(worktree, row["id"], lane))
@@ -199,12 +140,10 @@ def contract(root: Path, name: str) -> dict:
 
 
 def main(argv=None) -> int:
-    parser = OneLineParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = OneLineParser()
     parser.add_argument("command", choices=("check", "worktree", "merge", "admit", "contract"))
     parser.add_argument("--repo", required=True, type=Path)
     parser.add_argument("--investigation", required=True)
-    # What a Supervisor from before docs/specs/auto-adopt.md, or a step held
-    # from before, still gives; neither is used.
     parser.add_argument("--words", help=argparse.SUPPRESS)
     parser.add_argument("--args", default="", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)

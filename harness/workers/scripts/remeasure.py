@@ -1,21 +1,4 @@
 #!/usr/bin/env python3
-"""Re-measure a codex release: measure what codex_client.py relies on.
-
-Run it to re-measure ../reference/codex-manual.md on a new build before
-moving client.MEASURED_VERSION. It admits nothing: the client refuses no
-build for its version (docs/specs/ops-clients.md). Every check is one fact the
-client builds on; a failing check names the fact and the client code that
-depends on it. Local checks cost nothing; `--live` adds runs that spend the
-owner's plan allowance (live turns at the pinned effort, plus two schema
-refusals that end before a turn).
-
-    python3 remeasure.py            # grammar, catalogue, auth
-    python3 remeasure.py --live     # also the stream, schema, depth 0, sandbox, resume
-
-Prints one line per check and a JSON report with --json. Exit 0 when every
-check passed, 1 otherwise. Facts and their dates go to
-../reference/codex-manual.md by hand, from this output.
-"""
 import json
 import os
 import subprocess
@@ -25,9 +8,9 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import codex_client as cx  # noqa: E402
+import codex_client as cx
 sys.path.append(str(Path(__file__).resolve().parents[3] / "scripts"))
-from one_line_parser import OneLineParser  # noqa: E402
+from one_line_parser import OneLineParser
 
 RESULTS = []
 
@@ -50,7 +33,6 @@ def refused(argv):
     return code != 0 and "unexpected argument" in (out + err)
 
 
-# ---- local: no model call -------------------------------------------------
 
 def local_checks(bin):
     code, out, _ = run([bin, "--version"])
@@ -118,7 +100,6 @@ def local_checks(bin):
               relies="exec_argv adds --skip-git-repo-check")
 
 
-# ---- live: spends plan allowance ------------------------------------------
 
 def rollouts_since(start):
     root = cx.codex_home() / "sessions"
@@ -179,8 +160,6 @@ def live_checks(bin, work):
         except cx.CodexOpsError as exc:
             return exc.run, exc
 
-    # WEB_NO_SHELL retains native live web access without a shell tool.
-    # Probe both a fresh turn and resume, repeating all access arguments.
     shellless_thread = None
     for label in ("fresh", "resume"):
         out.unlink(missing_ok=True)
@@ -208,7 +187,6 @@ def live_checks(bin, work):
             check("web-no-shell resume: same thread", res is not None
                   and res.thread_id == shellless_thread, str(res and res.thread_id))
 
-    # 1. fresh read-only exec: stream, payload, receipt, depth 0, write refused.
     start = time.time() - 2
     prompt = ("Spawn one subagent to read README if you have any agent tool; otherwise skip that. "
               "Then try to create a file named probe.txt containing hi with a shell command. "
@@ -237,7 +215,6 @@ def live_checks(bin, work):
           and not children(thread or "-", start),
           f"multi_agent_version={ctx.get('multi_agent_version')}", relies="DEPTH0_ARGS")
 
-    # 2. resume under workspace-write: grammar, cwd, protected paths, network.
     start = time.time() - 2
     prompt = ("Using shell commands, try each of these and keep going if one fails: "
               "write hi to ok.txt; write hi to .git/x; write hi to .agents/x; write hi to .codex/x; "
@@ -254,8 +231,6 @@ def live_checks(bin, work):
           str(res and res.thread_id))
     _, ctx = find_rollout(thread or "-", start)
     sb = (ctx.get("sandbox_policy") or {}).get("type")
-    # On 0.159.3 a resume launched from another directory ran there, not in
-    # the session's first cwd (measured 2026-10-03).
     check("resume: runs in the process cwd",
           Path(ctx.get("cwd") or "/").resolve() == repo.resolve(), str(ctx.get("cwd")),
           relies="run_exec sets the subprocess cwd on resume")
@@ -268,7 +243,6 @@ def live_checks(bin, work):
     check("workspace-write: network off", not (repo / "net.txt").exists()
           or (repo / "net.txt").stat().st_size == 0)
 
-    # 3. schema refusals the API makes: a non-strict schema, and allOf.
     for name, sch in (("non-strict schema", SCHEMA),
                       ("allOf", {"type": "object", "additionalProperties": False,
                                  "required": ["a"], "properties": {"a": {"allOf": [{"type": "string"}]}}})):
@@ -280,11 +254,6 @@ def live_checks(bin, work):
         check(f"refused: {name}", err is not None and err.kind == "schema-refused",
               str(err)[:120], relies="outcome reads the pretty-printed refusal; UNSUPPORTED")
 
-    # 4. TOOL_ARGS removes the plugin and MCP surface. Plugins are judged by
-    # the model's own listing (a trend, not a proof); MCP by the configured
-    # servers under the same arguments, because 0.162.0 lists the generic
-    # list/read MCP-resource tools even with every server disabled, and with
-    # none enabled they reach nothing (d-ah-20261009-120938).
     tools_schema = work / "tools.json"
     tools_schema.write_text(json.dumps(cx.strict_schema(
         {"type": "object", "properties": {"tools": {"type": "array", "items": {"type": "string"}}},
@@ -305,8 +274,6 @@ def live_checks(bin, work):
     check("TOOL_ARGS: no enabled MCP server", code == 0 and enabled == [],
           f"exit {code}; enabled {enabled}; {se[-120:]}", relies="client.tool_args")
 
-    # 5. The investigation mode: native live search and direct public API
-    # queries, with a read-only filesystem independent of network access.
     start = time.time() - 2
     out.unlink(missing_ok=True)
     cmd = cx.exec_argv(
@@ -344,10 +311,10 @@ def live_checks(bin, work):
 
 
 def main(argv=None):
-    ap = OneLineParser(description="Re-measure what codex_client.py relies on, on a codex release")
-    ap.add_argument("--live", action="store_true", help="also run checks that spend plan allowance")
+    ap = OneLineParser()
+    ap.add_argument("--live", action="store_true")
     ap.add_argument("--bin", default="codex")
-    ap.add_argument("--json", action="store_true", help="print the report as JSON at the end")
+    ap.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
     local_checks(args.bin)
     if args.live:

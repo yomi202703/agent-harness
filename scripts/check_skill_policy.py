@@ -1,16 +1,11 @@
 #!/usr/bin/env python3
-"""Check the explicit shared-identity and client-adapter source boundaries.
-
-This checks declaration completeness and known bypasses, not arbitrary semantic
-clones. tests/test_skill_policy_adapters.py supplies lifecycle behavior evidence.
-"""
 from __future__ import annotations
 import ast
 from pathlib import Path
 import tomllib
-import sys  # noqa: E402
+import sys
 sys.path.append(str(Path(__file__).resolve().parent))
-from one_line_parser import OneLineParser  # noqa: E402
+from one_line_parser import OneLineParser
 
 
 POLICY_SOURCES = frozenset(f'scripts/{name}.py' for name in (
@@ -20,7 +15,6 @@ POLICY_SOURCES = frozenset(f'scripts/{name}.py' for name in (
 
 
 def boundary_findings(repo: Path) -> list[str]:
-    """Bounded route contracts, with a negative fixture for every source file."""
     trees = {path: ast.parse((repo / path).read_text()) for path in POLICY_SOURCES}
     errors = []
     def calls(node, attr):
@@ -45,7 +39,6 @@ def boundary_findings(repo: Path) -> list[str]:
         ('skill_identity', 'SkillContext', 'build', 'get'),
     ):
         require(method(path, owner, name), attr, f'{path}.{name} must use {attr}')
-    # The physical route is internal to the facade operation, never its CLI.
     harness = trees['scripts/harnessctl.py']
     for node in ast.walk(harness):
         if isinstance(node, ast.FunctionDef) and node.name != 'install':
@@ -58,8 +51,6 @@ def boundary_findings(repo: Path) -> list[str]:
             if not calls(node.value, 'discovery_dir'):
                 errors.append('skillctl install destinations must come from SkillContext.discovery_dir')
     identity = trees['scripts/skill_identity.py']
-    # '.gemini/' stays forbidden although gemini left CLIENTS: dropping a client
-    # does not make its paths acceptable here (d-ah-20261016-175537).
     for node in ast.walk(identity):
         if isinstance(node, ast.Constant) and isinstance(node.value, str) and (
             node.value.startswith(('.agents/', '~/.agents/', '.claude/', '~/.claude/', '.codex/', '.gemini/', '.pi/'))
@@ -132,7 +123,7 @@ def findings(repo: Path) -> list[str]:
             errors.append(f'skill_policy.py:{node.lineno}: native/discovery paths belong in CLIENTS or registry targets')
     for name, function in functions.items():
         if name == 'local_override_paths':
-            continue  # Invocation-directory traversal is unrelated to skill identity.
+            continue
         for node in ast.walk(function):
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in ('resolve', 'expanduser'):
                 errors.append(f'skill_policy.py:{node.lineno}: path normalization belongs to SkillContext')
@@ -145,7 +136,7 @@ def findings(repo: Path) -> list[str]:
 
 
 def main(argv=None):
-    parser = OneLineParser(description=__doc__)
+    parser = OneLineParser()
     parser.add_argument('--repo', type=Path, default=Path(__file__).resolve().parents[1])
     args = parser.parse_args(argv)
     try:

@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""Run a command with HERDR_WORKSPACE_ID set to the lane workspace.
-
-Worker tabs open in the herdr workspace kept for lane workers, apart from every
-owner session's (docs/specs/supervisor-owns.md item 2). The workspace id file and
-the lock of its check-and-create live in the Git common directory, so the main
-checkout's `git status` never shows them. The Supervisor starts a round through
-this command, since no step runs in its event loop.
-
-Usage: workspace.py --repo ROOT -- COMMAND [ARG ...]
-"""
 from __future__ import annotations
 
 import argparse
@@ -17,16 +7,15 @@ import json
 import os
 import subprocess
 from pathlib import Path
-import sys  # noqa: E402
+import sys
 sys.path.append(str(Path(__file__).resolve().parents[2] / "scripts"))
-from one_line_parser import OneLineParser  # noqa: E402
+from one_line_parser import OneLineParser
 
 LANE_WORKSPACE = "farm-lane-workspace"
 LANE_WORKSPACE_LABEL = "farm lanes"
 
 
 def herdr_json(*argv):
-    """One herdr CLI call: (exit code, parsed answer). Its error can come on stderr."""
     result = subprocess.run([os.environ.get("HERDR_BIN_PATH", "herdr"), *argv],
                             capture_output=True, text=True, timeout=30)
     for stream in (result.stdout, result.stderr):
@@ -49,10 +38,6 @@ def workspace_exists(identity: str) -> bool:
 
 
 def lane_workspace(root: Path) -> str:
-    """The recorded lane workspace, or a new one recorded when herdr no longer has it.
-
-    The tab herdr makes with the workspace is left open, so the workspace
-    does not close with the last lane tab."""
     common = Path(subprocess.run(["git", "-C", str(root), "rev-parse", "--path-format=absolute", "--git-common-dir"],
                                  capture_output=True, text=True, check=True).stdout.strip())
     path = common / LANE_WORKSPACE
@@ -72,7 +57,7 @@ def lane_workspace(root: Path) -> str:
 
 
 def main(argv=None) -> int:
-    parser = OneLineParser(description=__doc__)
+    parser = OneLineParser()
     parser.add_argument("--repo", required=True, type=Path)
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args(argv)

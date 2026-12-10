@@ -1,51 +1,4 @@
 #!/usr/bin/env python3
-"""The one place a caller learns how to call codex.
-
-A caller chooses only what the run means: the prompt, the access level, the
-working directory, a fresh thread or a resume, and an optional schema. A
-workflow role also passes its `choice`, the model and effort that take the
-place of the pin (docs/specs/model-choice.md); every other dispatch runs on the
-pin. The rest is decided here and cannot be overridden from a call: depth 0,
-the auth home, stdin, the strict schema, the argv, how the stream is read and
-what counts as a failure. No build is refused for its
-version; the manual records the build its facts were measured on, and a run
-whose result is not that shape is a `protocol` failure naming the build.
-
-    prompt_only()               a prompt-only call: the model reaches nothing
-                                outside the prompt; returns the answer
-    prompt_chosen()             the same on a chosen model and effort; returns
-                                the Run and what its rollout recorded
-    run_exec()                  runs codex exec and returns a Run, or raises
-    exec_argv() + outcome()     the same, for a caller that owns the process
-    isolated_profile()          the permissions profile that closes reads too;
-                                exec_argv(access=ISOLATED, profile=) selects it
-    tui_args()                  argv after `codex` for a herdr pane worker
-    hooks_list()                the hooks a session with given argv would have
-    find_thread(), queue_argv() find a pane worker's thread and queue to it
-    update_codex()              bring a Homebrew codex up to date
-
-Access modes (the allowed values are in ACCESS): READ_ONLY disables network;
-READ_ONLY_NETWORK permits outbound network and live native web search with
-no writable filesystem roots; WEB_NO_SHELL removes the shell command tool.
-WORKSPACE_WRITE permits edits inside cwd;
-BYPASS relies on containment outside Codex. These modes leave reads open to the
-whole disk. READ_CWD_WEB reads only the cwd besides what isolated_profile()
-lets every profile read, writes nothing, has no network and searches the web
-live; it has no local image tool and runs with isolated homes through
-run_exec(). ISOLATED restricts reads too: isolated_profile(name, home=,
-writable=, readable=) writes a profile in the home the run loads, selected by
-exec_argv(access=ISOLATED, profile=name, home=). The caller owns that process
-and removes its profile afterwards; run_exec() refuses ISOLATED.
-Under any sandbox, a path outside cwd fails quietly, so a caller keeps the
-run's inputs and outputs inside cwd.
-
-queue_argv_unchecked() and usage_argv_unchecked() are the only builders that
-do not probe the binary; the Supervisor judges their observed results.
-
-Every refusal and failure is a CodexOpsError whose report() is an ERROR line
-and a NEXT line. Measured facts and their dates are in
-../reference/codex-manual.md; scripts/remeasure.py re-measures them.
-"""
 import copy
 import fcntl
 import json
@@ -59,19 +12,10 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-# Every dispatch pins the model, except a workflow role's, which passes its
-# chosen model and effort (d-ah-20261203-003916, d-ah-20261203-135445, partly
-# superseded by d-ah-20261203-224914). Other herdr panes use high effort
-# (d-ah-20261119-175814; d-ah-20261119-181603). A bare run inherits
-# ~/.codex/config.toml and nothing in the stream names the model or effort.
 MODEL = "gpt-6.2-sol"
 EFFORT = "medium"
 TUI_EFFORT = "high"
 
-# Post-turn compaction threshold, percent of the context window. The pinned
-# model's window is 500000 and the effective ceiling is 95% of it, so 90
-# compacts as late as still leaves headroom: about 450000
-# against 475000 (remeasure.py checks both numbers).
 COMPACT_PERCENT = 90
 
 READ_ONLY = "read-only"
@@ -80,99 +24,40 @@ WEB_NO_SHELL = "web-no-shell"
 READ_CWD_WEB = "read-cwd-web"
 WORKSPACE_WRITE = "workspace-write"
 BYPASS = "bypass"
-# ISOLATED is not a --sandbox level. The legacy levels leave reads open to
-# the whole disk (asked codex itself, then
-# measured 2026-10-06 on 0.160.1: a file under $HOME, the live tree and a
-# symlink out of the cwd were all read under workspace-write). A named
-# permissions profile closes reads as well: `:root` denied, `:minimal` (the
-# runtime's own exceptions) and the codex binary's prefix readable, the paths
-# the caller names writable, network off. isolated_profile() writes it as
-# <home>/<name>.config.toml and exec_argv(access=ISOLATED, profile=name)
-# selects it with -p, without --sandbox, because that flag picks the legacy
-# levels over the profile. Measured with `codex sandbox -P` and a live
-# `codex exec -p` on the same day: the three read probes denied, the cwd
-# readable and writable, writes outside and DNS denied.
 ISOLATED = "isolated"
 ACCESS = (READ_ONLY, READ_ONLY_NETWORK, WEB_NO_SHELL, READ_CWD_WEB, WORKSPACE_WRITE, BYPASS, ISOLATED)
-# A named permissions policy separates filesystem and network access
-# without selecting a legacy sandbox level (measured on 0.161.0;
-# see the manual §6). Pin the whole policy, including temp roots, so the
-# model has no writable filesystem roots. CLI output/session files are
-# written by codex itself outside that model-command sandbox.
 READ_ONLY_NETWORK_ARGS = (
     "-c", 'default_permissions="codex_ops_read_only_network"',
     "-c", 'permissions={codex_ops_read_only_network={filesystem={":root"="read",'
           '":slash_tmp"="read",":tmpdir"="read"},network={enabled=true}}}',
     "-c", 'web_search="live"',
 )
-# Removes the command tool, including unified exec (remeasure.py --live).
 NO_SHELL_ARGS = ("--disable", "shell_tool")
 NO_IMAGE_ARGS = ("--disable", "view_image")
-# READ_CWD_WEB's profile, which run_exec() writes in the call's own home. The
-# shell tool stays: it is what lists, searches and reads the cwd.
 READ_CWD_WEB_PROFILE = "codex_ops_read_cwd_web"
 BYPASS_FLAG = "--dangerously-bypass-approvals-and-sandbox"
 PROFILE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
-# What every isolated profile reads besides the caller's paths. Without the
-# binary's own prefix the fs sandbox helper cannot exec codex and the session
-# fails to start ("execvp() of '/opt/homebrew/bin/codex' failed: Operation not
-# permitted", measured 2026-10-06 on 0.160.1).
 MINIMAL_READ = ":minimal"
 
-# The build the manual's newest facts were measured on (manual §1). It is a
-# record, not a gate: check_version() refuses no build for its version, and a
-# result that is not the recorded shape is a `protocol` failure naming the
-# build found (docs/specs/ops-clients.md).
 MEASURED_VERSION = "0.167.0"
 
-# The TUI offers "Update now (runs `brew upgrade --cask codex`)" as its
-# default first screen, and the first Enter a herdr prompt sends picks it:
-# codex exits into brew and the rest of the brief lands in the shell
-# (measured 2026-10-03 on 0.159.3, 0.160.0 pending). Updating is
-# update_codex()'s job, which the Supervisor calls hourly.
 UPDATE_ARGS = ("-c", "check_for_update_on_startup=false")
 CASK = "codex"
 
-# Depth 0 (d-ah-20260930-134221). `agents.enabled=false` wins over the
-# catalogue's per-model multi_agent_version and over a resumed thread's, but
-# only while the multi_agent_v2 feature is off. `--disable multi_agent` costs
-# nothing and is kept.
 DEPTH0_ARGS = ("-c", "agents.enabled=false",
                "--disable", "multi_agent_v2",
                "--disable", "multi_agent")
 
-# A workflow role runs the provider, model and effort its choice names, at
-# standard speed (docs/specs/model-choice.md item 1): the fast and ultrafast
-# controls are off, `service_tier=default` is codex's value for standard
-# routing, so neither the owner's config.toml nor the catalog's default tier
-# reaches the role, and a pane worker never shows the rate-limit model picker
-# whose first item switches the session to another model.
 CHOICE_ARGS = ("-c", "features.fast_mode=false",
                "-c", "features.ultrafast_mode=false",
                "-c", "service_tier=default",
                "-c", "notice.hide_rate_limit_model_nudge=true")
 
-# The plugin and MCP surface an exec worker does not need (d-ah-20261005-000855,
-# see the manual §7). Measured 2026-10-03 against the default and against
-# --ignore-user-config: this removes the plugin-install and MCP-resource tools
-# and keeps the owner's skill disables, where --ignore-user-config dropped
-# them and put 13 skills into the context. The node_repl key names a server
-# in the owner's config.toml, so it is passed only while that server is
-# configured: on a config without it, the -c alone defines a server with no
-# transport and codex refuses to start ("invalid transport", measured
-# 2026-10-05 on 0.160.0 after the server left the owner's config).
 TOOL_ARGS = ("--disable", "plugins", "--disable", "apps")
 NODE_REPL_OFF = ("-c", "mcp_servers.node_repl.enabled=false")
 
 
 def has_node_repl(home=None):
-    """True while the config.toml of `home` (default: codex_home()) defines mcp_servers.node_repl.
-
-    The home is the one the run will use: a caller that relocates it through
-    auth_env(env, home=...) runs codex against that config.toml, not the
-    process's, and the override alone defined a transport-less server there
-    (measured 2026-10-06 on 0.160.1, with a dedicated caller home).
-    """
     try:
         with open(Path(home or codex_home()) / "config.toml", "rb") as fh:
             data = tomllib.load(fh)
@@ -182,7 +67,6 @@ def has_node_repl(home=None):
 
 
 def tool_args(home=None):
-    """TOOL_ARGS, plus NODE_REPL_OFF while node_repl is configured in `home`."""
     return list(TOOL_ARGS) + (list(NODE_REPL_OFF) if has_node_repl(home) else [])
 
 EVENT_THREAD = "thread.started"
@@ -193,7 +77,6 @@ EVENT_ERROR = "error"
 STDIN_NOTICE = "Reading additional input from stdin"
 TIMEOUT = 1800
 
-# What each failure kind means for the caller's next move.
 NEXT = {
     "update": "brew could not upgrade codex; the message carries its output. "
               "The installed build is unchanged",
@@ -221,11 +104,6 @@ NEXT = {
 
 
 class CodexOpsError(RuntimeError):
-    """A dispatch this module refused, or a run that failed.
-
-    kind is a key of NEXT. run carries what a failed run did produce (thread
-    id, usage), or None when nothing was launched.
-    """
 
     def __init__(self, kind, message, run=None):
         super().__init__(f"{kind}: {message}")
@@ -240,36 +118,26 @@ class CodexOpsError(RuntimeError):
 
 @dataclass
 class Run:
-    """What one codex exec produced."""
     code: int = 0
     stdout: str = ""
     stderr: str = ""
     thread_id: str | None = None
     usage: list = field(default_factory=list)
-    payload: object = None   # the -o answer: parsed JSON with a schema, text without
+    payload: object = None
 
 
 def codex_home():
-    """The real codex home: $CODEX_HOME, else ~/.codex of the real HOME."""
     env = os.environ.get("CODEX_HOME")
     return Path(env) if env else Path.home() / ".codex"
 
 
 def auth_env(env, home=None):
-    """env with CODEX_HOME pinned to the real codex home.
-
-    A caller that isolates HOME would otherwise hide auth.json, and codex
-    answers "Not logged in". The owner's config.toml, AGENTS.md, hooks,
-    rules and MCP servers load with it, as on any codex run.
-    """
     out = dict(env)
     out["CODEX_HOME"] = str(home or codex_home())
     return out
 
 
 def binary_prefixes(bin="codex"):
-    """The directories the sandbox must read for codex to exec itself: the
-    directory of `bin` on PATH and of its resolved target, deduplicated."""
     path = shutil.which(bin)
     if not path:
         raise CodexOpsError("binary", f"{bin} is not on PATH")
@@ -285,19 +153,6 @@ def _toml_str(value):
 
 
 def isolated_profile(name, *, home, writable, readable=(), bin="codex"):
-    """Write <home>/<name>.config.toml selecting a permissions profile that
-    closes reads, and return its path. Select it with exec_argv(access=ISOLATED,
-    profile=name, home=home).
-
-    The profile denies `:root` and `:slash_tmp`, reads `:minimal` and the
-    codex binary's prefixes, reads `readable`, writes `writable` and turns
-    network off. The cwd is among `writable`, or among `readable` for a run
-    that writes nothing. Nothing else is reachable: no $HOME, no
-    /tmp, no live tree. A `.git` under a writable path stays read-only unless
-    named in `writable` itself (measured 2026-10-06). Paths must be absolute.
-    The caller removes the file when the run ends; one name per concurrent
-    run, since the home is shared.
-    """
     if not PROFILE_NAME.match(name or ""):
         raise CodexOpsError("argument", f"profile name must match {PROFILE_NAME.pattern}, got {name!r}")
     writable = [Path(p) for p in writable]
@@ -310,10 +165,6 @@ def isolated_profile(name, *, home, writable, readable=(), bin="codex"):
     home = Path(home)
     if not home.is_dir():
         raise CodexOpsError("argument", f"home must be an existing directory, got {home}")
-    # :slash_tmp is granted by default even under a denied :root (a /tmp file
-    # was read until the token was denied, measured 2026-10-06); the user temp
-    # directory under /var/folders is not, and :tmpdir follows the process's
-    # TMPDIR, which a caller points into a writable path or leaves alone.
     lines = [f"default_permissions = {_toml_str(name)}", "", f"[permissions.{name}.filesystem]",
              f'":root" = "deny"', f'":slash_tmp" = "deny"', f'"{MINIMAL_READ}" = "read"']
     grants = [(p, "read") for p in binary_prefixes(bin)] + [(p, "read") for p in readable] \
@@ -330,20 +181,11 @@ _VERSIONS = {}
 
 
 def state_dir():
-    """Where update_codex() keeps its lock: $CODEX_OPS_STATE, else ~/.local/state/codex-ops."""
     env = os.environ.get("CODEX_OPS_STATE")
     return Path(env) if env else Path.home() / ".local" / "state" / "codex-ops"
 
 
 def check_version(bin="codex", env=None, timeout=30):
-    """The version string of bin, or CodexOpsError("binary") when it cannot run.
-
-    No build is refused for its version (docs/specs/ops-clients.md): the
-    manual records the build its facts were measured on (MEASURED_VERSION),
-    and a result that is not that shape is the call's `protocol` failure.
-    Cached per resolved file and its mtime, so a binary replaced under the
-    same name is probed again. Every builder here calls it.
-    """
     path = shutil.which(bin) or bin
     try:
         key = (os.path.realpath(path), os.stat(path).st_mtime_ns)
@@ -355,7 +197,6 @@ def check_version(bin="codex", env=None, timeout=30):
 
 
 def probe_version(path, env=None, timeout=30):
-    """`codex --version` as x.y.z, ungated, or CodexOpsError("binary")."""
     bin = path
     try:
         proc = subprocess.run([path, "--version"], capture_output=True, text=True,
@@ -376,7 +217,6 @@ def _command(argv):
 
 
 def brew_cask_binary(bin="codex"):
-    """The resolved path of bin when Homebrew's codex cask installed it, else None."""
     path = shutil.which(bin)
     if not path:
         return None
@@ -385,16 +225,6 @@ def brew_cask_binary(bin="codex"):
 
 
 def update_codex(bin="codex", command=_command):
-    """Upgrade a Homebrew codex when brew has a newer build.
-
-    Returns {"before", "after", "upgraded"} or {"skipped": why}; raises
-    CodexOpsError("update") when brew fails and ("binary") when
-    probe_version() cannot run the binary. It neither re-measures nor records
-    the build: no build is refused for its version, and remeasure.py stays
-    the way to re-measure the manual. One update at a time, under a lock file.
-    brew runs under no time limit, so an upgrade is never cut off halfway
-    (docs/specs/model-choice.md item 6).
-    """
     if not brew_cask_binary(bin):
         return {"skipped": f"{bin} is not Homebrew's {CASK} cask"}
     brew = shutil.which("brew")
@@ -410,7 +240,6 @@ def update_codex(bin="codex", command=_command):
             outdated = bool(json.loads(out).get("casks"))
         except ValueError:
             raise CodexOpsError("update", f"brew outdated printed no JSON: {(out + err).strip()[-300:]}")
-        # brew also exits 1 when the cask it was asked about is outdated.
         if code != 0 and not outdated:
             raise CodexOpsError("update", f"brew outdated --cask {CASK} exit {code}: {(out + err).strip()[-300:]}")
         upgraded = False
@@ -430,7 +259,6 @@ def _pins(effort=EFFORT, model=MODEL):
 
 
 def _choice(choice):
-    """(model, effort) of a role's choice, a mapping with `model` and `effort`."""
     if not isinstance(choice, dict) or not choice.get("model") or not choice.get("effort"):
         raise CodexOpsError("argument", f"a role choice needs a model and an effort, got {choice!r}")
     return str(choice["model"]), str(choice["effort"])
@@ -439,39 +267,6 @@ def _choice(choice):
 def exec_argv(prompt, *, access, cwd, schema_path=None, last_message_path=None,
               resume=None, bin="codex", home=None, profile=None, prompt_stdin=False,
               load_user_config=True, choice=None):
-    """argv for `codex exec`, or `codex exec resume <id>`. Checks the version.
-
-    For a caller that runs the process itself: run it with cwd=cwd and
-    env=auth_env(...), then hand the result to outcome(). By default the
-    prompt is the final argv element and stdin should be closed. A caller
-    that relocates the home passes the same `home` here as to auth_env, so
-    the argv is read against the config.toml the run will load (see has_node_repl).
-
-    prompt_stdin=True puts `-` in argv instead of the prompt; the caller must
-    send the prompt as UTF-8 on stdin and close it. run_exec() uses this form
-    so large prompts do not consume the operating system's argv budget.
-    A bare reviewer can set load_user_config=False to omit local config,
-    rules, hooks and project instructions.
-    choice, a mapping with `model` and `effort`, is a workflow role's choice: it
-    takes the place of the pin, with CHOICE_ARGS (standard speed, no rate-limit
-    model picker).
-
-    `exec resume` takes neither --sandbox nor -C, and runs in the process cwd
-    rather than the one the session opened in (measured 2026-10-03), so the
-    sandbox goes through -c and the cwd only through the process.
-
-    access=ISOLATED needs `profile`, the name isolated_profile() wrote under
-    `home`; it is selected with -p and no --sandbox. The resume form with a
-    profile is unmeasured.
-
-    READ_ONLY_NETWORK selects the client's named read-only filesystem policy
-    with outbound network and live native search; no legacy sandbox flag may
-    override that policy. WEB_NO_SHELL adds NO_SHELL_ARGS to remove the shell
-    command tool. READ_CWD_WEB selects with -p the profile run_exec() wrote in
-    the isolated home its caller supplies, searches the web live, disables the
-    local image tool and loads no local config, rules, hooks or project
-    instructions.
-    """
     if access not in ACCESS:
         raise CodexOpsError("argument", f"access must be one of {ACCESS}, got {access!r}")
     if access == ISOLATED and not (profile and PROFILE_NAME.match(profile)):
@@ -482,8 +277,6 @@ def exec_argv(prompt, *, access, cwd, schema_path=None, last_message_path=None,
         raise CodexOpsError("argument", "the prompt is empty")
     if not cwd or not Path(cwd).is_dir():
         raise CodexOpsError("argument", f"cwd must be an existing directory, got {cwd!r}")
-    # Absolute, because the process also starts in cwd: a relative -C would
-    # resolve a second time from there.
     cwd = Path(cwd).resolve()
     if resume is not None and not str(resume).strip():
         raise CodexOpsError("argument", "resume is an empty thread id")
@@ -508,8 +301,6 @@ def exec_argv(prompt, *, access, cwd, schema_path=None, last_message_path=None,
         cmd += ["-c", f"sandbox_mode={access}"]
     else:
         cmd += ["--sandbox", access]
-    # Callers choose their cwd on purpose, including non-git directories,
-    # which codex refuses without this flag.
     cmd += ["--skip-git-repo-check", "--json"]
     if schema_path:
         cmd += ["--output-schema", str(schema_path)]
@@ -526,7 +317,6 @@ def exec_argv(prompt, *, access, cwd, schema_path=None, last_message_path=None,
         cmd += [*TOOL_ARGS, "--ignore-rules", "--disable", "hooks",
                 "-c", "project_doc_max_bytes=0"]
         if access != READ_CWD_WEB:
-            # Not with a profile of the isolated home, which holds no user config.
             cmd += ["--ignore-user-config"]
     if not resume:
         cmd += ["-C", str(cwd)]
@@ -535,14 +325,6 @@ def exec_argv(prompt, *, access, cwd, schema_path=None, last_message_path=None,
 
 
 def tui_args(bin="codex", choice=None):
-    """Arguments after `codex` for an interactive worker in a herdr pane.
-
-    The pins, depth 0, and approvals and sandbox bypassed: nobody sits at the
-    pane (d-ah-20260930-034248). The startup update prompt is off
-    (UPDATE_ARGS); the Supervisor updates codex hourly. A workflow role passes
-    its `choice` (model and effort), which takes the place of the pin and adds
-    CHOICE_ARGS. Checks the version.
-    """
     check_version(bin)
     if choice is not None:
         model, effort = _choice(choice)
@@ -555,12 +337,6 @@ HOOKS_LIST_TIMEOUT = 60
 
 
 def hooks_list(args, cwd):
-    """The app server's `hooks/list` entry for `cwd`, asked with `args`, the
-    argv after `codex` a session there would be launched with: a dict holding
-    `hooks`, `warnings` and `errors` (manual §13). Each hook has `key`,
-    `source`, `eventName`, `command`, `enabled`, `trustStatus` and
-    `currentHash`. Owns one app server and ends it; no turn is run.
-    """
     check_version()
     argv = ["codex", *args, "app-server"]
     with tempfile.TemporaryFile() as stderr:
@@ -618,14 +394,6 @@ def hooks_list(args, cwd):
     return data[0]
 
 
-# A pane worker takes no typed prompt: codex 0.162.0's TUI leaves a typed
-# line in the composer when Enter arrives (measured 2026-10-09 in a pty, the
-# line typed at once or key by key, Enter as CR or CSI 13u), while a prompt
-# on the command line and `codex queue` both start a turn
-# (d-ah-20261009-120938). So the first prompt is the last argument after
-# tui_args(), the thread is found by a string unique to that prompt in its
-# rollout, and every later prompt is queued to that thread. A TUI writes no
-# rollout before its first turn.
 ROLLOUT_HEAD_LINES = 40
 QUEUE_TIMEOUT = 60
 _ROLLOUT_ID = re.compile(
@@ -633,12 +401,6 @@ _ROLLOUT_ID = re.compile(
 
 
 def find_thread(needle, *, since, home=None):
-    """The id of the one thread whose rollout opening holds `needle`, or None.
-
-    Reads only rollouts modified at or after `since` (epoch seconds), and only
-    their first ROLLOUT_HEAD_LINES lines, where the first user message is.
-    More than one match is a CodexOpsError: the needle was not unique.
-    """
     if not needle:
         raise CodexOpsError("argument", "find_thread needs a non-empty needle")
     root = Path(home or codex_home()) / "sessions"
@@ -662,7 +424,6 @@ def find_thread(needle, *, since, home=None):
 
 
 def queue_argv(thread, message, bin="codex"):
-    """argv that queues `message` to a pane worker's thread. Checks the version."""
     if not thread:
         raise CodexOpsError("argument", "queue_argv needs a thread id")
     check_version(bin)
@@ -671,14 +432,12 @@ def queue_argv(thread, message, bin="codex"):
 
 
 def queue_argv_unchecked(thread, message, bin="codex"):
-    """Supervisor queue operation; deliberately does not gate on a build version."""
     if not thread:
         raise CodexOpsError("argument", "queue_argv_unchecked needs a thread id")
     return [bin, "queue", "--thread", thread, "--message", message]
 
 
 def usage_argv_unchecked(bin="codex"):
-    """Supervisor-owned app-server, solely for account/rateLimits/read."""
     return [bin, "app-server"]
 
 def _subprocess_runner(argv, *, cwd, env, timeout, input):
@@ -690,29 +449,9 @@ def _subprocess_runner(argv, *, cwd, env, timeout, input):
 def run_exec(prompt, *, access, cwd, schema=None, resume=None, timeout=TIMEOUT,
              bin="codex", env=None, runner=None, load_user_config=True,
              scratch_dir=None, choice=None):
-    """Run one codex exec and return its Run, or raise CodexOpsError.
-
-    schema is a plain JSON Schema dict; it goes through strict_schema() and
-    Run.payload is the parsed answer. Without it, Run.payload is the answer
-    text. The prompt is sent as UTF-8 bytes on stdin, which is then closed.
-    runner(argv, cwd=, env=, timeout=, input=) -> (code, stdout, stderr) is for
-    tests; input is the encoded prompt and stdout/stderr are strings.
-    READ_CWD_WEB uses disposable homes holding only the caller's login at
-    startup and its permissions profile; it starts a fresh thread only.
-    The caller can supply a scratch_dir to own the placement of temporary files.
-    choice is a workflow role's choice (see exec_argv).
-
-    A Run means the turn completed and wrote its answer. It does not mean the
-    task succeeded: a command the sandbox refused still ends in exit 0, so the
-    caller checks its own postcondition.
-    """
     if access == ISOLATED:
-        # the profile lives in the home the run loads; run_exec runs on the
-        # owner's, which no caller writes profiles into. Own the process:
-        # isolated_profile() + exec_argv(..., home=) + outcome().
         raise CodexOpsError("argument", "run_exec does not take access=ISOLATED; use exec_argv with a profile")
     if access == READ_CWD_WEB and resume is not None:
-        # The profile and the rollout go with the call's home.
         raise CodexOpsError("argument", "access=READ_CWD_WEB starts a fresh thread only")
     runner = runner or _subprocess_runner
     with tempfile.TemporaryDirectory(prefix="codex-ops-", dir=scratch_dir) as tmp:
@@ -726,7 +465,7 @@ def run_exec(prompt, *, access, cwd, schema=None, resume=None, timeout=TIMEOUT,
         if access == READ_CWD_WEB:
             owner_auth = Path(run_env["CODEX_HOME"]) / "auth.json"
             run_env = _prompt_environment(root, owner_auth, run_env)
-            if cwd and Path(cwd).is_dir():  # exec_argv refuses any other
+            if cwd and Path(cwd).is_dir():
                 isolated_profile(READ_CWD_WEB_PROFILE, home=run_env["CODEX_HOME"], writable=(),
                                  readable=[Path(cwd).resolve()], bin=bin)
         argv = exec_argv(prompt, access=access, cwd=cwd, schema_path=schema_path,
@@ -744,7 +483,6 @@ def run_exec(prompt, *, access, cwd, schema=None, resume=None, timeout=TIMEOUT,
 
 
 def _judged(code, out, err, answer, structured, bin):
-    """outcome(), with a `protocol` failure naming the build that produced it."""
     try:
         return outcome(code, out, err, answer, structured=structured)
     except CodexOpsError as exc:
@@ -754,14 +492,7 @@ def _judged(code, out, err, answer, structured, bin):
                             f"the manual was measured on {MEASURED_VERSION})", exc.run) from exc
 
 
-# ---- the prompt-only call --------------------------------------------------
 
-# What prompt_only() removes on top of an ISOLATED run: the command tool, the
-# web search tool (web_search defaults to "cached", which keeps it; config
-# reference docs) and view_image, which opens a local image by path and is on
-# by default (features.view_image). apply_patch stays, confined by the
-# profile to the call's empty working directory, and so do the MCP-resource
-# tools, with no MCP server configured behind them (manual §12).
 PROMPT_ONLY_ARGS = (*NO_SHELL_ARGS, "-c", 'web_search="disabled"', *NO_IMAGE_ARGS)
 PROMPT_ONLY_PROFILE = "codex_ops_prompt_only"
 
@@ -775,38 +506,10 @@ def _prompt_environment(root, owner_auth, env):
 
 
 def prompt_only(prompt, schema=None, *, timeout=TIMEOUT, bin="codex", runner=None):
-    """A prompt-only call: the model reaches nothing outside `prompt`.
-
-    Returns the parsed answer with a schema (enforced by codex through
-    strict_schema(): a property the schema left optional comes back null,
-    read as absent), the answer text without one; raises CodexOpsError
-    otherwise, a spent allowance as `usage-limit`.
-
-    The call owns the process. It runs an ISOLATED profile that reads and
-    writes only an empty working directory of its own, network off, with
-    PROMPT_ONLY_ARGS, under a HOME and a CODEX_HOME of its own. That codex
-    home holds only the profile and a link to the owner's auth.json, so none
-    of the owner's config.toml, AGENTS.md, hooks, rules, MCP servers, skills
-    or plugins load. Every directory the call made is removed when it ends,
-    whatever the outcome; removal removes the link, not the owner's file. If
-    codex refreshed the login during the call (auth.json is no longer the
-    link), the refreshed file first replaces the owner's.
-    runner is as for run_exec(), for tests.
-    """
     return _prompt_call(prompt, schema, timeout=timeout, bin=bin, runner=runner)[0].payload
 
 
 def prompt_chosen(prompt, *, model, effort):
-    """A prompt-only call on a chosen model and effort, at standard speed, that
-    also returns what the call's own codex home recorded.
-
-    The Supervisor's try of a role's choice (docs/specs/model-choice.md item
-    6). The run is prompt_only()'s, with `-m`, `model_reasoning_effort` and
-    CHOICE_ARGS in place of the pin. Returns (Run, rollout): Run.stdout is the
-    `--json` stream, and `rollout` is the list of JSON objects of every rollout
-    file under that home's `sessions/`, read before the directories are
-    removed. Raises CodexOpsError as prompt_only() does.
-    """
     return _prompt_call(prompt, None, timeout=TIMEOUT, bin="codex", runner=None,
                         choice={"model": model, "effort": effort})
 
@@ -829,7 +532,6 @@ def _rollout_lines(codex_home_dir):
 
 
 def _prompt_call(prompt, schema, *, timeout, bin, runner, choice=None):
-    """prompt_only()'s run: (Run, the rollout lines of its codex home)."""
     runner = runner or _subprocess_runner
     owner_auth = codex_home() / "auth.json"
     root = Path(tempfile.mkdtemp(prefix="codex-ops-prompt-"))
@@ -860,12 +562,6 @@ def _prompt_call(prompt, schema, *, timeout, bin, runner, choice=None):
 
 
 def _keep_refreshed_login(call_auth, owner_auth):
-    """Write a login codex refreshed during the call back over the owner's.
-
-    codex refreshes auth.json when its last_refresh is about 8 days old and
-    writes the file back (docs); in a call's home that replaces the link
-    with a file. The owner's file is replaced atomically, beside itself.
-    """
     if call_auth.is_symlink() or not call_auth.is_file():
         return
     target = Path(os.path.realpath(owner_auth))
@@ -875,14 +571,8 @@ def _keep_refreshed_login(call_auth, owner_auth):
     os.replace(tmp, target)
 
 
-# ---- reading what a run produced ------------------------------------------
 
 def iter_events(stdout):
-    """Each JSON object event of a --json stream, skipping what is not one.
-
-    Lenient, for reading a stream outcome() already judged. LF only: a U+2028
-    inside a JSON string must not split an event.
-    """
     for line in (stdout or "").split("\n"):
         try:
             event = json.loads(line)
@@ -893,7 +583,6 @@ def iter_events(stdout):
 
 
 def _strict_events(stdout):
-    """The events of stdout, or None when a non-empty line is not JSON."""
     events = []
     for line in (stdout or "").split("\n"):
         if not line.strip():
@@ -908,8 +597,6 @@ def _strict_events(stdout):
 
 
 def _error_text(err):
-    """The message of an error value. A refused request nests the API's JSON
-    error, pretty-printed, inside the message string (measured 2026-10-03)."""
     if isinstance(err, dict):
         err = err.get("message") or json.dumps(err)
     if isinstance(err, str):
@@ -924,19 +611,12 @@ def _error_text(err):
 
 
 def outcome(code, stdout, stderr, last_message_path=None, *, structured=True):
-    """Judge a finished codex exec: a Run, or CodexOpsError naming the kind.
-
-    An `error` event fails the run only when no turn.completed follows it: the
-    CLI also reports retries on that type. Unknown event types are ignored,
-    since the CLI adds them; a line that is not JSON is a protocol failure,
-    and so is exit 0 without turn.completed.
-    """
     run = Run(code=code, stdout=stdout or "", stderr=stderr or "")
     events = _strict_events(run.stdout)
     if events is None:
         raise CodexOpsError("protocol", "a stdout line is not JSON", run)
     failure, pending, completed = "", "", False
-    reports = {}  # the whole failing event, whose code may hold what message omits
+    reports = {}
     for event in events:
         kind = event.get("type")
         if kind == EVENT_THREAD and isinstance(event.get("thread_id"), str):
@@ -955,9 +635,6 @@ def outcome(code, stdout, stderr, last_message_path=None, *, structured=True):
     err_tail = " | ".join([l for l in run.stderr.splitlines()
                            if l.strip() and STDIN_NOTICE not in l][-3:])[:400]
     text = failure or pending or (err_tail if code else "")
-    # Only codex's own failure reports are read: items quote whatever the task
-    # read, so a phrase there says nothing about the run (f-ah-20261026-132650).
-    # 0.164.0 reports a missing sign-in as a 401, not "Not logged in" (measured 2026-10-27).
     seen = "\n".join([*reports.values(), run.stderr])
     if "hit your usage limit" in seen:
         raise CodexOpsError("usage-limit", text or "plan allowance spent", run)
@@ -988,25 +665,12 @@ def outcome(code, stdout, stderr, last_message_path=None, *, structured=True):
     return run
 
 
-# ---- the strict schema -----------------------------------------------------
 
-# Keywords Structured Outputs refuses (allOf measured 2026-10-03; the rest per
-# the OpenAI docs). Refused here, before a paid run.
 UNSUPPORTED = ("allOf", "not", "if", "then", "else", "dependentRequired",
                "dependentSchemas", "patternProperties")
 
 
 def strict_schema(schema):
-    """A copy of schema in the strict form --output-schema accepts.
-
-    Every object gets `additionalProperties: false` and `required` naming
-    every property, at every depth. A property the original left out of
-    `required` becomes nullable first, so the model answers null instead of
-    inventing a value; the caller reads null as absent. `$defs` and
-    `definitions` are walked, so an object reached through `$ref` is
-    hardened. A keyword in UNSUPPORTED raises CodexOpsError with its path.
-    Never mutates the argument.
-    """
     node = copy.deepcopy(schema)
 
     def harden(obj, path):
@@ -1040,7 +704,6 @@ def strict_schema(schema):
 
 
 def _nullable(schema):
-    """schema widened to also accept null."""
     if not isinstance(schema, dict) or not schema:
         return schema
     for key in ("anyOf", "oneOf"):

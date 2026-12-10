@@ -1,14 +1,3 @@
-"""What a lane with a kept agent keeps (docs/specs/keep-investigate.md).
-
-The *kept agent* of a lane is the investigate agent of the investigation whose
-adoption opened it. Its lane has one file,
-`_dev/farm/controller/kept/<lane>.json` of the main checkout, which holds the
-state of the lane's tests (T1-T16), of a stop for a correction of the Spec
-(T17-T24), of each item that goes to the kept agent (T57-T72), the amendments
-and the owner's acceptances. A lane without that file has no kept agent and
-runs as a lane did before. The file is written under its own lock, never under
-`queue_lock`, which a caller may hold around it.
-"""
 from __future__ import annotations
 
 import contextlib
@@ -27,12 +16,11 @@ ROOT = Path(__file__).resolve().parents[2]
 KEPT = Path("_dev/farm/controller/kept")
 EXPLORE = Path("_dev/explore")
 
-# The item kinds that go to the kept agent (item 2), by their evidence `kind`.
 LANE_REVIEW = "lane-review"
 CORRECTION = "correction"
-TESTS = "lane-tests"        # the items of rows T1, T3, T6 and T9
-LOOK = "lane-look"          # the items of rows T7 and T14
-QUESTION = "question"       # a worker's `needs_decision`, told by `resume` 12
+TESTS = "lane-tests"
+LOOK = "lane-look"
+QUESTION = "question"
 
 
 def now() -> str:
@@ -44,7 +32,6 @@ def path(main: Path, lane: str) -> Path:
 
 
 def load(main: Path, lane: str) -> dict | None:
-    """The lane's record, or None for a lane without a kept agent."""
     try:
         return json.loads(path(main, lane).read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -61,8 +48,6 @@ def write(main: Path, data: dict) -> None:
 
 @contextlib.contextmanager
 def locked(main: Path, lane: str):
-    """The lane's record under its lock, written back when it changed; None for
-    a lane without a kept agent."""
     target = path(main, lane)
     if not target.exists():
         yield None
@@ -112,9 +97,6 @@ def status_of(main: Path, name: str) -> dict:
 
 
 def is_earlier(worktree: Path, name: str) -> bool:
-    """Whether the lane's Spec is an earlier Spec, one without `## Verification`
-    (docs/specs/real-env-tests.md). A Spec that cannot be read counts as one, so
-    that the texts stay as they were."""
     sys.path.insert(0, str(ROOT / "scripts"))
     import todo_v3
     try:
@@ -131,9 +113,6 @@ def lane_is_earlier(main: Path, data: dict) -> bool:
     return True if found is None else is_earlier(Path(found["worktree"]).expanduser(), data["investigation"])
 
 
-# What the request for lane tests says of a Spec with `## Verification`, in
-# both texts that carry it: `what_to_do` below, given the agent, and `stop` of
-# harness/workers/scripts/lane_stage.py, given a main session in its place.
 TESTS_ASK = (
     "Every `Test:` item of the Spec's `## Verification` is checked by at least one lane test, where the item says, "
     "and each lane test has such an item as its ground, quoted; a Spec with no `Test:` item gets an empty list with "
@@ -141,7 +120,6 @@ TESTS_ASK = (
     "is set and the git guard of the lane's worktree is the first `git` on PATH. A repository a lane test makes for "
     "a harness script to work in holds `.agent-harness.json` at the top of its main worktree, and the git that sets "
     "that repository up is run with the mark removed.")
-# What a text that brings lane tests into line with an amendment says of how.
 INTO_LINE = (
     "bring the lane tests into line: when the lane has a `tests.json` (an empty list included), or the item is the "
     "request for lane tests, every `Test:` item the amendment adds or changes is checked by a lane test before "
@@ -150,10 +128,7 @@ INTO_LINE = (
 
 
 def what_to_do(main: Path, data: dict, evidence: dict) -> str:
-    """What the agent does for an item of this kind; the delivery holds it, so
-    an agent whose brief is older than this work can act on it."""
     name = data["investigation"]
-    # The commands of the agent of the investigation (docs/specs/agent-texts.md item 4).
     do = f"{ROOT / 'scripts/inv'} {name}"
     tests = investigation(main, name) / "lane-tests"
     common = ("\nDecide whether the owner's words and the Spec settle the matter; otherwise ask the owner in your "
@@ -211,23 +186,17 @@ def message(main: Path, data: dict, item: dict) -> str:
 
 
 def kind_of(evidence) -> str | None:
-    """The kept-agent kind of an item with this evidence, or None for an item
-    that goes to the main session (item 2)."""
     if not isinstance(evidence, dict):
         return None
     kind = evidence.get("kind")
     if kind in (LANE_REVIEW, CORRECTION, TESTS, LOOK):
         return kind
-    # A worker's question that its answer resumes; a refused delivery of an
-    # answer (`answered`) is a failed step and stays with the main session.
     if kind is None and evidence.get("resume") == 12 and evidence.get("stop_state") == "needs_decision":
         return QUESTION
     return None
 
 
 def holds_answer(main: Path, item: dict) -> bool:
-    """Whether a run of the lane tests that goes on keeps this item from being
-    answered (row T69): the run's own item, and any whose answer starts a round."""
     data = load(main, item["lane"]) if item.get("lane") else None
     run = (data or {}).get("testing")
     if not run:
@@ -245,7 +214,6 @@ def holds_answer(main: Path, item: dict) -> bool:
 
 
 def stop_test_run(main: Path, lane: str) -> None:
-    """End a run of the lane tests (row T71)."""
     data = load(main, lane)
     run = data and data.get("testing")
     if not run:
@@ -257,7 +225,6 @@ def stop_test_run(main: Path, lane: str) -> None:
                 os.killpg(pid, sig)
             except (ProcessLookupError, PermissionError):
                 break
-            # The run ends its test first, which takes up to 10 seconds (lane_tests.end_group).
             deadline = time.monotonic() + 15
             while time.monotonic() < deadline:
                 try:
@@ -271,7 +238,6 @@ def stop_test_run(main: Path, lane: str) -> None:
 
 
 def close_hosted(name: str, herdr: dict) -> str | None:
-    """Close an investigate agent the host runs. Returns why it was left running, or None."""
     sys.path.append(str(ROOT))
     from harness.supervisor import supervisor
     try:
@@ -284,9 +250,6 @@ def close_hosted(name: str, herdr: dict) -> str | None:
 
 
 def close_tab(main: Path, name: str) -> str | None:
-    """Close the investigation agent's tab, its ledger entry first bound to the
-    agent's live session so an agent resumed in another pane, or after a reboot,
-    is closed too (item 1). Returns why the tab was left open, or None."""
     sys.path.insert(0, str(ROOT / "scripts"))
     import investigate
     herdr = status_of(main, name).get("herdr") or {}
@@ -316,9 +279,6 @@ def close_tab(main: Path, name: str) -> str | None:
 
 
 def end_investigation(main: Path, name: str, **changes) -> None:
-    """Change the investigation's status under its lock, ending its kept
-    messages: nobody is told of what was not sent (docs/specs/notice-route.md,
-    row T6)."""
     sys.path.append(str(ROOT / "scripts"))
     import investigation_states as states
     directory = investigation(main, name)
@@ -331,14 +291,11 @@ def end_investigation(main: Path, name: str, **changes) -> None:
 
 
 def end(main: Path, lane: str) -> str | None:
-    """The lane closes (rows T15, T23, T55, T71): end a test run, close the
-    agent's tab and end the states. Returns why the tab was left open."""
     data = load(main, lane)
     if data is None or data.get("closed"):
         return None
     stop_test_run(main, lane)
     name = data["investigation"]
-    # Before the tab closes, so no watcher takes the agent for gone.
     end_investigation(main, name)
     problem = close_tab(main, name)
     shutil.rmtree(investigation(main, name) / "lane-tests", ignore_errors=True)

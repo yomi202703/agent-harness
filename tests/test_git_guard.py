@@ -1,4 +1,3 @@
-"""harness/git-guard/git keeps an agent session's git off main (docs/specs/main-guard.md)."""
 
 import os
 import subprocess
@@ -15,7 +14,6 @@ sys.path[:0] = [str(ROOT / part) for part in ("scripts", "harness/workers/script
 
 @pytest.fixture
 def repos(tmp_path):
-    """A configured repository whose `ahead` branch main could take, a linked worktree, and the guard on PATH."""
     shim = tmp_path / "bin"
     shim.mkdir()
     (shim / "git").symlink_to(GUARD)
@@ -50,7 +48,6 @@ def test_main_worktree_refuses_what_would_move_main(repos):
                  ["update-ref", "refs/heads/main", "ahead"], ["-c", "alias.up=merge ahead", "up"]):
         done = git(main, *call)
         assert done.returncode != 0 and "git-guard: refused" in done.stderr, call
-        # Chosen by -C from elsewhere, the call is the main worktree's all the same.
         assert git(linked, "-C", str(main), *call).returncode != 0, call
     assert setup(main, "rev-parse", "main") == head
     assert git(linked, "commit", "-q", "--allow-empty", "-m", "lane work").returncode == 0
@@ -64,7 +61,6 @@ def test_only_reading_forms_run_in_the_main_worktree(repos):
     for call in (["config", "a.b"], ["config", "--get", "a.b"], ["remote", "-v"], ["stash", "list"],
                  ["symbolic-ref", "--short", "HEAD"], ["status", "--porcelain"]):
         assert git(main, *call).returncode == 0, call
-    # git reads a word after the name as the value, whatever it looks like.
     for call in (["config", "a.b", "--global"], ["remote", "-v", "add", "o", "x"], ["stash"],
                  ["symbolic-ref", "HEAD", "refs/heads/ahead"]):
         done = git(main, *call)

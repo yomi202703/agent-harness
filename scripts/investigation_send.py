@@ -1,16 +1,3 @@
-"""`scripts/inv NAME send --to TARGET --text TEXT` (docs/specs/inv-toolkit.md item 8).
-
-On the owner's `/inv send TARGET` in the agent's tab, the agent of NAME sends
-one message, prefixed `[investigation NAME] `, to TARGET, which the Supervisor
-delivers: to another investigation's agent as a kept message of that
-investigation, which the Supervisor's watcher sends; to the main session as a
-notice; and to the workers of an open lane by its own step
-(`investigate.py lane-send`), with deliver.py, to each worker of a run listed
-for the lane whose round still waits for it and that herdr shows `working`
-right before the sending. No key is sent, and no text goes to a screen herdr
-shows `idle`, which may be a dialog it does not know. A lane with no such
-worker is refused and its allowance stays.
-"""
 from __future__ import annotations
 
 from contextlib import ExitStack
@@ -41,8 +28,6 @@ def herdr():
 
 
 def waited_workers(root: Path, lane: str) -> list[tuple[str, dict]]:
-    """(ledger, entry) of each round worker of a run listed for the lane whose
-    round still waits for it."""
     C, R, S = herdr()
     found = []
     for ledger_path in S.lane_ledgers(root, lane):
@@ -67,7 +52,6 @@ def waited_workers(root: Path, lane: str) -> list[tuple[str, dict]]:
 
 
 def shown(entry: dict) -> str | None:
-    """What herdr shows the worker as now: `working`, `idle`, `blocked`, ..."""
     C, _, _ = herdr()
     try:
         call = C.run_herdr(["agent", "get", entry["pane_id"]], 30)
@@ -83,7 +67,6 @@ def working_workers(root: Path, lane: str) -> list[tuple[str, dict]]:
 
 
 def given(output: str) -> bool:
-    """Whether deliver.py's error says the text may have reached the worker."""
     try:
         error = json.loads(output.strip().splitlines()[-1]).get("error") or {}
     except (IndexError, ValueError, AttributeError):
@@ -115,7 +98,6 @@ def send(args, root: Path) -> dict:
     T.valid_target(root, name, target)
     typed = prefixed(name, text)
     other = None if target == "main" or target.startswith("lane ") else target
-    # Both investigations' locks, taken in the order of their names.
     with ExitStack() as held:
         for each in sorted({name, *([other] if other else [])}):
             held.enter_context(I.accepting(I.run_path(root, each)))
@@ -128,7 +110,6 @@ def send(args, root: Path) -> dict:
             other_dir = I.run_path(root, other)
             other_status = I.read_json(other_dir / "status.json")
             states.add_message(other_dir, other_status, "investigation", typed, **{"from": name})
-            # Asked for first, so a refused request leaves nothing written.
             states.hand_over_watch(root, other)
             I.write_json(other_dir / "status.json", other_status)
             result["note"] = (f"kept as a message of investigation {other}; the Supervisor sends it to its agent")
@@ -155,10 +136,6 @@ def send(args, root: Path) -> dict:
 
 
 def lane_send(args, root: Path) -> dict:
-    """The Supervisor's step: send the file's text to each worker of the lane
-    whose round waits for it and that herdr shows `working` right before the
-    sending; when it reaches none, the allowance is given back and the agent of
-    NAME is told."""
     name, lane = I.component(args.name), args.lane
     path = Path(args.text_file)
     text = path.read_text(encoding="utf-8")
@@ -175,8 +152,6 @@ def lane_send(args, root: Path) -> dict:
         if done.returncode == 0:
             sent.append(label)
         elif given(done.stdout):
-            # Typed while herdr showed it working, but not seen to start: the
-            # text may be there, so it is not given back to be sent again.
             sent.append(f"{label}, not seen to take it")
         else:
             missed.append(f"{label}: deliver.py exited {done.returncode}: {done.stdout.strip()[-300:]}")

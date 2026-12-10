@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""Validate the documents that define repository documentation roles.
-
-Usage:
-    python3 scripts/check_doc_roles.py
-
-Exit 0 means every document passed, exit 1 means a role rule fired, and
-exit 2 means a document could not be read or the command was misused.
-"""
 
 from __future__ import annotations
 
@@ -20,26 +12,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import governance_docs
 
-# Which documents are in scope is governance_docs' single answer. Rule 1 applies
-# to all of them; rules 2 to 4 are about the index's own shape and apply to it
-# alone.
 GOVERNANCE_DOCS = governance_docs.GOVERNANCE_DOCS
 
-# Four rows since 2026-10-05, when `docs/failures/` joined as the fourth role
-# (d-ah-20261005-013713); three before that (d-ah-20260807-003).
 EXPECTED_ROLE_FILES = (
     "AGENTS.md",
     "docs/rows/",
     "docs/decisions/units",
     "docs/failures",
 )
-# Four role names this repository retired.  Two of them are also live directory
-# names now, so each is excluded where it is part of the live path and nowhere
-# else: `harness/global/reference/` holds the conditional-read role documents
-# (d-ah-20261001-214241, superseded by d-ah-20261001-222844, d-ah-20261001-223631) and `_dev/archive/` is in the repository shape this
-# index prints.  Bare `reference` and bare `archive` stay refused, because those
-# are the retired roles -- what is excluded is the path, not the word
-# (d-ah-20261001-230352).
 RETIRED_ROLE_LINE_RE = re.compile(
     r"-\s+\S*(?:STATUS|(?<!_dev/)archive|owner-rulings|(?<!global/)reference)\S*\s*(?:=|──|--|:)"
 )
@@ -65,7 +45,6 @@ class Result:
 
 
 def _section(lines: list[str], heading: str) -> list[tuple[int, str]]:
-    """Return numbered lines below one level-two heading."""
     for index, line in enumerate(lines):
         if line == heading:
             end = len(lines)
@@ -138,7 +117,6 @@ def _rule_four(path: Path, lines: list[str]) -> list[str]:
 
 
 def check_files(index_doc: Path, *other_docs: Path) -> Result:
-    """Check the index and every other governance document without printing."""
     contents: dict[Path, list[str]] = {}
     errors: list[str] = []
     for path in (index_doc, *other_docs):

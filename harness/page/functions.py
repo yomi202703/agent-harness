@@ -1,17 +1,3 @@
-"""What the owner does to a session, as the vendor's own client does it
-(docs/specs/leave-herdr.md item 3).
-
-The page holds back nothing the owner types. Claude Code gets every line as
-typed and answers it itself, a refusal included (`typed`). What only its
-terminal screen draws, the page's buttons and menu ask of the CLI with the
-control request its own clients use (`operate`). A Codex app-server reads no
-command, so a command of Codex's own list, typed or picked, is the method the
-terminal screen calls, and any other line goes as typed.
-
-`session` is what a function acts on; server.py gives it. Each function returns
-one result the page shows: `sent`, `note`, `data`, `choose`, `copy`,
-`download`, `client`, `switch` or `ask`.
-"""
 from __future__ import annotations
 
 import json
@@ -19,11 +5,11 @@ from pathlib import Path
 
 
 class Unusable(ValueError):
-    """The function cannot be run as asked."""
+    pass
 
 
 class NeedsArgument(Unusable):
-    """The function needs words the owner has not given yet."""
+    pass
 
 
 def sent():
@@ -35,17 +21,14 @@ def note(text):
 
 
 def data(title, value, then=None):
-    """`then`: what to ask the owner for next, under the value shown."""
     return dict(kind='data', title=title, data=value, **({'then': then} if then else {}))
 
 
 def ask(title, command):
-    """The owner's words, which are put after `command` and run."""
     return dict(kind='ask', title=title, command=command)
 
 
 def choose(title, choices):
-    """`choices`: (label, command to run when picked, a line under the label)."""
     return dict(kind='choose', title=title,
                 choices=[dict(label=label, command=command, note=under or '') for label, command, under in choices])
 
@@ -76,7 +59,6 @@ def copy_reply(session, argument):
     return dict(kind='copy', text=found[-number])
 
 
-# --- Claude Code -----------------------------------------------------------------------------
 
 def claude_request(subtype, title):
     def run(session, argument):
@@ -151,7 +133,6 @@ def claude_mcp(session, argument):
                        for s in found])
     verb = words[0]
     if verb == 'callback':
-        # The sign-in's return address, pasted back when the browser could not reach it. A name may hold spaces.
         if len(words) < 3:
             raise Unusable(usage)
         name = ' '.join(words[1:-1])
@@ -174,8 +155,6 @@ def claude_mcp(session, argument):
 
 
 def claude_login(session, argument):
-    """As the vendor's own clients sign in: the CLI gives two addresses, one that returns to the CLI by itself
-    from a browser on this machine, and one that shows a code to paste back."""
     if not argument:
         return choose('サインイン（終えると、このマシンの Claude Code が使うアカウントが替わります）',
                       [('Claude のサブスクリプションで', '/login --claude', ''),
@@ -257,8 +236,6 @@ def claude_cd(session, argument):
 
 
 def claude_add_dir(session, argument):
-    """Into the settings layer the session was started with. The protocol's `add_directory` mounts a folder of a
-    cloud session, and `register_repo_root` takes only a folder under the working directory."""
     path = Path(need(argument, '/add-dir ディレクトリ')).expanduser()
     if not path.is_absolute():
         path = Path(session.cwd()) / path
@@ -288,7 +265,6 @@ def claude_feedback(session, argument):
     return confirm('Anthropic にフィードバックを送りますか', f'/feedback --send {text}', '会話の内容も送られます')
 
 
-# The functions the page offers for a Claude Code agent beside the lines the owner types.
 CLAUDE_MENU = (
     ('model', 'モデルを選ぶ'), ('effort', 'Effort を選ぶ'), ('mode', '権限モードを選ぶ'), ('plan', 'プランモードにする'),
     ('permissions', '権限のルールを見る'), ('config', '設定を見る'), ('mcp', 'MCP サーバー'), ('hooks', 'フックを見る'),
@@ -364,7 +340,6 @@ CLAUDE = {
 }
 
 
-# --- Codex -----------------------------------------------------------------------------------
 
 def codex_status(session, argument):
     info = session.info()
@@ -648,7 +623,6 @@ def codex_review(session, argument):
 
 
 def codex_sample(session, prompt):
-    """A question answered from the conversation's context that is not added to it."""
     turn = session.last_turn()
     if turn is None:
         raise Unusable('終わったターンがまだありません')
@@ -716,8 +690,6 @@ CODEX = {
     'mention': lambda session, argument: client('insert', text=f'@{argument}'),
     'raw': lambda session, argument: client('raw'),
 }
-# The slash commands of Codex's terminal screen, in the order its reference lists them. The app-server reports no
-# such list.
 CODEX_COMMANDS = (
     'permissions', 'ide', 'config', 'keymap', 'vim', 'setup-default-sandbox', 'agents', 'subagents', 'apps',
     'plugins', 'hooks', 'clear', 'rename', 'archive', 'delete', 'compact', 'copy', 'diff', 'exit', 'experimental',
@@ -728,27 +700,23 @@ CODEX_COMMANDS = (
 )
 
 
-# --- one line of the owner's -------------------------------------------------------------------
 
 def vendor_commands(vendor, info):
-    """The commands the vendor reports, as it reports them: what completion lists."""
     if vendor == 'codex':
         return list(CODEX_COMMANDS)
     found = info.get('vendor_info') or {}
     reported = (found.get('now') or {}).get('slash_commands')
-    if reported is None:    # `system`/`init` has not come yet; `initialize` has already answered with them
+    if reported is None:
         reported = [c.get('name') for c in found.get('commands') or []]
     return reported
 
 
 def words(line):
-    """The name of a `/` line and what follows it."""
     parts = line[1:].split(maxsplit=1)
     return (parts[0] if parts else ''), (parts[1].strip() if len(parts) > 1 else '')
 
 
 def typed(session, line):
-    """What the page does with a line the owner typed that begins `/` or `!`: None when it is to be sent as it is."""
     if session.vendor != 'codex':
         return None
     if line.startswith('!'):
@@ -759,7 +727,6 @@ def typed(session, line):
 
 
 def operate(session, line):
-    """One of the page's own functions, which its buttons and choices ask for by name."""
     name, argument = words(line.strip())
     table = CLAUDE if session.vendor == 'claude' else CODEX
     if name not in table:

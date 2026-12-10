@@ -1,10 +1,3 @@
-"""Guards for `row_material.py closed-lanes` (docs/specs/lane-leftovers.md item 2).
-
-The command removes the paths closed lanes left and no removal takes, only
-those a `--dry-run` listing named, and keeps whole a lane that still has a
-worktree, a branch or an open PR. lsof is replaced in process; a real listing
-is read once, for a held directory.
-"""
 import datetime
 import importlib.util
 import json
@@ -34,7 +27,6 @@ def load():
 
 
 class World:
-    """A local repository whose lane records, leftovers and Claude Code state sit under tmp_path."""
 
     def __init__(self, tmp_path, monkeypatch):
         self.tmp = tmp_path
@@ -56,7 +48,7 @@ class World:
         monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(self.config))
         monkeypatch.setenv("CLAUDE_CODE_TMPDIR", str(self.claude_tmp))
         monkeypatch.setenv("HERDR_OPS_RUNS_ROOT", str(self.runs))
-        reached_without_mark(monkeypatch)  # row_material.py removes the mark as it starts.
+        reached_without_mark(monkeypatch)
         self.material = load()
         self.held = []
         monkeypatch.setattr(self.material, "lsof_listing", lambda: (list(self.held), ""))
@@ -456,7 +448,7 @@ def test_a_plan_path_whose_lane_left_the_selection_is_reported_and_left(world, c
     world.lane("back-1")
     rounds = world.round_dir("back-1")
     assert world.closed_lanes("--dry-run") == 0
-    world.row(ROW, "open")  # sorts after "done": the row's last state is open again
+    world.row(ROW, "open")
     capsys.readouterr()
     assert world.closed_lanes() == 0
     out = capsys.readouterr().out

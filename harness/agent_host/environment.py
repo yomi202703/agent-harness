@@ -1,15 +1,3 @@
-"""The Python environment the Supervisor, the checks and the kept tests run on
-(docs/specs/agent-host.md item 5).
-
-A virtual environment of Homebrew's Python 3.14, without system site-packages,
-made from `harness/requirements.txt`, which pins with `==` every outside package
-those import. It lives at `~/.cache/agent-harness/venv/<key>/`, the key a hash of
-that file and the full Python version, so trees with the same file share one.
-It is made, under a lock of the key, when missing, and made again when its Python
-does not start; no other is removed.
-
-    environment.py [--requirements FILE] [--python PYTHON]    make it if missing; print its python
-"""
 from __future__ import annotations
 
 import fcntl
@@ -21,7 +9,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
-from one_line_parser import OneLineParser  # noqa: E402
+from one_line_parser import OneLineParser
 
 HOMEBREW_PYTHON = '/opt/homebrew/opt/python@3.14/bin/python3.14'
 REQUIREMENTS = Path(__file__).resolve().parents[1] / 'requirements.txt'
@@ -30,7 +18,6 @@ START_LIMIT = 30
 
 
 def cache_directory():
-    """AGENT_HARNESS_CACHE puts the cache somewhere else: a test's own."""
     return Path(os.environ.get('AGENT_HARNESS_CACHE', '~/.cache/agent-harness')).expanduser() / 'venv'
 
 
@@ -39,7 +26,6 @@ def clean_environment():
 
 
 def python_version(python):
-    """The full version of a Python, as it tells it."""
     done = subprocess.run([str(python), '-c', 'import sys; print(sys.version)'], capture_output=True, text=True,
                           env=clean_environment(), timeout=START_LIMIT, check=True)
     return done.stdout.strip()
@@ -61,7 +47,6 @@ def python_in(directory):
 
 
 def starts(directory):
-    """Whether the environment's Python starts, and what making it left is whole."""
     python = python_in(directory)
     if not python.exists() or not (Path(directory) / COMPLETE).exists():
         return False
@@ -75,7 +60,6 @@ def starts(directory):
 def make(directory, requirements, python):
     directory = Path(directory)
     if directory.exists():
-        # This key's own environment, which does not start: made again.
         shutil.rmtree(directory)
     subprocess.run([str(python), '-m', 'venv', str(directory)], check=True, env=clean_environment(),
                    capture_output=True, text=True)
@@ -88,7 +72,6 @@ def make(directory, requirements, python):
 
 
 def ensure(requirements=REQUIREMENTS, python=HOMEBREW_PYTHON):
-    """The environment's python, made first when missing or when it does not start."""
     directory = environment_directory(requirements, python)
     if starts(directory):
         return python_in(directory)
@@ -101,7 +84,7 @@ def ensure(requirements=REQUIREMENTS, python=HOMEBREW_PYTHON):
 
 
 def main(argv=None):
-    parser = OneLineParser(description=__doc__.splitlines()[0])
+    parser = OneLineParser()
     parser.add_argument('--requirements', type=Path, default=REQUIREMENTS)
     parser.add_argument('--python', default=HOMEBREW_PYTHON)
     args = parser.parse_args(argv)

@@ -1,22 +1,3 @@
-# Derived from github.com/yzhao062/anywhere-agents (Apache-2.0)
-"""Claude Code statusLine: show session context pressure + Claude/Codex quota.
-
-Claude data: v2.1.80+ injects `rate_limits` into statusLine stdin JSON for
-Pro/Max subscribers. Field is absent for API-key sessions and before first
-API response of a session.
-
-Codex data: read off disk by quota_common, so it is only as fresh as the last
-Codex prompt; an elapsed window is flagged `(stale)`.
-
-Side effect: each render also persists the Claude `rate_limits` to the shared
-cache (best-effort, never fatal) so a Codex session can read
-Claude's quota without a live Claude statusLine render. The cache holds the
-full model name rather than the shortened one, because it stores data and each
-surface formats for itself. Override the path with the CLAUDE_RL_CACHE env var.
-
-Deployed to ~/.claude/statusline.py as a symlink by harnessctl, which is what
-lets `import quota_common` resolve back to this directory.
-"""
 import json
 import sys
 import time
@@ -31,8 +12,6 @@ from quota_common import (
     write_claude_cache,
 )
 
-# Context fill at which the segment turns yellow, then red. Carried over from
-# the retired bash statusline so the colour means what it always meant here.
 CTX_WARN_PCT = 50
 CTX_ALERT_PCT = 75
 ANSI_GREEN, ANSI_YELLOW, ANSI_RED = 32, 33, 31
@@ -59,7 +38,6 @@ def fmt_window(window, pct_field):
 
 
 def short_model(data):
-    """First word of the display name: "Opus 4.8 (1M context)" reads as "Opus"."""
     display = (data.get("model") or {}).get("display_name") or "?"
     words = display.split()
     return words[0] if words else "?"
@@ -74,14 +52,6 @@ def human_tokens(count):
 
 
 def context_segment(data):
-    """What is in the context window right now, and how full that leaves it.
-
-    Both token fields read 0 before the first API response, so a zero total
-    means "nothing to report yet" rather than an empty window, and the segment
-    is dropped. `used_percentage` is pre-calculated from input tokens alone
-    while the count beside it also adds the latest output; the window holds
-    both, and the gap between the two bases stays under a percent in practice.
-    """
     window = data.get("context_window") or {}
     total = int(window.get("total_input_tokens") or 0) + int(window.get("total_output_tokens") or 0)
     if not total:

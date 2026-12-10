@@ -1,104 +1,16 @@
 #!/bin/sh
-# leak_scan.sh ── commit に PII/secret/実データを巻き込まないかの事前ゲート。
-# usage:
-#   sh leak_scan.sh                # 既定: staged 集合(git diff --cached)。無ければ tracked 全体。
-#   sh leak_scan.sh --tracked      # 追跡ファイル全体を監査
-#   sh leak_scan.sh --staged       # staged のみ
-#   sh leak_scan.sh <file>...       # 明示ファイル群
-#   sh leak_scan.sh --records-from <f>  # push 前の scan 用(scripts/repo_policy.py publication_scan): mode/oid 付きレコード(push される blob を読む)
-#   sh leak_scan.sh --files-from <f>    # path 一覧(中身は作業ツリー)
-#   sh leak_scan.sh doctor         # この repo の宣言ファイル(denylist・allowhome 等)と identity を読む。変更しない
-#   sh leak_scan.sh install        # global denylist の初期化・doctor
-# Run scans in the target repository; its Git context and denylist apply.
-# Refusals print ERROR and NEXT as well as the existing GATE verdict.
-# Only a rerun after repair can clear a failure; unread content is not a pass.
-# No git hook runs this scanner: run it by hand or from a script.
-#
-# 検出(高信号・保守側=疑わしきは warn/fail に倒す):
-#   [SECRET]   API key/token・sk-/ghp_/AKIA・PEM 秘密鍵・api_key= 形       → fail(exit 1)
-#   [EMAIL]    個人 email(noreply/example/invalid は除外。domain の 2 番目以降の label の
-#              どれかが委任済み top-level domain か、それに hyphen か数字を続けた形で
-#              始まる時だけ報告する)                                    → fail
-#   [HOMEPATH] 絶対ホームパス /Users/<名> ・/home/<名> ・C:\Users\<名>      → fail(placeholder 名は除外)
-#   [DATAFILE] 追跡下の binary データ(xlsx/pdf/docx 等・中身は未走査)      → warn(実/顧客データでないか確認)
-#   [DATAFILE_TEXT] 追跡下の csv/tsv(実質テキスト・中身は走査済み)         → warn(確認済みは .leak-dataok で抑制可)
-#   [DENY]     ローカル denylist(実名・勤務先・顧客名 等)の語             → fail
-#   [VENDORED] 上の4種の hit のうち、NOTICE.md を持つ package の            → warn(fail にしない)
-#              `skills/<pkg>/vendor/` 配下に在るもの。byte-identical で
-#              再配布する木は直せないので gate を止める力だけ外し、件数と
-#              file 名は必ず出す。NOTICE.md の無い `vendor/` は免除しない。
-#
-# denylist: 2スコープを合成する(どちらも1行1語・# コメント可・gitignore 必須=それ自体が PII)。
-#   global = このディレクトリの .leak-denylist       ── マシン上の全 repo に効く
-#   repo   = <repo root>/.leak-denylist              ── その repo だけに効く
-#   実名・勤務先・顧客名など「generic パターンでは拾えない自分固有の語」をここに置くと fail 検出できる。
-#   語は既定で平文部分一致。`re:<正規表現>` と書くとその repo 固有の形(申込番号13桁 等)を pattern で張れる。
-#   repo 側 denylist が tracked だと GATE: error(それ自体が PII の平文台帳なので追跡してはならない)。
-# denyexempt: <repo root>/.leak-denyexempt(1行1語・# コメント可・gitignore 必須=それ自体が PII)。
-#   global の語を「この repo だけ」外す。顧客名を global に置くと全 repo を予防的に守れるが、
-#   その顧客の仕事そのものを持つ repo では台帳の見出し行にまで正当に載るので commit が構造的に
-#   不可能になる(MSprimary で実測・2026-07-30)。語を global から抜くと全 repo で守りが消え、
-#   必要な repo 全部に repo denylist を配ると平文の PII が repo の数だけ増える。だから既定は
-#   守りのままにして、例外を「その例外が実在する repo の側」で1語ずつ宣言する形にした。
-#   外せるのは global スコープの語だけ ── repo 側 denylist はその repo のために足した語なので、
-#   同じ repo が自分で無効化するのは宣言として意味を成さない。
-#   `re:` 行は受けない(広い pattern 一発で検出器が丸ごと死ぬため。外すのは逐語の1語ずつ)。
-#   抑制は必ず数で見える([DENY-EXEMPT])。当たらなかった宣言は stale として報告する。
-# allowhome: <repo root>/.leak-allowhome(1行1ホーム・# コメント可・追跡してよい)。
-#   他機を設計する文書は、その機械のホーム(provisioning 先の /home/agent 等)を書かざるを得ない。
-#   行内 `leak-ok` はそこでは使えない ── shell block と、実行者がそのまま写す JSON の中に抑制印が
-#   混ざり、文書のほうが壊れる。だから宣言を repo 側に置く。安全性は3つで担保する:
-#     1. 項目は「ホーム根 + 名前1つ」に限る(/home のような根だけの宣言は検出器を丸ごと無効化する)。
-#     2. 走査している機械自身のホームは決して宣言できない ── 自分の家だけは許可できない。
-#     3. 抑制は必ず数で見える([ALLOWHOME])。何も抑制していない宣言は stale として報告する。
-#   EMAIL のホスト許可リストを退けた判断とは別物である。あちらは「誰も思いつかなかったホストの分だけ
-#   静かに狭くなる」グローバルな網の穴だった。こちらは repo が自分の設計対象を1つずつ名指しする。
-# dataok: <repo root>/.leak-dataok(1行 = `<path> <blob oid 先頭12桁以上>`・# コメント可・追跡してよい)。
-#   csv/tsv の DATAFILE_TEXT warn を「この中身は人が確認済み」と宣言して抑制する。path だけでは
-#   宣言できない ── 確認したのは常に「その時の中身」なので blob oid で固定し、中身が変われば
-#   warn が再点灯する(warn 行が現在の oid を提示するので、再確認後の更新は1行の書き換え)。
-#   binary 側(xlsx/pdf 等)は宣言できない: 中身を走査しない class の ack は次の変更を黙って通す
-#   穴になる。抑制は必ず数で見える([DATAOK])。何も抑制しない宣言は stale として報告する。
-# 出力: カテゴリ別 file:line の fingerprint(len/head/伏せ字)のみ ── マッチした生の値は印字しない
-#   (scan 出力は scrollback/transcript に落ちるため、印字自体が再漏洩になる)。処置は file:line から開く。
-#   exit 1 = 巻き込み危険あり。
-# [SCAN-SET](毎回): 列挙件数・本文を実際に走査した件数・未走査の件数を理由別の内訳で印字し、
-#   中身を1バイトも読めなかった path は名指しする。「走査集合が黙って縮んだ」を pass と読み違えない
-#   ための計器 ── 検出器が 0 件なのと検査対象が 0 件なのは、件数を出さない限り同じ pass に見える。
-#   スキップは全経路が計上される(暗黙の continue を作らない)。列挙があるのに本文を1件も読めず、
-#   内容取得不能が1件以上あれば GATE: error(exit 2)── 全盲の走行を pass として通さない
-#   (方針上のスキップ = binary・submodule だけで 0 件になった時は warn)。
-# 読む中身: commit/push される「その blob」を読む(作業ツリーではなく)。
-#   --staged / --auto(staged) = index の blob・--records-from = push される commit の blob。
-#   作業ツリーだけを見る gate は、commit 後に手元で消した secret を pass と報告する(監査 F3/D4)。
-#   --tracked は作業ツリーを読み、disk に無い時だけ object へ落ちる(sparse checkout)。明示ファイル群と
-#   --files-from は oid を持たないので作業ツリーだけ ── 読めなければ未走査として計上・名指しする。
-# 抑制印と言及の区別: 抑制するのは引用符/backtick に直接包まれていない `leak-ok` だけ。
-#   包まれた形は印ではなく言及として扱い、何も抑制せず全検出器に通す([SCAN-SET] に数を出す)。
-#   以前は `SUPPRESS in line` が全てだったので、規則そのものを書いた文 ── 「hit は直す、
-#   `leak-ok` で抑制しない」── がその行の検出器を全部黙らせていた。実測 2026-10-01、4 repo の
-#   印 208 行のうち 55 行が言及だけで、ivy の数えられた抑制 4 件中 3 件が規則についての文だった。
-# [STALE-SUPPRESSION](情報のみ・fail にしない): 抑制印の行を suppress 無効で再検査し、どの検出器にも
-#   当たらない行を候補として報告する。言及はそもそも抑制枝に来ないので除外規則は持たない ──
-#   その除外が抑制側ではなく報告側に付いていたことが上の defect の見えなさの正体だった。
-#
-# 反肥大 gate: 判定は決定論の平文パターンのみ。汎用 PII の網羅は狙わず「実際に漏れた種別」を確実に殺す。
 
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
 mode="${1:---auto}"
 refuse() { printf 'ERROR: %s\nNEXT: %s\n' "$1" "$2"; }
 
-# ── doctor / install ── 宣言ファイルと identity を読む・global denylist を初期化する。走査はしない。
-# doctor は読むだけ、install は global denylist を作って doctor を呼ぶ。git hook は配線しない。
-# 印字する path は $HOME を `~` に畳む(この出力も transcript に落ちる)。
-# shellcheck disable=SC2088  # 文字どおりの `~` を印字する(展開はしない)
 rel_home() { case "$1" in "$HOME"/*) printf '~/%s' "${1#"$HOME"/}" ;; "$HOME") printf '~' ;; *) printf '%s' "$1" ;; esac; }
 count_words() { grep -Ecv '^[[:space:]]*(#|$)' "$1" 2>/dev/null | tr -d ' '; }
 d_fail=0; d_warn=0
 d_ok()   { printf '  ok    %s\n' "$1"; }
 d_warn() { d_warn=$((d_warn+1)); printf '  warn  %s\n' "$1"; }
-d_bad()  { d_fail=$((d_fail+1)); printf '  FAIL  %s\n' "$1"; refuse 'leak-check declaration is wrong' "${2:-$1}"; }  # desc [move]
+d_bad()  { d_fail=$((d_fail+1)); printf '  FAIL  %s\n' "$1"; refuse 'leak-check declaration is wrong' "${2:-$1}"; }
 
 doctor() {
   top="$(git rev-parse --show-toplevel 2>/dev/null)"
@@ -109,7 +21,6 @@ doctor() {
   linked=no; [ -n "$gitdir" ] && [ -n "$gitcommon" ] && [ "$gitdir" != "$gitcommon" ] && linked=yes
   echo "leak-check doctor ── $(rel_home "$top")(linked worktree: $linked)"
 
-  # identity ── email そのものは印字しない。何も止めない(個人 email は warn)
   email="$(git config user.email 2>/dev/null)"
   case "$email" in
     "") d_warn "identity: user.email 未設定(git 自身が commit を止める)" ;;
@@ -118,7 +29,6 @@ doctor() {
     *) d_warn "identity: author に個人 email が焼かれる(何も止めない)── git config user.email '<handle>@users.noreply.github.com'" ;;
   esac
 
-  # 宣言ファイル ── 語は印字しない(件数だけ)
   if [ -f "$here/.leak-denylist" ]; then d_ok "denylist(global): $(count_words "$here/.leak-denylist") 語 ── $(rel_home "$here/.leak-denylist")"
   else d_warn "denylist(global): 未初期化 ── install が .leak-denylist.example から作る(語は owner が書く)"; fi
   repo_deny=0
@@ -140,7 +50,6 @@ doctor() {
   [ -f "$top/.leak-allowhome" ] && d_ok "allowhome: $(count_words "$top/.leak-allowhome") 件"
   [ -f "$top/.leak-dataok" ] && d_ok "dataok: $(count_words "$top/.leak-dataok") 行"
 
-  # .gitignore ── 形は問わない。新しい repo は setup_repo.py が書く、git が無視する物を列挙する形を取る
   if [ ! -f "$top/.gitignore" ]; then d_warn ".gitignore: 無い ── ~/harness/agent-harness/scripts/setup_repo.py --root <repo> --hosting local|github|bitbucket が書く"
   else d_ok ".gitignore: あり"; fi
 
@@ -167,16 +76,9 @@ case "$mode" in
   install) shift; install_gate "$@"; exit $? ;;
 esac
 
-# Keep scans free of shell here-documents and filesystem record transport.
-# -B prevents bytecode writes; -I -S exclude startup hooks and user imports.
 PY="$(command -v python3 || command -v python)"
 [ -z "$PY" ] && { refuse 'Python is unavailable' 'install python3 on PATH and rerun the scan'; echo "GATE: error (python3/python 不在 ── leak_scan を動かせない)"; exit 2; }
 [ -r "$here/leak_scan.py" ] || { refuse 'scanner implementation is unreadable' 'restore leak_scan.py beside leak_scan.sh and rerun the scan'; echo 'GATE: error (scanner implementation unavailable)'; exit 2; }
-# Apply an additional read-only boundary where macOS permits it. An outer
-# deny-default sandbox can forbid sandbox_apply;
-# probe with no scan work so refusal cannot suppress a verdict or run it twice.
-# Inherited output descriptors stay usable. The only writable path openings
-# allowed are the three shell/loader startup devices; no code redirects to them.
 profile='(version 1) (allow default) (deny file-write*) (allow file-write-data (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper")) (deny network*)'
 if [ -x /usr/bin/sandbox-exec ] &&
     sandbox_probe="$(/usr/bin/sandbox-exec -p "$profile" /usr/bin/true 2>&1)"; then

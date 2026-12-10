@@ -1,32 +1,9 @@
-"""Compare a reply's markdown source with what the app renders for it.
-
-`ask.py render-check ID` reads the last turn of an issued conversation twice:
-its answer as markdown source, from the same snapshot a fetch returns, and
-the answer as the viewer renders it, serialised from the page by
-`js_rendered_tree` into a plain tree. Both are reduced here to the same
-features, and the features are compared:
-
-- text: every word outside code blocks, whitespace collapsed;
-- code: each fenced code block's content, in order;
-- lists: each list item's own text (nested lists and code left out);
-- links: each link's text and target, in order.
-
-Everything here is pure: the page is only serialised, and the comparison runs
-on that tree, so it is tested on fixtures without the app. The markdown
-reader covers what replies use (ATX headings, fences, lists, block quotes,
-tables, inline and reference links, autolinks and bare URLs, emphasis and
-code spans); anything else it reads as text, and a difference it then shows
-is a finding about the reader or the app, which the report names, not a
-verdict on the reply.
-"""
 import json
 import re
 
-TEXT_CONTEXT = 8            # words shown on each side of a text difference
-VALUE_CONTEXT = 80          # characters shown of a differing value
+TEXT_CONTEXT = 8
+VALUE_CONTEXT = 80
 
-# Elements serialised as nothing: controls, icons, and what the app hides
-# from assistive technology (a duplicate rendering, such as math's).
 SKIPPED = {"button", "svg", "style", "script", "template"}
 BLOCKS = {"p", "div", "li", "ul", "ol", "pre", "h1", "h2", "h3", "h4", "h5",
           "h6", "blockquote", "table", "thead", "tbody", "tr", "td", "th",
@@ -34,20 +11,6 @@ BLOCKS = {"p", "div", "li", "ul", "ol", "pre", "h1", "h2", "h3", "h4", "h5",
 
 
 def js_rendered_tree(turn, block, tertiary):
-    """Page source: the last answered turn's answer blocks as one tree.
-
-    A node is a string (a text node) or [tag, {href, aria-hidden}, children].
-    The blocks are those last_assistant_text reads: the turn's assistant
-    blocks minus the step labels. Nothing on the page is changed.
-
-    `message_ids` are the message ids the turn's elements carry, which is
-    what ties the rendering to one answer of the graph: read from the
-    26.1007.30912 bundle (not yet seen live), an assistant message's content
-    carries `data-chatgpt-selection-message-id` and a turn's search units
-    `data-chatgpt-search-message-ids` (space separated), both the graph's
-    message ids. ask.check_rendering refuses a rendering whose ids do not
-    include the fetched answer's.
-    """
     return r"""(() => {
       const ser = n => {
         if (n.nodeType === 3) return n.data;
@@ -81,7 +44,6 @@ def js_rendered_tree(turn, block, tertiary):
                json.dumps(tertiary))
 
 
-# ---- the rendered side -------------------------------------------------
 
 def _tag(node):
     return node[0] if isinstance(node, list) else None
@@ -93,7 +55,6 @@ def _skipped(node):
 
 
 def _text(node, leave=()):
-    """A node's words, block boundaries as spaces, `leave` tags left out."""
     if isinstance(node, str):
         return node
     if _skipped(node) or node[0] in leave:
@@ -110,7 +71,6 @@ def _walk(node):
 
 
 def _inside(node, tags):
-    """Every element under `node` (itself included) not inside one of `tags`."""
     if not isinstance(node, list) or _skipped(node):
         return
     yield node
@@ -136,7 +96,6 @@ def rendered_features(tree):
 
 
 def _raw(node):
-    """Text content as written, for code: no block spacing added."""
     if isinstance(node, str):
         return node
     if _skipped(node):
@@ -150,7 +109,6 @@ def _words(text):
     return " ".join(text.split())
 
 
-# ---- the markdown side -------------------------------------------------
 
 FENCE = re.compile(r"^( {0,3})(`{3,}|~{3,})(.*)$")
 RULE = re.compile(r"^ {0,3}([-*_])( *\1){2,} *$")
@@ -170,8 +128,6 @@ ESCAPE = re.compile(r"\\([!\"#$%&'()*+,\-./:;<=>?@\[\\\]^_`{|}~])")
 
 
 def _blocks(md):
-    """(kind, payload) per line or fence: 'code' with its text, 'rule',
-    'item' with (indent, marker width, text), 'refdef', or 'line'."""
     out, lines, i = [], md.split("\n"), 0
     while i < len(lines):
         line = lines[i]
@@ -217,9 +173,7 @@ def _refs(md):
 
 
 def _inline(text, refs, links=None):
-    """Inline markdown to the words it renders; links found go to `links`,
-    in the order they appear."""
-    spans = []                        # (text, link or None) per placeholder
+    spans = []
 
     def hold(value, found=None):
         spans.append((value, found))
@@ -259,7 +213,7 @@ def _inline(text, refs, links=None):
 def markdown_features(md):
     refs = _refs(md)
     words, code, lists, links = [], [], [], []
-    item = None                       # (indent, width, [texts]) being read
+    item = None
 
     def close():
         nonlocal item
@@ -297,7 +251,6 @@ def markdown_features(md):
             line = heading.group(2)
         elif item is not None and (len(line) - len(line.lstrip()) >= item[1]
                                    or line.lstrip() == line):
-            # A continuation of the item: indented under it, or lazy.
             pass
         else:
             close()
@@ -312,7 +265,6 @@ def markdown_features(md):
             "links": links}
 
 
-# ---- the comparison ----------------------------------------------------
 
 def _clip(value):
     value = value if isinstance(value, str) else json.dumps(value,
@@ -341,7 +293,6 @@ def _first_item_difference(feature, a, b):
 
 
 def compare(markdown, rendered):
-    """{"match", "counts", "differences"} for two feature sets."""
     differences = []
     if markdown["text"] != rendered["text"]:
         differences.append(_first_text_difference(markdown["text"],

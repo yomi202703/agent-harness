@@ -1,13 +1,4 @@
 #!/usr/bin/env python3
-"""A vendor with no protocol, for the agent-host tests: it answers each line it reads with one JSON line
-holding the line's length and digest, so a test can tell that a line reached it whole and in order.
-
-    quit           ends it with status 3
-    err:TEXT       writes TEXT to its standard error
-
-STAND_IN_STALL=1 reads nothing at all. STAND_IN_TICK=SECONDS makes it write a `tick` line at that
-interval whether or not anyone reads what it writes.
-"""
 import hashlib
 import json
 import os

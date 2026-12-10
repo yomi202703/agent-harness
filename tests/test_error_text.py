@@ -1,6 +1,3 @@
-"""Guards for docs/specs/error-text.md: every error text is one sentence on one
-line, every argparse parser answers a wrong command line with one line, and
-the Supervisor's hand-off text is one sentence."""
 from __future__ import annotations
 
 import argparse
@@ -23,12 +20,10 @@ ROOT = Path(__file__).resolve().parents[1]
 CHECK = ROOT / "scripts/check_error_text.py"
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
-import check_error_text  # noqa: E402
-from harness.supervisor import supervisor as S  # noqa: E402
+import check_error_text
+from harness.supervisor import supervisor as S
 
 WRONG = "--error-text-no-such-option"
-# A script whose own words come before its parser: the wrong command line
-# that reaches the parser.
 REACHING = {"skills/chatgpt-app/scripts/agent.py": ["verify", WRONG]}
 KNOWS = hasattr(argparse.ArgumentParser(), "suggest_on_error") and hasattr(argparse.ArgumentParser(), "color")
 
@@ -38,7 +33,6 @@ def one_sentence(text: str) -> bool:
 
 
 def parser_scripts() -> list[str]:
-    """The scripts of item 7: each tracked file that builds a parser and runs as a program."""
     found = []
     for path in check_error_text.tracked_python(ROOT):
         source = (ROOT / path).read_text(encoding="utf-8")
@@ -53,7 +47,6 @@ def git(repo, *args):
     return done.stdout.strip()
 
 
-# ------------------------------------------------------------------ item 4
 
 
 def test_the_check_passes_on_the_tree_and_names_the_file_and_line_of_each_break(tmp_path):
@@ -86,7 +79,6 @@ def test_the_check_passes_on_the_tree_and_names_the_file_and_line_of_each_break(
     assert len(named) == 2, failed.stdout
 
 
-# ------------------------------------------------------------------ item 7
 
 
 def test_a_wrong_command_line_prints_one_line_and_no_usage_text(tmp_path):
@@ -165,7 +157,6 @@ def test_each_parser_and_subparser_read_as_built_suggests_and_holds_no_colour(tm
     assert not wrong, "\n".join(wrong)
 
 
-# ------------------------------------------------------------------ item 8
 
 
 @pytest.fixture
@@ -250,7 +241,6 @@ def test_send_back_refusals_are_one_sentence_and_its_help_holds_what_briefs_said
         assert words in shown, words
 
 
-# ------------------------------------------------------------------ items 5 and 6
 
 
 def notice(recipient="owner", kept=None):

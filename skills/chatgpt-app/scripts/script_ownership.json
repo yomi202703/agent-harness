@@ -1,7 +1,7 @@
 {
   "skill": "chatgpt-app",
   "status": "reviewed-clear",
-  "reviewed_sha256": "8e0a1e62d04c2392d15cd693eddf9e5f6f112bdf6ca468f0010bf0f202479a41",
+  "reviewed_sha256": "f47657595db15380629a830e302faa99ee971cb9c66f7ff500c146d5d2f7df39",
   "caller_choices": [
     "Choose what stands under the seven prompt headings, in English and your own words, which material goes as files, whether the owner's wording itself is asked about, and JSON only for a program consumer.",
     "Choose a new question or follow-up, its timeout and whether preserving the existing effort is appropriate.",

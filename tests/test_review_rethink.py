@@ -1,12 +1,3 @@
-"""Guards for docs/specs/review-rethink.md items 1 to 8: no review that holds
-an adoption back, and the owner's `/inv adopt` is the one event that starts one.
-What `/inv discussed` does is docs/specs/bare-discussed.md's, guarded in
-tests/test_bare_discussed.py.
-
-Each test makes its investigations in a temporary repository; the Supervisor's
-answer is the engine's, asked with the caller's process id as its socket would
-give it, and a request handed to the Supervisor is only recorded.
-"""
 from __future__ import annotations
 
 import json
@@ -20,16 +11,16 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / part) for part in ("scripts", "tests", "harness/farm")]
 sys.path.insert(0, str(ROOT))
-from test_inv_toolkit import FIRST, SECOND, ask, investigation, repo, spec_text, status_of  # noqa: E402,F401
-from test_pr_landing import commit, write  # noqa: E402
-from test_supervisor import engine, session  # noqa: E402,F401
-from harness.supervisor import supervisor  # noqa: E402
-import investigate as I  # noqa: E402
-import investigation_links as links  # noqa: E402
-import investigation_states as states  # noqa: E402
-import investigation_tools as tools  # noqa: E402
-import kept  # noqa: E402
-import todo_v3  # noqa: E402
+from test_inv_toolkit import FIRST, SECOND, ask, investigation, repo, spec_text, status_of
+from test_pr_landing import commit, write
+from test_supervisor import engine, session
+from harness.supervisor import supervisor
+import investigate as I
+import investigation_links as links
+import investigation_states as states
+import investigation_tools as tools
+import kept
+import todo_v3
 
 
 def adoptions(repo):
@@ -37,15 +28,11 @@ def adoptions(repo):
 
 
 def by_owner(engine, monkeypatch, root, name, *words):
-    """`scripts/inv NAME tool WORDS` as the agent runs it for the owner's line."""
     monkeypatch.setattr(supervisor, "rpc", lambda message, timeout: engine.handle(message, 12))
     return I.tool(SimpleNamespace(name=name, words=list(words)), root)
 
 
 def old_shape(root, name, row, session="one", **extra):
-    """An investigation as one started before this work records it, mid-review:
-    a review running, `auto`, a `discussed` allowance, a review's history and
-    a review message still waiting."""
     directory = investigation(root, name, row, session=session, agent_state="checking", state="checking",
                               bare_pid=999999, bare_group=999999, bare={"state": "running", "attempts": 1},
                               **extra)
@@ -64,7 +51,6 @@ def end_messages(root, name):
     (root / "_dev/explore" / name / "status.json").write_text(json.dumps(data))
 
 
-# ---------------------------------------------------------------- items 1 and 5
 
 
 def test_the_review_and_its_commands_are_gone():
@@ -77,7 +63,6 @@ def test_the_review_and_its_commands_are_gone():
     assert [each[0] for each in states.STATE_MEANINGS] == ["discussing", "adopting", "adopted", "ended"]
 
 
-# ---------------------------------------------------------------- items 3 and 4
 
 
 def test_adopt_with_no_review_starts_the_adoption_and_admits_on_the_owners_adopt(engine, repo, monkeypatch):
@@ -145,7 +130,6 @@ def test_the_authority_section_says_the_narrow_path_rests_on_adopt():
     assert done.returncode == 0, done.stdout + done.stderr
 
 
-# ---------------------------------------------------------------- item 5
 
 
 def test_auto_manual_and_the_state_commands_are_gone_and_discussing_marks_only_an_adopted_turn(
@@ -164,8 +148,6 @@ def test_auto_manual_and_the_state_commands_are_gone_and_discussing_marks_only_a
     with pytest.raises(I.Refused, match="`discussing` is taken only in adopted.*alpha is discussing"):
         states.discussing(SimpleNamespace(name="alpha"), root)
 
-    # In adopted, a turn that ends with a question to the owner about a lane item:
-    # the kept agent's `discussing` makes the item wait as `asked`.
     data = status_of(root, "alpha")
     (root / "_dev/explore/alpha/status.json").write_text(json.dumps(dict(data, agent_state="adopted")))
     kept.write(root, {"lane": "lane-1", "investigation": "alpha", "items": {"item-1": {"state": "delivered"}}})
@@ -178,7 +160,6 @@ def test_auto_manual_and_the_state_commands_are_gone_and_discussing_marks_only_a
     assert kept.load(root, "lane-1")["items"]["item-1"]["state"] == "asked"
 
 
-# ---------------------------------------------------------------- item 6
 
 
 def test_a_landing_after_a_held_adopt_gives_no_allowance_and_the_next_adopt_starts(engine, repo, monkeypatch):
@@ -195,7 +176,6 @@ def test_a_landing_after_a_held_adopt_gives_no_allowance_and_the_next_adopt_star
     commit(root, "Land gamma")
     assert links.tell_landed(root, "gamma", "lane-2", "m2", []) == []
     after = status_of(root, "alpha")
-    # Nothing started: no adoption, no review, no allowance.
     assert not adoptions(repo) and after["inv"] == tools.fresh() and states.current(root, "alpha", after) == "discussing"
     assert [each["kind"] for each in after["messages"]] == ["landing"]
     assert not (root / "_dev/explore/alpha/bare-history.json").exists() and "bare" not in after
@@ -204,7 +184,6 @@ def test_a_landing_after_a_held_adopt_gives_no_allowance_and_the_next_adopt_star
     assert not started["refused"] and [each["investigation"] for each in adoptions(repo)] == ["alpha"]
 
 
-# ---------------------------------------------------------------- item 7 (states)
 
 
 def test_a_refused_adoption_returns_to_discussing_and_a_dropped_row_ends(engine, repo, monkeypatch):
@@ -233,7 +212,6 @@ def test_a_refused_adoption_returns_to_discussing_and_a_dropped_row_ends(engine,
     assert states.current(root, "beta", status_of(root, "beta")) == "ended"
 
 
-# ---------------------------------------------------------------- item 8
 
 
 def test_an_investigation_from_before_this_work_is_discussing_takes_discussed_and_is_adopted(
@@ -255,9 +233,6 @@ def test_an_investigation_from_before_this_work_is_discussing_takes_discussed_an
 
 
 def test_an_adoption_begun_before_this_work_goes_on_to_its_admission(engine, repo, monkeypatch):
-    """The adoption of review-rethink itself: begun under the review, its
-    status.json in the old shape, it goes on through the Supervisor's steps
-    (adopt.py check, worktree, admit and contract) with no review."""
     import adopt
     root = repo.root
     old_shape(root, "alpha", FIRST)
@@ -285,7 +260,6 @@ def test_an_adoption_begun_before_this_work_goes_on_to_its_admission(engine, rep
     assert adopt.contract(root, "alpha")["row"] == FIRST
 
 
-# ---------------------------------------------------------------- item 6
 
 
 def test_the_texts_tell_of_four_states_and_the_owners_adopt_and_not_of_a_review():

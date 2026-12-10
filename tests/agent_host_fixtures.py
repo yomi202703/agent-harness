@@ -1,4 +1,3 @@
-"""What the agent-host tests share: a resident `serve` with stand-in vendors, and the calls to it."""
 from contextlib import contextmanager
 import json
 import os
@@ -10,8 +9,8 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from harness.supervisor import supervisor as S  # noqa: E402
-from harness.agent_host import agentdir  # noqa: E402
+from harness.supervisor import supervisor as S
+from harness.agent_host import agentdir
 
 CLAUDE = str(ROOT / 'tests/stand_in_claude.py')
 CODEX = str(ROOT / 'tests/stand_in_codex.py')
@@ -34,7 +33,6 @@ def eventually(function, timeout=20, interval=0.05):
 
 
 def kept_schema(tmp_path):
-    """The kept copy of the stand-in Codex's schema, made by the adapter's own update."""
     from harness.agent_host.codex import CodexAdapter
     kept = tmp_path / 'codex_schema.json'
     CodexAdapter(codex=CODEX, kept=kept).update_kept()
@@ -42,7 +40,6 @@ def kept_schema(tmp_path):
 
 
 class Serve:
-    """A resident `serve` of the Supervisor, in a state directory of its own, that can be killed and started again."""
 
     def __init__(self, tmp_path, *, agents=None, umask=None, name='state', env=None):
         self.tmp = tmp_path
@@ -81,7 +78,6 @@ class Serve:
         return self
 
     def kill(self):
-        """SIGKILL: the Supervisor ends with no chance to tell its agents or release anything."""
         self.process.kill()
         self.process.wait(timeout=10)
 
@@ -123,10 +119,8 @@ class Serve:
 
 
 def kill_hosts(under):
-    """Every host a test started under a directory, and with it the vendor in the host's session, ends with the test."""
     for pid_file in Path(under).rglob('host.pid'):
         try:
-            # Only a host that holds its lock: the number in the file of one that ended may name another process now.
             if not agentdir.AgentDir(pid_file.parent).host_alive():
                 continue
             pid = int(pid_file.read_text().strip() or 0)

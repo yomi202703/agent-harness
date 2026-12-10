@@ -1,16 +1,4 @@
 #!/usr/bin/env python3
-"""Append a kept test's evidence line, from its RED and GREEN runs.
-
-    record_evidence.py NODE_ID --red REV --contract TEXT [--source PATH ...]
-
-The test runs once on a disposable worktree of REV with the current test file
-copied in (RED: it must not pass) and once on the current tree (GREEN: it must
-pass). The line carries the git blob hashes of the test file and the named
-source files, holds TEXT, the session's statement of the contract the test
-guards, as its contract ground, and is appended to the EVIDENCE.jsonl of the
-suite the test is in. With an empty TEXT, on a RED run that passes, on a GREEN run that does not, or for
-a guard that already has a line, nothing is written.
-"""
 from __future__ import annotations
 
 import json
@@ -25,8 +13,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import check_test_evidence as evidence  # noqa: E402
-from one_line_parser import OneLineParser  # noqa: E402
+import check_test_evidence as evidence
+from one_line_parser import OneLineParser
 
 
 class Refused(Exception):
@@ -50,7 +38,6 @@ def run_test(where: Path, guard: str) -> subprocess.CompletedProcess:
 
 
 def failure_line(output: str) -> str:
-    """pytest's first exception line, else its short-summary reason, else the last line."""
     for line in output.splitlines():
         if re.match(r"E {3,7}\S", line):
             return line[1:].strip()
@@ -157,14 +144,12 @@ def record(root: Path, guard: str, red: str, contract: str,
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = OneLineParser(description="Append a kept test's evidence line.")
-    parser.add_argument("guard", help="the test's node id, <file>::<test>")
-    parser.add_argument("--red", required=True, help="the RED revision")
-    parser.add_argument("--contract", required=True,
-                        help="the contract the test guards, in the session's words")
-    parser.add_argument("--source", action="append", default=[],
-                        help="a source file whose blob hash the line records (repeatable)")
-    parser.add_argument("--root", default=None, help=f"the repository (default: {ROOT})")
+    parser = OneLineParser()
+    parser.add_argument("guard")
+    parser.add_argument("--red", required=True)
+    parser.add_argument("--contract", required=True)
+    parser.add_argument("--source", action="append", default=[])
+    parser.add_argument("--root", default=None)
     args = parser.parse_args(argv)
     root = (Path(args.root).expanduser() if args.root else ROOT).resolve()
     try:

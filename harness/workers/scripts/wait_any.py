@@ -1,16 +1,4 @@
 #!/usr/bin/env python3
-"""Wait on every run worker, persist a full batch, then replay until acknowledged.
-
---after-seq excludes currently handled events from this presentation only.
-Fresh/recovery calls omit it. --ack-through records post-handling consumption.
-
-A worker ends here only with its published report accepted (`result`), a launch
-that never started (`failed`) or its pane or process gone (`died`). A live
-worker not seen `working` for the grace period of awake time rests: its wait
-state records the rest, which the Supervisor reads and tells the main session,
-and the wait goes on (docs/specs/worker-alive.md). A `needs-decision` status
-line opens a question; every other line is a status line like any other.
-"""
 from __future__ import annotations
 
 import copy
@@ -23,26 +11,23 @@ import _run_state as R
 from _run_state import status_lines
 import _worker_failure as F
 import _reports as P
-import sys  # noqa: E402
-from pathlib import Path  # noqa: E402
+import sys
+from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parents[3] / "scripts"))
-from one_line_parser import OneLineParser  # noqa: E402
+from one_line_parser import OneLineParser
 
 VERB = "wait_any"
-DEFAULT_GRACE_MS = 10000  # design defaults, not measured herdr latency
+DEFAULT_GRACE_MS = 10000
 DEFAULT_POLL_MS = 500
-START_DEADLINE_S = 600  # bounds a spawn killed mid-start, including retries
+START_DEADLINE_S = 600
 GET_TIMEOUT_S = 10
-UNREADABLE = "unreadable"  # the status of a pane herdr did not show
+UNREADABLE = "unreadable"
 
 
-# An event the caller is woken for keeps the worker's screen beside the run,
-# so its cause survives the tab (f-ah-20261021-194815, f-ah-20261021-201356).
 SCREEN_KINDS = ("resting", "stalled_suspect")
 
 
 def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=True, screens=None, ledger_path=None):
-    """Every worker is visited before returning; pane errors don't short-circuit."""
     state = copy.deepcopy(state)
     events = []
 
@@ -57,8 +42,6 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
         events.append(event)
         return event
 
-    # A `blocked:` line stored as a question before docs/specs/worker-alive.md
-    # item 6 is none: only `needs-decision` asks.
     state["open_questions"] = {k: q for k, q in state["open_questions"].items() if q.get("kind") != "worker_blocked"}
 
     for entry in ledger.get("created", []):
@@ -74,7 +57,6 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
         def ingest():
             for position, line in lines:
                 kind = C.status_kind(line)
-                # Status activity restarts an episode.
                 worker.update(settled_since=None, stall_sent=False)
                 payload = {"line": line, "status_file": status_file}
                 asks = kind == "needs-decision"
@@ -94,26 +76,23 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
                 add(entry, "result", "result", {"report": report, "bytes": os.path.getsize(report)})
                 worker["terminal"] = "result"
                 R.end_rest(worker)
-                ingest()  # report takes precedence, but never erases concurrent questions
+                ingest()
                 return True
             return False
 
         def reboot_hold(prefix, target):
             if not worker.get("reboot_held"):
-                # Recovery clears the hold, so each later reboot is a new episode.
                 worker["reboot_episode"] = worker.get("reboot_episode", 0) + 1
                 add(entry, f"{prefix}:{worker['reboot_episode']}", "infrastructure_hold", {
                     "code": "reboot_recovery", "target": target, **F.fields(F.INFRASTRUCTURE_HELD)})
                 worker["reboot_held"] = True
 
         def judge_rest(entry, worker, status, status_file):
-            """Resting (worker-alive item 2): not observed `working` for the grace
-            period of time the Mac was awake, which `time.monotonic` counts."""
             if status == "working" or any(q["attempt_id"] == aid for q in state["open_questions"].values()):
                 R.end_rest(worker)
                 return
             if worker.get("rest"):
-                return  # told once until it returns or its wait ends
+                return
             now = time.monotonic()
             since = worker.get("quiet_since")
             if since is None or since > now:
@@ -137,12 +116,11 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
         if P.predates_reboot(entry):
             R.end_rest(worker)
             reboot_hold("reboot", entry.get("pane_id"))
-            ingest()  # the cursor has advanced; a held worker's questions stay durable
+            ingest()
             continue
-        # Pre-lifecycle ledgers observed panes even when started was false.
         lifecycle = entry.get("spawn_state", "running")
         if lifecycle == "deferred":
-            continue  # no agent until the first deliver starts it (d-ah-20261009-120938)
+            continue
         if lifecycle in ("starting", "failed"):
             created = entry.get("created_at")
             began = (datetime.fromisoformat(created.replace("Z", "+00:00")).timestamp()
@@ -150,13 +128,7 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
             if lifecycle == "starting" and time.time() - began >= START_DEADLINE_S:
                 lifecycle = "failed"
         if lifecycle == "failed" and worker.get("start_held"):
-            # The local start bound stays fixed, but a held start is judged by
-            # its actual pane from then on, even after the hold has cleared.
             lifecycle = "running"
-        # The whole start, up to its deadline, is the window: a failed start
-        # first scanned after recovery still overlaps the outage or sleep it
-        # began in, while a later one is not its own. A sleep is recorded at
-        # the monitor's first observation after wake; defer until then.
         if lifecycle == "failed":
             until = min(time.time(), began + START_DEADLINE_S)
             seen = worker.setdefault("start_failed_seen_at", time.time())
@@ -185,20 +157,16 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
         try:
             call = C.run_herdr(["agent", "get", target], get_timeout_s)
         except C.HerdrCallError as exc:
-            # A herdr that could not be started is a failed read like any other.
             call = {"exit": None, "json": {"error": {"code": "oserror", "message": str(exc)}}}
         agent = (call.get("json", {}).get("result") or {}).get("agent")
         if ledger_path and call.get("exit") == 0:
             P.remember_session(ledger_path, entry, agent)
         if (entry.get("restored_session") and call.get("exit") == 0 and isinstance(agent, dict)
                 and not P.matches_agent(entry, agent)):
-            # Only another agent answering in the restored pane is a binding
-            # conflict; a transient call or an exit is judged as for any worker.
             reboot_hold("reboot-binding", target)
             continue
         observed_at = time.time()
         worker["observed_at"] = observed_at
-        # Reconcile disk again after a slow pane call before interpreting its verdict.
         lines = status_lines(status_file, worker)
         if result_ready(call):
             continue
@@ -211,21 +179,14 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
             if F.starting_pending(call, lifecycle):
                 continue
             if failure == F.WORKER_BLOCKED:
-                # A blocked worker is alive: a later disappearance is its own.
                 worker.pop("infra_held", None)
             if failure in (F.WORKER_GONE, F.TRANSIENT_FAILURE):
-                # A sleep is recorded at the monitor's first observation after
-                # wake; defer the verdict until then instead of blocking a scan.
-                # The settle runs from the first failed observation, not the
-                # last good one, which may predate a long sleep.
                 since = worker.setdefault("failed_since", since)
                 seen = worker.setdefault("failure_seen_at", observed_at)
                 if (failure == F.WORKER_GONE and not F.recorded_through(observed_at)
                         and observed_at - seen < F.SETTLE_S):
                     continue
                 if F.held(since, observed_at):
-                    # Leave the attempt live. The next scan rechecks its report
-                    # and pane; overlap is evidence for a hold, never a diagnosis.
                     if not worker.get("infra_held"):
                         worker["infra_episode"] = worker.get("infra_episode", 0) + 1
                         add(entry, f"infra-failure:{worker['infra_episode']}", "infrastructure_hold", {
@@ -235,35 +196,25 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
                         worker["infra_held"] = True
                     worker.pop("failed_since", None)
                     worker.pop("failure_seen_at", None)
-                    # A failed read over a sleep or outage is no resting.
                     worker.pop("quiet_since", None)
                     continue
                 worker.pop("failed_since", None)
                 worker.pop("failure_seen_at", None)
             held = P.launch_held(entry) if failure == F.WORKER_GONE else None
             if failure == F.WORKER_GONE and held is None and entry.get("launch_line") and entry.get("pane_id"):
-                # process-info did not answer: whether its launched process still
-                # holds its line is unknown, so it is not gone but unreadable.
                 status = UNREADABLE
             elif failure == F.WORKER_GONE and held:
-                # herdr has not registered it, but its launched process still runs.
-                # That is no resting. With its report published it has no prompt
-                # to read, so a stall still wakes the caller.
                 worker.pop("quiet_since", None)
                 if not P.prepared(entry):
                     continue
                 status = "launched"
             elif failure == F.WORKER_GONE:
-                # Still gone after a held failure: the death is the
-                # infrastructure's, so the round stops as infrastructure_hold.
                 add(entry, "died", "died", {"target": target, **F.fields(
                     F.INFRASTRUCTURE_HELD if worker.get("infra_held") else failure)})
                 worker["terminal"] = "died"
                 R.end_rest(worker)
                 continue
             else:
-                # No failed read and no status of a live agent ends a worker. An
-                # unheld one ends the held episode: a later death is judged on its own.
                 worker.pop("infra_held", None)
                 status = "blocked" if failure == F.WORKER_BLOCKED else UNREADABLE
         else:
@@ -271,7 +222,7 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
             worker.pop("failed_since", None)
             worker.pop("failure_seen_at", None)
             status = ((call["json"].get("result") or {}).get("agent") or {}).get("agent_status") or UNREADABLE
-        worker.pop("error", None)  # stored before a live worker's failed read was a status
+        worker.pop("error", None)
         if status == "launched":
             if worker.get("settled_since") is None:
                 worker["episode"] += 1

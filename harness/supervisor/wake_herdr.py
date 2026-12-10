@@ -1,4 +1,3 @@
-"""Send to a checked worker instance. Owner-operated sessions never use this part."""
 import importlib.util
 from pathlib import Path
 import subprocess
@@ -18,8 +17,6 @@ def wake(target):
         if len(match) != 1:
             return dict(result='nothing_sent', accepted=False, reason='worker target replaced or unobservable')
         if claude_sessions.moved_away(target):
-            # Nothing is typed into a pane whose conversation was moved to a background session
-            # (docs/specs/session-carry.md item 5).
             return dict(result='nothing_sent', accepted=False, reason='conversation moved to a background session')
         if match[0]['status'] == 'blocked':
             return dict(result='nothing_sent', accepted=False, reason='agent_blocked', observation=match[0])

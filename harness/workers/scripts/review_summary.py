@@ -1,24 +1,6 @@
 #!/usr/bin/env python3
-"""Read a fixing reviewer's report: the handed items it closes.
-
---prior-findings supplies the JSON list of existing earlier ids (`id` and
-`finding`). `closed: R:I <disposition>: <reason>` retires a verified handed
-item; the disposition is fixed, already resolved, wrong or out of scope
-(d-ah-20261016-190818). A wrong closure requires
-`closed: R:I wrong: test <path> passed: <reason>`, with a path starting
-`_dev/explore/`; the admitted item also carries that path in `test`. A failed
-lane test returned as wrong takes no passing test: its reason alone is asked
-(docs/specs/keep-investigate.md item 5).
-Only the shape is checked, not the file or its execution. Every other line is
-free text. The report holds no `verdict:`, `checks:`, `diffstat:` or `finding:`
-line, and makes no open item (docs/specs/lane-review-text.md item 3).
-A report over 1500 bytes, one that holds such a line, and a `closed:` line not
-in its shape or naming no earlier id are refused as review_malformed, naming
-the line; send_back.py refuses them in the same words before it publishes.
-"""
 from __future__ import annotations
 
-import argparse
 import json
 from pathlib import Path
 import re
@@ -32,7 +14,6 @@ WRONG_TEST = re.compile(r"test (_dev/explore/\S+) passed: (\S.*)")
 
 
 class Malformed(ValueError):
-    """A refusal that names the line and the expected shape, never the line's text."""
 
     def __init__(self, message: str, line: int | None = None):
         super().__init__(message)
@@ -40,7 +21,6 @@ class Malformed(ValueError):
 
 
 def load_prior(path):
-    """Read the explicit id registry supplied to both brief and validator."""
     if path is None:
         return []
     rows = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -63,8 +43,6 @@ NO_LINE = re.compile(r"(?:- )?(verdict|checks|diffstat|finding):")
 
 
 def parse_report(body: bytes, prior_findings=()) -> dict:
-    """The closures of a fixing reviewer's report; Malformed for a report the
-    round cannot read, naming the first line that makes it so."""
     if len(body) > MAX_BYTES:
         raise Malformed(f"the report holds more than {MAX_BYTES} bytes")
     lines = body.decode("utf-8", errors="replace").replace("\t", " ").splitlines()
@@ -95,10 +73,9 @@ def parse_report(body: bytes, prior_findings=()) -> dict:
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = C.ArgumentParser(prog="review_summary.py", description=__doc__,
-                              formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = C.ArgumentParser(prog="review_summary.py")
     parser.add_argument("--report", required=True)
-    parser.add_argument("--prior-findings", help="JSON list of earlier findings with id and finding fields")
+    parser.add_argument("--prior-findings")
     args = parser.parse_args(argv)
     C.begin()
     C.require_herdr_env()

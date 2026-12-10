@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Transactional manager for personal Agent Skills."""
 
 from __future__ import annotations
 
@@ -19,23 +18,20 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable
 sys.path.append(str(Path(__file__).resolve().parent))
-from one_line_parser import OneLineParser  # noqa: E402
+from one_line_parser import OneLineParser
 
 try:
     from mutation_guard import atomic_write_json, fingerprint, lexists
-except ModuleNotFoundError:  # Direct importlib loading in the unit-test harness.
+except ModuleNotFoundError:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from mutation_guard import atomic_write_json, fingerprint, lexists
 
 
 IGNORED_NAMES = {".DS_Store", "__pycache__", ".git"}
-# Litter a replace may take away; .git is not among it, since an owner's
-# clone at a discovery path is owner content (d-ah-20261016-175537).
 DISPOSABLE_NAMES = {".DS_Store", "__pycache__"}
 
 
 def expand_path(value: str, home: Path | None = None) -> Path:
-    """Expand a registry path, optionally against an isolated HOME."""
     expanded = os.path.expandvars(value)
     if home is not None and (expanded == "~" or expanded.startswith("~/")):
         expanded = str(home) + expanded[1:]
@@ -81,7 +77,6 @@ def tree_hash(root: Path) -> str:
 
 
 def runtime_only_files(dest: Path, source: Path) -> list[str]:
-    """Files at dest that source lacks, which replacing dest would take away."""
     if dest.is_symlink():
         return []
     if not dest.is_dir():
@@ -104,16 +99,12 @@ ALLOWED_FRONTMATTER_KEYS = (
     "license",
     "allowed-tools",
     "metadata",
-    # Claude Code's own key: hooks live while the skill is in use (d-ah-20261003-095547).
     "hooks",
-    # Claude Code's own key: the skill runs only when the owner types it
-    # (docs/specs/inv-toolkit.md item 1).
     "disable-model-invocation",
 )
 
 
 def read_frontmatter(skill_file: Path) -> tuple[dict, list[str]]:
-    """Parse only the opening YAML block; a missing parser fails closed."""
     text = skill_file.read_text(encoding="utf-8")
     match = re.match(r"\A---\r?\n(.*?)\r?\n---(?:\r?\n|$)", text, re.DOTALL)
     if not match:
@@ -139,7 +130,6 @@ DECISION_ID_RE = re.compile(r"\b[dr]-[a-z]+-[0-9]{8}-[0-9]{3,6}\b")
 
 
 def decision_id_errors(path: Path) -> list[str]:
-    """Report each decision or relation id in a skill's documentation."""
     return [
         f"{path}:{line_number}: decision id {match.group()} is not allowed"
         for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
@@ -148,17 +138,6 @@ def decision_id_errors(path: Path) -> list[str]:
 
 
 def frontmatter_errors(skill_file: Path, *, parsed=None) -> list[str]:
-    """The checks codex's skill-creator `quick_validate.py` makes, done here.
-
-    validate used to run `/usr/bin/python3 ~/.codex/skills/.system/
-    skill-creator/scripts/quick_validate.py`, which is
-    outside the work tree. A sandboxed worker running `scripts/check.py` stopped on it for
-    approval (doc-roles-3 phase 5, 2026-09-30), and whether the check ran at
-    all depended on what was installed under ~/.codex. The same rules now run
-    in-tree: the frontmatter parses as a YAML mapping, the name is
-    hyphen-case and at most 64 characters, and the description is a string
-    of at most 1024 characters with no angle brackets and no `[TODO:`.
-    """
     data, parse_errors = parsed if parsed is not None else read_frontmatter(skill_file)
     if parse_errors:
         return parse_errors
@@ -197,10 +176,6 @@ class Skill:
     name: str
     source: Path
     targets: tuple[str, ...]
-    # Skills whose files this one runs, imports or links to at run time. A
-    # link out of the skill must land in one of them, and each must be
-    # installed on every target this one is, so a relative link resolves in
-    # an install root exactly as it does in the repo.
     requires: tuple[str, ...] = ()
     enabled: bool = True
 
@@ -325,14 +300,9 @@ class Manager:
                 errors.append(f"world-writable canonical path: {path}")
         return errors
 
-    # Installed dependencies are not skill source; a worktree holds them as
-    # absolute links into the main checkout.
     SKIP_DIRS = frozenset({"_dev", "__pycache__", ".pytest_cache", ".venv", "node_modules"})
 
     def _requires_errors(self, skill: Skill) -> list[str]:
-        """`requires` names real skills that cover this one's targets, and
-        every symlink in the skill is relative and lands inside the skill or
-        inside a skill it requires."""
         errors: list[str] = []
         for name in skill.requires:
             required = self.skills.get(name)
@@ -574,8 +544,6 @@ class Manager:
                             )
                         if not replace:
                             raise SkillError(f"collision: {dest}, so rerun with --replace")
-                        # Whatever history says, --replace claims only an entry
-                        # whose files the canonical source also holds.
                         runtime_only = runtime_only_files(dest, skill.source)
                         if runtime_only:
                             raise SkillError(
@@ -823,7 +791,7 @@ def print_rows(rows: list[dict[str, Any]], json_mode: bool) -> None:
 
 def parser() -> argparse.ArgumentParser:
     result = OneLineParser(
-        description="Inspect skill sources. Manage installation, native state and audit with harnessctl.py.")
+        )
     result.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[1])
     sub = result.add_subparsers(dest="command", required=True)
     inventory = sub.add_parser("inventory")

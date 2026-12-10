@@ -1,15 +1,4 @@
 #!/usr/bin/env -S python3 -I -S
-# agent-harness:git-guard-script  (marks every copy; the real-git search skips them)
-"""git, limited to listed commands for agent sessions (docs/specs/main-guard.md).
-
-A call is judged when AGENT_HARNESS_GIT_GUARD is non-empty and the repository
-it runs in holds `.agent-harness.json` at the top of its main worktree. A
-judged call runs only when its subcommand is listed for the worktree it uses;
-every call that is not refused is replaced by the real git. The guard is
-against an agent's mistaken git, not against a way around it.
-
-Standard library only, Python 3.9 or later.
-"""
 import os
 import signal
 import sys
@@ -19,8 +8,6 @@ SELF_MARKER = b"agent-harness:git-guard-script"
 CONFIG = ".agent-harness.json"
 OWNER = "「私が結局避けたいのはmainが直接commitすることなんですよね。」 (owner, 2026-11-16)"
 
-# The lists, by subcommand name. Options and arguments are not looked at, save
-# for the reading forms below.
 READING = (
     "status log shortlog show diff diff-tree diff-index diff-files range-diff grep blame describe "
     "ls-files ls-tree ls-remote cat-file rev-parse rev-list name-rev merge-base cherry for-each-ref "
@@ -44,15 +31,12 @@ READING_FORMS = {
     "symbolic-ref": "one name and no target",
 }
 
-# git's global options that take their value as the next word.
 VALUED_GLOBALS = frozenset(
     "-C -c --git-dir --work-tree --namespace --config-env --attr-source --shallow-file --super-prefix".split()
 )
-# Global options at which git prints and exits without running a subcommand.
 PRINTING_GLOBALS = frozenset("--exec-path --html-path --man-path --info-path".split())
 RENAMED_GLOBALS = {"-v": "version", "--version": "version", "-h": "help", "--help": "help"}
 
-# `git config` options that choose what is read and how it is printed.
 CONFIG_SWITCHES = frozenset(
     "global system local worktree includes all regexp fixed-value null name-only show-origin show-scope "
     "show-names".split()
@@ -64,7 +48,6 @@ SYMBOLIC_REF_OPTIONS = frozenset("-q --quiet --short --recurse --no-recurse".spl
 
 
 def split_call(argv):
-    """(global options, subcommand or None, the arguments after it)."""
     index = 0
     while index < len(argv):
         word = argv[index]
@@ -79,7 +62,6 @@ def split_call(argv):
 
 
 def config_option(word):
-    """(whether a `git config` option only reads or prints, whether the next word is its value)."""
     if word.startswith("--"):
         name, joined, _ = word[2:].partition("=")
         if name in CONFIG_VALUED:
@@ -89,7 +71,6 @@ def config_option(word):
         if name.startswith("no-"):
             return name[3:] in CONFIG_SWITCHES | CONFIG_VALUED | {"type"}, False
         return name in CONFIG_SWITCHES or name in CONFIG_TYPES, False
-    # A short cluster, as -lz, -f FILE or -fFILE.
     for position, letter in enumerate(word[1:], 1):
         if letter in "ft":
             return True, position == len(word) - 1
@@ -99,9 +80,6 @@ def config_option(word):
 
 
 def reading_config(args):
-    # git takes `get` and `list` as subcommands only as the first word; their
-    # options may follow. Otherwise it stops reading options at the first
-    # non-option, so a later `--global` is a value that would be written.
     subcommand = bool(args) and args[0] in ("get", "list")
     index, action, positionals = 1 if subcommand else 0, subcommand, []
     while index < len(args):
@@ -123,12 +101,10 @@ def reading_config(args):
                 return False
             index += takes_next
         index += 1
-    # A name holds a dot, which keeps words such as `edit` out of this form.
     return action or (len(positionals) == 1 and "." in positionals[0])
 
 
 def reading_form(subcommand, args):
-    """Whether a call of one of the five subcommands is in a reading form."""
     if subcommand == "config":
         return reading_config(args)
     if subcommand == "remote":
@@ -146,7 +122,6 @@ def reading_form(subcommand, args):
 
 
 def is_copy(path):
-    """Whether `path` is this script or a copy of it, from this tree or another."""
     try:
         if os.path.samefile(path, __file__):
             return True
@@ -165,11 +140,9 @@ def real_git():
 
 
 def configured_worktree(git, options):
-    """'main' or 'linked' for a call in a configured repository, else None."""
     import subprocess
 
     def ask(*words):
-        # The call's own directory, environment and global options.
         done = subprocess.run([git, *options, *words], stdin=subprocess.DEVNULL, capture_output=True)
         return os.fsdecode(done.stdout).rstrip("\n").split("\n") if done.returncode == 0 else None
 
@@ -182,8 +155,6 @@ def configured_worktree(git, options):
     if os.path.basename(common) == ".git":
         top = os.path.dirname(common)
     else:
-        # A submodule names its worktree in its configuration; a repository
-        # made with --separate-git-dir is found from its main worktree only.
         set_to = ask("config", "--file", os.path.join(common, "config"), "--get", "core.worktree")
         if set_to:
             top = os.path.join(common, set_to[0])
@@ -226,11 +197,9 @@ def refusal(subcommand, worktree):
 
 
 def judge(argv, git):
-    """The refusal of this call, or None when it runs."""
     if not os.environ.get(MARK):
         return None
     options, subcommand, args = split_call(argv)
-    # What the main worktree's list holds runs everywhere, so git is not asked.
     if subcommand is None or subcommand in MAIN:
         return None
     if subcommand in READING_FORMS and reading_form(subcommand, args):
@@ -244,7 +213,6 @@ def judge(argv, git):
 
 
 def say(text):
-    """Write to standard error as UTF-8, whatever the locale; a closed one is let be."""
     try:
         os.write(2, text.encode("utf-8", "backslashreplace"))
     except OSError:
@@ -267,7 +235,6 @@ def main(argv):
     if refused is not None:
         say(refused)
         return 128
-    # Python ignores these two at start; git and what it starts get the default.
     signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     signal.signal(signal.SIGXFSZ, signal.SIG_DFL)
     try:

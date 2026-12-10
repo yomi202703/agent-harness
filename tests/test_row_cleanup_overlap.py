@@ -15,7 +15,6 @@ from git_fixtures import configure, reached_without_mark, unmarked
 
 @pytest.fixture(autouse=True)
 def without_mark(monkeypatch):
-    # row_material.py removes the mark as it starts.
     reached_without_mark(monkeypatch)
 
 
@@ -81,7 +80,6 @@ def test_replaced_investigation_is_preserved_and_reported(cleanup, monkeypatch, 
         if path == directory and flags & lock.os.O_DIRECTORY:
             acquisitions += 1
             if acquisitions == acquisition:
-                # Keep the old inode alive and move it outside the exploration tree.
                 if acquisition == 1:
                     fd = open_directory(path, flags, *args, **kwargs)
                 directory.rename(repo.parent / "previous")

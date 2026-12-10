@@ -1,26 +1,6 @@
 #!/usr/bin/env python3
-"""xlsx <-> SQLite fidelity verifier.
-
-Given (xlsx, sqlite), check whether the SQLite plausibly holds the same
-non-empty data and drawings as the xlsx. Schema-agnostic: tolerates column
-name shifts and row reordering. The signal is volume plus drawings count.
-
-Run it after every xlsx_materialize.py run and before answering from the
-SQLite; run it before and after a materializer change to confirm fidelity.
-
-Usage:
-    python3 xlsx_verify.py <xlsx> <sqlite> [--min-ratio 0.9]
-
-stdout: one JSON object with the counts and a `verdict` of ok or short.
-The cell ratio (sqlite / xlsx non-empty cells) must reach --min-ratio: the
-header rows leave the data and forward-filled merges add to it, so the floor
-is below 1. The drawings rows must be at least the anchor count (a group
-anchor yields several rows). Exit 0 ok, 1 short (one ERROR line on stderr),
-2 when a file is missing.
-"""
 from __future__ import annotations
 
-import argparse
 import json
 import re
 import sqlite3
@@ -30,11 +10,10 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 import openpyxl
-from one_line_parser import OneLineParser  # noqa: E402
+from one_line_parser import OneLineParser
 
 
 def _xlsx_nonempty_cells_per_sheet(xlsx_path: str) -> dict[str, int]:
-    """Count non-empty cells per sheet in xlsx (truth)."""
     wb = openpyxl.load_workbook(xlsx_path, data_only=True, read_only=False)
     counts: dict[str, int] = {}
     for sheet in wb.worksheets:
@@ -48,7 +27,6 @@ def _xlsx_nonempty_cells_per_sheet(xlsx_path: str) -> dict[str, int]:
 
 
 def _xlsx_drawing_count(xlsx_path: str) -> int:
-    """Count drawing anchors across all xl/drawings/drawing*.xml in xlsx."""
     total = 0
     with zipfile.ZipFile(xlsx_path) as z:
         for name in z.namelist():
@@ -58,14 +36,12 @@ def _xlsx_drawing_count(xlsx_path: str) -> int:
                 root = ET.fromstring(z.read(name))
             except ET.ParseError:
                 continue
-            # count one-cell + two-cell anchors (xdr:oneCellAnchor / xdr:twoCellAnchor / xdr:absoluteAnchor)
             for tag in ("oneCellAnchor", "twoCellAnchor", "absoluteAnchor"):
                 total += sum(1 for _ in root.iter(f"{{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}}{tag}"))
     return total
 
 
 def _sqlite_table_kinds(db_path: str) -> tuple[dict[str, int], dict[str, int]]:
-    """Return ({data_table: nonempty_cell_count}, {drawings_table: row_count})."""
     conn = sqlite3.connect(db_path)
     cur = conn.cursor()
     cur.execute("SELECT name FROM sqlite_master WHERE type='table'")
@@ -118,7 +94,6 @@ def verify(xlsx_path: str, db_path: str) -> dict:
 
 
 def shortfalls(result: dict, min_ratio: float) -> list[str]:
-    """The verdict's reasons; empty means ok."""
     cells, draw = result["cells"], result["drawings"]
     out = []
     if cells["xlsx_total"] and (cells["ratio"] or 0.0) < min_ratio:
@@ -130,11 +105,10 @@ def shortfalls(result: dict, min_ratio: float) -> list[str]:
 
 
 def main(argv=None) -> int:
-    p = OneLineParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = OneLineParser()
     p.add_argument("xlsx")
     p.add_argument("sqlite")
-    p.add_argument("--min-ratio", type=float, default=0.9,
-                   help="least sqlite/xlsx non-empty cell ratio that passes (default 0.9)")
+    p.add_argument("--min-ratio", type=float, default=0.9)
     args = p.parse_args(argv)
     missing = [f"{kind} not found: {path}" for kind, path in (("xlsx", args.xlsx), ("sqlite", args.sqlite))
                if not Path(path).exists()]

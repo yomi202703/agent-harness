@@ -1,4 +1,3 @@
-"""Leak boundaries retained by d-ah-20261014-163212, superseded by d-ah-20261019-221320, d-ah-20261019-221545 and the adopted sunset."""
 import os
 from pathlib import Path
 import shutil
@@ -26,7 +25,6 @@ def repository(tmp_path):
 
 
 def test_staged_scan_reads_committed_bytes_without_reprinting_private_values(tmp_path):
-    """Secret protection is tested on synthetic data and an isolated denylist."""
     repo = repository(tmp_path)
     package = tmp_path / 'scanner-package'
     package.mkdir()

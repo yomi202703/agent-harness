@@ -1,11 +1,3 @@
-"""Guards for docs/specs/landing-guard.md: what a landing on main leaves behind
-is checked after every follow, and the known ways a landing is left half done
-are closed.
-
-The hosting services are stand-ins: a bare repository in a temporary directory
-is the remote, and the PR reads and listings are answered from what the test
-writes, in place of the GitHub or Bitbucket API.
-"""
 import argparse
 import importlib.util
 import json
@@ -20,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "harness/farm"))
-from git_fixtures import reached_without_mark, unmarked  # noqa: E402
+from git_fixtures import reached_without_mark, unmarked
 
 FOLLOW = ROOT / "harness/farm/follow.py"
 LANE = "guard-1"
@@ -67,9 +59,6 @@ def load(name, path):
 
 
 def load_integrate():
-    """`integrate.py` as `land_records._integrate` and `narrow_path` reach it,
-    so what a test changes on it is what they call; `_load` keeps one module
-    per name, so a change to `row_material` reaches `follow_remote` too."""
     sys.modules.pop("integrate", None)
     integrate = load("integrate", ROOT / "harness/farm/integrate.py")
     loaded = {}
@@ -88,7 +77,7 @@ def load_integrate():
 
 @pytest.fixture
 def env(monkeypatch, tmp_path):
-    reached_without_mark(monkeypatch)  # follow.py, integrate.py and the Supervisor run without the mark.
+    reached_without_mark(monkeypatch)
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
     monkeypatch.setenv("CLAUDE_CODE_TMPDIR", str(tmp_path / "claude-tmp"))
     monkeypatch.setenv("AGENT_SUPERVISOR_STATE_DIR", str(tmp_path / "supervisor"))
@@ -96,8 +85,6 @@ def env(monkeypatch, tmp_path):
 
 
 def hosted_repo(tmp_path, service="github"):
-    """(main checkout, upstream checkout): both clones of a bare remote whose
-    main holds the configuration of SERVICE."""
     remote = tmp_path / "remote.git"
     git(tmp_path, "init", "-q", "--bare", "-b", "main", str(remote))
     upstream = tmp_path / "upstream"
@@ -135,7 +122,6 @@ def followed(repo, integrate=None):
     integrate.record_followed(repo, git(repo, "rev-parse", "main"))
 
 
-# ------------------------------------------------------------------ item 3
 
 
 def test_check_names_each_case_by_one_line_and_exits_8_on_an_unreadable_remote(env):
@@ -144,7 +130,6 @@ def test_check_names_each_case_by_one_line_and_exits_8_on_an_unreadable_remote(e
     done = check(repo)
     assert (done.returncode, done.stdout) == (0, "")
 
-    # Local main behind the selected main.
     write(upstream, "a.txt", "a\n")
     commit(upstream)
     git(upstream, "push", "-q", "origin", "main")
@@ -154,7 +139,6 @@ def test_check_names_each_case_by_one_line_and_exits_8_on_an_unreadable_remote(e
         f"{git(upstream, 'rev-parse', 'main')[:12]}: it is behind it by 1"]
     git(repo, "pull", "-q", "--ff-only", "origin", "main")
 
-    # The followed commit is not local main, then missing.
     done = check(repo)
     assert done.returncode == 1 and len(done.stdout.splitlines()) == 1
     assert "the followed commit" in done.stdout and "is not local main" in done.stdout
@@ -164,7 +148,6 @@ def test_check_names_each_case_by_one_line_and_exits_8_on_an_unreadable_remote(e
         "finding: the followed commit is missing: _dev/farm/controller/main-followed names no commit"]
     followed(repo)
 
-    # A closed lane that still has its state file.
     lane_records(repo)
     commit(repo, "Close lane")
     git(repo, "push", "-q", "origin", "main")
@@ -176,14 +159,12 @@ def test_check_names_each_case_by_one_line_and_exits_8_on_an_unreadable_remote(e
         f"finding: lane {LANE} is closed on local main and still has its state file {state.resolve()}"]
     state.unlink()
 
-    # A leftover record of a row.
     record = write(repo, f"_dev/farm/controller/leftover/{ROW}.json", dict(row=ROW, kept=[], command="x"))
     done = check(repo)
     assert done.returncode == 1 and done.stdout.splitlines() == [
         f"finding: row {ROW} has a leftover record: {record.resolve()}"]
     record.unlink()
 
-    # A branch on the remote whose commit the selected main holds.
     git(repo, "push", "-q", "origin", "main:refs/heads/records/one")
     done = check(repo)
     assert done.returncode == 1 and done.stdout.splitlines() == [
@@ -196,11 +177,9 @@ def test_check_names_each_case_by_one_line_and_exits_8_on_an_unreadable_remote(e
     assert (done.returncode, done.stdout) == (8, "")
 
 
-# ------------------------------------------------------------------ item 5
 
 
 def linked_investigation(repo):
-    """An investigation `partner` linked with the Spec `guarded`'s investigation."""
     write(repo, "_dev/explore/links.json", dict(links=[dict(names=["guarded", "partner"], first=None)]))
     return write(repo, "_dev/explore/partner/status.json", dict(name="partner", messages=[]))
 
@@ -250,7 +229,6 @@ def test_a_follow_whose_install_failed_is_done_again_in_full_without_doing_twice
     messages = json.loads(status.read_text())["messages"]
     assert [(m["kind"], m["spec"]) for m in messages] == [("landing", "docs/specs/guarded.md")]
 
-    # Material kept in its row's leftover record is no reason to follow again.
     with monkeypatch.context() as other:
         a_follow_that_keeps_material_in_a_leftover_record_writes_the_followed_commit(env / "kept", other)
 
@@ -276,11 +254,9 @@ def a_follow_that_keeps_material_in_a_leftover_record_writes_the_followed_commit
     assert integrate.followed_base(repo) == merge
 
 
-# ------------------------------------------------------------------ item 9
 
 
 class GitHubStandIn:
-    """Answers `gh api` reads of PR listings from a file the test writes."""
 
     def __init__(self, path, on_read=None):
         self.path, self.on_read, self.calls = path, on_read, []
@@ -300,7 +276,6 @@ class GitHubStandIn:
         return [dict(number=pr["number"], html_url=f"https://example.invalid/pull/{pr['number']}",
                      head=dict(ref=pr["head"], sha=pr["sha"], repo=dict(full_name=REPOSITORY)),
                      base=dict(ref=pr["base"], repo=dict(full_name=REPOSITORY)),
-                     # As GitHub's listing answers: `merged_at`, and no `merged` field.
                      state="open" if pr["state"] == "open" else "closed",
                      merged_at="2026-12-08T00:00:00Z" if pr["state"] == "merged" else None)
                 for pr in found]
@@ -340,7 +315,6 @@ def test_a_follow_deletes_only_a_branch_merged_at_its_commit_with_no_open_pr(env
 
 
 class BitbucketStandIn:
-    """Answers the Bitbucket requests of `Bitbucket.exchange` from what the test sets."""
 
     def __init__(self, repo, prs=None, tasks=(), page=50):
         self.repo, self.prs, self.tasks, self.page = repo, dict(prs or {}), list(tasks), page
@@ -425,7 +399,6 @@ def test_bitbucket_listings_ask_twenty_branches_each_and_a_failure_deletes_nothi
     config = integrate.repo_policy().settings(repo, required=True)
     main = integrate.fetch_main(repo, config)
 
-    # A listing that fails: nothing is deleted and no branch is recorded.
     stand_in.fail_listing = 429
     monkeypatch.setattr(integrate, "install_harness", lambda root, old: [])
     integrate.record_followed(repo, main)
@@ -446,7 +419,7 @@ def test_bitbucket_listings_ask_twenty_branches_each_and_a_failure_deletes_nothi
         named.append(len(names))
         assert "unheld" not in dict(query)["q"]
     assert named == [20, 20, 5]
-    assert any(path == "/listing" for _, path, _, _ in stand_in.requests)  # the further pages
+    assert any(path == "/listing" for _, path, _, _ in stand_in.requests)
     assert sorted(deleted) == sorted(branches[2:40])
     assert set(integrate.remote_heads(repo, "origin")) == {"main", "unheld", *branches[:2], *branches[40:]}
     recorded = json.loads((repo / integrate.BRANCHES_WITHOUT_PR).read_text())
@@ -458,7 +431,6 @@ def test_bitbucket_listings_ask_twenty_branches_each_and_a_failure_deletes_nothi
     assert asked and not any(f'"{b}"' in asked for b in branches[40:])
 
 
-# ------------------------------------------------------------------ item 10
 
 
 def records_branch(repo):
@@ -576,7 +548,6 @@ def test_a_narrow_path_merge_not_seen_to_finish_is_refused_under_t5(env, monkeyp
     assert "PR #1 (https://example.invalid/pr/1) was not merged: the merge has not finished" in text
 
 
-# ------------------------------------------------------------------ item 11
 
 
 def test_a_merged_narrow_path_branch_still_refuses_a_rerun_under_t3(env, monkeypatch):
@@ -605,7 +576,6 @@ def test_a_merged_narrow_path_branch_still_refuses_a_rerun_under_t3(env, monkeyp
         narrow_path.land(repo, "guarded", dict(idea_row=ROW))
     assert str(refused.value) == f"the branch {branch} of its narrow-path items stands, with its PR {pr['url']}"
 
-    # A stand-in GitHub whose listing shows the PR merged and the branch gone.
     (env / "gh").mkdir()
     hosted, _ = hosted_repo(env / "gh")
     main = git(hosted, "rev-parse", "main")
@@ -618,7 +588,6 @@ def test_a_merged_narrow_path_branch_still_refuses_a_rerun_under_t3(env, monkeyp
                                   "with its PR https://example.invalid/pull/9")
 
 
-# ------------------------------------------------------------------ items 6, 7 and 8
 
 
 @pytest.fixture
@@ -668,7 +637,7 @@ def test_the_farm_follows_each_repository_every_ten_minutes_and_keeps_one_item_o
     [(key, entry)] = follows(work)
     assert entry["argv"][-2:] == ["--repo", str(repo)] and entry["lane"] is None and entry["turns"] == [key]
     work.plan_follows()
-    assert len(follows(work)) == 1  # none while one waits to run
+    assert len(follows(work)) == 1
 
     def step(code, *lines):
         [(key, _)] = follows(work)
@@ -681,18 +650,18 @@ def test_the_farm_follows_each_repository_every_ten_minutes_and_keeps_one_item_o
         return [(i["evidence"]["findings"], i["status"]) for i in
                 sorted(work.findings_items(repo), key=lambda i: i["created_at"])]
     a, b = "finding: row x has a leftover record: one", "finding: the followed commit is missing: two"
-    step(0)                              # F1
+    step(0)
     assert items() == []
-    step(0, a)                           # F2
+    step(0, a)
     assert items() == [([a], "pending")]
-    step(0, a)                           # F3
+    step(0, a)
     assert items() == [([a], "pending")]
-    step(0, b)                           # F4
+    step(0, b)
     assert items() == [([a], "withdrawn"), ([b], "pending")]
-    step(0)                              # F5
+    step(0)
     assert items() == [([a], "withdrawn"), ([b], "withdrawn")]
     assert work.findings_state(repo)[0] == "none"
-    step(1, a)                           # F2, from a failed step whose output is read
+    step(1, a)
     [(key, held)] = follows(work)
     assert held["status"] == "escalated"
     assert items()[-1] == ([a], "pending")
@@ -700,15 +669,15 @@ def test_the_farm_follows_each_repository_every_ten_minutes_and_keeps_one_item_o
     now[0] += F.FOLLOW_PERIOD_SECONDS
     work.plan_follows()
     pending = work.findings_state(repo)[1]
-    F.V.resolve_input(repo, pending["id"], "seen")    # F6
+    F.V.resolve_input(repo, pending["id"], "seen")
     work.resume(repo, work.item(repo, pending["id"]))
     assert work.findings_state(repo)[0] == "answered"
-    step(4)                              # F10: busy, no failure and no state
+    step(4)
     assert work.findings_state(repo)[0] == "answered"
-    step(0, a)                           # F7
-    step(0)                              # F9
+    step(0, a)
+    step(0)
     assert work.findings_state(repo)[0] == "answered" and len(items()) == 3
-    step(0, b, a)                        # F8
+    step(0, b, a)
     assert items()[-1] == ([a, b], "pending") and len(items()) == 4
     assert "harness/farm/follow.py check --repo" in work.findings_state(repo)[1]["decision"]
 
@@ -739,7 +708,6 @@ def test_a_landing_that_stopped_after_its_merge_is_held_as_a_failed_follow(farm)
     assert rerun["ctx"]["then_rows"] == [ROW]
 
 
-# ------------------------------------------------------------------ item 12
 
 
 def test_the_supervisor_lets_go_of_a_lane_whose_close_record_is_on_main(env, monkeypatch):

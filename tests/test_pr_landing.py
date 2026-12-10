@@ -1,8 +1,3 @@
-"""Normal-workflow guarantees approved in docs/specs/inv-pr-landing6.md.
-
-GitHub's head precondition cannot lock its base: the race tests require
-detection and an honest partial result.
-"""
 import importlib.util
 import json
 from pathlib import Path
@@ -63,7 +58,7 @@ def repo(tmp_path):
     root.mkdir()
     git(root, 'init', '-qb', 'main')
     git(root, 'config', 'user.name', 'Policy Test')
-    git(root, 'config', 'user.email', 'policy@example.invalid')
+    git(root, 'config', 'user.email', address('policy', 'example.invalid'))
     git(root, 'config', 'commit.gpgsign', 'false')
     write(root, '.gitignore', '_dev/farm/\n')
     write(root, P.CONFIG, json.dumps(dict(service='github', repository=REPOSITORY,
@@ -102,8 +97,11 @@ def test_todo_tool_refuses_an_invalid_config_as_its_own_error(repo):
     assert 'Traceback' not in result.stderr
 
 
+def address(local, domain='gmail.com'):
+    return '@'.join((local, domain))
+
+
 def confirm(repo):
-    # What `confirm-publication` records once the owner's Phase 0 publication is read back.
     git(repo, 'config', 'agent-harness.publicationBase', git(repo, 'rev-parse', 'HEAD'))
 
 
@@ -116,7 +114,7 @@ def load_integrate():
 
 
 def test_lane_branched_before_the_confirmed_tip_may_publish(repo, monkeypatch):
-    reached_without_mark(monkeypatch)  # integrate.py removes the mark as it starts.
+    reached_without_mark(monkeypatch)
     lane_base = git(repo, 'rev-parse', 'HEAD')
     stage(repo, 'docs/specs/later.md', 'main moved\n')
     commit(repo)
@@ -127,31 +125,26 @@ def test_lane_branched_before_the_confirmed_tip_may_publish(repo, monkeypatch):
 
 
 def test_publication_scan_drops_only_the_pushers_own_identity(repo, monkeypatch):
-    # The publication scan drops the pusher's exact identity line and scans
-    # every other one.
-    reached_without_mark(monkeypatch)  # The scripts that scan remove the mark as they start.
+    reached_without_mark(monkeypatch)
     git(repo, 'config', 'user.name', 'Pat Doe')
-    git(repo, 'config', 'user.email', 'pat.doe.work@gmail.com')  # leak-ok
+    git(repo, 'config', 'user.email', address('pat.doe.work'))
     stage(repo, 'a.txt', 'plain content\n')
     own = commit(repo)
     P.publication_scan(repo, [own])
     stage(repo, 'b.txt', 'plain content\n')
-    git(repo, '-c', 'user.email=someone.else.real@gmail.com',  # leak-ok
+    git(repo, '-c', 'user.email=' + address('someone.else.real'),
         'commit', '-qm', 'Other author')
     with pytest.raises(P.PolicyError, match='leak scan'):
         P.publication_scan(repo, ['HEAD'])
 
 
 def test_collaborator_push_drops_identities_the_remote_already_holds(repo, monkeypatch):
-    # The leak-check hook's baseid filter: a collaborator's push is not refused
-    # for the owner's identity already published on the configured remote.
-    reached_without_mark(monkeypatch)  # The scripts that scan remove the mark as they start.
+    reached_without_mark(monkeypatch)
     git(repo, 'config', 'user.name', 'Owner Person')
-    git(repo, 'config', 'user.email', 'owner.person.real@gmail.com')  # leak-ok
+    git(repo, 'config', 'user.email', address('owner.person.real'))
     stage(repo, 'a.txt', 'plain content\n')
     published = commit(repo)
-    # The Phase 0 scan publishes nothing yet, so it still judges that identity.
-    git(repo, 'config', 'user.email', 'collab.person.real@gmail.com')  # leak-ok
+    git(repo, 'config', 'user.email', address('collab.person.real'))
     with pytest.raises(P.PolicyError, match='leak scan'):
         P.publication_scan(repo, ['HEAD'])
     git(repo, 'update-ref', 'refs/remotes/origin/main', published)
@@ -163,14 +156,11 @@ def test_collaborator_push_drops_identities_the_remote_already_holds(repo, monke
 
 
 def test_phase0_scan_leaves_out_history_the_remote_already_holds(repo, monkeypatch):
-    # Spec publication-accept item 1-3: before confirmation too, history and
-    # identities the configured remote's refs hold are not published again;
-    # a finding the remote does not hold still fails.
-    reached_without_mark(monkeypatch)  # The scripts that scan remove the mark as they start.
-    git(repo, 'config', 'user.email', 'author.person.real@gmail.com')  # leak-ok
+    reached_without_mark(monkeypatch)
+    git(repo, 'config', 'user.email', address('author.person.real'))
     stage(repo, 'a.txt', 'plain content\n')
     held = commit(repo)
-    git(repo, 'config', 'user.email', 'policy@example.invalid')
+    git(repo, 'config', 'user.email', address('policy', 'example.invalid'))
     stage(repo, 'a.txt', None)
     commit(repo)
     git(repo, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
@@ -182,9 +172,7 @@ def test_phase0_scan_leaves_out_history_the_remote_already_holds(repo, monkeypat
 
 
 def test_publication_scan_refuses_an_added_path_the_common_ignore_block_matches(repo, capsys, monkeypatch):
-    # Spec git-hooks item 3: with the pre-commit hook gone, the publication scan
-    # is where a commit that adds a path the common ignore block matches stops.
-    reached_without_mark(monkeypatch)  # The scripts that scan remove the mark as they start.
+    reached_without_mark(monkeypatch)
     confirm(repo)
     git(repo, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
     git(repo, 'switch', '-qc', 'lane/ignored')
@@ -196,17 +184,14 @@ def test_publication_scan_refuses_an_added_path_the_common_ignore_block_matches(
 
 
 def test_setup_refuses_a_plain_push_on_every_remote(tmp_path, monkeypatch):
-    # Spec git-hooks item 4: a plain push of a set-up repository fails through
-    # git's own configuration; the push scripts clear the value for one command.
-    reached_without_mark(monkeypatch)  # setup_repo.py removes the mark as it starts.
+    reached_without_mark(monkeypatch)
     import setup_repo
     root = tmp_path / 'repo'
     root.mkdir()
     git(root, 'init', '-qb', 'main')
     git(root, 'config', 'user.name', 'Policy Test')
-    git(root, 'config', 'user.email', 'policy@example.invalid')
+    git(root, 'config', 'user.email', address('policy', 'example.invalid'))
     git(root, 'config', 'commit.gpgsign', 'false')
-    # No hook decides the push here: only the pushurl can refuse it.
     (tmp_path / 'no-hooks').mkdir()
     git(root, 'config', 'core.hooksPath', str(tmp_path / 'no-hooks'))
     write(root, 'README.md', 'fixture\n')

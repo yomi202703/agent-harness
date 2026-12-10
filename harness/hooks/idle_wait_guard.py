@@ -1,17 +1,4 @@
 #!/usr/bin/env python3
-"""PreToolUse Bash guard ── refuse hand waiting instead of an exit notification.
-
-The measured donor spent 484 Bash calls (98 errors) polling an API probe and
-started 56 background sleep timers that waited on no condition. A background
-job already notifies Claude when it exits; one condition loop does the same for
-a job started elsewhere. Monitor is for output that must be seen line by line.
-
-Only recognizable shell command positions count. Quotes remain opaque while
-splitting separators, and scripts, heredocs and uncertain syntax pass through.
-This is a waste guard: refusing ordinary work would get it removed. Unreadable
-payloads nevertheless deny, following heredoc-guard's convention for Bash;
-unrecognized command syntax is different from having no command to inspect.
-"""
 from __future__ import annotations
 
 import json
@@ -29,8 +16,6 @@ FIX = (
 
 
 def _parts(command: str) -> list[list[str]] | None:
-    # Preserve quotes so a quoted argument containing separators or sleep is
-    # never mistaken for shell code. Redirections/substitutions are uncertain.
     lexer = shlex.shlex(command, posix=False, punctuation_chars=";&|\n()<>")
     lexer.whitespace = " \t\r"
     lexer.commenters = "#"
@@ -72,8 +57,6 @@ def find_violation(command: str, run_in_background: bool = False) -> str | None:
     if not parts:
         return None
 
-    # Recognize complete while/until compounds, and only sleeps at command
-    # positions in their bodies. The same condition loop in background passes.
     loop = False
     depth = 0
     sleeping = False

@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""Measure skill context and delegation traces without contacting herdr.
-
-Times are milliseconds. Percentiles use linear interpolation between sorted
-observations (rank (n - 1) * p). Output is one JSON object, at most 1024 bytes
-including its newline; removed entries are signalled by truncated=true.
-"""
 from __future__ import annotations
 
 import datetime as dt
@@ -12,9 +6,9 @@ import json
 from pathlib import Path
 
 import _common as C
-import sys  # noqa: E402
+import sys
 sys.path.append(str(Path(__file__).resolve().parents[3] / "scripts"))
-from one_line_parser import OneLineParser  # noqa: E402
+from one_line_parser import OneLineParser
 
 
 
@@ -51,7 +45,7 @@ def read_trace(directory: Path) -> list[dict]:
                 try:
                     item = json.loads(line)
                 except ValueError:
-                    continue  # A partial last line is possible during append.
+                    continue
                 if isinstance(item, dict):
                     records.append(item)
             return records
@@ -96,7 +90,7 @@ def aggregate(runs: list[list[dict]], distributions: bool = False) -> dict:
 
 
 def main() -> None:
-    parser = OneLineParser(description=__doc__)
+    parser = OneLineParser()
     subs = parser.add_subparsers(dest="command", required=True)
     subs.add_parser("skill")
     one = subs.add_parser("run")

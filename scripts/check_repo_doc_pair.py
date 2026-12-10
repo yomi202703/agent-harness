@@ -1,29 +1,4 @@
 #!/usr/bin/env python3
-"""A repository's root instruction file is AGENTS.md, with CLAUDE.md a symlink to it.
-
-Two agents read a repository's root instruction file under two names. Keeping
-one real file and one symlink is what makes them the same instructions; keeping
-two real files makes them two documents that agree until the day somebody edits
-one. Nothing enforced that, and the trees agreed by habit: measured 2026-10-01
-across the ten that hold the pair, all ten had it right, and the root AGENTS.md
-of this repository said in its own text that nothing checked the rule yet.
-
-The rule is conditional, not universal. A repository with neither file is not in
-violation -- plenty of trees have no root instructions and need none. What is a
-violation is holding the pair in any shape other than the one shape:
-
-  - `CLAUDE.md` a regular file. Then there are two documents, and the drift is
-    invisible until the two agents are told different things.
-  - `CLAUDE.md` a symlink pointing anywhere but `AGENTS.md`.
-  - `AGENTS.md` a symlink. Then the real file is somewhere else and the
-    repository does not hold its own instructions; this is the shape
-    `~/.claude/CLAUDE.md` has, which is a link INTO a tree, not a root file.
-  - `CLAUDE.md` present with no `AGENTS.md` beside it -- the pair backwards.
-
-Run with no argument it checks the repository it lives in. `--root` checks
-another tree, and `--roots` several, which is how the nine sibling trees were
-measured without this file being copied into any of them.
-"""
 from __future__ import annotations
 
 import os
@@ -31,7 +6,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parent))
-from one_line_parser import OneLineParser  # noqa: E402
+from one_line_parser import OneLineParser
 
 ROOT = Path(__file__).resolve().parents[1]
 REAL = "AGENTS.md"
@@ -56,7 +31,6 @@ def check_root(root: Path) -> Result:
     if not root.is_dir():
         return Result(errors=(f"{root}: not a directory",))
     real, link = root / REAL, root / LINK
-    # lexists: a symlink to a missing target must be seen, not skipped.
     has_real, has_link = os.path.lexists(real), os.path.lexists(link)
     if not has_real and not has_link:
         return Result()
@@ -93,11 +67,9 @@ def check_root(root: Path) -> Result:
 
 def main(argv: list[str] | None = None) -> int:
     parser = OneLineParser(
-        description=f"{REAL} is the real file and {LINK} is a symlink to it.")
-    parser.add_argument("--root", default=None,
-                        help=f"the tree to check (default: {ROOT})")
-    parser.add_argument("--roots", nargs="+", default=None,
-                        help="several trees, each checked and reported by path")
+        )
+    parser.add_argument("--root", default=None)
+    parser.add_argument("--roots", nargs="+", default=None)
     args = parser.parse_args(argv)
     if args.root and args.roots:
         print("repo-doc-pair: pass --root or --roots, not both", file=sys.stderr)

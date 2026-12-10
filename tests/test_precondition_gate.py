@@ -1,12 +1,3 @@
-"""Guards for docs/specs/precondition-gate.md: a link between investigations of two
-served repositories, what a Spec of another repository holds back, how its
-landing is told, and how each holds back the owner's `/inv adopt`
-(docs/specs/review-rethink.md items 3 and 6).
-
-Each test makes its repositories in a temporary directory and names them in a
-list of served repositories of its own; the Supervisor is a stand-in that
-records what it is asked.
-"""
 from __future__ import annotations
 
 import json
@@ -20,18 +11,18 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / part) for part in ("scripts", "tests", "harness/farm")]
-from git_fixtures import configure, reached_without_mark  # noqa: E402
-from test_inv_toolkit import FIRST, SECOND, THIRD, investigation, spec_text, status_of  # noqa: E402
-from test_landing_guard import (  # noqa: E402,F401
+from git_fixtures import configure, reached_without_mark
+from test_inv_toolkit import FIRST, SECOND, THIRD, investigation, spec_text, status_of
+from test_landing_guard import (
     LANE, ROW, commit as upstream_commit, env, git as run_git, hosted_repo, lane_records, load_integrate,
     quiet_material, write as landing_write)
-from test_pr_landing import commit, git, write  # noqa: E402
-import investigate as I  # noqa: E402
-import investigation_links as links  # noqa: E402
-import investigation_merge  # noqa: E402
-import investigation_states as states  # noqa: E402
-import investigation_tools as tools  # noqa: E402
-import records  # noqa: E402
+from test_pr_landing import commit, git, write
+import investigate as I
+import investigation_links as links
+import investigation_merge
+import investigation_states as states
+import investigation_tools as tools
+import records
 
 ROWS = {FIRST: "The first matter.", SECOND: "The second matter.", THIRD: "A third matter."}
 
@@ -52,7 +43,6 @@ def make_repository(path: Path) -> Path:
 
 @pytest.fixture
 def pair(tmp_path, monkeypatch):
-    """Two served repositories, `north` and `south`, and what the Supervisor was asked."""
     reached_without_mark(monkeypatch)
     north, south = make_repository(tmp_path / "north"), make_repository(tmp_path / "south")
     served = tmp_path / "served"
@@ -78,7 +68,6 @@ def foreign(root, name):
 
 
 def land(root, name):
-    """The Spec of NAME is on main."""
     write(root, f"docs/specs/{name}.md", f"# {name}\n")
     commit(root, f"Land {name}")
 
@@ -91,7 +80,6 @@ def end_messages(root, name):
 
 
 def adopt(root, name):
-    """The owner's `/inv adopt`, as the Supervisor hands it to the agent's `tool`."""
     return states.adopt(root, name)
 
 
@@ -99,7 +87,6 @@ def adoptions(asked):
     return [each for each in asked if each["kind"] == "adopt"]
 
 
-# ------------------------------------------------------------ items 1 and 2
 
 
 def test_a_link_across_two_served_repositories_is_written_in_both_records(pair):
@@ -126,7 +113,6 @@ def test_a_link_across_two_served_repositories_is_written_in_both_records(pair):
     assert [(each["name"], each["repository"], each["stands"], each["lands_first"], each["waited_for"])
             for each in seen] == [("alpha", str(north), "draft", "beta", False)]
 
-    # Run again, the link and its order stay one; `--first none` takes the order back in both.
     link(south, "beta", "alpha", repository=str(north))
     assert len(links.read(north)) == len(links.read(south)) == 1
     link(north, "alpha", "beta", repository=str(south), first="none")
@@ -163,18 +149,15 @@ def test_the_roots_are_judged_by_what_os_stat_reads_and_a_line_that_cannot_be_re
     north, south = pair.north, pair.south
     investigation(north, "alpha", FIRST)
     investigation(south, "beta", FIRST)
-    # `south` is named in the list through a symbolic link, `north` by its path.
     named = pair.tmp / "south-named"
     named.symlink_to(south)
     pair.served.write_text(f"{pair.tmp / 'gone'}\n{north}\n{named}\n")
-    # The root it runs in, given through a symbolic link, is the repository it runs in.
     own = pair.tmp / "north-link"
     own.symlink_to(north)
     with pytest.raises(I.Refused, match="the repository the command runs in"):
         link(north, "alpha", "beta", repository=str(own))
 
-    link(north, "alpha", "beta", repository=str(south))  # another spelling of the line
-    # From the other side, with the first repository spelled another way: still one link.
+    link(north, "alpha", "beta", repository=str(south))
     link(south, "beta", "alpha", repository=str(own))
     assert links.read(north) == [{"names": ["alpha", foreign(named, "beta")], "first": None}]
     assert links.read(south) == [{"names": ["beta", foreign(north, "alpha")], "first": None}]
@@ -194,7 +177,7 @@ def test_a_merge_moves_a_link_of_the_other_repository_in_both_records(pair):
     asked = len(pair.asked)
 
     investigation_merge.Merge(north, "alpha", "gamma").step_links()
-    names = lambda root: sorted((sorted(map(json.dumps, link["names"])), json.dumps(link["first"]))  # noqa: E731
+    names = lambda root: sorted((sorted(map(json.dumps, link["names"])), json.dumps(link["first"]))
                                 for link in links.read(root))
     assert names(north) == sorted([
         (sorted(map(json.dumps, ["alpha", foreign(south, "beta")])), json.dumps(foreign(south, "beta"))),
@@ -223,7 +206,6 @@ def test_a_new_investigation_under_an_ended_name_takes_its_links_out_of_both_rec
     assert links.read(south) == [{"names": ["beta", foreign(north, "kept")], "first": None}]
 
 
-# ----------------------------------------------------------------- item 3
 
 
 def test_a_linked_spec_of_another_repository_that_lands_first_is_waited_for(pair, monkeypatch):
@@ -237,7 +219,6 @@ def test_a_linked_spec_of_another_repository_that_lands_first_is_waited_for(pair
     assert f"docs/specs/beta.md of the repository {south}" in result["held"]
     assert not adoptions(pair.asked) and states.current(north, "alpha", status_of(north, "alpha")) == "discussing"
 
-    # An order the other way round waits for nothing, and the Spec is adopted.
     link(north, "alpha", "beta", repository=str(south), first="alpha")
     requested = []
     monkeypatch.setattr(states, "adoption_request",
@@ -246,7 +227,6 @@ def test_a_linked_spec_of_another_repository_that_lands_first_is_waited_for(pair
     assert requested == ["alpha"]
 
 
-# ------------------------------------------------------------ items 4 and 5
 
 
 def test_the_landing_of_a_spec_of_another_repository_is_told_once_and_holds_adopt_until_acted_on(pair, monkeypatch):
@@ -259,7 +239,7 @@ def test_the_landing_of_a_spec_of_another_repository_is_told_once_and_holds_adop
     link(north, "noorder", "beta", repository=str(south))
     link(north, "lastly", "beta", repository=str(south), first="lastly")
     link(north, "held", "beta", repository=str(south), first="beta")
-    link(north, "held", "later", first="later")  # another linked Spec still waited for
+    link(north, "held", "later", first="later")
     land(south, "beta")
 
     assert links.tell_landed(south, "beta", "lane-1", "m1", []) == []
@@ -267,21 +247,17 @@ def test_the_landing_of_a_spec_of_another_repository_is_told_once_and_holds_adop
         kept = [each for each in status_of(north, name)["messages"] if each["kind"] == "landing"]
         assert len(kept) == 1 and kept[0]["spec"] == "docs/specs/beta.md" and kept[0]["repository"] == str(south)
         told = Path(kept[0]["file"]).read_text()
-        # No allowance is given and no review follows: the owner's `/inv adopt` starts the adoption.
         assert "allowance" not in told and "`discussed`" not in told and "`/inv adopt` in this tab then starts" in told
         assert status_of(north, name)["inv"] == tools.fresh()
-    # Told once, also when the follow runs again.
     assert links.tell_landed(south, "beta", "lane-1", "m1", []) == []
     assert len(status_of(north, "alpha")["messages"]) == 1
 
-    # While the message has not ended, `/inv adopt` is held back and nothing of it is kept.
     asked = []
     monkeypatch.setattr(states, "ask_to_send", lambda root, name: asked.append(name))
     news = adopt(north, "alpha")
     assert news["state"] == "discussing" and news["held"].startswith("news comes to you first")
     assert asked == ["alpha"] and not adoptions(pair.asked)
     assert status_of(north, "alpha")["inv"] == tools.fresh()
-    # Once it has ended, the next `/inv adopt` starts the adoption; the one still waited for is held.
     end_messages(north, "alpha")
     monkeypatch.setattr(states, "adoption_request", lambda root, name, status: {"kind": "adopt", "investigation": name})
     assert adopt(north, "alpha")["state"] == "adopting"
@@ -336,7 +312,6 @@ def test_a_landing_is_not_told_to_a_repository_that_is_no_longer_served(pair):
     assert links.tell_landed(south, "beta", "lane-1", "m1", unserved) == []
     assert len(unserved) == 1 and "alpha" in unserved[0] and str(north) in unserved[0]
     assert not [each for each in status_of(north, "alpha").get("messages", []) if each["kind"] == "landing"]
-    # A root `os.stat` cannot read is not told either.
     shutil.rmtree(north)
     unserved.clear()
     assert links.tell_landed(south, "beta", "lane-1", "m1", unserved) == []
@@ -360,14 +335,12 @@ def test_the_follow_of_a_repository_reports_an_unserved_link_and_still_writes_th
     run_git(upstream, "push", "-q", "origin", "main")
     config = integrate.repo_policy().settings(repo, required=True)
 
-    # The other repository is taken out of the list: reported, the followed commit written.
     served.write_text(f"{repo}\n")
     problems = integrate.follow_remote(repo, config)
     assert len(problems) == 1 and "partner" in problems[0] and str(other) in problems[0]
     assert integrate.followed_base(repo) == merge
     assert "messages" not in status_of(other, "partner")
 
-    # Served, it is told in its own repository.
     served.write_text(f"{repo}\n{other}\n")
     integrate.record_followed(repo, run_git(repo, "rev-parse", "main~1"))
     assert integrate.follow_remote(repo, config) == []

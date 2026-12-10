@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""The lane contract: the Specs a lane implements, what it must never touch,
-and what it must pass before anything it produced can be integrated.
-
-The hash is taken over the parsed value, not the file bytes, so reformatting
-and comments do not move it while any change to a path glob or an acceptance
-command does. Where the hash is *stored* is the point: not in this file. A
-contract that carries its own hash is checked against itself, so narrowing
-forbidden_paths and rewriting the hash passes. The anchor lives in the lane
-registry, which is committed when the lane opens.
-"""
 from __future__ import annotations
 
 import hashlib
@@ -22,7 +12,7 @@ REQUIRED = ("lane", "forbidden_paths", "acceptance", "on_deviation")
 
 
 class ContractError(ValueError):
-    """The contract cannot be read as a contract."""
+    pass
 
 
 @dataclass(frozen=True)
@@ -55,7 +45,6 @@ def _parse(path: Path) -> dict:
 
 
 def canonical_payload(data: dict) -> str:
-    """The bytes the hash is taken over: the parsed value, sorted, compact."""
     return json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 

@@ -1,8 +1,3 @@
-"""Guards for an idea row dropped in the main checkout (docs/specs/row-queue.md item 3).
-
-`drop` stores its record under `_dev/farm/records/`, which git ignores, while
-`idea` and `merge` run in a worktree at main's HEAD that does not hold it yet.
-"""
 import json
 from pathlib import Path
 import subprocess

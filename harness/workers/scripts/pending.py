@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""Recover active attempts, questions, unacked events and waiter ownership from disk.
-
-No git subprocesses and no herdr calls; tab_alive remains unknown. Only a
-sealed report finishes a worker (G7); pending writes no seal or run file,
-which stays a waiter's to write. Saved writer identity is copied from the ledger. Cleaned runs stay visible while durable work is open.
-"""
 from __future__ import annotations
 
 import glob
@@ -14,16 +8,15 @@ import _common as C
 import _reports as P
 import _run_state as R
 import wait_any as A
-import sys  # noqa: E402
-from pathlib import Path  # noqa: E402
+import sys
+from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parents[3] / "scripts"))
-from one_line_parser import OneLineParser  # noqa: E402
+from one_line_parser import OneLineParser
 
 VERB = "pending"
 
 
 def sealed(entry):
-    """Only a sealed, identity-bound report finishes a worker (G7), never a file."""
     return bool(entry.get("report")) and P.complete(entry)
 
 
@@ -75,7 +68,6 @@ def main(argv=None):
                 "waiter": R.waiter_info(directory)})
         except (OSError, ValueError, KeyError) as exc:
             runs.append({"created_file": path, "unreadable": str(exc)})
-    # The common overflow file retains the entire disk-derived view.
     C.emit_result(VERB, {"root": root, "runs": runs})
 
 

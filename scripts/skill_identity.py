@@ -1,4 +1,3 @@
-"""One operation's current and previous skill ownership, independent of clients."""
 
 from __future__ import annotations
 
@@ -46,8 +45,6 @@ class SkillContext:
             current = ([] if item.retired else [item.current_source])
             current.extend(path for _, path in item.discovery if not item.retired)
             previous = [*item.previous_sources, *item.previous_discovery]
-            # Current roots also identify a retired skill's canonical discovery
-            # entry when an older ledger has no enabled link for that skill.
             if item.retired:
                 previous.extend(path for _, path in item.discovery)
             for directory in [*current, *previous]:
@@ -62,8 +59,6 @@ class SkillContext:
                     for path in path_variants(directory / 'SKILL.md', home):
                         self._current_files.setdefault(path, set()).add(item.name)
                 for _, directory in item.discovery:
-                    # An installed link can still point at the previous source
-                    # while this operation moves it to the current source.
                     lexical = (Path(os.path.abspath(directory)), directory.parent.resolve() / directory.name)
                     for path in lexical:
                         self._current_dirs.setdefault(path, set()).add(item.name)
@@ -89,8 +84,6 @@ class SkillContext:
             if spec.get('kind') != 'symlink':
                 continue
             target = Path(spec['target'])
-            # Migration from the pre-managed_skills ledger is limited to known
-            # discovery roots or canonical skill directories in this repo.
             known = dest.parent in roots or target.parent == manager.repo / 'skills'
             if known:
                 sources.setdefault(dest.name, []).append(target)
@@ -135,8 +128,6 @@ class SkillContext:
         text = str(raw)
         path = self.home / text[2:] if text.startswith('~/') else Path(text)
         lexical = Path(os.path.abspath(path))
-        # The explicitly named current discovery entry wins over a stale
-        # symlink target that has since become another skill's source.
         stable = (path.parent.parent.resolve() / path.parent.name / path.name
                   if path.name == 'SKILL.md' else path.parent.resolve() / path.name)
         lookups = ((self._current_files, self._current_dirs, (lexical,)),
@@ -156,12 +147,10 @@ class SkillContext:
         return {item.name: str(item.current_source) for item in self.current}
 
     def discovery_ledger(self) -> dict[str, dict[str, str]]:
-        """Discovery identity survives OFF even when no physical link exists."""
         return {item.name: {target: str(path) for target, path in item.discovery}
                 for item in self.current}
 
     def history_ledger(self) -> dict:
-        """Retired identities remain owned for projects first visited later."""
         return {item.name: {
             'sources': list(dict.fromkeys(str(p) for p in (
                 *item.previous_sources, *(() if item.retired else (item.current_source,))))),

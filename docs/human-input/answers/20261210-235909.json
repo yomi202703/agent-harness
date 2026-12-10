@@ -1,0 +1,5 @@
+{
+  "input": "7418d6a20757f7c9240e",
+  "answer": "Sorted: test-ids was miswritten. lanetest.py compared against the lane's opening base_commit rather than the selected main the lane now holds. base_commit() now takes git merge-base HEAD main (8764694ae2bf on this commit), falling back to the lane record. The rerun on 2c335e9da8b0 passed 13 of 13.",
+  "closed_at": "2026-12-10T23:59:09.926101+09:00"
+}

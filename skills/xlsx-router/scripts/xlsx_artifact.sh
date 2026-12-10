@@ -1,22 +1,4 @@
 #!/bin/bash
-# Convert one workbook into the AI-readable artifact package.
-#
-# Thin wrapper over the converter CLI in skills/xlsx-router/converter/. It exists
-# so the skill has one stable entry point and so a stale build cannot be used by
-# accident: it refuses when the bundle is missing or older than a source file.
-# dist/ is untracked, so a fresh clone has no bundle until setup_converter.sh
-# builds it; this wrapper never builds.
-#
-# Usage: xlsx_artifact.sh <file.xlsx|file.xlsm> [--out <dir>] [--force]
-#   Without --out the package goes to data/<slug> under the working directory,
-#   the slug being xlsx_primitives.sanitize_slug of the file name (spaces,
-#   brackets and slashes to _, runs collapsed, 64 characters at most). A
-#   directory that already holds files is refused unless --force is given.
-# stdout: validated package summary; --help describes its fields and reader.
-# The full converter report, including warnings, is saved to report.json.
-# stderr: diagnostics.
-# Exit 0 for represented content, 1 for a usable package with gaps, 2 on refusal.
-# Failures print ERROR and NEXT lines on stderr.
 set -u
 case "$0" in */*) HERE=$(cd "${0%/*}" && pwd) ;; *) HERE=$(pwd) ;; esac
 
@@ -101,14 +83,10 @@ BUNDLE="$CONVERTER/dist/cli.mjs"
 newest=$(find "$CONVERTER/src" -name '*.ts' -newer "$BUNDLE" -print -quit)
 [ -z "$newest" ] || refuse "converter bundle is older than $newest" "run $HERE/setup_converter.sh to rebuild it"
 
-# Invalidate only our generated reader records before an authorized replacement:
-# a failed conversion must not leave a previous successful report readable.
 if [ -d "$OUT" ]; then
   rm -f "$OUT/report.json" "$OUT/converter-report.rejected.json" "$OUT/.reader-coverage.json" "$OUT/_manifest.md" \
     || refuse "could not invalidate previous reader records" "choose a writable output directory"
 fi
-# Capture only the converter's summary, never sheet contents. Validate its
-# declared exit against the actual process before publishing a reader report.
 CONVERTER_REPORT=$(node "$BUNDLE" artifact "$INPUT" --out "$OUT")
 code=$?
 printf '%s\n' "$CONVERTER_REPORT" | python3 "$HERE/xlsx_read.py" "$OUT" --register "$INPUT" --converter-exit "$code"

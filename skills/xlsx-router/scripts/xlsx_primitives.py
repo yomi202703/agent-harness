@@ -1,18 +1,9 @@
-"""Shared xlsx primitives used by xlsx_to_html / materialize / drawings.
-
-All functions here are pure helpers over an openpyxl Worksheet. No I/O,
-no CLI, no business logic. Keeping this the single source of truth
-prevents drift (historically the same merge-lookup + cell-type code
-lived in 3 places and diverged).
-"""
 import re
 from typing import Dict, List, Optional, Tuple
 
 
-# ---------- merges / forward-fill ----------
 
 def build_merge_lookup(ws) -> Dict[Tuple[int, int], object]:
-    """Map (row, col) → anchor value for every non-anchor cell inside a merge."""
     lookup: Dict[Tuple[int, int], object] = {}
     for mr in ws.merged_cells.ranges:
         anchor = ws.cell(row=mr.min_row, column=mr.min_col).value
@@ -26,7 +17,6 @@ def build_merge_lookup(ws) -> Dict[Tuple[int, int], object]:
 
 
 def effective_value(ws, r: int, c: int, lookup: Dict[Tuple[int, int], object]):
-    """Cell value with merge-anchor fall-through."""
     v = ws.cell(row=r, column=c).value
     if v is None:
         return lookup.get((r, c))
@@ -34,12 +24,6 @@ def effective_value(ws, r: int, c: int, lookup: Dict[Tuple[int, int], object]):
 
 
 def iter_rows_ff(ws, start: int, end: int, lookup: Dict[Tuple[int, int], object]):
-    """Yield rows in [start, end] as lists, with merge-anchor forward-fill.
-
-    Uses ``iter_rows(values_only=True)`` so it is ~100× faster than calling
-    ``row_values_ff`` per row on large sheets. Non-anchor cells inside a
-    merge come back as None from iter_rows, so we overlay ``lookup``.
-    """
     max_col = ws.max_column
     if start > end or max_col is None or max_col < 1:
         return
@@ -62,15 +46,10 @@ def iter_rows_ff(ws, start: int, end: int, lookup: Dict[Tuple[int, int], object]
         yield row
 
 
-# ---------- headers ----------
 
 def concat_header_labels(
     ws, header_rows: List[int], lookup: Dict[Tuple[int, int], object]
 ) -> List[Optional[str]]:
-    """Concatenate cell strings column-wise across header_rows with ' / ',
-    using merge-anchor forward-fill. Dedupes repeated tiers in a single column.
-    Returns one label (or None) per column in ws.
-    """
     if not header_rows:
         header_rows = [1]
     labels: List[Optional[str]] = []
@@ -86,20 +65,17 @@ def concat_header_labels(
     return labels
 
 
-# ---------- naming ----------
 
 _SLUG_SAFE = re.compile(r"[^a-zA-Z0-9_\u3040-\u30ff\u4e00-\u9fff\-]")
 
 
 def sanitize_slug(name, max_len: int = 64, fallback: str = "workbook") -> str:
-    """ASCII/Japanese-safe slug. Guaranteed non-empty and ≤ max_len."""
     s = _SLUG_SAFE.sub("_", str(name).strip())
     s = re.sub(r"_+", "_", s).strip("_")
     return (s[:max_len] or fallback)[:max_len]
 
 
 def sqlite_column_name(raw, fallback: str) -> str:
-    """SQLite-safe column name from a raw header string (None → fallback)."""
     if raw is None or str(raw).strip() == "":
         return fallback
     s = _SLUG_SAFE.sub("_", str(raw).strip())
@@ -107,7 +83,6 @@ def sqlite_column_name(raw, fallback: str) -> str:
 
 
 def uniquify(labels: List[Optional[str]], fallback_prefix: str = "col") -> List[str]:
-    """Make labels unique and non-empty. None → <prefix>_N; dupes get _2, _3."""
     out: List[str] = []
     seen: Dict[str, int] = {}
     for i, raw in enumerate(labels, start=1):
