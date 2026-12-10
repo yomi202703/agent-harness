@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261211-011006",
+  "premise": "An investigation still passes through the state `fixing`, in which a turn of the agent that ends after a review's findings were sent to it is answered by telling it again and then by telling the session that started the investigation that the agent stopped (docs/specs/keep-investigate.md rows T38 to T41), so the busy-wait investigation's agent put to the owner that the rule of its item 1 be applied there too.",
+  "source": "docs/specs/keep-investigate.md, `### States of an investigation`, rows T38 to T46",
+  "broke": "On 2026-12-11, after the owner answered 「ok」 to that question, the agent read scripts/investigation_states.py: its docstring says that docs/specs/review-rethink.md item 1 rebuilt the table on four states (discussing, adopting, adopted, ended) and that a state recorded before that work is read as `discussing`; `STATE_MEANINGS` holds no `fixing`, and no file under scripts/ or harness/ outside tests handles a `fixing` state.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-11; actor=investigate-agent busy-wait; model=claude-opus-5-5; kind=own-report; observed=2026-12-11; git=31cd804d7; run=busy-wait investigation, question 3 to the owner"
+}
