@@ -1,0 +1,11 @@
+{
+  "id": "t-ah-8fc727d67bf6acb2e07330bdebd55c7a",
+  "spec": "docs/specs/impl-gap.md",
+  "status": "open",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Add a third question to the /inv discussed check (scripts/investigation_tools.py check_text), which now asks only Conflict and Outside: does the Spec diverge from the current implementation?",
+  "summary_date": "2026-12-10",
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude"
+}

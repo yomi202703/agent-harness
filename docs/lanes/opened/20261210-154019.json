@@ -1,0 +1,11 @@
+{
+  "lane": "8fc727d6-1",
+  "worktree": "~/harness/investigate-impl-gap",
+  "contract": "contracts/8fc727d6-1.toml",
+  "contract_sha256": "683a461e91c063c00d36090847f00662546bb3b73b449d492c26b0755ce190dd",
+  "base_commit": "87b9d6d15e167c9416c38e2e70f36f4832bbe65d",
+  "opened_at": "2026-12-10T06:40:19Z",
+  "row_id": "t-ah-8fc727d67bf6acb2e07330bdebd55c7a",
+  "spec": "docs/specs/impl-gap.md",
+  "admitted": "d93e4718fee2a8402bd9300de1364bb393ab02eb"
+}

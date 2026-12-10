@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261205-171729",
+  "relation": true,
   "question": "Is it the review's work to notice that a file, test or text an adopted Spec's work made is no longer in the repository, or that main changed in a way no Spec records?",
   "choice": "No. The review judges the Spec under review against how the adopted Specs have the system behave and does not judge what the repository holds now; whether a made thing is still there, and a change on main outside any Spec, are left to the lanes and their tests.",
   "rejected": [

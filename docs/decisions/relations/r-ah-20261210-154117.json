@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261210-154117",
+  "subject": "d-ah-20261210-154116",
+  "type": "supersedes",
+  "object": "d-ah-20261208-031025",
+  "description": "The two questions become three, with Current between Conflict and Outside; Conflict, Outside and what is not a finding otherwise stay.",
+  "extent": "partial",
+  "provenance": "date=2026-12-10; actor=owner; model=claude-sonnet-5-5; basis=investigation impl-gap, docs/specs/impl-gap.md items 1 and 4, its Preconditions and Non-goals, owner 2026-12-10 「あとあれだな。今findingで2つしか聞いていないが、現在の実装と乖離はないか？も質問に足したいね」, 「reviewはinvestigate自身になったからこそのやるべき交信ですね。」, 「1a だがまあopenな質問でも問題ないと思っている」 and 「a」; kind=owner-choice"
+}
