@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261210-153905",
+  "premise": "A kept investigate agent whose turn ends twice after a lane item is delivered to it, with no new escalation and no lane-tests run begun through `investigate.py lane-tests`, has stopped working on the item, so the item is handed to the main session as \"the agent ended its turns without answering it\" (docs/specs/keep-investigate.md row T67; `turn_ended` of harness/farm/lane_agent.py).",
+  "source": "harness/farm/lane_agent.py `turn_ended` (`self.to_main(\"silent\")`, T67); docs/specs/keep-investigate.md table row T67; docs/specs/notice-route.md item 6.",
+  "broke": "On 2026-12-10 lane 6d80bcf5-1 (leave-herdr) stopped for its lane tests and the item went to leave-herdr's agent. The agent wrote tests.json with nine tests, wrote three of the scripts, ran the two tests of the eighth `Test:` item itself as background tasks and ended its turn to wait on them through Monitor. The Supervisor counted those ended turns as turns without an answer and at about 15:35 JST handed the item to the main session (request `~/harness/agent-harness#118314ccf90c75f5bbbe`) while the agent was still making the tests; its pane last read \"Waiting for the runs to finish.\"",
+  "decision": "d-ah-20261203-224908",
+  "provenance": "date=2026-12-10; actor=main-session; model=claude-opus-5-5; basis=supervisor.py show of the request, herdr pane read of the agent's pane w24:p17 and the files of _dev/explore/leave-herdr/lane-tests/ of the main checkout; observed=2026-12-10 15:36 JST; git=2b4dda0b1; run=supervisor show of the request and herdr pane read of the agent pane"
+}
