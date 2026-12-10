@@ -1,0 +1,11 @@
+{
+  "lane": "b08d7062-1",
+  "worktree": "~/harness/investigate-allowlist-setup",
+  "contract": "contracts/b08d7062-1.toml",
+  "contract_sha256": "3640f45ecab4b23fe4d141808ff4f53e18e2e1059be60d75db247794dc19b2ba",
+  "base_commit": "116046c7e2eee729813c3e6b0b604022326ce817",
+  "opened_at": "2026-12-10T16:48:30Z",
+  "row_id": "t-ah-b08d70624f6032f94a2c0855a7805a61",
+  "spec": "docs/specs/allowlist-setup.md",
+  "admitted": "9334a7d5820c8660eb0af681a43133719a8cdf4c"
+}

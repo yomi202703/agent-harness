@@ -6,7 +6,7 @@
 
 `--hosting` is how the repository is kept: local git only, GitHub or
 Bitbucket. Every form gives the root the global shape and prints the
-violations check_repo_shape.py still finds.
+violations check_repo_shape.py finds once the run is done.
 
 The shape: the required paths and common ignore block come from
 check_repo_shape.py. An empty directory is initialized as a git repository;
@@ -50,7 +50,19 @@ All three settings prepare and register the repository for the farm:
    `remote` NAME, `main_branch`, and `landing_mode` `pr`.
 3. `.gitignore` ignores each farm runtime path (FARM_IGNORED of
    harness/farm/home.py) git does not already ignore, and stops ignoring
-   `.agent-harness.json` and `.agent-harness-check` at the root.
+   `.agent-harness.json` and `.agent-harness-check` at the root. Then each
+   drawn tracked entry git ignores, as under an allow-list `.gitignore`, is
+   re-included (docs/specs/allowlist-setup.md items 1 and 2). Those entries are
+   the drawn ones, CLAUDE.md among them, less those git is to ignore
+   (`.env`, `.secrets/`, `data/` and everything under it, `outputs/`,
+   `_dev/explore/`), `_dev/` and `_dev/archive/`. They are taken in their drawn
+   order, each after the directories on its path that are not entries
+   themselves, and for each one whose own path git still ignores, `!/PATH` is
+   appended, with a trailing slash for a directory; no line holds a wildcard.
+   What then lets git see a setup file lands it with the others. When an
+   entry's own path is still ignored, as a `.gitignore` in a subdirectory can
+   keep it, setup is refused before anything is committed, naming each such
+   entry with the source, line and pattern that ignore it.
 4. `.agent-harness-check`, when the root has none, runs the tests with pytest
    and counts pytest's "no tests collected" (exit 5) as success;
    CONTRIBUTING.md gains a fifth rule naming it the one entry point of the
@@ -72,6 +84,15 @@ All three settings prepare and register the repository for the farm:
    their one command (docs/specs/git-hooks.md item 4). All settings register
    the main checkout with the farm. No git hook is installed.
 
+Once the shape files are written, setup confirms that the shape check can run
+and prints nothing of what it finds; it is refused when the check cannot. After
+the landing and the registration it checks the shape again on local main's
+working tree, and prints the violations that check finds
+(docs/specs/allowlist-setup.md item 4). With none, the last line on stdout says
+the repository is ready for the farm; with any, it says instead that the
+repository is set up and registered and that the shape keeps the violations
+printed above (item 5).
+
 Exit 2 when setup is refused, else 1 when the shape keeps a violation, else 0.
 """
 from __future__ import annotations
@@ -86,7 +107,7 @@ import sys
 import tempfile
 
 from check_repo_shape import (ARCHIVED_PLAN, COMMON_IGNORE, DATA_README, DATA_README_LINE, PLAN,
-                               REQUIRED, TEAM_HEADER, check_root, git)
+                               REQUIRED, TEAM_HEADER, check_root, drawn_tracked, git, ignore_rule)
 from check_test_evidence import empty_tree
 sys.path.append(str(Path(__file__).resolve().parent))
 from one_line_parser import OneLineParser  # noqa: E402
@@ -176,8 +197,9 @@ def shape_entries(root: Path) -> tuple[str, ...]:
     return entries
 
 
-def setup(root: Path) -> None:
-    """Give the root the global shape."""
+def setup(root: Path) -> tuple[str, ...]:
+    """Give the root the global shape. Return the entries drawn for it, as they
+    were before this made a `source/`."""
     entries = shape_entries(root)
     for entry in entries:
         path = root / entry.rstrip("/")
@@ -216,6 +238,7 @@ def setup(root: Path) -> None:
                 os.symlink("AGENTS.md", root / "CLAUDE.md")
 
     retire_plan(root)
+    return entries
 
 
 def retire_plan(root: Path) -> None:
@@ -234,14 +257,14 @@ def retire_plan(root: Path) -> None:
         plan.rmdir()
 
 
-def report_shape(root: Path) -> tuple[bool, bool]:
-    """Print what check_repo_shape.py still finds; (refused, violated)."""
+def shape_violations(root: Path) -> tuple[str, ...]:
+    """What check_repo_shape.py finds; refuse when it cannot run."""
     result = check_root(root)
-    for error in result.errors:
-        print(f"repo-shape: {error}", file=sys.stderr, flush=True)
-    for violation in result.violations:
-        print(violation, file=sys.stderr, flush=True)
-    return bool(result.errors), bool(result.violations)
+    if result.errors:
+        for error in result.errors:
+            print(f"repo-shape: {error}", file=sys.stderr, flush=True)
+        raise ValueError(f"{root}: the shape check could not run")
+    return result.violations
 
 
 # ---- the remote -------------------------------------------------------------
@@ -333,13 +356,43 @@ def farm_ignores(root: Path) -> None:
     lines = [line for line in home().FARM_IGNORED
              if not ignored(root, line.strip("/") + "/probe")]
     lines += [f"!/{name}" for name in (repo_policy.CONFIG, todo_v3.CHECK_FILE) if ignored(root, name)]
-    if not lines:
-        return
+    if lines:
+        append_ignores(root, lines)
+
+
+def append_ignores(root: Path, lines: list[str]) -> None:
     ignore = root / ".gitignore"
     text = ignore.read_text(encoding="utf-8")
     if text and not text.endswith("\n"):
         text += "\n"
     ignore.write_text(text + "".join(f"{line}\n" for line in lines), encoding="utf-8")
+
+
+def with_parents(drawn: tuple[str, ...]) -> list[str]:
+    """`drawn` in order, each entry after the directories on its path that are
+    not entries of it: git cannot re-include a path under an excluded directory."""
+    taken: list[str] = []
+    for entry in drawn:
+        parts = entry.rstrip("/").split("/")
+        for end in range(1, len(parts)):
+            directory = "/".join(parts[:end]) + "/"
+            if directory not in drawn and directory not in taken:
+                taken.append(directory)
+        taken.append(entry)
+    return taken
+
+
+def include_drawn(root: Path, entries: tuple[str, ...]) -> None:
+    """Re-include each drawn tracked entry git ignores; refuse one that stays ignored."""
+    drawn = drawn_tracked(entries)
+    for path in with_parents(drawn):
+        # One at a time: a directory's line changes the answer for what is under it.
+        if ignored(root, path.rstrip("/")):
+            append_ignores(root, [f"!/{path}"])
+    kept = [f"{entry} ({ignore_rule(root, entry.rstrip('/'), '--no-index')})"
+            for entry in drawn if ignored(root, entry.rstrip("/"))]
+    if kept:
+        raise ValueError(f"{root}: setup cannot stop git ignoring {', '.join(kept)}")
 
 
 def check_file(root: Path) -> None:
@@ -514,7 +567,8 @@ def hosted_config(root: Path, service: str, bitbucket: str | None) -> dict:
 
 
 def configure(root: Path, service: str, bitbucket: str | None) -> bool:
-    """Make the root ready for the farm. Return whether a shape violation remains."""
+    """Set the root up for the farm. Print the shape violations that remain
+    after the run and return whether there is any."""
     repository(root)
     if service == "local":
         if run(root, "remote"):
@@ -526,18 +580,20 @@ def configure(root: Path, service: str, bitbucket: str | None) -> bool:
             run(root, "symbolic-ref", "HEAD", "refs/heads/main")
     else:
         config = hosted_config(root, service, bitbucket)
-    setup(root)
-    refused, violated = report_shape(root)
-    if refused:
-        raise ValueError(f"{root}: the shape check could not run")
+    entries = setup(root)
+    shape_violations(root)  # Only that the check can run, before anything lands.
     write_landing(root, config)
     farm_ignores(root)
+    include_drawn(root, entries)
     check_file(root)
     first_decision(root, config)
     trust(root)
     land_setup(root, config)
     finish(root, config)
-    return violated
+    violations = shape_violations(root)
+    for violation in violations:
+        print(violation, file=sys.stderr, flush=True)
+    return bool(violations)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -551,7 +607,9 @@ def main(argv: list[str] | None = None) -> int:
     root = args.root.expanduser().resolve()
     try:
         violated = configure(root, args.hosting, args.bitbucket)
-        print(f"repo-setup: {args.root}: ready for the farm", flush=True)
+        outcome = ("set up and registered; the shape keeps the violations printed above"
+                   if violated else "ready for the farm")
+        print(f"repo-setup: {args.root}: {outcome}", flush=True)
     except (OSError, ValueError, subprocess.CalledProcessError, SystemExit) as exc:
         if isinstance(exc, SystemExit) and not isinstance(exc.code, str):
             raise
