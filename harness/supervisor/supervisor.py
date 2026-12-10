@@ -546,6 +546,9 @@ class Supervisor:
         events = self.s['events']
         for event in [k for k, at in events.items() if at < horizon]:
             del events[event]
+        stops = self.s.get('stops', {})
+        for key in [k for k, v in stops.items() if k not in self.s['sessions'] and v['at'] < horizon]:
+            del stops[key]
         for name in ('controller_requests', 'controller_minted', 'controller_serving', 'lane_watch'):
             self.s.pop(name, None)
 
@@ -1110,6 +1113,7 @@ class Supervisor:
                   | {w.get('origin') for w in self.s['work'].values() if w.get('kind') == 'lane'})
         for key in [k for k, s in self.s['sessions'].items() if s.get('liveness') == 'closed' and k not in waited]:
             del self.s['sessions'][key]
+            self.s.get('stops', {}).pop(key, None)
             for fault in [f for f, v in self.s['faults'].items() if v.get('target') == key]:
                 del self.s['faults'][fault]
 
@@ -1442,6 +1446,15 @@ class Supervisor:
             return dict(attempt=attempt['id'], text=attempt['text'])
         return {}
 
+    def report_background(self, message):
+        key = session_key('claude', message.get('session_id'))
+        at = message.get('observed_at', self.clock())
+        stops = self.s.setdefault('stops', {})
+        if (stops.get(key) or {}).get('at', 0) > at:
+            return
+        stops[key] = dict(at=at, background=[dict(id=t.get('id'), type=t.get('type'))
+                                             for t in message.get('background') or []])
+
     def handle(self, message, pid=None):
         op = message.get('op')
         if op == 'whoami':
@@ -1465,6 +1478,8 @@ class Supervisor:
         result = {}
         if op == 'register':
             result = self.register(message, pid)
+        elif op == 'background':
+            self.report_background(message)
         elif op == 'work':
             self.register_work(message['record'])
         elif op == 'drop_work':
@@ -1499,7 +1514,7 @@ class Supervisor:
                 legacy_writer=bool(message.get('legacy_writer')))
         else:
             raise ValueError('unsupported operation')
-        if event and not (op == 'backup' and not result):
+        if event and op != 'background' and not (op == 'backup' and not result):
             self.s['events'][event] = self.clock()
         self.registry.save()
         return result
@@ -2489,7 +2504,7 @@ class Resident:
                 handled = time.perf_counter() - began
             response = dict(ok=True, **result)
             if message.get('op') not in {'audit', 'identity', 'whoami', 'model_lists', 'inv_tool', 'agent_list',
-                                         'agent_events', 'agent_info', 'page_view'}:
+                                         'agent_events', 'agent_info', 'page_view', 'background'}:
                 self.mark('request', message.get('op'))
         except (OSError, ValueError, KeyError, TypeError, RuntimeError, asyncio.TimeoutError,
                 subprocess.SubprocessError) as error:

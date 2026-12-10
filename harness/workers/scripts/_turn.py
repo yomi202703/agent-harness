@@ -79,19 +79,52 @@ def entry_of(herdr: dict) -> dict | None:
     return next((e for e in saved.get("created", []) if e.get("attempt_id") == herdr.get("attempt_id")), None)
 
 
+def registry_state() -> dict:
+    sys.path.append(str(ROOT))
+    from harness.supervisor import store
+    connection = store.Store(store.state_directory(), readonly=True)
+    try:
+        return json.loads(connection.read_state() or "{}")
+    finally:
+        connection.close()
+
+
+def stop_report_wait_seconds() -> float:
+    return float(os.environ.get("AGENT_HARNESS_STOP_REPORT_WAIT_S", "10"))
+
+
+def background_work(herdr: dict, since: float, *, wait: bool = True) -> tuple[bool, float | None]:
+    if herdr.get("host_agent"):
+        try:
+            row = hosted_row(herdr) or {}
+        except (OSError, ValueError, KeyError):
+            return False, None
+        return bool(row.get("ended_background") or row.get("background")), None
+    session = (entry_of(herdr) or {}).get("agent_session") or {}
+    if session.get("agent") != "claude":
+        return False, None
+    deadline = time.monotonic() + (stop_report_wait_seconds() if wait else 0)
+    while True:
+        try:
+            sys.path.append(str(ROOT))
+            from harness.supervisor.supervisor import session_key
+            report = registry_state().get("stops", {}).get(session_key("claude", session.get("value"))) or {}
+        except Exception:
+            report = {}
+        if report.get("at", 0) > since:
+            return bool(report.get("background")), report["at"]
+        if time.monotonic() >= deadline:
+            return False, None
+        time.sleep(.2)
+
+
 def registered(session: dict | None) -> dict | None:
     if not session:
         return None
     try:
         sys.path.append(str(ROOT))
-        from harness.supervisor import store
         from harness.supervisor.supervisor import session_key
-        connection = store.Store(store.state_directory(), readonly=True)
-        try:
-            state = json.loads(connection.read_state() or "{}")
-        finally:
-            connection.close()
-        return state["sessions"][session_key(session["agent"], session["value"])]
+        return registry_state()["sessions"][session_key(session["agent"], session["value"])]
     except Exception:
         return None
 
@@ -231,10 +264,11 @@ def send(root: Path, name: str, herdr: dict, text: str, lock: int) -> tuple[str,
 
 class Turn:
 
-    def __init__(self, herdr: dict, *, delivered: bool):
+    def __init__(self, herdr: dict, *, delivered: bool, base: int | None = None):
         self.herdr = herdr
         self.started = delivered
-        self.base = None if delivered else observe(herdr)[1]
+        self.base = None if delivered else observe(herdr)[1] if base is None else base
+        self.seq = None
 
     def poll(self) -> str | None:
         status, seq = observe(self.herdr)
@@ -244,6 +278,7 @@ class Turn:
             self.started = True
         elif status in FREE:
             if self.started or (isinstance(seq, int) and isinstance(self.base, int) and seq - self.base >= 2):
+                self.seq = seq
                 return "ended"
         return None
 

@@ -1,0 +1,5 @@
+{
+  "input": "1fe78c490c0552882d71",
+  "answer": "The lane tests are made in _dev/explore/busy-wait/lane-tests/: background-shell-e2e (first Test: item; a real Claude Code agent in herdr, sleep 75 in the background, the item stays delivered once while it runs, then goes to main as silent after two turns with no background work) and seeded-turn-ends (second Test: item; 200 fixed seeds through the real Carrier and Supervisor engine against rows T58 to T67). Both passed in the lane run, 2 of 2; each also fails on 3c51fd4d3, before the change. A turn an API error stops runs no Stop hook, so the property test counts it as today, as Scope item 1 and Non-goals say.",
+  "closed_at": "2026-12-11T03:17:24.319795+09:00"
+}

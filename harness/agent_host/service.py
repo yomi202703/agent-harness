@@ -38,6 +38,7 @@ class Runtime:
         self.operations = asyncio.Lock()
         self.turns = 0
         self.last_outcome = None
+        self.ended_background = []
 
 
     def write_line(self, line):
@@ -63,7 +64,8 @@ class Runtime:
                     open_requests=sorted(map(str, self.state['requests'])), raised=self.raised,
                     limit=self.state.get('limit'), host_alive=self.agent.host_alive(), cwd=start.get('cwd'),
                     harness=start.get('harness') or {}, created=start.get('created'),
-                    title=self.state.get('title'), turns=self.turns, last_outcome=self.last_outcome)
+                    title=self.state.get('title'), turns=self.turns, last_outcome=self.last_outcome,
+                    background=list(self.state.get('background') or []), ended_background=self.ended_background)
 
 
 class AgentService:
@@ -211,6 +213,7 @@ class AgentService:
         elif kind == 'turn_ended':
             runtime.turns += 1
             runtime.last_outcome = event['outcome']
+            runtime.ended_background = list(runtime.state.get('background') or [])
             if event['outcome'] == 'completed' and event['at'] >= runtime.handled:
                 runtime.save(goon_streak=0)
             if event['outcome'] == 'usage_limit' and event.get('reset_at') is not None:

@@ -359,6 +359,11 @@ only of a message that did not arrive (the agent is gone, was not seen to start
 on it, or could not be sent), with the file's path and not its text. It is not
 told that a row with a kept agent is admitted and its lane open unless that
 message did not arrive.
+A lane item the kept agent leaves unanswered through two turns goes to the main
+session. A turn that ends while work the agent started in the background still
+runs is not one of them (docs/specs/busy-wait.md): the Supervisor learns of that
+work from the Claude Code Stop hook's `background_tasks`, or from the host's row
+of an agent it runs. Of any other agent it sees none, and every turn counts.
 
 `supervisor.py start` starts the `serve` of the checkout it runs from, with the
 pinned Python 3.14, in a session of its own, and says so once `serve` holds
@@ -373,7 +378,7 @@ own id. `supervisor.py wait` is the Codex session's wait for a notice.
 
 The SessionStart registration and backup hooks use local IPC. A report that cannot be sent
 is kept as a row of the Supervisor's registry, which the next Supervisor serves. Claude owner sessions use an addressed-file
-`asyncRewake` waiter; harness/workers Claude workers use checked `agent prompt`, and
+`asyncRewake` waiter, which at each Stop also reports the session's running background tasks; harness/workers Claude workers use checked `agent prompt`, and
 Codex workers use their recorded thread with `codex queue`. Route failure keeps
 the request available for the next input. `working` is wake evidence only;
 it never confirms a request or finishes background work.
