@@ -515,14 +515,17 @@ def claude_worker_args(model: str, effort: str, *, profile: str = "lane", invest
                        checkout: str | None = None) -> list:
     """A Claude pane worker: `--settings`, `--model`, `--effort`. The investigate
     agent keeps every tool (`--permission-mode bypassPermissions`, owner,
-    2026-11-10); a lane worker denies Monitor, Agent and Workflow. Its guard on
-    writes, like every guard, is in the user settings a pane session reads,
-    where `harnessctl install` writes the template
-    (harness/config/claude-settings.json), so `investigation` and `checkout` add
-    nothing here."""
-    if profile == "investigate":
-        return [*flags.claude_args(model, effort, worker=False), "--permission-mode", "bypassPermissions"]
-    return flags.claude_args(model, effort)
+    2026-11-10); a lane worker denies Monitor, Agent and Workflow. The guards
+    are in the user settings a pane session reads, where `harnessctl install`
+    writes the template (harness/config/claude-settings.json). The `--settings`
+    of the investigate agent of `investigation`, started in the main checkout
+    `checkout`, also registers the write guard told both, so that it is held to
+    them in whatever session its terminal goes on in
+    (docs/specs/session-carry.md item 4)."""
+    if profile != "investigate":
+        return flags.claude_args(model, effort)
+    return [*flags.claude_args(model, effort, worker=False, hooks=claude_investigate_hooks(investigation, checkout)),
+            "--permission-mode", "bypassPermissions"]
 
 
 def codex_worker_args(model: str, effort: str, *, profile: str = "lane", investigation: str | None = None,
@@ -545,6 +548,24 @@ def main_checkout() -> Path:
     return Path(found.stdout.strip()).parent if found.returncode == 0 else ROOT
 
 
+def host_guards():
+    """tool-approval's `harness/agent_host/guards.py`, of the repository holding this module."""
+    if str(ROOT) not in sys.path:
+        sys.path.append(str(ROOT))
+    from harness.agent_host import guards
+    return guards
+
+
+def claude_investigate_hooks(investigation: str, checkout: str | None) -> dict:
+    """The write guard a Claude investigate agent's launch registers."""
+    guards = host_guards()
+    try:
+        return guards.claude_write_guard(guards.machine_python(ROOT), main_checkout(), investigation=investigation,
+                                         checkout=checkout)
+    except guards.GuardError as exc:
+        raise ChoiceRefused(f"the write guard of this session cannot be given: {exc}", "guard_unlisted")
+
+
 def guarded_codex_args(args: list, investigation: str | None = None, checkout: str | None = None) -> list:
     """`args` plus those that give the session the hooks of
     harness/config/codex-hooks.json and trust each by the hash Codex gives for
@@ -554,9 +575,7 @@ def guarded_codex_args(args: list, investigation: str | None = None, checkout: s
     the hooks, and the hooks of `~/.codex/hooks.json` run as in any session.
     Raises ChoiceRefused unless `hooks/list`, asked with the arguments as they
     are launched, lists each guard once, enabled and trusted."""
-    if str(ROOT) not in sys.path:
-        sys.path.append(str(ROOT))
-    from harness.agent_host import guards
+    guards = host_guards()
 
     def refused(reason: str) -> ChoiceRefused:
         return ChoiceRefused(f"the guards of this session cannot be checked: {reason}", "guard_unlisted")

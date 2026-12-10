@@ -451,6 +451,8 @@ class Carrier:
         by `case` (AGENT_CASES of harness/supervisor/supervisor.py), and that it
         answers in the agent's place. `result` says that what did not arrive was
         a result of the lane tests."""
+        if case == "unsent" and self.turns.moved(self.status().get("herdr") or {}):
+            case = "moved"  # docs/specs/session-carry.md item 5
         self.set(state="main", case=case, undelivered_result=result, redeliver=False)
         self.turn = None
         S.hand_over(dict(kind="kept-main", repository=str(self.root), id=self.id))

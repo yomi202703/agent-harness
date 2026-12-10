@@ -318,6 +318,8 @@ def hand_over_watch(root: Path, name: str) -> None:
 # What a message that did not arrive is told as (item 3 of notice-route).
 CASES = {"gone": "did not arrive: the agent is gone",
          "unsent": "did not arrive: it could not be sent",
+         # `unsent` of an agent whose conversation was moved (docs/specs/session-carry.md item 5).
+         "moved": "did not arrive: the agent's conversation was moved to a background session",
          "unstarted": "was sent, and the agent was not seen to start on it; its tab shows whether it arrived"}
 # A message of these kinds says what is to be done before the adoption, so an
 # adoption that starts ends it (docs/specs/auto-adopt.md item 3).
@@ -619,7 +621,7 @@ def needs_watch(root: Path, name: str, status: dict) -> bool:
     return watched_for(status) and not over(root, name, status)
 
 
-def tell_undelivered(root: Path, name: str, directory: Path, identity: int, case: str) -> None:
+def tell_undelivered(T, root: Path, name: str, directory: Path, identity: int, case: str) -> None:
     """Tell the main session of a message that did not arrive (item 4), then end
     it. A notice that cannot be written leaves the message as it is."""
     with I.accepting(directory):
@@ -654,8 +656,9 @@ def tell_undelivered(root: Path, name: str, directory: Path, identity: int, case
             what = "what a bare check of its Spec came to"
         else:
             what = f"a message of the kind {message['kind']}"
+        said = "moved" if case == "unsent" and T.moved(status.get("herdr") or {}) else case
         try:
-            notice(root, status, f"A message for the agent of investigation {name}, {what}, {CASES[case]}. "
+            notice(root, status, f"A message for the agent of investigation {name}, {what}, {CASES[said]}. "
                                  f"The message is in {message['file']}.")
         except (OSError, ValueError) as error:
             print(f"investigation: the notice of {message['file']} was not handed over: {error}", file=sys.stderr)
@@ -678,10 +681,10 @@ def send_kept(T, root: Path, name: str, directory: Path) -> None:
         if message["state"] == "sending":
             # T11 whose notice is still to be written, or T12: the one that sent
             # is gone without the sending's end.
-            return tell_undelivered(root, name, directory, identity, message.get("outcome") or "unstarted")
+            return tell_undelivered(T, root, name, directory, identity, message.get("outcome") or "unstarted")
         agent, _ = T.observe(herdr)
         if agent in (T.GONE, T.UNSHOWN):  # T1
-            return tell_undelivered(root, name, directory, identity, "gone" if agent == T.GONE else "unsent")
+            return tell_undelivered(T, root, name, directory, identity, "gone" if agent == T.GONE else "unsent")
         if agent not in T.FREE:
             return  # T3
         with I.accepting(directory):
@@ -715,7 +718,7 @@ def send_kept(T, root: Path, name: str, directory: Path) -> None:
                 append_output(message["file"], output)
             I.write_json(directory / "status.json", status)
         if message["state"] == "sending":
-            tell_undelivered(root, name, directory, identity, message["outcome"])
+            tell_undelivered(T, root, name, directory, identity, message["outcome"])
 
 
 def adoption_request(root: Path, name: str, status: dict) -> dict:

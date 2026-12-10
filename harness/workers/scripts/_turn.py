@@ -102,24 +102,52 @@ def entry_of(herdr: dict) -> dict | None:
     return next((e for e in saved.get("created", []) if e.get("attempt_id") == herdr.get("attempt_id")), None)
 
 
-def session_ended(session: dict | None) -> bool | None:
-    """Whether the Supervisor's registry shows that the session's process has
-    ended and no other process has taken the session up; None when it holds no
-    process for the session or cannot be read."""
+def registered(session: dict | None) -> dict | None:
+    """What the Supervisor's registry holds of the session a ledger entry or
+    herdr names, or None when it holds nothing or cannot be read."""
     if not session:
         return None
     try:
         sys.path.append(str(ROOT))
         from harness.supervisor import store
-        from harness.supervisor.supervisor import precise_start, session_key
+        from harness.supervisor.supervisor import session_key
         connection = store.Store(store.state_directory(), readonly=True)
         try:
             state = json.loads(connection.read_state() or "{}")
         finally:
             connection.close()
-        record = state["sessions"][session_key(session["agent"], session["value"])]
+        return state["sessions"][session_key(session["agent"], session["value"])]
     except Exception:
         return None
+
+
+def moved_session(session: dict | None) -> bool:
+    """Whether the conversation of the process this session is bound to was
+    moved to a background session, so nothing is typed into its pane
+    (docs/specs/session-carry.md item 5)."""
+    record = registered(session)
+    if not record:
+        return False
+    sys.path.append(str(ROOT))
+    from harness.supervisor import claude_sessions
+    return claude_sessions.moved_away(record)
+
+
+def moved(herdr: dict) -> bool:
+    """`moved_session` of the session the agent's ledger entry records."""
+    if herdr.get("host_agent"):
+        return False
+    return moved_session((entry_of(herdr) or {}).get("agent_session"))
+
+
+def session_ended(session: dict | None) -> bool | None:
+    """Whether the Supervisor's registry shows that the session's process has
+    ended and no other process has taken the session up; None when it holds no
+    process for the session or cannot be read."""
+    record = registered(session)
+    if record is None:
+        return None
+    from harness.supervisor.supervisor import precise_start
 
     def running(pid, start) -> bool:
         try:
@@ -154,6 +182,8 @@ def observe(herdr: dict) -> tuple[str, int | None]:
             ended = session_ended(session)
             if ended:
                 return GONE, None
+            if moved_session(session):
+                return UNSHOWN, None
             call = common.run_herdr(["agent", "get", entry["pane_id"]], 30)
             agent = ((call.get("json") or {}).get("result") or {}).get("agent") or {}
             if call.get("exit") == 0 and agent:
@@ -161,6 +191,8 @@ def observe(herdr: dict) -> tuple[str, int | None]:
                 # A pane whose session herdr does not name is taken for the agent's.
                 if status not in failures.DEAD_STATUSES and (
                         not session or reports.session_identity(agent) in (session, None)):
+                    if not session and moved_session(reports.session_identity(agent)):
+                        return UNSHOWN, None
                     return status or UNKNOWN, agent.get("state_change_seq")
             elif failures.observation(call) != failures.WORKER_GONE:
                 return UNKNOWN, None
@@ -235,6 +267,8 @@ def send(root: Path, name: str, herdr: dict, text: str, lock: int) -> tuple[str,
             # Learns the session of an agent whose entry holds none yet, and
             # follows it to the pane it was resumed in.
             investigate.bind_session(herdr["ledger"], herdr["attempt_id"])
+            if moved(herdr):  # Since the look that found it free.
+                return "unsent", "the agent's conversation was moved to a background session"
             done = subprocess.run(
                 [sys.executable, str(HERE / "deliver.py"), "--target", name, "--created-file", herdr["ledger"],
                  "--text-file", message.name], cwd=root, stdin=subprocess.DEVNULL, capture_output=True, text=True,

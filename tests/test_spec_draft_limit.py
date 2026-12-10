@@ -50,7 +50,7 @@ def call(tool, main, target, old, new, cwd=None):
     else:
         command = f"apply_patch <<'PATCH'\n{patch}\nPATCH"
         payload = {"cwd": cwd, "tool_name": "Bash", "tool_input": {"command": command}}
-    return payload, ["--investigation", NAME, "--main", str(main)], {}
+    return payload, ["--codex", "--investigation", NAME, "--main", str(main)], {}
 
 
 def run(payload, args, env):
@@ -131,7 +131,7 @@ def test_a_draft_write_whose_size_after_cannot_be_judged_is_refused(tmp_path, ca
         body = "-absent\n+longer" if "hunk" in case else "?short\n+longer"
         patch = f"*** Begin Patch\n*** Update File: {draft}\n@@\n{body}\n*** End Patch"
         payload = {"cwd": str(main), "tool_name": "apply_patch", "tool_input": {"command": patch}}
-        args, env = ["--investigation", NAME, "--main", str(main)], {}
+        args, env = ["--codex", "--investigation", NAME, "--main", str(main)], {}
     before = draft.read_bytes()
 
     result = run(payload, args, env)
@@ -150,7 +150,7 @@ def test_a_shell_redirection_onto_the_draft_is_not_judged_by_size(tmp_path, code
     payload = {"cwd": str(main), "tool_name": "Bash",
                "tool_input": {"command": f"python3 -c 'print(\"y\" * 30000)' >> {DRAFT}"}}
     if codex:
-        args, env = ["--investigation", NAME, "--main", str(main)], {}
+        args, env = ["--codex", "--investigation", NAME, "--main", str(main)], {}
     else:
         payload["session_id"] = SESSION
         args, env = [], {"CLAUDE_PROJECT_DIR": str(main)}

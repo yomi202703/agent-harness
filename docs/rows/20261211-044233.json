@@ -1,0 +1,17 @@
+{
+  "id": "t-ah-a5f71cd77735b2a994f84946a86bad23",
+  "spec": "docs/specs/session-carry.md",
+  "status": "done",
+  "depends_on": [],
+  "reason": "Reconciliation 6e42553ff8bf93b8516b8b0e46829c40dd625530 t-ah-a5f71cd77735b2a994f84946a86bad23 DONE: Landed lane a5f71cd7-1 at judged head 6e42553ff8bf93b8516b8b0e46829c40dd625530 (lane a5f71cd7-1)",
+  "summary": "Have the Supervisor follow a Claude Code session that Claude Code itself continues in a new session (`continued-in` in the old record, `derived-from ... via fork` in the new one, run under `claude daemon run --origin transient`), as it follows /clear, /branch and /resume, so the agent's /inv lines are still answered. Seen 2026-12-10 on TDF investigation lit-row-click (Claude Code 2.1.341): the owner typed nothing, the session moved at 17:53, and /inv discussed was refused at 18:05. The owner, 2026-12-10: 「あらま。ideaにしておいて」.",
+  "summary_date": "2026-12-10",
+  "failures": [
+    "f-ah-20261210-181046",
+    "f-ah-20261210-181234",
+    "f-ah-20261210-184150"
+  ],
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude",
+  "note": "Reconciliation 6e42553ff8bf93b8516b8b0e46829c40dd625530 t-ah-a5f71cd77735b2a994f84946a86bad23 DONE: Landed lane a5f71cd7-1 at judged head 6e42553ff8bf93b8516b8b0e46829c40dd625530 (lane a5f71cd7-1)"
+}

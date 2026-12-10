@@ -95,6 +95,17 @@ def merged(base, more):
     return result
 
 
+def write_guards(hooks):
+    """Each hook of a `hooks` table that is the write guard."""
+    return [hook for groups in hooks.values() for group in groups for hook in group['hooks']
+            if hook['command'].startswith(MARK + 'spec-guard ')]
+
+
+def investigation_words(investigation, checkout):
+    """What the write guard's command of an investigate agent ends with."""
+    return ' ' + shlex.join(['--investigation', investigation, '--main', str(checkout)])
+
+
 # --- Claude Code ------------------------------------------------------------------------------------------------
 
 def claude_template(python, root, repo=ROOT):
@@ -132,6 +143,24 @@ def claude_settings(role_settings, filled, owner):
     return result
 
 
+def claude_write_guard(python, root, *, investigation, checkout):
+    """The `hooks` a Claude investigate agent in a herdr pane is launched with, beside those of the user
+    settings: the template's write guard alone, told its investigation and main checkout, so that every session
+    of that launch is held to them (docs/specs/session-carry.md item 4)."""
+    hooks = claude_template(python, root)['hooks']
+    found = {}
+    for event, groups in hooks.items():
+        for group in groups:
+            own = write_guards({event: [group]})
+            for hook in own:
+                hook['command'] += investigation_words(investigation, checkout)
+            if own:
+                found.setdefault(event, []).append(dict(group, hooks=own))
+    if not found:
+        raise GuardError(f'the guard template {CLAUDE_TEMPLATE} holds no spec-guard')
+    return found
+
+
 # --- Codex ------------------------------------------------------------------------------------------------------
 
 def codex_hooks(python, root, *, investigation=None, checkout=None):
@@ -139,12 +168,8 @@ def codex_hooks(python, root, *, investigation=None, checkout=None):
     investigation and main checkout (docs/specs/stay-in-main.md item 2)."""
     hooks = fill(template(CODEX_TEMPLATE), python, root)['hooks']
     if investigation:
-        own = ' ' + shlex.join(['--investigation', investigation, '--main', str(checkout)])
-        for groups in hooks.values():
-            for group in groups:
-                for hook in group['hooks']:
-                    if hook['command'].startswith(MARK + 'spec-guard '):
-                        hook['command'] += own
+        for hook in write_guards(hooks):
+            hook['command'] += investigation_words(investigation, checkout)
     return hooks
 
 

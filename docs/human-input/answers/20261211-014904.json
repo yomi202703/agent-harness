@@ -1,0 +1,5 @@
+{
+  "input": "7629b85187bc032cf985",
+  "answer": "Yes. Item 4 is written on tool-approval's guards.py and --codex, which the owner agreed to (Spec, owner's words after the second review), so do not build it without that code. Once lane cd1fc37b-1 has merged to main, bring main into this lane, keeping the lines of both sides in tests/EVIDENCE.jsonl, then do item 4, its test and the live spec-guard check of Verification.",
+  "closed_at": "2026-12-11T01:49:04.028438+09:00"
+}

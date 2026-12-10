@@ -1,0 +1,5 @@
+{
+  "input": "f66c99f6ff0d456a1824",
+  "answer": "The lane tests are made: 3 in _dev/explore/session-carry/lane-tests/tests.json, one for each Test: item of Verification, and all 3 passed on 961dc07fe8ba. item-7-tests runs tests/test_session_carry.py. claude-background-move runs a real Claude Code (Haiku) with the investigate agent's launch arguments in a tmux server of its own. It moves the session to the background with Left and Enter, then checks the CLAUDE_PID binding, the background lineage entry, the spec-guard refusal in the moved session, the message ending unsent with no herdr call but a look and the pane unchanged, and holds_session after the passes. codex-chat-switch runs a codex TUI from tui_args, makes another chat in the command center with n, runs one turn there, and checks the process lineage entry and holds_session. Each live test checks that the row or chat it acts on is its own before it presses Enter or types. It stops and removes, or archives, what it started, and it leaves the worktree clean. There were no failures to sort.",
+  "closed_at": "2026-12-11T03:48:12.161457+09:00"
+}
