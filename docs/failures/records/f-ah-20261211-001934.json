@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261211-001934",
+  "premise": "A throwaway Claude Code session the session-carry agent started from its own Bash, in a separate tmux session, to measure hooks leaves the agent's own herdr pane and Supervisor binding as they were, as two earlier such measurements had seemed to.",
+  "source": "The session-carry agent's own measurement plan of 2026-12-11 (a Haiku session started with `tmux new-session -d ... claude --settings ...` from the agent's Bash); ~/.claude/hooks/herdr-agent-state.sh, which reports a hook's `session_id` as the session of the pane named by `HERDR_PANE_ID`.",
+  "broke": "The tmux session's Claude inherited the agent's `HERDR_PANE_ID=w24:p10`. After its `/resume 82a1e67a-0aa1-49aa-8f58-fb5f53806eed` at 00:01:09 JST, `herdr agent get w24:p10` named `82a1e67a-…` as the pane's session while the pane's process 93446 ran `76023e3f-862a-4b50-9543-20e7a76fe87b` (its `~/.claude/sessions/93446.json`). The Supervisor's registry then bound both sessions to pid 93446 (bindings 1 and 2, the second observed through herdr), and the owner's `/inv discussed` in that tab was refused: \"the asking session cannot be told (binding ambiguous or identity_pending)\"; `supervisor.py whoami` refused the same way.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-11; actor=investigate-agent session-carry; model=claude-opus-5-5; kind=measurement; observed=2026-12-11; git=556f689f4"
+}
