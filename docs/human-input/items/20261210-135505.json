@@ -1,0 +1,22 @@
+{
+  "id": "05a5728d051a64a36b00",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-6d80bcf547ad0e3083cddc88010a99e7"
+  ],
+  "lane": "6d80bcf5-1",
+  "decision": "needs-decision: [key=no-operation-functions] leave-herdr is built and committed; one decision is left, because the Spec says a function the page cannot do is raised with you. The page does not do these. Claude Code: the ! shell prefix; /logout /upgrade /passes /privacy-settings /access (account); /desktop /mobile /ide /teleport /autofix-pr /remote-env /web-setup /install-github-app /install-slack-app /design-login /setup-bedrock /setup-vertex (other apps, cloud, setup); /plugin install and remove, /subtask, /artifacts, /release-notes, /powerup, /radio, /stickers; /artifact-capabilities /artifact-diagramming /claude-in-chrome /motion /pr-comments /review /ship /slides /steward /ultraplan /whiteboard (not offered by headless Claude Code); and the terminal footer PR status, \"You should know\" notes and emoji shortcodes. Codex: /app /daybreak /ide /presets /worktree. Voice input on both has only internal or experimental audio requests, so I did not build it (macOS dictation works in the text box). May the work finish without these? Answer yes, or name the ones you need.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id 05a5728d051a64a36b00 --text W`.",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/6d80bcf5-1/round-1.json",
+    "resume": 12,
+    "starts_round": true
+  },
+  "created_at": "2026-12-10T13:55:05.260473+09:00",
+  "origin_writer": true,
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude",
+  "kept": "leave-herdr"
+}

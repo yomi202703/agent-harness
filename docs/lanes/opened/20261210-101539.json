@@ -1,0 +1,11 @@
+{
+  "lane": "6d80bcf5-1",
+  "worktree": "~/harness/investigate-leave-herdr",
+  "contract": "contracts/6d80bcf5-1.toml",
+  "contract_sha256": "334810118a65b76eae363510a3a80cc95095ef420424729faa34f68fb2a1d0c3",
+  "base_commit": "196afe5def9c4b7cfdb59a85c2aa0c63cd737b15",
+  "opened_at": "2026-12-10T01:15:39Z",
+  "row_id": "t-ah-6d80bcf547ad0e3083cddc88010a99e7",
+  "spec": "docs/specs/leave-herdr.md",
+  "admitted": "416b099edd2be60bae52b1b3ac5c1118ccf6a017"
+}

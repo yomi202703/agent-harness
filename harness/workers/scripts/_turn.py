@@ -9,6 +9,10 @@ ended and no other process has taken the session up; when the registry holds no
 process for it or cannot be read, when herdr answers and shows it in no pane. It is
 *free* when herdr shows it `idle` or `done`. From the look to the judgment of
 what came of it, one sending to an agent excludes every other (`sending`).
+
+An agent the host runs (`host_agent` in its record) is free when its own report
+says its turn has ended and gone when its record ends with its exit
+(docs/specs/leave-herdr.md item 8); the Supervisor says both and sends the text.
 """
 from __future__ import annotations
 
@@ -46,7 +50,53 @@ def poll_seconds() -> float:
     return float(os.environ.get("AGENT_HARNESS_TURN_POLL_S", "2"))
 
 
+def supervisor():
+    sys.path.append(str(ROOT))
+    from harness.supervisor import supervisor as module
+    return module
+
+
+def hosted_row(herdr: dict) -> dict | None:
+    """What the Supervisor holds of the agent the host runs, or None when it lists none; `OSError` when it does
+    not answer."""
+    agents = supervisor().rpc({"op": "agent_list"}, timeout=30)["agents"]
+    return next((a for a in agents if a["id"] == herdr["host_agent"]), None)
+
+
+def observe_hosted(herdr: dict) -> tuple[str, int | None]:
+    try:
+        row = hosted_row(herdr)
+    except (OSError, ValueError, KeyError):
+        return UNKNOWN, None
+    if row is None:
+        # A Supervisor started after the agent was closed lists it no more; its record is then compressed.
+        directory = Path(herdr.get("host_directory") or "/nonexistent")
+        return (GONE if (directory / "record.jsonl.gz").is_file() else UNKNOWN), None
+    if row["status"] in ("closed", "ended"):
+        return GONE, None
+    if row["status"] != "attached":
+        return UNKNOWN, None
+    status = "blocked" if row.get("open_requests") else "working" if row.get("turn_open") else "idle"
+    # herdr's sequence moves twice for a whole turn.
+    return status, 2 * row.get("turns", 0)
+
+
+def send_hosted(herdr: dict, text: str) -> tuple[str, str]:
+    module = supervisor()
+    try:
+        answer = module.rpc({"op": "agent_hand", "id": herdr["host_agent"], "text": text.rstrip("\n")}, timeout=90)
+    except (ConnectionRefusedError, FileNotFoundError) as error:
+        return "held", f"the Supervisor does not run: {error}"
+    except module.Refused as error:
+        return "unsent", str(error)
+    except (OSError, ValueError) as error:
+        return "unstarted", f"the Supervisor did not answer: {error}"
+    return answer["outcome"], answer.get("reason") or answer["outcome"]
+
+
 def entry_of(herdr: dict) -> dict | None:
+    if not herdr.get("ledger"):
+        return None
     _, common, _ = _modules()
     saved = common.load_ledger(herdr["ledger"]) or {}
     return next((e for e in saved.get("created", []) if e.get("attempt_id") == herdr.get("attempt_id")), None)
@@ -90,6 +140,8 @@ def session_ended(session: dict | None) -> bool | None:
 def observe(herdr: dict) -> tuple[str, int | None]:
     """(status, state_change_seq) of the agent: herdr's status, or GONE, UNSHOWN
     or UNKNOWN."""
+    if herdr.get("host_agent"):
+        return observe_hosted(herdr)
     investigate, common, failures = _modules()
     entry = entry_of(herdr) if herdr.get("ledger") else None
     if not entry or not entry.get("pane_id"):
@@ -168,8 +220,11 @@ def judge(returncode: int, output: str) -> str:
 
 
 def send(root: Path, name: str, herdr: dict, text: str, lock: int) -> tuple[str, str]:
-    """Send TEXT into the agent's tab with deliver.py, under `sending`.
+    """Send TEXT into the agent's tab with deliver.py, under `sending`; to an
+    agent the host runs, through the Supervisor.
     Returns (outcome, output): `judge`'s word and what deliver.py printed."""
+    if herdr.get("host_agent"):
+        return send_hosted(herdr, text)
     if not herdr.get("ledger") or not herdr.get("attempt_id"):
         return "unsent", "the investigation records no agent"
     investigate, _, _ = _modules()
@@ -263,7 +318,16 @@ def last_answer_error(herdr: dict) -> str | None:
 def turn_failure(herdr: dict, provider: str | None) -> tuple[str, float | None] | None:
     """What stopped the turn that just ended: ("limit", when it resets or
     None), ("error", None), or None. A Claude Code agent's transcript says so;
-    for the others only a reached usage limit can be seen."""
+    for the others only a reached usage limit can be seen. The host's record
+    says it of an agent the host runs."""
+    if herdr.get("host_agent"):
+        try:
+            row = hosted_row(herdr) or {}
+        except (OSError, ValueError, KeyError):
+            return None
+        if row.get("limit"):
+            return "limit", row["limit"].get("reset_at") or time.time() + 3600
+        return ("error", None) if row.get("last_outcome") == "failed" else None
     if provider == "claude":
         error = last_answer_error(herdr)
         if error is None:

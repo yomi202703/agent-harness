@@ -24,15 +24,26 @@ from:
     request_closed  request_id, how (answered or withdrawn)
     state           state (running, idle or requires_action)
     turn_ended      outcome: completed, interrupted, failed, usage_limit
-                    (reset_at) or cut_off
+                    (reset_at) or cut_off; input_uuid or turn_id when
+                    the vendor names the input that started the turn
     process_ended   status, closing
+    session_reset   the conversation was replaced; a `session` follows  old
+    input_taken     the vendor started on an input sent with a uuid     uuid
+    thinking        text
+    checklist       items (text, status)
+    background      tasks the vendor runs beside the turn              tasks
+    info            what the session now runs with
+    title           title
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
 # The operations the Supervisor asks for, and the words the CLI uses for them.
-OPERATIONS = ('send_input', 'steer', 'interrupt', 'answer', 'set_model', 'set_permission_mode')
+# `note` adds a text to the session's context without starting a turn; `control` is one request of the vendor's own
+# protocol, for what the vendor's terminal screen does and no other operation covers (docs/specs/leave-herdr.md
+# item 3).
+OPERATIONS = ('send_input', 'steer', 'interrupt', 'answer', 'set_model', 'set_permission_mode', 'note', 'control')
 
 # A worker that was cut off is told this, once, and the last message is not sent again.
 GO_ON = 'Go on from where you were.'
@@ -66,12 +77,18 @@ class Adapter:
     vendor = ''
     operations = frozenset()
     can_resume = False
+    # Whether an input sent while a turn runs can be held by the vendor until the turn ends.
+    queues_input = False
+
+    def server_info(self, link, state):
+        """What the vendor offers this session, for the owner's choices."""
+        return {}
 
     def launch(self, start, resume=False) -> Launch:
         raise NotImplementedError
 
     def new_state(self):
-        return dict(turn_open=False, requests={}, session=None, limit=None, ended=None, started=0)
+        return dict(turn_open=False, requests={}, session=None, limit=None, ended=None, started=0, pid=None)
 
     def fold(self, entry, state):
         """The events one record entry makes, and the change to `state`."""
@@ -87,6 +104,7 @@ class Adapter:
                 state['turn_open'] = False
             state['requests'] = {}
             state['started'] += 1
+            state['pid'] = entry.get('pid')
             state['ended'] = None
             self.new_process(state)
         elif kind == 'exit':

@@ -3,7 +3,9 @@
  "files": {
   "CommandExecutionRequestApprovalParams.json": {
    "properties": [
+    "additionalPermissions",
     "approvalId",
+    "availableDecisions",
     "command",
     "commandActions",
     "cwd",
@@ -18,7 +20,7 @@
     "threadId",
     "turnId"
    ],
-   "sha256": "9de17f537abeb14e55e72bb30e9743a02cce73fd007b30c7d874f2b943e595b9"
+   "sha256": "5a1293c3925678000e2f37b97d38a1304e82650bfe1cbcb36a4f613fd0ad7e20"
   },
   "CommandExecutionRequestApprovalResponse.json": {
    "properties": [
@@ -42,6 +44,44 @@
     "decision"
    ],
    "sha256": "f522e127a6160afd094932f6b0a58b736a171ebfb767d58b3d70c0bd7ff7ab97"
+  },
+  "McpServerElicitationRequestParams.json": {
+   "properties": [
+    "environmentId",
+    "serverName",
+    "threadId",
+    "turnId"
+   ],
+   "sha256": "e8e54574892e45276812d3c2b14399d7dd32201bcaf249404ce083e0a650acc6"
+  },
+  "McpServerElicitationRequestResponse.json": {
+   "properties": [
+    "_meta",
+    "action",
+    "content"
+   ],
+   "sha256": "628ee89b301b9ad59a83172bdeebb36dcd2b021f63b99bf26a33b77255b90e70"
+  },
+  "PermissionsRequestApprovalParams.json": {
+   "properties": [
+    "cwd",
+    "environmentId",
+    "itemId",
+    "permissions",
+    "reason",
+    "startedAtMs",
+    "threadId",
+    "turnId"
+   ],
+   "sha256": "6cf0075b6061d3feb7086d7d59fccaa35001f8abdef68ccf73f7c2e3645c81be"
+  },
+  "PermissionsRequestApprovalResponse.json": {
+   "properties": [
+    "permissions",
+    "scope",
+    "strictAutoReview"
+   ],
+   "sha256": "08d82c17c27361f25763cb9fb117fe5779b3f38a092f4524afd5a73538d90af1"
   },
   "ToolRequestUserInputParams.json": {
    "properties": [
@@ -123,12 +163,61 @@
    ],
    "sha256": "f11a355d651ab0dca1848d36036f87d3d5135c4200ba14260e657cc181ad5b59"
   },
+  "v2/ReviewStartParams.json": {
+   "properties": [
+    "delivery",
+    "target",
+    "threadId"
+   ],
+   "sha256": "03a5654e5e439efdfbe5b5bb24948337e7549563c9625cb971c791912a546c65"
+  },
   "v2/ServerRequestResolvedNotification.json": {
    "properties": [
     "requestId",
     "threadId"
    ],
    "sha256": "9bab6c9eda658824742162c9eaa3edbfa3b70fcc5348f20f5a190d7a794b3d53"
+  },
+  "v2/ThreadBackgroundTerminalsCleanParams.json": {
+   "properties": [
+    "threadId"
+   ],
+   "sha256": "da9678536fab5b10305d7e8bd3e48f6df5b61c1d450526d40bf7036784216c10"
+  },
+  "v2/ThreadBackgroundTerminalsListParams.json": {
+   "properties": [
+    "cursor",
+    "limit",
+    "threadId"
+   ],
+   "sha256": "5c4a447d0567346ac53bb1ecbfd3665ce8a6dd353f881dc561313bd3b4a9b056"
+  },
+  "v2/ThreadBackgroundTerminalsTerminateParams.json": {
+   "properties": [
+    "processId",
+    "threadId"
+   ],
+   "sha256": "65f55f1a37d32ba51cc0be5ed36f3e0499192d02cd4e13fdc8c09391c52923e1"
+  },
+  "v2/ThreadCompactStartParams.json": {
+   "properties": [
+    "threadId"
+   ],
+   "sha256": "0dff617cb93a1398149de30d6b53098dabca86ba1ff750a7b2af8023651b9dfc"
+  },
+  "v2/ThreadInjectItemsParams.json": {
+   "properties": [
+    "items",
+    "threadId"
+   ],
+   "sha256": "bc2b62895d5f357f8098f6fc6788d1ead5eadf2568cc911d8793babff5fe857c"
+  },
+  "v2/ThreadNameUpdatedNotification.json": {
+   "properties": [
+    "threadId",
+    "threadName"
+   ],
+   "sha256": "7fd00624774829b921931ed006fc0f1908aa5012dc4b79920584b6016fce0455"
   },
   "v2/ThreadResumeParams.json": {
    "properties": [
@@ -139,56 +228,114 @@
     "cwd",
     "developerInstructions",
     "excludeTurns",
+    "history",
+    "initialTurnsPage",
     "model",
     "modelProvider",
+    "path",
+    "permissions",
     "personality",
+    "runtimeWorkspaceRoots",
     "sandbox",
     "serviceTier",
     "threadId"
    ],
-   "sha256": "f27012c78f7b67f57faba67d228ce9c407034dce2e2baa6ba18c0f4d1d7c1970"
+   "sha256": "2ec5781c1ea079e02cfd4ff1fc683e48f15b5cbb0529a517b0d605a5a70ebbbf"
   },
   "v2/ThreadResumeResponse.json": {
+   "properties": [
+    "activePermissionProfile",
+    "approvalPolicy",
+    "approvalsReviewer",
+    "collaborationMode",
+    "cwd",
+    "disabledPluginIds",
+    "initialTurnsPage",
+    "instructionSources",
+    "itemsBackwardsCursor",
+    "model",
+    "modelProvider",
+    "multiAgentMode",
+    "reasoningEffort",
+    "runtimeWorkspaceRoots",
+    "sandbox",
+    "serviceTier",
+    "thread",
+    "turnsBackwardsCursor"
+   ],
+   "sha256": "0507c163929e8dfee06905bb01913b4dd649baabe3e53dcae91ec8425a8f9389"
+  },
+  "v2/ThreadSettingsUpdateParams.json": {
    "properties": [
     "approvalPolicy",
     "approvalsReviewer",
     "collaborationMode",
     "cwd",
     "disabledPluginIds",
-    "instructionSources",
-    "itemsBackwardsCursor",
+    "effort",
+    "environments",
     "model",
-    "modelProvider",
-    "reasoningEffort",
-    "sandbox",
+    "multiAgentMode",
+    "permissions",
+    "personality",
+    "sandboxPolicy",
     "serviceTier",
-    "thread",
-    "turnsBackwardsCursor"
+    "summary",
+    "threadId"
    ],
-   "sha256": "630ca66d0960aae546b17a724b628b354bfd41aa3b65cba3380471acf5dbb838"
+   "sha256": "0aa196c996ca5e9a712d97880e07803d226b243b2f506c8729220baae3444966"
+  },
+  "v2/ThreadSettingsUpdatedNotification.json": {
+   "properties": [
+    "threadId",
+    "threadSettings"
+   ],
+   "sha256": "d8d23a32d42d506797fb053ecb8479e78a3ac8d82b6a79e82f5aa5dc4fb64977"
+  },
+  "v2/ThreadShellCommandParams.json": {
+   "properties": [
+    "command",
+    "threadId",
+    "timeoutMs"
+   ],
+   "sha256": "a9b044ab9730f7a253308aed5eca58b7100232bb08e7b09486b63f15d556b389"
   },
   "v2/ThreadStartParams.json": {
    "properties": [
+    "allowProviderModelFallback",
     "approvalPolicy",
     "approvalsReviewer",
     "baseInstructions",
     "config",
     "cwd",
+    "daybreakEnabled",
+    "daybreakProgramPropagationEnrolled",
     "developerInstructions",
+    "dynamicTools",
+    "environments",
     "ephemeral",
+    "experimentalRawEvents",
+    "historyMode",
+    "mockExperimentalField",
     "model",
     "modelProvider",
+    "multiAgentMode",
+    "permissions",
     "personality",
+    "projectId",
+    "runtimeWorkspaceRoots",
     "sandbox",
+    "selectedCapabilityRoots",
     "serviceName",
     "serviceTier",
     "sessionStartSource",
     "threadSource"
    ],
-   "sha256": "18becded3cad8ac661825ffda886108292244d2e933d86807c4f5e75e5a957d7"
+   "sha256": "ccbdc24cec93813be0c0fe0a87fe808814ea538ce9a7d19120d811eac1020349"
   },
   "v2/ThreadStartResponse.json": {
    "properties": [
+    "activePermissionProfile",
     "approvalPolicy",
     "approvalsReviewer",
     "cwd",
@@ -196,18 +343,20 @@
     "instructionSources",
     "model",
     "modelProvider",
+    "multiAgentMode",
     "reasoningEffort",
+    "runtimeWorkspaceRoots",
     "sandbox",
     "serviceTier",
     "thread"
    ],
-   "sha256": "5db051bd8a13a7c936f45c1ff15df01569a50e6c45b525715930581458ebb851"
+   "sha256": "59258ec0cab966c2afdaf51fab1a1b5794cb37961bc220ee841daf2feb15d3ef"
   },
   "v2/ThreadStartedNotification.json": {
    "properties": [
     "thread"
    ],
-   "sha256": "c1e83811818f2da8a18538b17301516eb53bce1ad0d5f74a7e2b7cc6cee3324b"
+   "sha256": "a18240e5c9a6d5c9b283483a4eac613d5210ab591a98e709d6bb6925eaa3d5ee"
   },
   "v2/ThreadStatusChangedNotification.json": {
    "properties": [
@@ -215,6 +364,14 @@
     "threadId"
    ],
    "sha256": "538acb0fee602ec811ae7c7be1d92a6ba47ce1e235ce5c2c9e0d5872f93d8df3"
+  },
+  "v2/ThreadTokenUsageUpdatedNotification.json": {
+   "properties": [
+    "threadId",
+    "tokenUsage",
+    "turnId"
+   ],
+   "sha256": "6251f0be14095d7e03e890b81fb7df604b920971e004042c005ff7eb2193703e"
   },
   "v2/TurnCompletedNotification.json": {
    "properties": [
@@ -230,20 +387,38 @@
    ],
    "sha256": "3903cb9ceb194ec5aec80f9c0f1a5206725f49a0825c27aa854f44a4bc7f4521"
   },
+  "v2/TurnPlanUpdatedNotification.json": {
+   "properties": [
+    "explanation",
+    "plan",
+    "threadId",
+    "turnId"
+   ],
+   "sha256": "faf449e884d5750dec6310ee9a7bda606fc795d1d28258126eefac29d5a78cf0"
+  },
   "v2/TurnStartParams.json": {
    "properties": [
+    "additionalContext",
     "approvalPolicy",
     "approvalsReviewer",
     "clientUserMessageId",
+    "collaborationMode",
     "cwd",
+    "cyberAccessProgram",
     "disabledPluginIds",
     "effort",
+    "environments",
     "input",
     "model",
+    "multiAgentMode",
     "outputSchema",
     "parentTurnId",
+    "permissions",
     "personality",
+    "responsesapiClientMetadata",
+    "responsesapiClientMetadataPatch",
     "rootTurnId",
+    "runtimeWorkspaceRoots",
     "sandboxPolicy",
     "serviceTier",
     "serviceTierForTurn",
@@ -252,7 +427,7 @@
     "toolOutput",
     "turnTrigger"
    ],
-   "sha256": "e365fe0307f517bc36de16b21351f46a2ac532e7a37ec70e1509c107d9917526"
+   "sha256": "a6a6d1cc7d4999cbdad2d34e834f6ff94597088ea6fa2c2693104964286d6a1f"
   },
   "v2/TurnStartResponse.json": {
    "properties": [
@@ -269,12 +444,15 @@
   },
   "v2/TurnSteerParams.json": {
    "properties": [
+    "additionalContext",
     "clientUserMessageId",
     "expectedTurnId",
     "input",
+    "responsesapiClientMetadata",
+    "responsesapiClientMetadataPatch",
     "threadId"
    ],
-   "sha256": "417b6b46b44b7ec5f48bd02b34737b3f451b4662ad5e08110dab919a2d635c23"
+   "sha256": "83e0d7a7e847d38546c1327fc05c9d3ffe5cd7cd45b02dbc001018d1d6419bbe"
   }
  }
 }

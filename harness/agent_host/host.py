@@ -51,6 +51,7 @@ CHUNK = 1 << 16
 DEFAULT_GRACE = 30.0
 KILL_WAIT = 5.0
 DRAIN_WAIT = 2.0
+LOCK_WAIT = 2.0
 
 
 def set_nonblocking(fd):
@@ -303,11 +304,18 @@ def main(argv=None):
         print('host: no vendor argv', file=sys.stderr)
         return 2
     pid_file = os.open(args.dir / PID_FILE, os.O_RDWR | os.O_CREAT, 0o600)
-    try:
-        fcntl.flock(pid_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        print('host: another host holds this agent', file=sys.stderr)
-        return 3
+    # A Supervisor's look at whether a host runs holds a shared lock for a moment; only a lock still held after
+    # LOCK_WAIT is another host's.
+    until = time.monotonic() + LOCK_WAIT
+    while True:
+        try:
+            fcntl.flock(pid_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            break
+        except OSError:
+            if time.monotonic() >= until:
+                print('host: another host holds this agent', file=sys.stderr)
+                return 3
+            time.sleep(0.01)
     os.ftruncate(pid_file, 0)
     os.write(pid_file, f'{os.getpid()}\n'.encode())
     return Host(args.dir, vendor, args.grace).run()

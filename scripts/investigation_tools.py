@@ -193,8 +193,16 @@ def answered(text: str, refused: bool = False, **fields) -> dict:
 
 
 def agent_session(status: dict) -> str | None:
-    """`runtime:session` of the investigation's agent, from its ledger entry."""
+    """`runtime:session` of the investigation's agent, from its ledger entry;
+    for an agent the host runs, from its `start.json` (docs/specs/leave-herdr.md
+    item 8)."""
     herdr = status.get("herdr") or {}
+    if herdr.get("host_agent"):
+        try:
+            start = json.loads((Path(herdr["host_directory"]) / "start.json").read_text(encoding="utf-8"))
+            return f"{start['vendor']}:{start['session_id']}" if start.get("session_id") else None
+        except (KeyError, TypeError, OSError, ValueError):
+            return None
     try:
         ledger = json.loads(Path(herdr["ledger"]).read_text(encoding="utf-8"))
     except (KeyError, TypeError, OSError, ValueError):

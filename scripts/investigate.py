@@ -655,6 +655,8 @@ def tell(args, root):
     sending to the agent excludes every other."""
     status = read_json(run_path(root, args.name) / "status.json")
     herdr = status.get("herdr") or {}
+    if herdr.get("host_agent"):
+        return tell_hosted(args.name, herdr, args.text)
     if not herdr.get("ledger"):
         raise Refused(f"investigation {args.name} records no agent ledger")
     env = {**os.environ, "HERDR_ENV": "1"}
@@ -670,6 +672,21 @@ def tell(args, root):
     if result.returncode:
         raise Refused(f"deliver.py exited {result.returncode}: {result.stdout[-500:]}{result.stderr[-500:]}")
     return {"name": args.name, "delivered": True}
+
+
+def tell_hosted(name, herdr, text):
+    """`tell` to an agent the host runs: the Supervisor sends it at once, into the running turn, and refuses at
+    once when the agent is gone (docs/specs/leave-herdr.md item 8)."""
+    sys.path.insert(0, str(ROOT))
+    from harness.supervisor import supervisor
+    try:
+        supervisor.rpc({"op": "agent_tell", "id": herdr["host_agent"], "text": "[main session] " + text},
+                       timeout=90)
+    except supervisor.Refused as error:
+        raise Refused(f"the Supervisor refused: {error}") from error
+    except (OSError, ValueError) as error:
+        raise Refused(f"the Supervisor does not answer ({error}), and nothing is sent") from error
+    return {"name": name, "delivered": True}
 
 
 def tool(args, root):

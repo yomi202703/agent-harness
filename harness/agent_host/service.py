@@ -18,6 +18,7 @@ the vendor's resume form and `start.json`.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import importlib.util
 import json
 import os
@@ -57,6 +58,8 @@ class Runtime:
         # done about it then is not done again.
         self.handled = agent.cursor.get('offset', 0)
         self.operations = asyncio.Lock()
+        self.turns = 0               # turns the record shows ended, and how the last one did
+        self.last_outcome = None
 
     # --- lines to the host ----------------------------------------------------------------------
 
@@ -78,10 +81,13 @@ class Runtime:
         return self.agent.start.get('role', 'worker')
 
     def summary(self):
-        return dict(id=self.agent.id, vendor=self.agent.start.get('vendor'), role=self.role, status=self.status,
+        start = self.agent.start
+        return dict(id=self.agent.id, vendor=start.get('vendor'), role=self.role, status=self.status,
                     turn_open=self.state['turn_open'], session=self.state.get('session'),
                     open_requests=sorted(map(str, self.state['requests'])), raised=self.raised,
-                    limit=self.state.get('limit'), host_alive=self.agent.host_alive())
+                    limit=self.state.get('limit'), host_alive=self.agent.host_alive(), cwd=start.get('cwd'),
+                    harness=start.get('harness') or {}, created=start.get('created'),
+                    title=self.state.get('title'), turns=self.turns, last_outcome=self.last_outcome)
 
 
 class AgentService:
@@ -98,6 +104,9 @@ class AgentService:
         self.tasks = set()
         self.watcher = None
         self.notices = []
+        # Called with (runtime, event) for each event as it is read, so the Supervisor can register a session when
+        # the vendor names it (docs/specs/leave-herdr.md item 8).
+        self.on_event = None
 
     # --- adapters -------------------------------------------------------------------------------
 
@@ -143,7 +152,9 @@ class AgentService:
     # --- starting an agent ----------------------------------------------------------------------
 
     async def start_agent(self, vendor, cwd, role='worker', model=None, effort=None, permission_mode='default',
-                          prompt=None, env=None, settings=None, codex_config=None, composed=False):
+                          prompt=None, env=None, settings=None, codex_config=None, composed=False,
+                          disallowed_tools=None, sandbox=None, approval_policy=None, herdr_argv=None, harness=None,
+                          resume_from=None, fork=False):
         if role not in ROLES:
             raise Refused(f'role is one of {", ".join(ROLES)}')
         if self.watcher is None:
@@ -153,6 +164,10 @@ class AgentService:
                      cwd=str(Path(cwd).resolve()), env=dict(env or {}), settings=settings or {},
                      env_table=self.env_table(), codex_config=codex_config or {}, session_id=None,
                      created=self.clock())
+        # What a role of the harness's is started with and which one it is (docs/specs/leave-herdr.md items 8, 9).
+        start.update({key: value for key, value in dict(
+            disallowed_tools=disallowed_tools, sandbox=sandbox, approval_policy=approval_policy,
+            herdr_argv=herdr_argv, harness=harness, resume_from=resume_from, fork=fork or None).items() if value})
         # Judged before anything is made: an argv that cannot be built, or a mode that is refused, leaves no directory.
         try:
             launch = adapter.launch(start)
@@ -228,15 +243,19 @@ class AgentService:
 
     def react(self, runtime, event):
         kind = event['kind']
-        if kind == 'session':
+        if kind in ('session', 'session_reset'):
+            # After a `/clear` the old id leaves `start.json` at once, and the new one is written when it comes.
+            identity = event.get('id') if kind == 'session' else None
             start = runtime.agent.start
-            if start.get('session_id') != event['id']:
-                start['session_id'] = event['id']
+            if start.get('session_id') != identity and (kind == 'session' or event['at'] >= runtime.handled):
+                start['session_id'] = identity
                 runtime.agent.save_start(start)
                 runtime.link.start = start
         elif kind == 'turn_started':
             self.cancel_timer(runtime)
         elif kind == 'turn_ended':
+            runtime.turns += 1
+            runtime.last_outcome = event['outcome']
             if event['outcome'] == 'completed' and event['at'] >= runtime.handled:
                 runtime.save(goon_streak=0)
             if event['outcome'] == 'usage_limit' and event.get('reset_at') is not None:
@@ -245,6 +264,11 @@ class AgentService:
             if runtime.live and not event['closing'] and not runtime.closing and runtime.status == 'attached':
                 runtime.status = 'ended'
                 self.spawn(self.process_ended(runtime))
+        if self.on_event is not None:
+            try:
+                self.on_event(runtime, event)
+            except Exception as error:  # the record goes on being read whatever the listener does
+                self.raise_with_owner(f'handling {kind} failed: {error}', runtime)
 
     async def watch_hosts(self):
         """A host killed with its vendor leaves no exit line in the record, so a lock that nobody holds any more
@@ -381,8 +405,8 @@ class AgentService:
 
     async def run(self, runtime, op, **arguments):
         """One operation through the agent's adapter, one at a time; an error answer is not retried but raised with
-        the owner."""
-        async with runtime.operations:
+        the owner. A `control` request waits for no other operation and holds none back."""
+        async with (contextlib.nullcontext() if op == 'control' else runtime.operations):
             try:
                 return await runtime.adapter.operate(runtime.link, runtime.state, op, **arguments)
             except NeedsOwner as error:
@@ -450,6 +474,12 @@ class AgentService:
         if op in ('send_input', 'steer'):
             arguments.setdefault('composed', False)
         return await self.run(runtime, op, **arguments)
+
+    def info(self, agent_id):
+        runtime = self.get(agent_id)
+        return dict(runtime.summary(), start={k: v for k, v in runtime.agent.start.items() if k != 'env'},
+                    vendor_info=runtime.adapter.server_info(runtime.link, runtime.state),
+                    operations=sorted(runtime.adapter.operations))
 
     def events(self, agent_id, after=-1):
         runtime = self.get(agent_id)
@@ -523,6 +553,8 @@ class AgentService:
             return dict(agents=self.listing(), notices=self.notices)
         if op == 'agent_events':
             return self.events(message['id'], message.get('after', -1))
+        if op == 'agent_info':
+            return self.info(message['id'])
         if op == 'agent_close':
             return await self.close_agent(message['id'])
         if op == 'agent_cancel_reset':

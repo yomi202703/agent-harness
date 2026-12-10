@@ -862,7 +862,8 @@ def refused(root: Path, name: str, reason: str) -> bool:
         return False
     with I.investigation_lock.locked(directory):
         status = I.read_json(directory / "status.json")
-        if status.get("agent_state") == "ended" or not (status.get("herdr") or {}).get("ledger"):
+        herdr = status.get("herdr") or {}
+        if status.get("agent_state") == "ended" or not (herdr.get("ledger") or herdr.get("host_agent")):
             return False
         status["agent_state"] = "discussing"
         cause = str(reason).rstrip().rstrip(".")
