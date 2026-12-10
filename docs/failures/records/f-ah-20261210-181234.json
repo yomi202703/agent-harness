@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261210-181234",
+  "premise": "The session that read the start brief of investigation lit-row-click and was told there \"You are the agent of investigation lit-row-click\", told to run `scripts/inv lit-row-click tool WORDS` for the owner's `/inv` line, is the session `scripts/inv` answers as that investigation's agent.",
+  "source": "~/Projects/TDF/_dev/explore/lit-row-click/start-brief-6c569b03a95145dd831e92044e15a7e3.txt, section \"Your role\"; skill `inv` (~/.claude/skills/inv), \"Run this only when the owner's message just before is a line that begins with `/inv`\".",
+  "broke": "On 2026-12-10 in TDF, after the owner typed `/inv discussed` in this tab, `~/harness/agent-harness/scripts/inv lit-row-click tool discussed` printed \"Refused: claude:01287fe0-5ce2-4623-8a4c-a1c1d8047ea0 is not the agent's session of investigation lit-row-click. Only the investigation's agent is answered, for the owner's `/inv` line in its tab.\" supervisor.py whoami prints session claude:01287fe0-5ce2-4623-8a4c-a1c1d8047ea0; _dev/explore/lit-row-click/status.json holds \"session\": \"3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce\". Earlier in the same session `scripts/inv lit-row-click follow-up --text ...` was accepted and landed PR #137.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-10; actor=investigation agent of lit-row-click (TDF); model=claude-opus-5-5; kind=tool-refusal; observed=2026-12-10; git=b89683dcd; run=inv lit-row-click tool discussed 2026-12-10"
+}
