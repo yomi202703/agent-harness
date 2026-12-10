@@ -864,7 +864,9 @@ class LocalGit:
             # this point after its checks and authorizes that exact candidate.
             pr['checked_merge'] = pr['merge_commit']
             save_pr_journal(self.path(number), pr)
-            problems = fast_forward_main(repo, pr['merge_commit'])
+            # Setup's own PR adds the setting, so the checkout may not hold
+            # it yet: main is named by the setting this service was given.
+            problems = fast_forward_main(repo, pr['merge_commit'], self.main_ref)
             if problems:
                 raise ValueError(', '.join(problems))
             pr['state'] = 'merged'
@@ -984,8 +986,9 @@ def restore_untracked(repo, kept):
             (repo / path).write_bytes(data)
 
 
-def fast_forward_main(repo, target):
-    """Fast-forward local main to the hosted tip or the checked local merge.
+def fast_forward_main(repo, target, main_ref=None):
+    """Fast-forward local main, `main_ref` or else the one the repository's
+    setting names, to the hosted tip or the checked local merge.
 
     A record file the fast-forward adds may already be in the main checkout,
     untracked, because it was written there; one with the same content is
@@ -994,7 +997,7 @@ def fast_forward_main(repo, target):
     """
     branch = subprocess.run(("git", "-C", str(repo), "symbolic-ref", "-q", "HEAD"),
                             capture_output=True, text=True).stdout.strip()
-    main_ref = repo_policy().main_ref(repo)
+    main_ref = main_ref or repo_policy().main_ref(repo)
     if branch != main_ref:
         return [f"{repo} is not on main ({branch or 'detached'}); local main was not fast-forwarded"]
     current = main_head(repo)

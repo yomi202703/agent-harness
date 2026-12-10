@@ -1,0 +1,5 @@
+{
+  "input": "08dea5de00bdcff5bef7",
+  "answer": "Lane tests made in _dev/explore/allowlist-setup/lane-tests/: setup-e2e-jev-radar-ignore, include-drawn-property and registered-repositories-shape, one for each of the three Test items of Verification, each quoting its item as its ground. The run passed 3 of 3, so there is no failure to sort. The end-to-end test fails on the lane's base c9e3abea2 (13 failures, exit 2). The property test fails on a copy of setup without item 1's parent directories and on a copy that writes a wildcard line. The registry test skips 4 lines of _dev/farm/repositories that name pytest temporary directories that no longer exist, left by test_new_sets_up_the_path_given of the main-skill lane; they are reported to the owner and left as they are.",
+  "closed_at": "2026-12-11T03:39:55.969393+09:00"
+}

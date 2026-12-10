@@ -68,6 +68,12 @@ and `processed/`. In any checkout, a tracked file under `data/` other than
 this set turns on whether git ignores `data/` or `outputs/`, beyond the
 linked-worktree leave above. The rules apply without a flag. `--data` applies
 these rules and no other, and prints and exits as the check does without it.
+
+A drawn tracked entry git keeps out of history is reported with the source, line
+and pattern that ignore it (docs/specs/allowlist-setup.md item 3): a file git
+ignores and the index does not hold, or a directory in which a path placed inside
+it is ignored. The drawn tracked entries are README.md, REQUIRED and CLAUDE.md,
+less those NOT_TRACKED names; no source directory is among them.
 """
 from __future__ import annotations
 
@@ -126,6 +132,11 @@ REQUIRED = (
     "_dev/", "_dev/archive/", "_dev/explore/",
     "tests/", "tests/EVIDENCE.jsonl",
 )
+# The drawn entries this rule and setup's re-include lines leave alone: those git
+# is to ignore (`.env`, `.secrets/`, `data/` and everything under it, `outputs/`,
+# `_dev/explore/`; docs/specs/allowlist-setup.md, Terms), and `_dev/` and
+# `_dev/archive/`, which the rule about `_dev/` and a tracked ledger governs.
+NOT_TRACKED = frozenset((ENV, SECRETS, *DATA_ENTRIES, "_dev/", "_dev/archive/", "_dev/explore/"))
 # A tree that still keeps the shared file of an older form satisfies the drawn
 # record directory with it (docs/specs/new-repo-shape.md item 2).
 RECORD_STORES = {"docs/rows/": "docs/TODO.jsonl", "docs/lanes/opened/": "contracts/lanes.jsonl"}
@@ -136,6 +147,8 @@ RECORD_DIRS = frozenset((
     "docs/failures/events", "docs/failures/discarded",
 ))
 EXPLORE = "_dev/explore"
+# The name `ignores_contents` asks about, one git has never seen.
+PROBE = ".repo-shape-probe"
 DOCS_FILES = frozenset((
     "docs/TODO.jsonl", "docs/TODO.done.jsonl", "docs/TODO.policy.json",
     "docs/archive/TODO.v2.jsonl", "docs/human-input.jsonl",
@@ -201,7 +214,33 @@ def ignores_contents(root: Path, directory: str) -> bool:
     A probe path is a name git has never seen, so the index cannot speak for
     it, and a directory-only pattern matches it through its parent.
     """
-    return is_ignored(root, f"{directory}/.repo-shape-probe")
+    return is_ignored(root, f"{directory}/{PROBE}")
+
+
+def drawn_tracked(entries: tuple[str, ...]) -> tuple[str, ...]:
+    """The drawn tracked entries among `entries`, with CLAUDE.md beside AGENTS.md."""
+    out: list[str] = []
+    for entry in entries:
+        if entry not in NOT_TRACKED:
+            out.append(entry)
+        if entry == "AGENTS.md":
+            out.append("CLAUDE.md")
+    return tuple(out)
+
+
+def ignore_rule(root: Path, relative: str, *options: str) -> str:
+    """`source:line:pattern` of the rule by which git ignores `relative`.
+
+    Only for a path git has already called ignored: `check-ignore -v` also
+    answers for a path a `!` pattern re-includes.
+    """
+    result = subprocess.run(
+        ("git", "-C", str(root), "check-ignore", "-v", "-z", *options, "--stdin"),
+        input=f"{relative}\0", capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        raise RuntimeError(
+            f"git check-ignore -v {relative}: {result.stderr.strip() or 'failed'}")
+    return ":".join(result.stdout.split("\0")[:3])
 
 
 def tracked_under(root: Path, directory: str) -> list[str]:
@@ -358,6 +397,23 @@ def data_violations(root: Path) -> list[str]:
                 out.append(
                     f"{root}: {DATA}/{name}/{entry!s} is not named by eight "
                     "ASCII digits, the day of the exchange (YYYYMMDD)")
+    return out
+
+
+def kept_out_violations(root: Path) -> list[str]:
+    """Drawn tracked entries that git would keep out of history."""
+    out: list[str] = []
+    for entry in drawn_tracked(("README.md", *REQUIRED)):
+        name = entry.rstrip("/")
+        if entry.endswith("/"):
+            if not ignores_contents(root, name):
+                continue
+            rule, what = ignore_rule(root, f"{name}/{PROBE}"), "what is placed in it"
+        else:
+            if not is_ignored(root, name):
+                continue
+            rule, what = ignore_rule(root, name), "it"
+        out.append(f"{root}: git keeps {entry} out of history: {rule} ignores {what}")
     return out
 
 
@@ -528,6 +584,8 @@ def check_root(root: Path, data_only: bool = False) -> Result:
                     "this repository decided is in any history")
 
         violations.extend(explore_violations(root))
+
+        violations.extend(kept_out_violations(root))
 
         if (root / PLAN).is_dir():
             violations.append(
