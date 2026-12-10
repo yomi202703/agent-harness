@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261210-184150",
+  "premise": "The pane herdr names for an investigate agent reports that agent's session, so `observe` of harness/workers/scripts/_turn.py finds the agent free when the session in the herdr ledger matches the pane's, and a message the Supervisor keeps for the agent (a lane's `opened` notice) is sent into its tab.",
+  "source": "harness/workers/scripts/_turn.py `observe`; scripts/investigation_states.py, the send of kept messages (T1).",
+  "broke": "On 2026-12-10 at 09:39:35 UTC the `opened` message of lane f95774d6-1 for TDF investigation lit-row-click (message 1, _dev/explore/lit-row-click/message-1.md) ended as `unsent` and the main session was told it did not arrive. The herdr ledger's agent_session was claude:01287fe0-5ce2-4623-8a4c-a1c1d8047ea0, the session Claude Code had continued the agent's conversation into, while `herdr pane list` showed pane w24:p1Z with agent_session 0a4311a0-7777-43bc-bbc0-80da4b14743e, the session before it, status done. With no pane showing 01287fe0, `observe` returned UNSHOWN and the message was not sent. The same text sent by the main session with `investigate.py tell --name lit-row-click` was delivered.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-10; actor=main-session; model=claude-opus-5-5; basis=status.json and herdr/ledger.json of _dev/explore/lit-row-click in TDF, herdr pane list, harness/workers/scripts/_turn.py lines 140-181, the tell's output; observed=2026-12-10; git=08d89b673"
+}
