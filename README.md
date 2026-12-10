@@ -16,12 +16,15 @@ rather than injected into every session as prose.
   global guidance shared with Claude.
 - `harness/agents/`: Claude typed agents and generated Codex custom agents.
 - `skills/`: shared skills.
-- `harness/config/hooks.toml`: canonical lifecycle hooks rendered for both clients.
-- `harness/config/settings.toml`: Claude `settings.json` keys the harness owns
-  outright, hooks aside. A declared key with an empty value claims the key and
-  declares that it must carry nothing.
+- `harness/config/claude-settings.json` and `harness/config/codex-hooks.json`:
+  the guards every agent the harness starts runs as its vendor's own hooks, one
+  template in each vendor's shape (`docs/specs/tool-approval.md`).
+- `harness/config/herdr-hooks.json`: the hooks of the herdr integration, which
+  only an agent started in herdr runs.
+- `.claude-plugin/plugin.json`: makes this checkout the plugin `agent-harness`,
+  by which a Claude Code agent the host starts gets `skills/`.
 - `harness/config/mcp.toml`: secret-free shared MCP declarations.
-- `harness/config/surfaces.toml`: supported capabilities and hook events per client.
+- `harness/config/surfaces.toml`: supported capabilities per client.
 - `harness/machines/`: path, interpreter, and device overlays for each PC.
 - `harness/git-guard/git`: stands in front of git as `~/.local/bin/git`. In a
   repository holding `.agent-harness.json`, an agent session's git runs only
@@ -181,13 +184,14 @@ No git hook runs it. The managed
 set ledger retires removed skills, typed agents, and MCP entries only while
 they still match the last harness-written value.
 
-Claude `settings.json` is not replaced. Hook groups carrying the
+Claude `settings.json` is not replaced. Install writes into it the filled
+`harness/config/claude-settings.json` and the Claude Code hooks of
+`harness/config/herdr-hooks.json`: hook groups carrying the
 `AGENT_HARNESS_HOOK` marker are reconciled while unrelated hooks are
-preserved, and the keys declared in `harness/config/settings.toml` are taken
-outright, because a key that holds one value between all comers has nowhere to
-carry a marker and no way to be shared. Every undeclared key is left alone:
-permissions and other UI settings are rejected from the declaration. Managed
-skills' ON/OFF entries in `skillOverrides` are projected separately from the
+preserved, a key the template names is written (of a table, the entries it
+names), and every other key is left alone. `~/.codex/hooks.json` is merged the
+same way and gets the herdr hooks alone: a Codex agent is given its guards, and
+their trust, when it is started. Managed skills' ON/OFF entries in `skillOverrides` are projected separately from the
 registry; foreign entries and enabled presentation modes such as `name-only`
 are preserved. Native UI changes to managed ON/OFF state are reported as drift
 and reconciled on install, rather than imported into the registry. The

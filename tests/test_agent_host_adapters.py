@@ -6,7 +6,6 @@ import os
 from pathlib import Path
 import subprocess
 import sys
-import tomllib
 
 import pytest
 
@@ -59,7 +58,10 @@ def settings_in(argv):
 
 
 def test_the_claude_code_argv_and_environment_hold_what_the_sdks_own_transport_builds_for_the_same_options(tmp_path):
-    with serving(tmp_path) as serve:
+    home = tmp_path / 'home'
+    (home / '.claude').mkdir(parents=True)
+    (home / '.claude/settings.json').write_text(json.dumps({'permissions': {'ask': ['Bash(rm:*)'], 'allow': ['Bash']}}))
+    with serving(tmp_path, env={'HOME': str(home)}) as serve:
         agent = serve.start_agent('claude', role='worker', model='sonnet', effort='high', permission_mode='acceptEdits',
                                   env={'EXTRA': 'one'}, settings=TEMPLATE, prompt='echo:hi')
         eventually(lambda: serve.log_lines())
@@ -70,7 +72,8 @@ def test_the_claude_code_argv_and_environment_hold_what_the_sdks_own_transport_b
     keyword = dict(model='sonnet', effort='high', permission_mode='acceptEdits', cwd=started['cwd'], setting_sources=['project'],
                    settings=json.dumps(claude_module.settings_of(started)), env=dict(started['env']),
                    system_prompt={'type': 'preset', 'preset': 'claude_code'}, cli_path=CLAUDE,
-                   permission_prompt_tool_name='stdio', extra_args={'prompt-suggestions': None})
+                   permission_prompt_tool_name='stdio', extra_args={'prompt-suggestions': None},
+                   plugins=[{'type': 'local', 'path': started['plugin_dir']}])
     own_argv, own_env = own_transport_run(tmp_path / 'own', keyword, serve_environment)
     # Every flag the SDK's transport builds is in the argv, in its place; the host adds none of its own.
     assert without_settings(argv) == without_settings(own_argv) and settings_in(argv) == settings_in(own_argv)
@@ -80,10 +83,11 @@ def test_the_claude_code_argv_and_environment_hold_what_the_sdks_own_transport_b
     assert flag(argv, '--setting-sources') == 'project'
     settings = settings_in(argv)
     assert settings['crossSessionInbound'] == 'refuse'
-    assert settings['permissions'] == TEMPLATE['permissions']
-    table = tomllib.loads((ROOT / 'harness/config/settings.toml').read_text()).get('env', {})
-    assert settings['env'] == {**TEMPLATE['env'], **{k: str(v) for k, v in table.items()}}
-    assert 'hooks' not in settings and '--hooks' not in argv
+    # The permission settings are the owner's questions and nothing else, whatever the start passed.
+    assert settings['permissions'] == {'ask': ['Bash(rm:*)']}
+    guards = json.loads((ROOT / 'harness/config/claude-settings.json').read_text())
+    assert settings['env'] == {**TEMPLATE['env'], **guards['env']}
+    assert set(settings['hooks']) == set(guards['hooks']) and '--hooks' not in argv
     assert flag(argv, '--permission-prompt-tool') == 'stdio'
     assert flag(argv, '--permission-mode') == 'acceptEdits'
     assert env['EXTRA'] == 'one'
@@ -92,7 +96,7 @@ def test_the_claude_code_argv_and_environment_hold_what_the_sdks_own_transport_b
 def test_the_cli_the_sdk_bundles_is_the_one_an_agent_runs_when_no_other_is_named():
     adapter = claude_module.ClaudeAdapter()
     launch = adapter.launch(dict(cwd=str(ROOT), model='sonnet', effort='high', permission_mode='default', env={},
-                                 settings={}, env_table={}))
+                                 settings={}))
     assert launch.argv[0] == adapter.bundled_cli() and Path(launch.argv[0]).exists()
     assert 'claude_agent_sdk' in launch.argv[0]
 
@@ -100,13 +104,14 @@ def test_the_cli_the_sdk_bundles_is_the_one_an_agent_runs_when_no_other_is_named
 def test_a_start_naming_dontask_is_refused_by_the_adapter_and_no_hook_is_registered():
     adapter = claude_module.ClaudeAdapter(cli_path=CLAUDE)
     with pytest.raises(agent_adapter.Refused, match='dontAsk'):
-        adapter.launch(dict(cwd=str(ROOT), permission_mode='dontAsk', env={}, settings={}, env_table={}))
-    launch = adapter.launch(dict(cwd=str(ROOT), permission_mode='default', env={}, settings={'hooks': {}}, env_table={}))
+        adapter.launch(dict(cwd=str(ROOT), permission_mode='dontAsk', env={}, settings={}))
+    launch = adapter.launch(dict(cwd=str(ROOT), permission_mode='default', env={}, settings={'hooks': {}}))
     assert launch.argv[0] == CLAUDE
 
 
 @pytest.mark.parametrize('resumed', [False, True])
-def test_the_codex_thread_calls_hold_in_config_what_start_json_holds_and_no_dash_c_or_hook(tmp_path, resumed):
+def test_the_codex_thread_calls_hold_in_config_what_start_json_holds_with_its_guards_trusted_and_no_dash_c(
+        tmp_path, resumed):
     config = {'sandbox_mode': 'workspace-write', 'model_reasoning_effort': 'high'}
     with serving(tmp_path) as serve:
         agent = serve.start_agent('codex', model='gpt-x', codex_config=config, prompt='echo:hi')
@@ -117,11 +122,19 @@ def test_the_codex_thread_calls_hold_in_config_what_start_json_holds_and_no_dash
             eventually(lambda: len([e for e in started.read(0)[0] if e['s'] == 'start']) > 1 and serve.listing(agent)['status'] == 'attached', 40)
         calls = [m for m in serve.log_lines() if m.get('method') in ('thread/start', 'thread/resume')]
         argv = json.loads((Path(serve.environment['STAND_IN_DIR']) / 'argv.json').read_text())
+        held = started.start['codex_config']
     assert [c['method'] for c in calls] == (['thread/start', 'thread/resume'] if resumed else ['thread/start'])
-    assert all(c['params']['config'] == config and c['params']['model'] == 'gpt-x' for c in calls)
+    assert {k: v for k, v in held.items() if k != 'hooks'} == config and 'state' not in held['hooks']
+    for call in calls:
+        given = dict(call['params']['config'])
+        hooks = dict(given.pop('hooks'))
+        state = hooks.pop('state')
+        assert given == config and call['params']['model'] == 'gpt-x'
+        assert hooks == held['hooks']
+        assert len(state) == sum(len(g['hooks']) for groups in hooks.values() for g in groups)
+        assert all(entry['trusted_hash'].startswith('sha256:') for entry in state.values())
     assert 'app-server' in argv
     assert '-c' not in argv and '--config' not in argv
-    assert 'hooks' not in json.dumps(calls)
 
 
 def test_a_client_that_disconnects_and_a_prompt_stream_that_ends_leave_the_vendors_input_open(tmp_path):

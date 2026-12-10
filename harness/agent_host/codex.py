@@ -12,9 +12,17 @@ The approval policy is `never`. What Codex reads is left to it: the `config` of
 `thread/start` and `thread/resume` holds what `start.json` holds for it, and
 no `-c` is passed, which 0.175.0 deprecates and limits to legacy keys.
 `initialize` asks for `capabilities.experimentalApi`, without which the
-app-server refuses its background terminals and a question put to the owner,
-and the thread's config turns off the user's hooks of the herdr integration,
-which `hooks/list` names (docs/specs/leave-herdr.md items 3 and 4).
+app-server refuses its background terminals and a question put to the owner.
+
+The guards (docs/specs/tool-approval.md item 2) are the `hooks` of that
+config, which `start.json` holds, with a `state` made for each call: it trusts
+each of them by the hash Codex computes and turns off the user's hooks of the
+herdr integration, which `hooks/list` names. The hashes are asked of a separate
+app-server, from an ephemeral thread started with the hooks and no turn, and
+cached in the Supervisor's state directory under the Codex version and the
+declaration. After the call, `hooks/list` of the thread must show them as they
+were declared, enabled and trusted, and the herdr hooks disabled; until it has,
+the thread is given no prompt, and when it does not the owner is told why.
 
 The adapter follows the Codex the hourly update installs: before it starts a
 Codex agent it compares the schema `codex app-server generate-json-schema`
@@ -24,6 +32,7 @@ raises it with the owner, leaving running agents.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import os
@@ -32,6 +41,7 @@ import subprocess
 import tempfile
 import uuid
 
+from . import agentdir, guards
 from .adapter import Adapter, Launch, NeedsOwner, Refused
 
 KEPT_SCHEMA = Path(__file__).resolve().with_name('codex_schema.json')
@@ -62,22 +72,17 @@ USED_SCHEMA = (
 APPROVALS = ('item/commandExecution/requestApproval', 'item/fileChange/requestApproval',
              'item/permissions/requestApproval', 'applyPatchApproval', 'execCommandApproval')
 QUESTIONS = ('item/tool/requestUserInput', 'mcpServer/elicitation/request')
-# The user's hooks of the herdr integration, which no agent the host runs is to run.
-HERDR_HOOKS = ('harness/hooks/human_input_stale.py', 'harness/hooks/supervisor_signal.py',
-               'harness/hooks/supervisor_waiter.py')
+# The methods that give a thread something to act on: none is sent to a thread whose guards have not been seen.
+PROMPTING = frozenset({'turn/start', 'turn/steer', 'review/start', 'thread/compact/start', 'thread/shellCommand',
+                       'thread/sample', 'thread/goal/set', 'thread/inject_items',
+                       'thread/approveGuardianDeniedAction'})
+# The name this adapter gives itself to the app-server it asks hashes of.
+HASH_CLIENT = 'agent-harness-hooks'
+HASH_TIMEOUT = 60
 # The ids this adapter gives its inputs, which tell the owner's apart from the harness's in the record.
 OWNER_INPUT = 'ah-owner-'
 COMPOSED_INPUT = 'ah-composed-'
 CONTROL_TIMEOUT = 180
-
-
-def merged(base, more):
-    for key, value in more.items():
-        if isinstance(value, dict) and isinstance(base.get(key), dict):
-            merged(base[key], value)
-        else:
-            base[key] = value
-    return base
 
 
 def input_items(text, images):
@@ -156,11 +161,27 @@ class CodexAdapter(Adapter):
 
     # --- argv and environment -------------------------------------------------------------------
 
-    def launch(self, start, resume=False):
-        self.check_schema()
+    def declare(self, start):
+        """Put the template's hooks into `start`, in place of any hooks its config held."""
+        harness = start.get('harness') or {}
+        investigation = harness.get('investigation') if harness.get('role') == 'investigate' else None
+        try:
+            hooks = guards.codex_hooks(self.guards.interpreter(), self.guards.checkout, investigation=investigation,
+                                       checkout=harness.get('repository'))
+        except guards.GuardError as error:
+            raise NeedsOwner(str(error)) from error
+        start['codex_config'] = dict(start.get('codex_config') or {}, hooks=hooks)
+        start.pop('env_table', None)
+        start['guards'] = True
+
+    def environment(self, start):
         env = dict(os.environ)
         env.update(start.get('env') or {})
-        return Launch(argv=[self.codex, 'app-server'], env=env, cwd=start['cwd'])
+        return env
+
+    def launch(self, start, resume=False):
+        self.check_schema()
+        return Launch(argv=[self.codex, 'app-server'], env=self.environment(start), cwd=start['cwd'])
 
     # --- the record to events -------------------------------------------------------------------
 
@@ -426,16 +447,146 @@ class CodexAdapter(Adapter):
             params['sandbox'] = start['sandbox']
         return params
 
-    async def without_herdr_hooks(self, link, state, params):
-        """`params` with the user's hooks of the herdr integration turned off in the thread's config, each by the
-        key `hooks/list` gives it. A thread whose hooks cannot be listed is not started."""
-        listed = await self.request(link, state, 'hooks/list', dict(cwds=[link.start['cwd']]))
-        off = {hook['key']: dict(enabled=False)
-               for entry in (listed or {}).get('data') or [] for hook in entry.get('hooks') or []
-               if hook.get('key') and any(name in (hook.get('command') or '') for name in HERDR_HOOKS)}
-        if off:
-            merged(params.setdefault('config', {}), dict(hooks=dict(state=off)))
-        return params
+    # --- the guards -------------------------------------------------------------------------------
+
+    async def guarded_thread(self, link, state, method, params, refused=NeedsOwner):
+        """`thread/start` or `thread/resume` with the guards in its config, and the thread's hooks seen to be
+        them before anything is given to it. An error answer is raised as `refused`."""
+        if not link.start.get('guards'):
+            # An agent made before the guards were declared gets them, saved, here.
+            start = link.agent.start
+            self.declare(start)
+            link.agent.save_start(start)
+            link.start = start
+        link.data['unchecked'] = True
+        hooks = link.start['codex_config']['hooks']
+        cwd = params.get('cwd') or link.start['cwd']
+        hashes, cache = await self.hook_hashes(link.start, hooks, cwd)
+        listed = await self.request(link, state, 'hooks/list', dict(cwds=[cwd]))
+        herdr_off = {hook['key']: dict(enabled=False) for hook in guards.listed_hooks(listed)
+                     if hook.get('key') and guards.is_herdr(hook)}
+        config = dict(params.get('config') or {})
+        config['hooks'] = dict(hooks, state={**guards.trust_state(hashes), **herdr_off})
+        answer = await self.answer_to(link, state, method, dict(params, config=config), CONTROL_TIMEOUT)
+        if answer is None:
+            raise refused(f'codex gave no answer to {method} in {CONTROL_TIMEOUT} seconds')
+        if 'error' in answer:
+            raise refused(f'codex refused {method}: {json.dumps(answer["error"])[:300]}')
+        result = answer.get('result')
+        await self.check_thread(link, state, ((result or {}).get('thread') or {}).get('id'), cache)
+        return result
+
+    async def check_thread(self, link, state, thread, cache=None):
+        """Raise NeedsOwner unless the thread's own hook list shows the guards as declared."""
+        hooks = link.start['codex_config']['hooks']
+        try:
+            if not thread:
+                raise NeedsOwner('codex named no thread')
+            listed = await self.request(link, state, 'hooks/list', dict(threadId=thread))
+        except NeedsOwner as error:
+            raise NeedsOwner(f'the thread gets no prompt, since its hooks cannot be listed: {error}') from error
+        wrong = guards.problems(hooks, guards.listed_hooks(listed))
+        if wrong:
+            if cache is not None and any('untrusted' in line or 'modified' in line for line in wrong):
+                cache.unlink(missing_ok=True)
+            raise NeedsOwner(f'the thread gets no prompt, since its hooks are not the guards: {", and ".join(wrong)}')
+        cursor = link.agent.cursor
+        cursor['hooks_checked'] = state['thread_id_sent']
+        link.agent.save_cursor(cursor)
+        link.data.pop('unchecked', None)
+
+    def require_checked(self, link, state):
+        if not link.start.get('guards'):
+            return
+        if link.data.get('unchecked') or link.agent.cursor.get('hooks_checked') != state['thread_id_sent']:
+            raise Refused('the thread gets no prompt: its guards have not been seen to run')
+
+    async def codex_version(self, env):
+        process = await asyncio.create_subprocess_exec(self.codex, '--version', env=env, stdin=subprocess.DEVNULL,
+                                                       stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        try:
+            out, _ = await asyncio.wait_for(process.communicate(), HASH_TIMEOUT)
+        except asyncio.TimeoutError:
+            process.kill()
+            raise NeedsOwner(f'{self.codex} --version did not answer in {HASH_TIMEOUT} seconds')
+        if process.returncode:
+            raise NeedsOwner(f'{self.codex} --version ended {process.returncode}')
+        return out.decode('utf-8', 'replace').strip()
+
+    async def hook_hashes(self, start, hooks, cwd):
+        """({key: hash}, the file they are cached in or None). A cache entry that cannot be read is a miss."""
+        env = self.environment(start)
+        cache = None
+        if self.guards.state is not None:
+            key = hashlib.sha256(canonical([await self.codex_version(env), hooks]).encode()).hexdigest()
+            cache = Path(self.guards.state) / 'codex-hooks' / f'{key}.json'
+            found = agentdir.read_json(cache)
+            if isinstance(found, dict) and len(found) == len(guards.declared(hooks)) \
+                    and all(isinstance(value, str) for value in found.values()):
+                return found, cache
+        found = await self.ask_hashes(env, hooks, cwd)
+        if cache is not None:
+            try:
+                cache.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+                agentdir.write_json(cache, found)
+            except OSError:
+                cache = None    # asked again next time
+        return found, cache
+
+    async def ask_hashes(self, env, hooks, cwd):
+        """The hash Codex computes for each of `hooks`: what `hooks/list` gives, by the id of an ephemeral thread
+        started with them, with no `state` and no turn, in an app-server of its own."""
+        try:
+            process = await asyncio.create_subprocess_exec(
+                self.codex, 'app-server', env=env, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL, limit=16 * 1024 * 1024)
+        except OSError as error:
+            raise NeedsOwner(f'{self.codex} app-server could not start to compute the hashes of the guards: '
+                             f'{error}') from error
+
+        def send(message):
+            process.stdin.write((json.dumps(message) + '\n').encode())
+
+        async def call(identity, method, params):
+            send(dict(id=identity, method=method, params=params))
+            await process.stdin.drain()
+            while True:
+                line = await process.stdout.readline()
+                if not line:
+                    raise NeedsOwner(f'codex app-server ended before it answered {method}')
+                try:
+                    message = json.loads(line)
+                except ValueError:
+                    continue
+                if message.get('id') == identity and 'method' not in message:
+                    if 'error' in message:
+                        raise NeedsOwner(f'codex answered {method} with an error: {json.dumps(message["error"])[:300]}')
+                    return message.get('result') or {}
+
+        async def exchange():
+            await call(1, 'initialize', dict(clientInfo=dict(name=HASH_CLIENT, version='1'),
+                                             capabilities=dict(experimentalApi=True)))
+            send(dict(method='initialized'))
+            started = await call(2, 'thread/start', dict(cwd=cwd, ephemeral=True, config=dict(hooks=hooks)))
+            return await call(3, 'hooks/list', dict(threadId=(started.get('thread') or {}).get('id')))
+
+        try:
+            listed = await asyncio.wait_for(exchange(), HASH_TIMEOUT)
+            return guards.hashes_of(hooks, guards.listed_hooks(listed))
+        except asyncio.TimeoutError as error:
+            raise NeedsOwner(f'codex did not give the hashes of the guards in {HASH_TIMEOUT} seconds') from error
+        except (OSError, guards.GuardError) as error:
+            raise NeedsOwner(f'the hashes of the guards cannot be had from codex: {error}') from error
+        finally:
+            with contextlib.suppress(OSError):
+                process.stdin.close()
+            try:
+                await asyncio.wait_for(process.wait(), 5)
+            except asyncio.TimeoutError:
+                process.kill()
+                await process.wait()
+
+    # --- attaching and operating ----------------------------------------------------------------------
 
     async def attach(self, link, state):
         link.data.setdefault('model', state.get('model') or link.start.get('model'))
@@ -451,13 +602,17 @@ class CodexAdapter(Adapter):
             await asyncio.wait_for(self.until(lambda: state['initialized']), 60)
         if state['thread_id_sent'] is None:
             session = link.start.get('session_id') or link.start.get('resume_from')
-            params = await self.without_herdr_hooks(link, state, self.thread_params(link.start))
+            params = self.thread_params(link.start)
             if session:
-                await self.request(link, state, 'thread/resume', dict(params, threadId=session))
+                await self.guarded_thread(link, state, 'thread/resume', dict(params, threadId=session))
             else:
-                await self.request(link, state, 'thread/start', params)
-        elif not state['thread_loaded']:
+                await self.guarded_thread(link, state, 'thread/start', params)
+            return
+        if not state['thread_loaded']:
             await asyncio.wait_for(self.until(lambda: state['thread_loaded']), 60)
+        # The Supervisor ended before it had seen the thread's hooks.
+        if link.start.get('guards') and link.agent.cursor.get('hooks_checked') != state['thread_id_sent']:
+            await self.check_thread(link, state, state.get('session'))
 
     async def until(self, function):
         while not function():
@@ -472,6 +627,8 @@ class CodexAdapter(Adapter):
     async def operate(self, link, state, op, **arguments):
         self.check(op)
         thread = state.get('session')
+        if op in ('send_input', 'steer', 'note') or (op == 'control' and arguments.get('method') in PROMPTING):
+            self.require_checked(link, state)
         if op == 'send_input':
             client, params = self.turn_params(link, state, arguments)
             for key in ('model', 'effort'):
@@ -523,8 +680,10 @@ class CodexAdapter(Adapter):
             base.pop('model', None)
             if link.data.get('model'):
                 base['model'] = link.data['model']
-            params = await self.without_herdr_hooks(link, state, merged(base, params or {}))
-        result = await self.ask(link, state, method, params)
+            params = guards.merged(base, params or {})
+            result = await self.guarded_thread(link, state, method, params, refused=Refused)
+        else:
+            result = await self.ask(link, state, method, params)
         if method in ('thread/settings/update', 'turn/settings/update'):
             for key, name in (('model', 'model'), ('effort', 'effort'), ('collaborationMode', 'collaboration')):
                 if (params or {}).get(key):

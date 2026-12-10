@@ -31,8 +31,8 @@ character count, not a token count, because the payload carries the string and
 counting characters needs no tokeniser and no guess about the model.
 
 Fail direction: ALLOW. An unparseable payload, a tool_input that is not a dict,
-a prompt that is not a string ── every one of them exits 0. This is the same
-direction as obs_budget.py and the opposite of exec_guard.py, deliberately.
+a prompt that is not a string ── every one of them exits 0. This is the
+opposite of exec_guard.py, deliberately.
 exec-guard refuses acts that are dangerous in themselves, so doubt there argues
 for refusal. This one refuses acts that are merely expensive and untidy, and
 the likeliest cause of a payload it cannot parse is a platform change to the

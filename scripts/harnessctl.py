@@ -47,7 +47,7 @@ REQUIRED_COMMANDS = (
 SOFFICE_APP = Path("/Applications/LibreOffice.app/Contents/MacOS/soffice")
 ENV_REFERENCE = re.compile(r"\{env:([A-Za-z_][A-Za-z0-9_]*)\}")
 # The mark harness/git-guard/git judges by. Its one declaration is the [env]
-# table of harness/config/settings.toml (docs/specs/main-guard.md item 3).
+# table of harness/config/claude-settings.json (docs/specs/main-guard.md item 3).
 GUARD_MARK = "AGENT_HARNESS_GIT_GUARD"
 CODEX_SET_HEADER = re.compile(
     r"(?m)^[ \t]*\[[ \t]*shell_environment_policy[ \t]*\.[ \t]*set[ \t]*\][ \t]*(?:#.*)?$"
@@ -109,35 +109,30 @@ def merge_hooks(settings: dict[str, Any], fragment: dict[str, Any]) -> dict[str,
 
 
 def settings_key_matches(settings: dict[str, Any], key: str, declared: Any) -> bool:
-    """Whether a declared settings key stands as declared in a live file.
-
-    An empty declaration claims the key and says it must carry nothing, which
-    absence satisfies and an empty value does not: `env` is declared and gone,
-    not declared and `{}`. This is the same rule merge_settings applies, so a
-    key matches exactly when install would leave it alone.
-    """
-    if not declared:
-        return key not in settings
-    return settings.get(key) == declared
+    """Whether a key of the template stands in a live file: a table holds every
+    entry the template names, and any other value is the template's."""
+    if isinstance(declared, dict):
+        held = settings.get(key)
+        return isinstance(held, dict) and all(
+            name in held and held[name] == value for name, value in declared.items()
+        )
+    return key in settings and settings[key] == declared
 
 
 def merge_settings(
     settings: dict[str, Any], declared: dict[str, Any]
 ) -> dict[str, Any]:
-    """Take the declared keys outright, leaving every undeclared key untouched.
-
-    Hooks are merged rather than taken because their list is shared: unrelated
-    projects register their own groups, so the marker tells ours from theirs.
-    These keys hold one value between all comers, so there is nothing to mark
-    and no way to share. The choice is only who owns them, and an owner that
-    yields to a foreign value cannot report drift against it.
+    """Write the template's keys, leaving every other key as it is. Of a table
+    (`env`, `enabledPlugins`) the entries the template names are written and the
+    owner's others stay (docs/specs/tool-approval.md item 4).
     """
     result = json.loads(json.dumps(settings))
     for key, value in declared.items():
-        if value:
-            result[key] = value
+        if isinstance(value, dict):
+            held = result.get(key) if isinstance(result.get(key), dict) else {}
+            result[key] = {**held, **value}
         else:
-            result.pop(key, None)
+            result[key] = value
     return result
 
 
@@ -346,11 +341,6 @@ class HarnessManager:
                 self.repo / "harness" / "generated" / "AGENTS.md",
                 self.home / ".codex" / "AGENTS.md",
             ),
-            SurfaceEntry(
-                "codex/hooks",
-                self.render_dir / "codex-hooks.json",
-                self.home / ".codex" / "hooks.json",
-            ),
         ]
         for source in sorted(
             (self.repo / "harness" / "agents" / "claude").glob("*.md")
@@ -389,34 +379,13 @@ class HarnessManager:
     def _restore(actions: list[dict[str, Any]]) -> None:
         Manager._restore_actions(actions)
 
-    @staticmethod
-    def _same_content(source: Path, dest: Path) -> bool:
-        try:
-            return (
-                source.is_file()
-                and dest.is_file()
-                and source.read_bytes() == dest.read_bytes()
-            )
-        except OSError:
-            return False
-
     def _surface_status(self, entry: SurfaceEntry) -> str:
         if not lexists(entry.dest):
             return "missing"
         if entry.dest.is_symlink() and not entry.dest.exists():
             return "broken"
-        if entry.dest.is_symlink():
-            if entry.label == "codex/hooks":
-                # Each manager renders into a new immutable version directory.
-                # Its target path changes on every audit, while equal bytes mean
-                # the installed version is still exactly the desired hooks.
-                return (
-                    "ok-link"
-                    if self._same_content(entry.source, entry.dest)
-                    else "drift"
-                )
-            if entry.dest.resolve() == entry.source.resolve():
-                return "ok-link"
+        if entry.dest.is_symlink() and entry.dest.resolve() == entry.source.resolve():
+            return "ok-link"
         return "drift"
 
     @staticmethod
@@ -468,6 +437,13 @@ class HarnessManager:
             codex_mcp,
             manifest.get("managed_mcp", []),
         )
+
+    @property
+    def codex_hooks_path(self) -> Path:
+        return self.home / ".codex" / "hooks.json"
+
+    def _codex_hooks_expected(self) -> dict[str, Any]:
+        return read_json(self.render_dir / "codex-hooks.json", {"hooks": {}})
 
     @property
     def managed_state_path(self) -> Path:
@@ -528,9 +504,11 @@ class HarnessManager:
         ]
         stale_paths: list[Path] = []
         for raw_path, expected in previous_managed.get("paths", {}).items():
-            if raw_path in desired_paths:
-                continue
             path = Path(raw_path)
+            # An earlier install linked Codex's hooks.json to its render; the
+            # file is merged below now, and the link is replaced there.
+            if raw_path in desired_paths or path == self.codex_hooks_path:
+                continue
             if not self._managed_path_allowed(path, managed_roots):
                 raise SkillError(f"refusing unsafe managed retirement path: {path}")
             if lexists(path) and not fingerprints_agree(
@@ -546,6 +524,21 @@ class HarnessManager:
                 continue
             if lexists(entry.dest) and not replace:
                 raise SkillError(f"collision: {entry.dest}, so rerun with --replace")
+
+        # The owner's own hooks stay in Codex's hooks.json, beside the herdr
+        # integration's; trusting them stays the owner's (no hooks.state here).
+        codex_hooks_path = self.codex_hooks_path
+        if (codex_hooks_path.is_symlink() and not replace
+                and str(codex_hooks_path) not in previous_managed.get("paths", {})):
+            raise SkillError(f"collision: {codex_hooks_path}, so rerun with --replace")
+        merged_codex_hooks = merge_hooks(
+            read_json(codex_hooks_path, {}), self._codex_hooks_expected()
+        )
+        codex_hooks_changed = (
+            codex_hooks_path.is_symlink()
+            or not codex_hooks_path.is_file()
+            or read_json(codex_hooks_path, {}) != merged_codex_hooks
+        )
 
         claude_hooks, claude_settings, claude_mcp, codex_mcp, managed_mcp = (
             self._mutable_expected()
@@ -628,6 +621,7 @@ class HarnessManager:
         messages.extend(f"RETIRE managed {path}" for path in stale_paths)
         messages.extend(f'{"MERGE" if plan.changed else "OK"} {plan.client.name}/{"local switches" if plan.local else "settings"}'
                         for plan in native_plans)
+        messages.append("MERGE codex/hooks" if codex_hooks_changed else "OK codex/hooks")
         if managed_mcp:
             messages.append("MERGE claude MCP" if mcp_changed else "OK claude MCP")
         if dry_run:
@@ -679,6 +673,15 @@ class HarnessManager:
                 os.replace(temporary, entry.dest)
                 manifest["actions"][-1]["postimage"] = fingerprint(entry.dest)
                 atomic_write_json(txdir / "manifest.json", manifest)
+            if codex_hooks_changed:
+                self._backup_and_write(
+                    codex_hooks_path,
+                    json.dumps(merged_codex_hooks, ensure_ascii=False, indent=2) + "\n",
+                    backup=txdir / "backups" / "codex" / "hooks.json",
+                    manifest=manifest,
+                    manifest_path=txdir / "manifest.json",
+                    mode=0o600,
+                )
             if mcp_changed:
                 self._backup_and_write(
                     claude_state_path,
@@ -1054,8 +1057,18 @@ class HarnessManager:
                 "status": hook_status,
             }
         )
-        # A row per declared key, not one for the file: a seized statusLine and
-        # an injected env are different incidents, and the row has to name which.
+        codex_hooks_path = self.codex_hooks_path
+        rows.append(
+            {
+                "target": "surface",
+                "name": "codex/hooks",
+                "status": "missing" if not codex_hooks_path.is_file()
+                else "ok-merge" if not codex_hooks_path.is_symlink()
+                and managed_hook_projection(read_json(codex_hooks_path, {})) == self._codex_hooks_expected()
+                else "drift",
+            }
+        )
+        # A row per declared key, not one for the file, so that it names which.
         for key, declared in claude_settings.items():
             status = (
                 "ok-merge" if settings_key_matches(settings, key, declared) else "drift"

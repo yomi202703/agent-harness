@@ -4,6 +4,8 @@ what an adapter declares it can do and never a provider's name.
 
 An adapter
 
+- puts the guards its vendor's agent runs with into what the agent is
+  started with (`declare`, docs/specs/tool-approval.md);
 - gives the argv and environment for a new agent and for a resume (`launch`);
 - turns the record into one set of events (`fold`, one entry at a time, which
   keeps what it must remember in a state dict the caller holds);
@@ -38,6 +40,8 @@ from:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+
+from .guards import Host
 
 # The operations the Supervisor asks for, and the words the CLI uses for them.
 # `note` adds a text to the session's context without starting a turn; `control` is one request of the vendor's own
@@ -79,6 +83,12 @@ class Adapter:
     can_resume = False
     # Whether an input sent while a turn runs can be held by the vendor until the turn ends.
     queues_input = False
+    # What the templates of the guards are filled with; the service gives its own.
+    guards = Host()
+
+    def declare(self, start):
+        """Put into `start`, which is saved, the guards the agent runs with."""
+        start['guards'] = True
 
     def server_info(self, link, state):
         """What the vendor offers this session, for the owner's choices."""

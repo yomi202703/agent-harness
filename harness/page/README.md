@@ -77,7 +77,7 @@ its `機能` menu, which ask for it through the vendor's protocol
 own list is carried out the same way when typed; any other line goes to Codex as
 typed.
 
-## Until tool-approval lands
+## Guards and skills
 
-An agent the owner starts here runs with no harness guard and without
-`~/.claude/skills/`.
+An agent the owner starts here runs the harness's guards as its vendor's own
+hooks, and the repository's skills (docs/specs/tool-approval.md).

@@ -31,7 +31,6 @@ import argparse
 import json
 import os
 from pathlib import Path
-import shlex
 import shutil
 import signal
 import subprocess
@@ -523,8 +522,10 @@ def claude_worker_args(model: str, effort: str, *, profile: str = "lane", invest
     """A Claude pane worker: `--settings`, `--model`, `--effort`. The investigate
     agent keeps every tool (`--permission-mode bypassPermissions`, owner,
     2026-11-10); a lane worker denies Monitor, Agent and Workflow. Its guard on
-    writes is registered for every Claude session (harness/config/hooks.toml),
-    so `investigation` and `checkout` add nothing here."""
+    writes, like every guard, is in the user settings a pane session reads,
+    where `harnessctl install` writes the template
+    (harness/config/claude-settings.json), so `investigation` and `checkout` add
+    nothing here."""
     if profile == "investigate":
         return [*flags.claude_args(model, effort, worker=False), "--permission-mode", "bypassPermissions"]
     return flags.claude_args(model, effort)
@@ -532,59 +533,64 @@ def claude_worker_args(model: str, effort: str, *, profile: str = "lane", invest
 
 def codex_worker_args(model: str, effort: str, *, profile: str = "lane", investigation: str | None = None,
                       checkout: str | None = None) -> list:
-    """A Codex pane worker. The investigate agent of `investigation`, started in
-    the main checkout `checkout`, also gets the guard on writes outside its own
-    directory (docs/specs/stay-in-main.md item 2); no other role does."""
+    """A Codex pane worker, with the guards. The command of the investigate agent
+    of `investigation`, started in the main checkout `checkout`, tells its write
+    guard both (docs/specs/stay-in-main.md item 2)."""
     args = flags.codex_args(model, effort)
     if profile != "investigate":
-        return args
+        return guarded_codex_args(args)
     return guarded_codex_args(args, investigation, checkout)
 
 
-# ---- the guard on a Codex investigate agent's writes -------------------------
+# ---- the guards of a Codex pane worker ----------------------------------------
 
-SPEC_GUARD = ROOT / "harness/hooks/spec_guard.py"
-# Codex 0.174.0 names a shell call `Bash` and a patch `apply_patch` (harness/workers/reference/codex-manual.md §13).
-SPEC_GUARD_MATCHER = "^(Bash|apply_patch)$"
-SPEC_GUARD_TIMEOUT_S = 5
+def main_checkout() -> Path:
+    """The main checkout of the repository holding this module, whose scripts the guards are."""
+    found = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                           capture_output=True, text=True)
+    return Path(found.stdout.strip()).parent if found.returncode == 0 else ROOT
 
 
-def guarded_codex_args(args: list, investigation: str, checkout: str) -> list:
-    """`args` plus those that register spec_guard.py as a `PreToolUse` hook of
-    that one session and trust that one hook by the hash Codex gives for it.
+def guarded_codex_args(args: list, investigation: str | None = None, checkout: str | None = None) -> list:
+    """`args` plus those that give the session the hooks of
+    harness/config/codex-hooks.json and trust each by the hash Codex gives for
+    it (docs/specs/tool-approval.md item 4).
 
     Both go in `-c`, so no file of the owner's changes, no other session gets
-    the hook, and every other hook is trusted or skipped as in any session.
+    the hooks, and the hooks of `~/.codex/hooks.json` run as in any session.
     Raises ChoiceRefused unless `hooks/list`, asked with the arguments as they
-    are launched, lists the guard as enabled and trusted."""
-    # A TOML basic string is a JSON string without ASCII escaping.
-    quote = lambda value: json.dumps(value, ensure_ascii=False)  # noqa: E731
-    command = shlex.join([sys.executable, str(SPEC_GUARD), "--investigation", investigation, "--main", checkout])
-    register = ["-c", f"hooks.PreToolUse=[{{matcher={quote(SPEC_GUARD_MATCHER)},hooks=[{{type=\"command\","
-                      f"command={quote(command)},timeout={SPEC_GUARD_TIMEOUT_S}}}]}}]"]
+    are launched, lists each guard once, enabled and trusted."""
+    if str(ROOT) not in sys.path:
+        sys.path.append(str(ROOT))
+    from harness.agent_host import guards
 
-    def listed(arguments: list) -> dict:
+    def refused(reason: str) -> ChoiceRefused:
+        return ChoiceRefused(f"the guards of this session cannot be checked: {reason}", "guard_unlisted")
+
+    try:
+        hooks = guards.codex_hooks(guards.machine_python(ROOT), main_checkout(), investigation=investigation,
+                                   checkout=checkout)
+    except guards.GuardError as exc:
+        raise refused(str(exc))
+    register = guards.hook_args(hooks)
+
+    def listed(arguments: list) -> list:
         try:
-            entry = cx.hooks_list(arguments, checkout)
+            entry = cx.hooks_list(arguments, checkout or ROOT)
         except cx.CodexOpsError as exc:
-            raise ChoiceRefused(f"the write guard of investigation {investigation} cannot be checked: Codex's hook "
-                                f"list cannot be had: {exc}", "guard_unlisted")
-        for hook in entry["hooks"]:
-            if (hook.get("source") == "sessionFlags" and hook.get("eventName") == "preToolUse"
-                    and hook.get("command") == command and hook.get("key") and hook.get("currentHash")):
-                return hook
-        said = "; ".join(map(str, [*(entry.get("errors") or []), *(entry.get("warnings") or [])]))
-        raise ChoiceRefused(f"the write guard of investigation {investigation} is not among the hooks Codex lists "
-                            f"for the launch arguments{f' ({said[:400]})' if said else ''}", "guard_unlisted")
+            raise refused(f"Codex's hook list cannot be had: {exc}")
+        said = ", ".join(map(str, [*(entry.get("errors") or []), *(entry.get("warnings") or [])]))
+        try:
+            guards.hashes_of(hooks, entry["hooks"])
+        except guards.GuardError as exc:
+            raise refused(f"{exc}{f' ({said[:400]})' if said else ''}")
+        return entry["hooks"]
 
-    hook = listed([*args, *register])
-    guarded = [*args, *register, "-c",
-               f"hooks.state={{{quote(hook['key'])}={{trusted_hash={quote(hook['currentHash'])}}}}}"]
-    hook = listed(guarded)
-    if hook.get("enabled") is not True or hook.get("trustStatus") != "trusted":
-        raise ChoiceRefused(f"the write guard of investigation {investigation} is listed by Codex as enabled="
-                            f"{hook.get('enabled')} and {hook.get('trustStatus')}, not enabled and trusted",
-                            "guard_unlisted")
+    hashes = guards.hashes_of(hooks, listed([*args, *register]))
+    guarded = [*args, *register, "-c", f"hooks.state={guards.toml_inline(guards.trust_state(hashes))}"]
+    wrong = guards.problems(hooks, listed(guarded), herdr_off=False)
+    if wrong:
+        raise refused(", and ".join(wrong))
     return guarded
 
 

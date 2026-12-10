@@ -14,11 +14,15 @@ the only moment it is reliably noticed.
 
 stdlib only, and it never blocks. Exit 2 is what puts the message in front of
 the model on PostToolUse; the write has already happened, so nothing is undone.
+Codex gets the same words another way (codex_patch.py).
 """
 import json
 import pathlib
 import subprocess
 import sys
+
+sys.path.append(str(pathlib.Path(__file__).resolve().parent))
+import codex_patch  # noqa: E402
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 RENDER = REPO / "scripts" / "render_harness.py"
@@ -30,8 +34,11 @@ def main() -> int:
         payload = json.load(sys.stdin)
     except Exception:
         return 0
+    return codex_patch.warn(payload, judge)
 
-    raw = (payload.get("tool_input") or {}).get("file_path") or ""
+
+def judge(tool_input: dict) -> int:
+    raw = tool_input.get("file_path") or ""
     if not raw:
         return 0
     try:

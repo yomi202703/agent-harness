@@ -497,13 +497,16 @@ def test_usage_parsers_and_cost_fault(engine):
 
 
 def test_hook_manifest_has_only_registration_waiter_and_backup(monkeypatch, tmp_path):
-    import tomllib
-    hooks = tomllib.loads((ROOT / 'harness/config/hooks.toml').read_text())['hooks']
-    signal = next(h for h in hooks if h['id'] == 'supervisor-signal')
-    assert signal['claude_events'] == signal['codex_events'] == ['SessionStart']
-    waiter = next(h for h in hooks if h['id'] == 'supervisor-waiter')
-    assert waiter['claude_events'] == ['SessionStart', 'Stop'] and waiter['asyncRewake']
-    assert not waiter['codex_events'] and waiter['default_timeout'] > 86400
+    herdr = json.loads((ROOT / 'harness/config/herdr-hooks.json').read_text())
+    def events_of(surface, script):
+        return [event for event, groups in herdr[surface]['hooks'].items()
+                if any(script in h['command'] for group in groups for h in group['hooks'])]
+    assert events_of('claude', 'supervisor_signal.py') == events_of('codex', 'supervisor_signal.py') == ['SessionStart']
+    assert events_of('claude', 'supervisor_waiter.py') == ['SessionStart', 'Stop']
+    assert events_of('codex', 'supervisor_waiter.py') == []
+    waiters = [h for groups in herdr['claude']['hooks'].values() for group in groups for h in group['hooks']
+               if 'supervisor_waiter.py' in h['command']]
+    assert all(h['asyncRewake'] and h['timeout'] > 86400 for h in waiters)
     spec = importlib.util.spec_from_file_location('supervisor_renderer', ROOT / 'scripts/render_harness.py')
     renderer = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = renderer
@@ -513,13 +516,12 @@ def test_hook_manifest_has_only_registration_waiter_and_backup(monkeypatch, tmp_
     assert any(h.get('asyncRewake') for group in claude['hooks']['Stop'] for h in group['hooks'])
     assert all('supervisor_signal.py' not in h['command'] for event, groups in codex['hooks'].items()
                if event != 'SessionStart' for group in groups for h in group['hooks'])
-    real_load = renderer.load_toml
-    def altered(path):
-        data = real_load(path)
-        if path.name == 'hooks.toml':
-            data['hooks'] = [dict(waiter, codex_events=['Stop'])]
-        return data
-    monkeypatch.setattr(renderer, 'load_toml', altered)
+    real = renderer.guards.herdr_hooks
+    def altered(surface, *args, **kwargs):
+        if surface == 'codex':
+            return {'Stop': real('claude', *args, **kwargs)['Stop']}
+        return real(surface, *args, **kwargs)
+    monkeypatch.setattr(renderer.guards, 'herdr_hooks', altered)
     with pytest.raises(ValueError, match='asyncRewake'):
         renderer.render_hooks(context)
 

@@ -25,7 +25,6 @@ import os
 from pathlib import Path
 import signal
 import time
-import tomllib
 
 from . import agentdir, fifo
 from .adapter import GO_ON, Link, NeedsOwner, Refused
@@ -91,11 +90,11 @@ class Runtime:
 
 
 class AgentService:
-    def __init__(self, root, adapters, *, settings_path=None, clock=time.time, grace=None, poll=POLL, loop=None):
+    def __init__(self, root, adapters, *, guards=None, clock=time.time, grace=None, poll=POLL, loop=None):
         self.root = Path(root)
         self.factories = adapters
         self.adapters = {}
-        self.settings_path = Path(settings_path) if settings_path else None
+        self.guards = guards
         self.clock = clock
         self.grace = grace
         self.poll = poll
@@ -131,7 +130,10 @@ class AgentService:
         if vendor not in self.adapters:
             if vendor not in self.factories:
                 raise Refused(f'no adapter for {vendor}')
-            self.adapters[vendor] = self.factories[vendor]()
+            adapter = self.factories[vendor]()
+            if self.guards is not None:
+                adapter.guards = self.guards
+            self.adapters[vendor] = adapter
         return self.adapters[vendor]
 
     def spawn(self, coroutine):
@@ -139,15 +141,6 @@ class AgentService:
         self.tasks.add(task)
         task.add_done_callback(self.tasks.discard)
         return task
-
-    def env_table(self):
-        if not self.settings_path:
-            return {}
-        try:
-            table = tomllib.loads(self.settings_path.read_text()).get('env', {})
-        except (OSError, ValueError):
-            return {}
-        return {str(k): str(v) for k, v in table.items()}
 
     # --- starting an agent ----------------------------------------------------------------------
 
@@ -162,14 +155,14 @@ class AgentService:
         adapter = self.adapter(vendor)
         start = dict(vendor=vendor, role=role, model=model, effort=effort, permission_mode=permission_mode,
                      cwd=str(Path(cwd).resolve()), env=dict(env or {}), settings=settings or {},
-                     env_table=self.env_table(), codex_config=codex_config or {}, session_id=None,
-                     created=self.clock())
+                     codex_config=codex_config or {}, session_id=None, created=self.clock())
         # What a role of the harness's is started with and which one it is (docs/specs/leave-herdr.md items 8, 9).
         start.update({key: value for key, value in dict(
             disallowed_tools=disallowed_tools, sandbox=sandbox, approval_policy=approval_policy,
             herdr_argv=herdr_argv, harness=harness, resume_from=resume_from, fork=fork or None).items() if value})
         # Judged before anything is made: an argv that cannot be built, or a mode that is refused, leaves no directory.
         try:
+            adapter.declare(start)
             launch = adapter.launch(start)
         except NeedsOwner as error:
             self.raise_with_owner(error)
@@ -371,7 +364,12 @@ class AgentService:
         before = runtime.state['started']
         await runtime.adapter.detach(runtime.link)
         try:
-            launch = runtime.adapter.launch(runtime.agent.start, resume=not fresh and bool(runtime.agent.start.get('session_id')))
+            start = runtime.agent.start
+            if not start.get('guards'):
+                # One made before the guards were declared gets them now, saved; any other keeps what it holds.
+                runtime.adapter.declare(start)
+                runtime.agent.save_start(start)
+            launch = runtime.adapter.launch(start, resume=not fresh and bool(start.get('session_id')))
             await self.run_host(runtime, launch)
             await self.attach(runtime, before=before)
         except (NeedsOwner, Refused, fifo.HostGone, OSError, asyncio.TimeoutError) as error:

@@ -75,7 +75,8 @@ reinstall.
    lines in code where the mechanism survives removing the domain. Test fixtures
    are the cheaper proxy, because coupling and fixture weight move together.
 4. Declare the parts you want in agent-harness (`registry.toml`,
-   `harness/config/hooks.toml`) and install through agent-harness.
+   `harness/config/claude-settings.json`, `harness/config/codex-hooks.json`)
+   and install through agent-harness.
 5. Leave the rest undeclared. Do not vendor a third-party tree into agent-harness
    just to have it nearby: an actively developed donor (maul-team ran ~196
    commits in a single month) becomes a permanent merge tax.

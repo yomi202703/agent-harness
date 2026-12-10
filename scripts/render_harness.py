@@ -23,18 +23,6 @@ CODEX_AGENTS = ROOT / "harness" / "agents" / "codex"
 SECRET_PATTERN = re.compile(
     r"(?i)(?:sk-[a-z0-9_-]{12,}|gh[pousr]_[a-z0-9]{12,}|bearer\s+[a-z0-9._-]{12,}|-----BEGIN [A-Z ]+PRIVATE KEY-----)"
 )
-# Claude's own UI rewrites these whenever the owner clicks; permissions.allow
-# grows on every "always allow" and enabledPlugins flips on every plugin
-# toggle. Declaring one would put the harness in a tug-of-war with the UI that
-# it cannot win, and losing it means discarding a choice the owner made by hand.
-UI_OWNED_SETTINGS_KEYS = frozenset(
-    {"permissions", "theme", "effortLevel", "model", "skillOverrides", "enabledPlugins"}
-)
-# Not UI-written, and not declarable either: hooks.toml owns this key through
-# merge_hooks, which keeps foreign groups by their missing marker. Install runs
-# merge_settings on that output, and a declared key is taken whole, so a [hooks]
-# line here would erase the merged tree rather than add to it.
-HOOKS_SETTINGS_KEY = "hooks"
 ENV_REFERENCE = re.compile(r"\{env:([A-Za-z_][A-Za-z0-9_]*)\}")
 # A claude agent's model tier maps onto the Codex client's one pin, read from its
 # client rather than restated here: a copy of the pair drifted to a model the
@@ -47,6 +35,8 @@ sys.path.insert(0, str(ROOT / "harness" / "workers" / "scripts"))
 import codex_client  # noqa: E402
 sys.path.append(str(Path(__file__).resolve().parent))
 from one_line_parser import OneLineParser  # noqa: E402
+sys.path.append(str(ROOT))
+from harness.agent_host import guards  # noqa: E402
 
 MODEL_MAP = {
     "sonnet": (codex_client.MODEL, codex_client.EFFORT),
@@ -194,147 +184,39 @@ def expected() -> dict[Path, str]:
     return result
 
 
-def hook_invocation(spec: dict[str, Any], context: RenderContext) -> list[str]:
-    """Shell tokens that run the hook, ahead of its per-event arguments.
-
-    A `script` is owned by this repo, so it is resolved and checked here, then
-    run under the machine's interpreter. An `external_script` belongs to some
-    other project, so it is invoked directly and left in `$HOME` form rather
-    than resolved. Two reasons not to resolve it: the path need not exist on
-    every machine, and probe only inspects command tokens that name $HOME or
-    carry a script suffix, so an interpreter-less absolute path would silently
-    escape the dependency check that catches it going missing.
-    """
-    hook_id = spec["id"]
-    if ("script" in spec) == ("external_script" in spec):
-        raise ValueError(f"hook {hook_id} needs exactly one of script, external_script")
-    if "script" in spec:
-        script = context.repo / spec["script"]
-        if not script.is_file():
-            raise ValueError(f"hook script missing: {script}")
-        return [shlex.quote(context.values["python"]), shlex.quote(str(script))]
-    external = str(spec["external_script"]).format_map(context.values)
-    if '"' in external:
-        raise ValueError(f"hook {hook_id} external_script may not contain a quote")
-    return [f'"{external}"']
-
-
-def hook_event_args(spec: dict[str, Any], event: str) -> list[str]:
-    """Arguments for one event: `event_args` overrides the shared `args`.
-
-    A spec that declares `event_args` must cover every event it registers for.
-    Falling back to the shared list would otherwise hand a mode-taking hook no
-    mode at all, which such a hook reads as its default rather than as an error.
-    """
-    event_args = spec.get("event_args")
-    if event_args is None:
-        return list(spec.get("args", []))
-    declared = set(spec.get("claude_events", [])) | set(spec.get("codex_events", []))
-    missing = declared - set(event_args)
-    if missing:
-        raise ValueError(f"hook {spec['id']} event_args missing {sorted(missing)}")
-    return list(event_args[event])
+def rendered_templates(context: RenderContext) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The guards' template and the herdr integration's hooks, filled for this machine."""
+    python, repo = context.values["python"], context.repo
+    claude = guards.claude_template(python, repo, repo=repo)
+    herdr = {surface: guards.herdr_hooks(surface, python, repo, repo=repo) for surface in ("claude", "codex")}
+    if contains_secret(claude) or contains_secret(herdr):
+        raise ValueError("invalid or secret-bearing hooks config")
+    for hooks in (claude.get("hooks", {}), *herdr.values()):
+        for _, _, command in guards.declared(hooks):
+            for word in shlex.split(command):
+                if word.endswith(".py") and word.startswith(str(repo) + "/") and not Path(word).is_file():
+                    raise ValueError(f"hook script missing: {word}")
+    return claude, herdr
 
 
 def render_hooks(context: RenderContext) -> tuple[dict[str, Any], dict[str, Any]]:
-    config = load_toml(context.repo / "harness" / "config" / "hooks.toml")
-    if config.get("version") != 1 or contains_secret(config):
-        raise ValueError("invalid or secret-bearing hooks config")
-    outputs: dict[str, dict[str, list[dict[str, Any]]]] = {
-        "claude": {},
-        "codex": {},
-    }
-    capabilities = load_toml(context.repo / "harness" / "config" / "surfaces.toml")
-    if capabilities.get("version") != 1:
-        raise ValueError("invalid surface capability manifest")
-    for spec in config.get("hooks", []):
-        hook_id = spec["id"]
-        invocation = hook_invocation(spec, context)
-        for surface in outputs:
-            for event in spec.get(f"{surface}_events", []):
-                allowed = set(
-                    capabilities.get("surfaces", {}).get(surface, {}).get("events", [])
-                )
-                if event not in allowed:
-                    raise ValueError(
-                        f"surface {surface} does not support hook event {event!r}"
-                    )
-                values = context.values | {"event": event, "surface": surface}
-                args = [
-                    shlex.quote(str(item).format_map(values))
-                    for item in hook_event_args(spec, event)
-                ]
-                command = f"AGENT_HARNESS_HOOK={shlex.quote(hook_id)} " + " ".join(
-                    [*invocation, *args]
-                )
-                hook: dict[str, Any] = {
-                    "type": "command",
-                    "command": command,
-                    "timeout": spec.get("timeouts", {}).get(
-                        event, spec.get("default_timeout", 5)
-                    ),
-                }
-                if spec.get("asyncRewake"):
-                    if surface != "claude":
-                        raise ValueError("asyncRewake is supported only for Claude Code")
-                    hook["asyncRewake"] = True
-                if surface == "codex" and event in spec.get("status_messages", {}):
-                    hook["statusMessage"] = spec["status_messages"][event]
-                group: dict[str, Any] = {"hooks": [hook]}
-                matcher = spec.get("matchers", {}).get(event)
-                if matcher:
-                    group = {"matcher": matcher, "hooks": [hook]}
-                outputs[surface].setdefault(event, []).append(group)
-    return {"hooks": outputs["claude"]}, {"hooks": outputs["codex"]}
-
-
-def interpolate(value: Any, values: dict[str, str]) -> Any:
-    if isinstance(value, str):
-        return value.format_map(values)
-    if isinstance(value, dict):
-        return {key: interpolate(item, values) for key, item in value.items()}
-    if isinstance(value, list):
-        return [interpolate(item, values) for item in value]
-    return value
+    """(Claude Code's, Codex's) hooks the install writes into the user's own files, which an agent started in
+    herdr reads (docs/specs/tool-approval.md item 4): for Claude Code the guards of the template and the herdr
+    integration's hooks, for Codex the latter alone, as a Codex agent is given its guards when it is started."""
+    claude, herdr = rendered_templates(context)
+    if any(hook.get("asyncRewake") for groups in herdr["codex"].values() for group in groups
+           for hook in group["hooks"]):
+        raise ValueError("asyncRewake is supported only for Claude Code")
+    guard_hooks = claude.get("hooks", {})
+    merged_hooks = {event: guard_hooks.get(event, []) + herdr["claude"].get(event, [])
+                    for event in [*guard_hooks, *(e for e in herdr["claude"] if e not in guard_hooks)]}
+    return {"hooks": merged_hooks}, {"hooks": herdr["codex"]}
 
 
 def render_settings(context: RenderContext) -> dict[str, Any]:
-    """Claude settings.json keys the harness owns outright, hooks aside.
-
-    The keys are the ownership claim and the values are the desired content, so
-    a declared key with an empty value claims the key and declares that it must
-    carry nothing. That is `env`: the accident this detects was an injection
-    into a key nothing owned, and a declaration that only listed the variables
-    the harness wants would keep an injected one foreign, preserved, and silent.
-    """
-    config = load_toml(context.repo / "harness" / "config" / "settings.toml")
-    if config.get("version") != 1 or contains_secret(config):
-        raise ValueError("invalid or secret-bearing settings config")
-    declared = {key: value for key, value in config.items() if key != "version"}
-    forbidden = UI_OWNED_SETTINGS_KEYS & set(declared)
-    if forbidden:
-        raise ValueError(f"the Claude UI owns these settings keys: {sorted(forbidden)}")
-    if HOOKS_SETTINGS_KEY in declared:
-        raise ValueError(
-            "hooks.toml owns the hooks key, so declare no hooks key here"
-        )
-    # Emptiness is how a key says it must be absent, and merge_settings spells
-    # that with falsiness: a falsy declared value pops the key rather than
-    # setting it. So `false` and `0` cannot be declared at all ── they would
-    # read as removal of the very key they meant to set, and the collision is
-    # in the merge, not the syntax. A truthy scalar has no such ambiguity and
-    # is taken as the whole value, exactly like a non-empty table.
-    unsettable = [
-        key
-        for key, value in declared.items()
-        if not isinstance(value, dict) and not value
-    ]
-    if unsettable:
-        raise ValueError(
-            "a falsy scalar cannot be declared, so leave the key undeclared or "
-            f"declare an empty table for a key that must be absent: {sorted(unsettable)}"
-        )
-    return interpolate(declared, context.values)
+    """The Claude settings.json keys of the guards' template, hooks aside."""
+    claude, _ = rendered_templates(context)
+    return {key: value for key, value in claude.items() if key != "hooks"}
 
 
 def toml_value(value: Any) -> str:

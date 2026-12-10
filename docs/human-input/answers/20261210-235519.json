@@ -1,0 +1,5 @@
+{
+  "input": "af66bb8c37e80a22e17e",
+  "answer": "(a): keep harness/hooks/obs_budget.py as the stub that exits 0, as the lane has it (9a4ac6a7f). The owner chose (a) (2026-12-10: 「a」). The Spec is amended (commit c568d3194): item 1 now says obs-budget's tests are removed and its script stays as a stub that exits 0, since a running Claude Code session keeps the hooks it started with. Deleting the stub later is recorded as idea row t-ah-2786ac87b7ffb855680984bf044f48fe; do not delete it in this lane. No Test: item changed.",
+  "closed_at": "2026-12-10T23:55:19.793086+09:00"
+}

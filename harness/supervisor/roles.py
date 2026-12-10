@@ -102,8 +102,9 @@ def from_codex_argv(argv, bypass):
 
 
 def start_of(role, vendor, model=None, effort=None, *, investigation=None, checkout=None):
-    """The fields of `AgentService.start_agent` for one role. May start a `codex app-server` to read the hash
-    of a Codex investigate agent's write guard, so it is not called on the Supervisor's own loop."""
+    """The fields of `AgentService.start_agent` for one role. May start a `codex app-server` to read the hashes
+    of a Codex agent's guards, so it is not called on the Supervisor's own loop. The guards the host gives are
+    declared by the agent's adapter, in place of any these arguments translate to (docs/specs/tool-approval.md)."""
     if role not in ROLES:
         raise Refused(f'role is one of {", ".join(ROLES)}')
     if vendor not in ('claude', 'codex'):

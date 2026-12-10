@@ -48,8 +48,9 @@ refused: an Edit whose old_string is not in the draft, a patch for it that
 does not parse or match, a draft that cannot be read as UTF-8. An adopted Spec
 and its amendment, in a lane worktree, are no draft and are not judged.
 
-Where it is registered, and how the investigate agent is known there:
-  - Claude: for every session, by harness/config/hooks.toml. The agent is known
+Where it is registered, and how the investigate agent is known there
+(docs/specs/tool-approval.md):
+  - Claude: for every agent, by harness/config/claude-settings.json. The agent is known
     by its session id in the ledger entry of `_dev/explore/NAME/herdr/`, and its
     main checkout by `CLAUDE_PROJECT_DIR`. A session started in a linked
     worktree is not looked at, as an investigation that had a worktree before
@@ -57,14 +58,14 @@ Where it is registered, and how the investigate agent is known there:
     (docs/specs/leave-herdr.md item 8) is known by the session id, investigation
     and repository of its `start.json` under `outputs/agents/` of the main
     checkout of the repository holding this hook.
-  - Codex: only in the session of a Codex investigate agent, by the launch
-    arguments harness/workers/scripts/providers.py makes, as
-    `spec_guard.py --investigation NAME --main CHECKOUT`
-    (docs/specs/stay-in-main.md item 2). Every call of that session is judged by
-    those two, whatever folder it runs in and whether or not the ledger holds
-    the session's id. There a call is `Bash`, whose `cwd` is the folder the call
+  - Codex: for every agent, by harness/config/codex-hooks.json, which runs it
+    with `--codex`. There a call is `Bash`, whose `cwd` is the folder the call
     runs in, or `apply_patch`, whose every file added, updated, deleted or moved
     to is looked at, as is that of an `apply_patch` typed as a shell command.
+    The command of a Codex investigate agent also holds
+    `--investigation NAME --main CHECKOUT` (docs/specs/stay-in-main.md item 2),
+    and every call of that session is judged by those two, whatever folder it
+    runs in and whether or not the ledger holds the session's id.
 
 Known gaps, by design: a write from inside any interpreter (`python3 -c`,
 a script file), `git checkout`/`restore`/`apply` of a Spec path, a path built
@@ -655,7 +656,7 @@ def draft_after(payload: dict, draft: str, *, codex: bool = False) -> tuple[bool
 
 
 def codex_agent(argv: list[str]) -> tuple[Path, str] | None:
-    """(main checkout, NAME) of the arguments that register the guard for a
+    """(main checkout, NAME) of the arguments in the guard's command of a
     Codex investigate agent. Read by hand: a parser's usage error exits 2,
     which would refuse the call."""
     given = dict(zip(argv[::2], argv[1::2]))
@@ -670,8 +671,10 @@ def main() -> int:
         return 0
     if not isinstance(payload, dict):
         return 0
-    named = codex_agent(sys.argv[1:])
-    codex = named is not None
+    given = sys.argv[1:]
+    flagged = given[:1] == ["--codex"]
+    named = codex_agent(given[1:] if flagged else given)
+    codex = flagged or named is not None
     agent = named or investigate_agent(payload)
     if agent:
         tree, name = agent
