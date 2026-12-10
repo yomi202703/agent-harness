@@ -19,10 +19,6 @@
 
 - The farm merges a finished lane's PR (d-ah-20261205-005612). The owner decides every other landing on main (merge, farm integrate, fast-forward, pushing main) and irreversible acts (deleting data, branches or refs, force-pushing, killing processes, abandoning a lane with `close_lane --abandon`, and non-refundable spending). `setup_repo.py` creates a new local repository's initial commit on main or merges a setup PR into existing local main. For hosted repositories, it merges the setup PR on the configured service and fast-forwards local main. The items of a Spec's `## Narrow path` reach main without a lane: the Supervisor lands them, by one PR it merges, at the Spec's adoption on the owner's `/inv adopt`, before its lane opens (docs/specs/narrow-path.md). The session decides and reports everything else. (d-ah-20261108-070047)
 
-## When the always-loaded layer is full
-
-- Split before reaching a cap: move detail into a conditional-read reference and leave one `- Read` pointer in `AGENTS.md` stating when to read it. (d-ah-20261001-223631)
-
 ## Where the detail is
 
 - Read `~/harness/agent-harness/harness/global/reference/governance-decisions.md` before writing a decision unit or relation record, and when a field cannot be filled honestly. (d-ah-20261001-214241)
