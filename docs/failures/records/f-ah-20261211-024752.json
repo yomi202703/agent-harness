@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261211-024752",
+  "premise": "The kept test `test_a_closed_agents_record_is_gzipped_and_nothing_is_removed` gives the same result each run on one commit, so its failure in a lane's acceptance means the lane broke what it checks.",
+  "source": "tests/test_agent_host_record.py line 197; the lane's acceptance (`todo_v3.py acceptance`).",
+  "broke": "On 2026-12-11 round 6 of lane 133911-1 (no-comments), whose diff to tests/test_agent_host_record.py and harness/agent_host/ removes comments and docstrings only, failed acceptance on this test alone (1 failed, 354 passed): the set of names taken before `agent_close` held a transient `cursor.json.32719.tmp` that the set taken after did not, so `after == (before - {RECORD}) | {RECORD_GZ}` failed. The machine's load averages were near 40 to 68 that hour.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-11; actor=main-session; model=claude-opus-5-5; basis=supervisor.py show of request ~/harness/agent-harness#ce24de9d370b3148526d, git diff origin/main...lane/133911-1 of the test and harness/agent_host/; observed=2026-12-11; git=60f10d3cb"
+}
