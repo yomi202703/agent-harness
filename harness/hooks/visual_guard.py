@@ -3,7 +3,7 @@
 
 stdlib only, and it never blocks. Exit 2 is used because on PostToolUse that is
 what puts the message in front of the model; the write has already happened, so
-nothing is undone. The severity is a warning by design: the false-positive rate
+nothing is undone. Codex gets the same words another way (codex_patch.py). The severity is a warning by design: the false-positive rate
 of these checks is unmeasured, and a guard promoted to blocking before that is
 known is a guard the owner learns to route around.
 
@@ -14,7 +14,10 @@ import pathlib
 import sys
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
+# Appended: this file's own name is also that of the module of design-guard it loads.
+sys.path.append(str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(REPO / "harness" / "design-guard"))
+import codex_patch  # noqa: E402
 
 
 def main() -> int:
@@ -22,8 +25,10 @@ def main() -> int:
         payload = json.load(sys.stdin)
     except Exception:
         return 0
+    return codex_patch.warn(payload, judge)
 
-    tool_input = payload.get("tool_input") or {}
+
+def judge(tool_input: dict) -> int:
     path = tool_input.get("file_path") or ""
     if not path:
         return 0

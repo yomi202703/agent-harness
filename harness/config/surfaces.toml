@@ -4,25 +4,8 @@ version = 1
 skills = true
 agents = true
 mcp = true
-# PreToolUse is declared for claude only. Codex's hook surface is not the same
-# shape and was not verified to carry this event, and declaring an event a
-# surface does not support is a render error rather than a silent no-op.
-# PostToolUse is claude only for the same reason: codex was not verified to
-# carry it.
-events = [
-  "SessionStart",
-  "UserPromptSubmit",
-  "UserPromptExpansion",
-  "ConfigChange",
-  "PreToolUse",
-  "PostToolUse",
-  "Notification",
-  "Stop",
-  "SessionEnd",
-]
 
 [surfaces.codex]
 skills = true
 agents = true
 mcp = true
-events = ["SessionStart", "UserPromptSubmit", "Stop", "SubagentStart", "SubagentStop"]

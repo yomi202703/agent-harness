@@ -2868,11 +2868,13 @@ class Resident:
         settings = self.config.get('agents', None if self.config else {})
         if settings is None:
             return
-        from harness.agent_host import agentdir, service as agent_service
+        from harness.agent_host import agentdir, guards, service as agent_service
         main = main_root(ROOT)
         root = agentdir.agents_root(main, settings.get('directory'))
+        # The guards an agent runs are the main checkout's scripts (docs/specs/tool-approval.md item 2).
         self.agents = agent_service.AgentService(
-            root, agent_service.default_factories(settings), settings_path=ROOT / 'harness/config/settings.toml',
+            root, agent_service.default_factories(settings),
+            guards=guards.Host(checkout=Path(main), state=self.engine.directory),
             grace=settings.get('grace'), loop=loop)
         from harness.supervisor.hosted import Hosted
         self.hosted = Hosted(self, self.agents)

@@ -60,28 +60,14 @@ python = "python3"
 personal_ops_home = "{home}/personal-ops"
 telemetry_home = "{home}/telemetry"
 """,
-            "harness/config/hooks.toml": """version = 1
-[[hooks]]
-id = "test"
-script = "hook.py"
-claude_events = ["Stop"]
-codex_events = ["Stop"]
-args = ["--event", "{event}", "--surface", "{surface}"]
-default_timeout = 5
+            "harness/config/claude-settings.json": """{"hooks": {"Stop": [{"hooks": [
+  {"type": "command", "command": "AGENT_HARNESS_HOOK=test {python} {root}/hook.py", "timeout": 5}]}]}}
 """,
-            "harness/config/settings.toml": """version = 1
-[env]
-[statusLine]
-type = "command"
-command = '{python} "$HOME/.claude/statusline.py"'
+            "harness/config/herdr-hooks.json": """{"claude": {"hooks": {}}, "codex": {"hooks": {"Stop": [{"hooks": [
+  {"type": "command", "command": "AGENT_HARNESS_HOOK=test {python} {root}/hook.py codex", "timeout": 5}]}]}}}
 """,
             "harness/config/mcp.toml": "version = 1\nservers = []\n",
-            "harness/config/surfaces.toml": """version = 1
-[surfaces.claude]
-events = ["Stop"]
-[surfaces.codex]
-events = ["Stop"]
-""",
+            "harness/config/surfaces.toml": "version = 1\n",
             "hook.py": "raise SystemExit(0)\n",
             "scripts/render_harness.py": "raise SystemExit(0)\n",
         }

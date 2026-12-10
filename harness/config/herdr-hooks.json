@@ -1,0 +1,28 @@
+{
+  "claude": {
+    "hooks": {
+      "SessionStart": [
+        {"hooks": [{"type": "command", "command": "AGENT_HARNESS_HOOK=human-input-stale {python} {root}/harness/hooks/human_input_stale.py", "timeout": 5}]},
+        {"hooks": [{"type": "command", "command": "AGENT_HARNESS_HOOK=supervisor-signal {python} {root}/harness/hooks/supervisor_signal.py claude", "timeout": 5}]},
+        {"hooks": [{"type": "command", "command": "AGENT_HARNESS_HOOK=supervisor-waiter {python} {root}/harness/hooks/supervisor_waiter.py", "timeout": 2147483, "asyncRewake": true}]}
+      ],
+      "UserPromptSubmit": [
+        {"hooks": [{"type": "command", "command": "AGENT_HARNESS_HOOK=human-input-stale {python} {root}/harness/hooks/human_input_stale.py", "timeout": 5}]}
+      ],
+      "Stop": [
+        {"hooks": [{"type": "command", "command": "AGENT_HARNESS_HOOK=supervisor-waiter {python} {root}/harness/hooks/supervisor_waiter.py", "timeout": 2147483, "asyncRewake": true}]}
+      ]
+    }
+  },
+  "codex": {
+    "hooks": {
+      "SessionStart": [
+        {"hooks": [{"type": "command", "command": "AGENT_HARNESS_HOOK=human-input-stale {python} {root}/harness/hooks/human_input_stale.py", "timeout": 5}]},
+        {"hooks": [{"type": "command", "command": "AGENT_HARNESS_HOOK=supervisor-signal {python} {root}/harness/hooks/supervisor_signal.py codex", "timeout": 5}]}
+      ],
+      "UserPromptSubmit": [
+        {"hooks": [{"type": "command", "command": "AGENT_HARNESS_HOOK=human-input-stale {python} {root}/harness/hooks/human_input_stale.py", "timeout": 5}]}
+      ]
+    }
+  }
+}

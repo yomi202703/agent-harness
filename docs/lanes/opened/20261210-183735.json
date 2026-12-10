@@ -1,0 +1,11 @@
+{
+  "lane": "cd1fc37b-1",
+  "worktree": "~/harness/investigate-tool-approval",
+  "contract": "contracts/cd1fc37b-1.toml",
+  "contract_sha256": "7a88a92f129f2cd7ffd4c84eb4c7dbefefe5870b76a07243e8a29452f5d110a3",
+  "base_commit": "08d89b67350fe97100bf959d23ff2ded781329b0",
+  "opened_at": "2026-12-10T09:37:35Z",
+  "row_id": "t-ah-cd1fc37bf2dad48018188b6b9c3cfc4e",
+  "spec": "docs/specs/tool-approval.md",
+  "admitted": "a272ca4837fc11f5bf2302ceb7ce9dea6b329166"
+}

@@ -8,6 +8,7 @@ no later pass re-derives the structural facts.
 
 stdlib only, and it never blocks. Exit 2 is what puts the message in front of
 the model on PostToolUse; the write has already happened, so nothing is undone.
+Codex gets the same words another way (codex_patch.py).
 
 Every structural rule this surfaces decides on a fact rather than a reading, so
 there is no false-positive rate to measure before it counts. Promotion to a
@@ -34,6 +35,8 @@ import sys
 REPO = pathlib.Path(__file__).resolve().parents[2]
 GATE_DIR = REPO / "scripts" / "skill_shape"
 sys.path.insert(0, str(GATE_DIR))
+sys.path.append(str(pathlib.Path(__file__).resolve().parent))
+import codex_patch  # noqa: E402
 
 # A whole-tree rule is not anchored on one file, so it is reported when the
 # write lands inside the directory the rule names.
@@ -53,8 +56,10 @@ def main() -> int:
         payload = json.load(sys.stdin)
     except Exception:
         return 0
+    return codex_patch.warn(payload, judge)
 
-    tool_input = payload.get("tool_input") or {}
+
+def judge(tool_input: dict) -> int:
     raw = tool_input.get("file_path") or ""
     if not raw:
         return 0

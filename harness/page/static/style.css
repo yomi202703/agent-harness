@@ -169,7 +169,6 @@ button { cursor: pointer; }
 #start { padding: 14px 18px 16px; }
 #start label { display: block; margin: 0 0 8px; font-size: 13px; }
 #start input, #start select { width: 100%; background: var(--ink-2); color: var(--ink-text); border: 1px solid var(--ink-line); border-radius: 5px; padding: 3px 8px; }
-#start .warning { background: #4a3413; border: 1px solid #ffab33; color: #ffe2b0; border-radius: 6px; padding: 8px 10px; font-size: 13px; }
 #start .row { display: flex; justify-content: flex-end; gap: 8px; }
 #start button { background: var(--ink-2); color: var(--ink-text); border: 1px solid var(--ink-line); border-radius: 6px; padding: 4px 14px; }
 #start #start-go { background: var(--accent); border-color: var(--accent); color: #fff; }

@@ -1,0 +1,22 @@
+{
+  "id": "af66bb8c37e80a22e17e",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-cd1fc37bf2dad48018188b6b9c3cfc4e"
+  ],
+  "lane": "cd1fc37b-1",
+  "decision": "needs-decision: [key=obs-budget-stub] Spec tool-approval item 1 says obs-budget's script is removed, but the lane (9a4ac6a7f) keeps harness/hooks/obs_budget.py as a stub that exits 0. Reason: ~/.claude/settings.json runs it by path before every Bash and Read call until an install rewrites the file, and Claude Code sessions already running keep the hooks they started with (d-ah-20260805-013). Python exits 2 for a missing script, and Claude Code treats that as a refusal, so removing it would refuse every Bash and Read call in every such session, from the moment main moves until each one restarts. Which do you want: (a) keep the stub for now and delete it later, once no settings or running session name it (the lane as it stands; a departure from the Spec), or (b) delete it now as the Spec says, accepting that running sessions lose Bash and Read until they restart?\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id af66bb8c37e80a22e17e --text W`.",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/cd1fc37b-1/round-1.json",
+    "resume": 12,
+    "starts_round": true
+  },
+  "created_at": "2026-12-10T23:50:46.127845+09:00",
+  "origin_writer": true,
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude",
+  "kept": "tool-approval"
+}

@@ -11,17 +11,25 @@ The argv is what the pinned SDK's own transport builds for the same options,
 with the CLI the SDK bundles (not the installed `claude`), the stream-json
 input and output, `--permission-prompt-tool stdio`, `--permission-mode` with
 the mode `start.json` names (never `dontAsk`), `--setting-sources project`,
-`--prompt-suggestions` and an inline `--settings` that holds the template of `start.json`,
-`crossSessionInbound` `refuse` and the `[env]` entries read when the agent was
-started. No hook is registered here.
+`--prompt-suggestions`, `--plugin-dir` naming the main checkout, whose skills
+the agent so gets, and an inline `--settings` that holds the settings of
+`start.json` and `crossSessionInbound` `refuse`.
+
+The settings are the filled `harness/config/claude-settings.json` over the
+settings of the role, with the `permissions.ask` and `autoMode` of the owner's
+`~/.claude/settings.json` as it stands at the agent's start
+(docs/specs/tool-approval.md item 2): the guards are Claude Code's own hooks,
+and the Supervisor relays and judges no tool call.
 """
 from __future__ import annotations
 
 import asyncio
 import json
 import os
+from pathlib import Path
 import uuid
 
+from . import guards
 from .adapter import Adapter, Launch, NeedsOwner, Refused
 
 PERMISSION_MODES = ('default', 'acceptEdits', 'plan', 'bypassPermissions', 'auto')
@@ -53,14 +61,9 @@ def text_of(content):
 
 
 def settings_of(start):
-    """The `--settings` value: the settings of the role as tool-approval gives them, which `start.json` holds,
-    and the two entries this work owns."""
+    """The `--settings` value: the settings `start.json` holds and the entry this work owns."""
     settings = json.loads(json.dumps(start.get('settings') or {}))
     settings['crossSessionInbound'] = 'refuse'
-    environment = dict(settings.get('env') or {})
-    environment.update(start.get('env_table') or {})
-    if environment:
-        settings['env'] = environment
     return settings
 
 
@@ -78,6 +81,20 @@ class ClaudeAdapter(Adapter):
         self.cli_path = cli_path
 
     # --- argv and environment -------------------------------------------------------------------
+
+    def declare(self, start):
+        """Put the template's settings, the owner's questions and the repository's plugin into `start`."""
+        settings = dict(start.get('settings') or {})
+        # A `start.json` made before the guards holds the `[env]` of settings.toml, which the template now holds.
+        start.pop('env_table', None)
+        try:
+            filled = guards.claude_template(self.guards.interpreter(), self.guards.checkout)
+            owner = guards.owner_permissions(Path.home() / '.claude/settings.json')
+        except guards.GuardError as error:
+            raise NeedsOwner(str(error)) from error
+        start['settings'] = guards.claude_settings(settings, filled, owner)
+        start['plugin_dir'] = str(self.guards.checkout)
+        start['guards'] = True
 
     def bundled_cli(self):
         from claude_agent_sdk._internal.transport.subprocess_cli import SubprocessCLITransport
@@ -100,6 +117,8 @@ class ClaudeAdapter(Adapter):
             resume=(start.get('session_id') or None) if resume else None)
         if start.get('disallowed_tools'):
             keyword['disallowed_tools'] = list(start['disallowed_tools'])
+        if start.get('plugin_dir'):
+            keyword['plugins'] = [dict(type='local', path=start['plugin_dir'])]
         # An earlier conversation the owner took up in a new agent (`/resume`, `/branch`), for its first start only:
         # a resume of this agent goes by the session id its own record gave.
         if not resume and start.get('resume_from'):
