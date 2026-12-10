@@ -17,10 +17,6 @@
 
 - Record a decision that changes an earlier one with its relation to that one in the same `new_decision.py unit` run, as a body line `- supersedes: ID whole|partial DESCRIPTION` (or `- constrained-by:` / `- enabled-by:` with ID DESCRIPTION). Write nothing by hand into the earlier unit or beside a citation of it. `"relation": true` in a unit means a newer one exists, which `new_decision.py show` on its id prints. (d-ah-20261204-144150)
 
-## Authoring a rule
-
-- Before adding or substantively rewriting a governance rule, ask whether one command can decide if it holds. If yes, implement it in a script and name the file; otherwise use prose. (d-ah-20261001-220350)
-
 ## Authority
 
 - The farm merges a finished lane's PR (d-ah-20261205-005612). The owner decides every other landing on main (merge, farm integrate, fast-forward, pushing main) and irreversible acts (deleting data, branches or refs, force-pushing, killing processes, abandoning a lane with `close_lane --abandon`, and non-refundable spending). `setup_repo.py` creates a new local repository's initial commit on main or merges a setup PR into existing local main. For hosted repositories, it merges the setup PR on the configured service and fast-forwards local main. The items of a Spec's `## Narrow path` reach main without a lane: the Supervisor lands them, by one PR it merges, at the Spec's adoption on the owner's `/inv adopt`, before its lane opens (docs/specs/narrow-path.md). The session decides and reports everything else. (d-ah-20261108-070047)
