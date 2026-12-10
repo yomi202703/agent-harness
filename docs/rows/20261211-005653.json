@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-1313785fc44aa07da01bf91bb6d6741e",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Stop handing a lane item to the main session as \"the agent ended its turns without answering it\" (docs/specs/keep-investigate.md row T67, `turn_ended` of harness/farm/lane_agent.py) while the kept investigate agent is still working on it, as when it ends its turns to wait on background runs it started. Seen 2026-12-10 on lane 6d80bcf5-1 (leave-herdr) and again 2026-12-11 on TDF lane 39e249bd-1 (adv-search-12months): the agent was running nine lane tests in parallel in the background and its pane read that it waited for them to finish when the lane-tests item came to the main session. The owner, 2026-12-11, after the second time: 「流石に今から対処始めるか」.",
+  "summary_date": "2026-12-11"
+}
