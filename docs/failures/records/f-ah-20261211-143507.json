@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261211-143507",
+  "premise": "a harness-managed repository's hosted remote is named origin, so a repository with no origin remote has no hosted CI",
+  "source": "the investigate agent's report to the owner in investigation test-kinds, 2026-12-11, which read only `git remote get-url origin` and said TDF and MSprimary have no remote and their E2E cannot run on a hosted CI",
+  "broke": "the owner answered 「いやtdf mspはbitbucket pipelineがあるぞ」; `git remote -v` in ~/Projects/TDF and ~/Projects/MSprimary shows a remote named bitbucket, and each tracks bitbucket-pipelines.yml that runs its checks and pytest, Playwright's Chromium installed, on every push and every pull request",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-11; actor=investigate agent test-kinds; model=claude-opus-5-5; kind=report; observed=2026-12-11; git=d0ede7174; run=investigation test-kinds, remote survey 2026-12-11"
+}
