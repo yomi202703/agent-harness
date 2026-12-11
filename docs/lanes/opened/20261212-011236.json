@@ -1,0 +1,11 @@
+{
+  "lane": "2b1465bc-1",
+  "worktree": "~/harness/investigate-herdr-socket",
+  "contract": "contracts/2b1465bc-1.toml",
+  "contract_sha256": "64a77539148f89d1063e3bda9a9b103fe304ee97ede8de09bc793079771f37db",
+  "base_commit": "df33c66aa481b4edcd360257716d6acd83679a53",
+  "opened_at": "2026-12-11T16:12:36Z",
+  "row_id": "t-ah-2b1465bcd50f2e5b5a4cd0cc38a3b89d",
+  "spec": "docs/specs/herdr-socket.md",
+  "admitted": "4f9baca1679651024c2cfffd13e9f9aba26cf229"
+}

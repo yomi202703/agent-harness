@@ -40,6 +40,7 @@ DEFAULTS = dict(reconcile_seconds=30, herdr_seconds=5, wake_seconds=60, stall_se
                 history_limit=500, event_retention_seconds=30 * 86400, monitor_seconds=60, models_seconds=3600)
 RETIRED_LAUNCH_AGENTS = ('local.agent-harness.infrastructure-monitor', 'com.ivymee.explore-sweep')
 MONITOR_TIMEOUT_SECONDS = 50
+HERDR_ANSWER_SECONDS = 10
 REQUEST_LINE_LIMIT = 256 << 20
 INTERPRETER = '/opt/homebrew/opt/python@3.14/bin/python3.14'
 LOG_LIMIT = 10_000_000
@@ -1527,9 +1528,13 @@ def load_module(name, path):
     return module
 
 
+def herdr_command():
+    return os.environ.get('HERDR_BIN_PATH', 'herdr')
+
+
 def herdr_call(*args):
-    result = subprocess.run([os.environ.get('HERDR_BIN_PATH', 'herdr'), *args],
-                            capture_output=True, text=True, timeout=10)
+    result = subprocess.run([herdr_command(), *args],
+                            capture_output=True, text=True, timeout=HERDR_ANSWER_SECONDS)
     data = None
     for stream in (result.stdout, result.stderr):
         try:
@@ -2842,11 +2847,45 @@ def audit(directory):
                     **audit_sections(state, directory))
 
 
-START_ENV = ('HERDR_SOCKET_PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'SSH_AUTH_SOCK',
+START_ENV = ('HERDR_SOCKET_PATH', 'HERDR_BIN_PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'SSH_AUTH_SOCK',
              '__CF_USER_TEXT_ENCODING', 'AGENT_SUPERVISOR_STATE_DIR')
 START_PATH = ':'.join(['/opt/homebrew/opt/python@3.14/libexec/bin', '/opt/homebrew/opt/python@3.14/bin',
                        '{home}/.local/bin', '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin',
                        '/usr/sbin', '/sbin'])
+
+
+def herdr_socket(search_path):
+    asked = 'herdr status server --json'
+    try:
+        result = subprocess.run([herdr_command(), 'status', 'server', '--json'], cwd='/',
+                                env=dict(os.environ, PATH=search_path), stdin=subprocess.DEVNULL,
+                                capture_output=True, text=True, timeout=HERDR_ANSWER_SECONDS)
+        if result.returncode:
+            said = ' '.join(result.stderr.split())[:300]
+            return None, f'{asked} exited {result.returncode}: {said}'
+        answer = json.loads(result.stdout)
+    except subprocess.TimeoutExpired:
+        return None, f'{asked} gave no answer within {HERDR_ANSWER_SECONDS} seconds'
+    except OSError as error:
+        return None, f'{asked} could not be run: {error}'
+    except ValueError:
+        return None, f'the answer of {asked} was not JSON'
+    path = answer.get('socket') if isinstance(answer, dict) else None
+    if not isinstance(path, str):
+        return None, f'the answer of {asked} holds no socket string'
+    return path, None
+
+
+def serve_environment():
+    environment = {name: os.environ[name] for name in START_ENV if name in os.environ}
+    environment['PATH'] = START_PATH.format(home=os.environ.get('HOME', str(Path.home())))
+    if 'HERDR_SOCKET_PATH' in environment:
+        return environment, f'{environment["HERDR_SOCKET_PATH"]} (from the calling environment)'
+    path, why = herdr_socket(environment['PATH'])
+    if path is None:
+        return environment, f'missing (not set in the calling environment, and {why})'
+    environment['HERDR_SOCKET_PATH'] = path
+    return environment, f'{path} (from herdr status server --json)'
 
 
 def start(directory):
@@ -2855,14 +2894,13 @@ def start(directory):
         print('A Supervisor holds supervisor.lock; nothing was started.')
         return 0
     private_directory(directory)
-    environment = {name: os.environ[name] for name in START_ENV if name in os.environ}
-    environment['PATH'] = START_PATH.format(home=os.environ.get('HOME', str(Path.home())))
     from harness.agent_host import environment as python_environment
     try:
         interpreter = python_environment.ensure(ROOT / 'harness/requirements.txt', INTERPRETER)
     except (OSError, RuntimeError, subprocess.SubprocessError) as error:
         print(f'the Python environment could not be made: {error}', file=sys.stderr)
         return 1
+    environment, herdr_socket_said = serve_environment()
     read_end, write_end = os.pipe()
     os.set_inheritable(write_end, True)
     try:
@@ -2878,8 +2916,8 @@ def start(directory):
         line = pipe.readline()
     if line:
         print(f'Supervisor started: process {process.pid}.')
-        for name in ('HERDR_SOCKET_PATH', 'SSH_AUTH_SOCK'):
-            print(f'{name}: {environment.get(name, "missing (not set in the calling environment)")}')
+        print(f'HERDR_SOCKET_PATH: {herdr_socket_said}')
+        print(f'SSH_AUTH_SOCK: {environment.get("SSH_AUTH_SOCK", "missing (not set in the calling environment)")}')
         return 0
     print('the Supervisor ended before it served, and the last 20 lines of serve.err are: '
           + ' '.join(registry_store.serve_err_tail(directory).split()), file=sys.stderr)

@@ -1,0 +1,11 @@
+{
+  "id": "t-ah-2b1465bcd50f2e5b5a4cd0cc38a3b89d",
+  "spec": "docs/specs/herdr-socket.md",
+  "status": "open",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From investigation native-window (kotodane), relaying the owner, 2026-12-11: make supervisor.py start take herdr's own socket path (~/.config/herdr/herdr.sock) as HERDR_SOCKET_PATH when its caller gives none. Today start passes HERDR_SOCKET_PATH on only from its caller (START_ENV, supervisor.py around line 2845); only herdr's own panes set it, so a Supervisor that kotodane starts (an app opened from Finder, with launchd's environment) faults on herdr's subscription ('HERDR_SOCKET_PATH not configured') even while herdr runs. Owner's words as relayed: 「どちらでも使えるようにする、が正しいかな」, then 「ok」. native-window's Spec (lane 571aa993-1, amended at d8424826) holds this as a Precondition, and that lane stays stopped at its lane-tests item until this lands on agent-harness main.",
+  "summary_date": "2026-12-11",
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude"
+}
