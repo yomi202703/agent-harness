@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-f267da018c50644934136c822042ff91",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-870d10832895b4cbfc974544354c55f9",
+  "summary": "Keep lane tests from timing out because of the machine's load rather than their own work: lane-test limits are wall-clock seconds, while several lanes run Chromium-based tests at once. Seen 2026-12-11 on TDF lane 39e249bd-1 (adv-search-12months): its first lane-tests run stopped three tests at their limits (210, 600 and 270 s) with no assertion failed, the agent measuring a load average of 27 to 50 from other lanes' tests; after it made the tests faster the second run passed 11 of 11, yet its main-side test took about 135 s of its 150 s limit at a load near 48. At 02:15 JST the 10-core machine read load averages 68.8, 41.5 and 40.1, its top processes headless Chromium (Playwright). The main session named two ways, recommending the first: limit machine-wide how many heavy (browser) tests run at once, or stretch the limits with the load. The owner, 2026-12-11: 「懸念は負荷なのかもねぇ。」, then 「はい」 to recording this as an idea.",
+  "summary_date": "2026-12-11"
+}
