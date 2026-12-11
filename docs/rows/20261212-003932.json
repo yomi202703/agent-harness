@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-20261112-174727",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-7a33f32cc2aa25e5783ac0d907877fe8",
+  "owner_words": "2026-11-10: ci/cdに関しては別のideaとして残しましょう。todoに残しておいてください.\n\n2026-11-12: 新規todoにする.mainに頼んで",
+  "owner_date": "2026-11-10",
+  "merged_from": [
+    "t-ah-20261110-155445",
+    "t-ah-20261112-174607"
+  ]
+}
