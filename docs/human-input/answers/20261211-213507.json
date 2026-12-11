@@ -1,0 +1,5 @@
+{
+  "input": "90ef60ff056da407ae5a",
+  "answer": "Lane tests made: 9 in _dev/explore/test-kinds/lane-tests/ (test_lane.py, tests.json), each quoting a Test: item of the Spec's Verification as its ground; all six Test: items are covered (item 2 for github and local, item 1 gate order and setup_repo CHECK_LINE, item 3 sections, nothing-to-list, 30000-character bound with the PR opened, the literal property over plain/f-/t-strings, items 4 and 5). The run at e2274adc8d75 passed 9 of 9, so there is no failure to sort.",
+  "closed_at": "2026-12-11T21:35:07.644554+09:00"
+}

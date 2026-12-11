@@ -1334,7 +1334,23 @@ def pr_title(lane, contract):
     return f'{Path(contract.spec).stem} ({lane})' if contract.spec else lane
 
 
-def pr_body(repo, lane, entry, contract, record, head, config):
+def report_refusal(repo, config):
+    if config['service'] == 'local':
+        return None
+    policy = repo_policy()
+
+    def refused(text):
+        shared = _shared_pr_record(text)
+        try:
+            policy.scan_text(repo, shared, "the PR body's landing report")
+        except policy.PolicyError:
+            return True
+        return str(Path.home()) in shared
+
+    return refused
+
+
+def pr_body(repo, lane, entry, contract, record, head, config, main):
     def section(title, lines):
         return f'## {title}\n\n' + '\n'.join(lines)
     items = record['open_items'] if isinstance(record.get('open_items'), list) else record.get('findings', [])
@@ -1345,6 +1361,7 @@ def pr_body(repo, lane, entry, contract, record, head, config):
             f'Round verdict: {record["verdict"]}.',
             f'Acceptance at `{head}`: '
             f'{json.dumps(_shared_pr_record(record["acceptance"]), ensure_ascii=False)}']),
+        *_load('landing_report').sections(Path(repo), main, head, refused=report_refusal(repo, config)),
         section('Left out', [f'- {f}' for f in findings]
                 or ["The round's record holds no finding left unfixed."]),
     ]
@@ -1370,20 +1387,20 @@ def lane_input_files(home, lane):
     return found
 
 
-def run_common_check(tree, commit):
-    command = _todo_v3().check_command(tree)
+def run_common_check(repo, main, tree, commit):
+    command = _todo_v3().main_check_command(repo, main)
     checked = subprocess.run(command, shell=True, cwd=tree, capture_output=True, text=True)
     if checked.returncode:
         tail = " ".join((checked.stdout + checked.stderr).strip().splitlines()[-20:])
         raise ValueError(f"the check `{command}` fails at {commit[:12]}: {tail}")
 
 
-def check_merge_candidate(repo, candidate):
+def check_merge_candidate(repo, candidate, main):
     with tempfile.TemporaryDirectory(prefix="session-pr-check-") as scratch:
         tree = Path(scratch) / "tree"
         git(repo, "worktree", "add", "--detach", "-q", str(tree), candidate)
         try:
-            run_common_check(tree, candidate)
+            run_common_check(repo, main, tree, candidate)
         finally:
             git(repo, "worktree", "remove", "--force", str(tree))
 
@@ -1433,7 +1450,7 @@ def record_commit(repo, lane, entry, contract, head, main, outcome):
         for path, shown in kept_out.items():
             (tree / path).parent.mkdir(parents=True, exist_ok=True)
             (tree / path).write_bytes(shown)
-        run_common_check(tree, commit)
+        run_common_check(repo, main, tree, commit)
         return commit
     finally:
         subprocess.run(("git", "-C", str(repo), "worktree", "remove", "--force", str(tree)),
@@ -1507,7 +1524,7 @@ def _publish_ready(repo, lane, record, fetch=True):
         save_pr_journal(path, {**old, 'lane': lane, 'trial': dict(judged=head, commit=record_head)})
         combine_refused(lane, combined)
         return None
-    body = pr_body(repo, lane, entry, contract, record, head, config)
+    body = pr_body(repo, lane, entry, contract, record, head, config, base)
     title = pr_title(lane, contract)
     pr_head = git(repo, 'commit-tree', combined[0], '-p', base, '-m', f'{title}\n\n{body}').strip()
     host = hosting(repo, config)
@@ -1515,7 +1532,7 @@ def _publish_ready(repo, lane, record, fetch=True):
         candidate = build_candidate(repo, lane, base, pr_head)
         if isinstance(candidate, str):
             raise ValueError(candidate)
-        check_merge_candidate(repo, candidate[1])
+        check_merge_candidate(repo, candidate[1], base)
         evidence = _shared_pr_record(dict(
             judged=head, verdict=record['verdict'], acceptance=record['acceptance'],
             common_check=dict(passed=True, commit=candidate[1])))

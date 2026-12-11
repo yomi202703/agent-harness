@@ -1,0 +1,11 @@
+{
+  "lane": "b236f31d-1",
+  "worktree": "~/harness/investigate-test-kinds",
+  "contract": "contracts/b236f31d-1.toml",
+  "contract_sha256": "1a36c70382d22fe489d11b971d227e89d0bfc3819dc8624c75539ba42ff6ffad",
+  "base_commit": "1209737f77bcf5760e482566b66c06077c7e2ecd",
+  "opened_at": "2026-12-11T11:01:44Z",
+  "row_id": "t-ah-b236f31db6074e83759f777cb427862f",
+  "spec": "docs/specs/test-kinds.md",
+  "admitted": "b310c1c637658f5a4b89cf566c7861207593025f"
+}

@@ -12,6 +12,11 @@
 - Test: A property where one can be stated: a rule that holds for every
   input of a kind, checked over many reproducibly generated inputs, with a
   result that depends neither on chance nor on how fast the test runs.
+- Test: Mutation testing where a wrong result would not be tolerated:
+  the code the work changes is altered on purpose, one small change at a
+  time, and the item says which alterations no test noticed. Only the
+  fast tests that reach the changed code run, one run at a time, never a
+  test that drives a browser.
 
 ## Preconditions
 

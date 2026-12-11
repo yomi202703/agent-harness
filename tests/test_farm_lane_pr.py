@@ -1,4 +1,5 @@
 import importlib.util
+import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -36,7 +37,9 @@ def test_left_out_lists_the_outside_findings_of_the_open_items():
                   acceptance=dict(passed=True, failed=[]),
                   open_items=[dict(source='outside', finding=outside, id='1:1')])
     contract = SimpleNamespace(row_id='t-ah-20261110-184533', spec='docs/specs/t-ah-20261110-184533.md')
-    body = I.pr_body(Path('.'), 'demo-1', {}, contract, record, '0' * 40, CONFIG)
+    head = subprocess.run(['git', '-C', str(ROOT), 'rev-parse', 'HEAD'], capture_output=True, text=True,
+                          check=True).stdout.strip()
+    body = I.pr_body(ROOT, 'demo-1', {}, contract, record, head, CONFIG, head)
     left_out = body.split('## Left out\n\n', 1)[1]
     assert 'publish_dev.py:1' in left_out
     assert "holds no finding left unfixed" not in left_out
