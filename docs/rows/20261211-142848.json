@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-10a3206be12c884bf010aeb4e1e2e8c6",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/test-kinds.md: Limit how many E2E runs go at once on this machine, wherever they start: a farm gate, an acceptance run, or an agent's own script. Owner, 2026-12-11: load average reaches 50 to 60 at times and E2E runs lead directly to it (「e2eを結構回していることがあってそれが原因に直接繋がっています」); split off from investigation test-kinds, which keeps the load only as a constraint (owner: 「1」). Measured in _dev/explore/test-kinds/test-kinds.md M11 to M13: nothing records load over time or limits checks across lanes; at 14:25 an agent's own mutation script ran TDF's Playwright E2E six at once.",
+  "summary_date": "2026-12-11"
+}
