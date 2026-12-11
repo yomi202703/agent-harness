@@ -1,0 +1,5 @@
+{
+  "input": "1ae49453340ba3aad84d",
+  "answer": "Leave the 35 files under contracts/ unchanged. The owner agreed (「a」), and the Spec is amended in commit c62ba6e86: item 4 and its Verification test now leave out contracts/, the frozen contracts of past lanes. The lane has no tests.json. The guard test, which already leaves contracts/ out, matches the amended Test: item.",
+  "closed_at": "2026-12-11T10:43:59.573735+09:00"
+}

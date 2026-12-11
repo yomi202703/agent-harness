@@ -35,7 +35,7 @@ STATE_MEANINGS = (
     ("ended",
      "The lane has closed, or, before `adopted`, the investigation's idea row was dropped.",
      "nobody",
-     "nothing; a new investigation starts with the owner's `/investigate`"),
+     "nothing; a new investigation starts with the owner's `/main investigate`"),
 )
 STATES = tuple(state for state, _, _, _ in STATE_MEANINGS)
 
@@ -777,7 +777,7 @@ def follow_up(args, root: Path) -> dict:
         now = current(root, name, status)
     if now == "ended":
         raise I.Refused("`follow-up` is not taken in ended, as the investigation has ended and a new one starts "
-                        "with the owner's /investigate")
+                        "with the owner's /main investigate")
     in_spec = now not in ("adopting", "adopted")
     made = status.get("follow_ups", [])
     rows = {row["id"]: row for row in todo_v3.record_rows(root)}

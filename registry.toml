@@ -21,8 +21,8 @@ enabled = true
 source = "skills/chatgpt-app"
 enabled = true
 
-[skills.investigate]
-source = "skills/investigate"
+[skills.main]
+source = "skills/main"
 enabled = true
 
 [skills.inv]

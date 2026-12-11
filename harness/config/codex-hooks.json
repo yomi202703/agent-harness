@@ -1,5 +1,12 @@
 {
   "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {"type": "command", "command": "AGENT_HARNESS_HOOK=main-command {python} {root}/harness/hooks/main_command.py", "timeout": 1800}
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "Bash",

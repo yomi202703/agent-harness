@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261211-030242",
+  "question": "Which implementation specification was adopted?",
+  "choice": "Adopt docs/specs/main-skill.md as the implementation authority; SHA-256 b069b54c7879232547ed0f161e5361cd0ff838b65436951c8d02a268e7e42bf1.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-12-11; actor=agent-harness; model=UNKNOWN; basis=investigation main-skill, adopted on the owner's /inv adopt; note=main-skill; kind=spec"
+}

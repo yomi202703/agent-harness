@@ -1,0 +1,22 @@
+{
+  "id": "1ae49453340ba3aad84d",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-3e2c65ef1ab5858f70d7b854f0684e65"
+  ],
+  "lane": "3e2c65ef-1",
+  "decision": "needs-decision: [key=contracts-name-investigate] Spec item 4 and Verification 5 say no file outside docs/, _dev/ and tests/DELETED.jsonl names skills/investigate, but 35 past lane contracts under contracts/ (for example contracts/040111-2.toml) name skills/investigate/SKILL.md or skills/investigate/** in their owned_paths. This lane's contract forbids contracts/**, and each lane-open record holds its contract's sha256, so editing them would also break those records. The lane's guard test leaves contracts/ out. Recommended: read item 4 as not covering contracts/, the frozen records of past lanes, and change nothing. Otherwise, say how those 35 files are to be changed and by whom.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id 1ae49453340ba3aad84d --text W`.",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/3e2c65ef-1/round-1.json",
+    "resume": 12,
+    "starts_round": true
+  },
+  "created_at": "2026-12-11T04:56:30.529399+09:00",
+  "origin_writer": true,
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude",
+  "kept": "main-skill"
+}

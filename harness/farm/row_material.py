@@ -28,6 +28,7 @@ import investigation_lock
 from mutation_guard import atomic_write_json
 import records
 from one_line_parser import OneLineParser
+import row_save
 
 RUNTIME = Path("_dev/farm/controller")
 ROUNDS = Path("_dev/farm/rounds")
@@ -261,6 +262,10 @@ class Removal:
         self.steps = list(steps)
         self.removed: list[str] = []
         self.kept: list[dict] = []
+        self.saved: list[str] = []
+        # A removal of a row saves its investigation's directory, lane tests
+        # included, so they are not deleted while the lane is being stopped.
+        self.keep_lane_tests = False
         self.common = records.common_dir(self.main)
         self.table = process_table()
         self.own = ancestors(os.getpid(), self.table) | {os.getpid()}
@@ -379,7 +384,7 @@ class Removal:
     def end_kept(self, lane: str):
         import kept
         try:
-            problem = kept.end(self.main, lane)
+            problem = kept.end(self.main, lane, keep_tests=self.keep_lane_tests)
         except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
             problem = f"the kept agent of lane {lane} was not ended: {exc}"
         if problem:
@@ -738,6 +743,8 @@ class Removal:
         if self.removed and self.supervisor_ids:
             self.drop_supervisor_work()
         self.settle()
+        if not self.kept:
+            row_save.complete(self.main, self.row)
         return self
 
     def remove_material(self, pins: ExitStack, shared_lanes=()):
@@ -762,6 +769,7 @@ class Removal:
                         held.add(lane)
                 active = [entry for entry in active if entry["lane"] not in held]
         ending = {}
+        self.keep_lane_tests = True
         for directory in self.investigations():
             with self.lock_investigation(directory) as identity:
                 if identity is None:
@@ -785,6 +793,9 @@ class Removal:
             bare_running, orphaned_codex = self.stop_investigation(directory, status, table)
             if not bare_running:
                 stopped[directory] = (expected, tab_cleanup, orphaned_codex)
+        # Every process is stopped and nothing is removed yet. What cannot be
+        # saved is left in place.
+        active, stopped = self.save_work(active, lanes, stopped)
         closed = set()
         for entry in active:
             if config["service"] == "local":
@@ -799,6 +810,37 @@ class Removal:
                 if identity is not None:
                     self.investigation_material(directory, lanes, tab_cleanup=tab_cleanup,
                                                 orphaned_codex=orphaned_codex)
+
+    def save_work(self, active: list[dict], lanes: list[dict], stopped: dict):
+        """Save the work of the lanes and investigations about to be removed
+        into `outputs/removed/ROW/` (docs/specs/main-skill.md item 8), and
+        return those of them whose work is saved."""
+        directories = []
+        for directory, (expected, _, _) in stopped.items():
+            with self.lock_investigation(directory, expected=expected) as identity:
+                if identity is not None:
+                    directories.append(directory)
+        # One that cannot be locked now is not saved, and so not removed.
+        stopped = {directory: stopped[directory] for directory in directories}
+        try:
+            saved, failed = row_save.save(self.main, self.row, active, lanes, directories)
+        except Exception as exc:  # Whatever stops the save, nothing unsaved is removed.
+            self.keep(self.main, f"nothing of row {self.row} removed, as its work was not saved: {exc}")
+            return [], {}
+        self.saved += saved
+        unsaved_lanes, unsaved_directories = set(), set()
+        for source, reason in failed:
+            if isinstance(source, Path):
+                unsaved_directories.add(source)
+                self.keep(source, reason)
+                continue
+            if source.lane:
+                unsaved_lanes.add(source.lane)
+            if source.investigation:
+                unsaved_directories.add(source.investigation)
+            self.keep(source.label, reason)
+        return ([entry for entry in active if entry["lane"] not in unsaved_lanes],
+                {d: value for d, value in stopped.items() if d not in unsaved_directories})
 
     def drop_supervisor_work(self):
         try:
@@ -824,6 +866,11 @@ class Removal:
             leftover.unlink(missing_ok=True)
 
     def report(self, stream=sys.stderr):
+        if self.saved:
+            where = row_save.destination(self.main, self.row)
+            print(f"row-material: {self.row}: saved into {where}/ before removing:", file=stream)
+            for item in self.saved:
+                print(f"row-material: {self.row}: saved {item}", file=stream)
         for item in self.removed:
             print(f"row-material: {self.row}: removed {item}", file=stream)
         for item in self.kept:

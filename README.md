@@ -289,6 +289,72 @@ From a Codex session that started an investigation, run
 `python3 AGENT_HARNESS/harness/supervisor/supervisor.py wait` in the repository to
 wait for a lane notification.
 
+## The main session's commands
+
+What the owner has the main session do is the skill `main`: the owner types
+`/main WORD ARGS` (`$main WORD ARGS` in Codex), and a hook
+(`harness/hooks/main_command.py`) runs `scripts/main` and shows what it printed,
+with no turn of the agent. `/main` alone lists the WORDs with their usage. A
+line that needs a text only the agent can write (`investigate`, or a WORD whose
+text was left out) goes through to the agent, which writes it and runs
+`scripts/main` once.
+
+## Investigations
+
+The owner starts one with `/main investigate NAME`, or with `spin-off` on the
+owner's word in an investigate agent's tab; the main session is told of both
+alike. What the main session does for a start is in the skill `main`.
+
+`scripts/investigate.py start` makes no branch and no worktree. It prepares the
+draft Spec `_dev/explore/NAME/NAME.md` of the main checkout and starts one
+investigate agent in its own herdr tab, working in the main checkout, and passes
+it only the main session's understanding. The agent changes nothing in the main
+checkout outside `_dev/explore/NAME/`, and an experiment that changes files of
+the repository runs in a clone there. Its start brief holds, in this order, that
+understanding; the failure records the work started from, when there are any;
+and the agent's role, which is to discuss the Spec with the owner and refine it,
+bring what bears on a point into the discussion, and run `follow-up`; it runs no
+command to start a check or an adoption. The understanding, whether the main
+session writes it for `start` or an investigate agent for `spin-off`, holds the
+owner's words on this topic and the facts they lean on and names no other row or
+topic and no proposal of the writer's session. No tool checks that the owner
+typed the NAME a start is given.
+
+The agent runs its commands as `scripts/inv NAME WORD`. `spin-off --name NAME
+--new NEW --understanding FILE --words TEXT`, with `--idea-row ID` or
+`--summary TEXT`, starts NEW as `start` does, split off from NAME after the
+owner's `/inv split NEW` in the tab of NAME's agent, which the skill `inv`
+carries and the Supervisor answers only for the agent's session: NEW is linked
+with NAME and its main session is NAME's. The admitted row and its lane are told
+to the agent, and a refused adoption as a message that begins `[adoption] `; the
+Supervisor sends the main session a notice only when a message for the agent did
+not arrive. The agent's tab stays until its lane closes: it is the lane's kept
+agent, which answers the lane's reviews and questions, makes its lane tests and
+amends the adopted Spec. The main session may message running agents with
+`scripts/investigate.py tell --name NAME [--name NAME ...] --text TEXT`, which
+prefixes TEXT with `[main session] `.
+
+`scripts/investigate.py link --name NAME --with OTHER` links two investigations
+of one repository whose Specs belong together, and with `--repository ROOT` one
+with an investigation of another served repository, in the records of both; the
+agent of NAME runs it when the owner has said so in its tab, with `--first` and
+the name of the one of the two that lands first when the owner says which, or
+`--first none`, which takes the order back. `links --name NAME` prints each
+linked investigation, which of the two lands first when that is settled and
+where its Spec stands (landed, in a lane, draft or given up), an investigation
+of another repository with its repository, and after them the other
+investigations that have not ended, as not linked. Both agents of a link are
+told what to do with a linked Spec, the agents of the linked investigations are
+told when a Spec lands, and the task of a lane's writer and reviewer names the
+linked Specs. Only the owner has an investigation started, split off or linked.
+
+When a row ends, or an investigation is given up, the work its material holds is
+saved into `outputs/removed/ROW/` of the main checkout before anything is
+removed (`harness/farm/row_save.py`): each worktree's uncommitted changes,
+untracked files and commits not on main, and each investigation's
+`_dev/explore/NAME/`. What cannot be saved is left in place and reported.
+Nothing else removes `outputs/removed/`.
+
 ## States of an investigation
 
 An investigation is what `scripts/investigate.py start` or `spin-off` starts: one Spec and one agent in its own tab. The owner's `/inv discussed` in the agent's tab starts a bare check of the Spec: a fresh agent that has not seen the discussion reads it for a conflict with an adopted Spec, for a difference from the implementation and for what outside sources say of it. Its findings come to the agent as a message that begins `[review] `, which the agent shows to the owner, changing the Spec only on the owner's word. It runs only when the owner asks, holds nothing back and is stopped when the Spec changes or the adoption starts. The owner's `/inv adopt` is the one event that starts the adoption, and the items of its `## Narrow path`, which a Spec holds only after the owner's `/inv narrow`, land on main at the adoption, before its lane opens. What holds an adoption back (a Spec that breaks the form, news the agent has not acted on, a linked Spec that lands first and is waited for, a request the Supervisor cannot be handed) leaves the investigation in `discussing`, and the agent is told why. The owner's tools for the agent are those of the skill `inv` (`scripts/investigation_tools.py`). An investigation is given up by dropping its idea row. `scripts/investigation_states.py` holds this explanation.
@@ -298,7 +364,7 @@ An investigation is what `scripts/investigate.py start` or `spin-off` starts: on
 | `discussing` | The Spec is discussed and worked on in the tab, and nothing is adopted. An investigation starts here, and returns here when the adoption is refused. | the agent and the owner: on the owner's `/inv discussed` a bare check of the Spec starts, by an agent that has not seen the discussion, and the agent shows the owner the findings its `[review] ` message brings | the owner's `/inv adopt` starts the adoption, unless something holds it back, which the agent is told; or the idea row is dropped |
 | `adopting` | The Supervisor first lands the Spec's narrow-path items on main, then admits the Spec and opens its lane. | the Supervisor | the lane opens, or the adoption is refused |
 | `adopted` | The lane is open. The Spec changes only through `amend`, and the agent is the lane's kept agent. | the lane | the lane closes |
-| `ended` | The lane has closed, or, before `adopted`, the investigation's idea row was dropped. | nobody | nothing; a new investigation starts with the owner's `/investigate` |
+| `ended` | The lane has closed, or, before `adopted`, the investigation's idea row was dropped. | nobody | nothing; a new investigation starts with the owner's `/main investigate` |
 
 ## Resident Supervisor
 

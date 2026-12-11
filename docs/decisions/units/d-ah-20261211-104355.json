@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261211-104355",
+  "question": "How is the adopted docs/specs/main-skill.md changed while lane 3e2c65ef-1 works it?",
+  "choice": "Amend docs/specs/main-skill.md on the owner's words 「a」; the amended text has SHA-256 b0fa05f8ad8124040a09676279ee5154e36b2ef39c6045ede5fba04d6f540a04.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's agreement.",
+  "retrigger": "The owner changes the adopted purpose or requirements again.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-12-11; actor=owner; model=UNKNOWN; basis=a; note=amendment of investigation main-skill during lane 3e2c65ef-1; kind=spec"
+}

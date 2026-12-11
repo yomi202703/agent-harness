@@ -492,7 +492,7 @@ def spin_off(args, root):
 @contextmanager
 def accepting(directory):
     ending = directory / investigation_lock.ENDING
-    refusal = f"investigation {directory.name} is ending; a new one starts with the owner's /investigate"
+    refusal = f"investigation {directory.name} is ending; a new one starts with the owner's /main investigate"
     if ending.exists():
         raise InvestigationEnding(refusal)
     with investigation_lock.locked(directory):
@@ -514,28 +514,69 @@ def alive(pid):
 
 
 def tell(args, root):
-    status = read_json(run_path(root, args.name) / "status.json")
+    names = list(dict.fromkeys(args.name))
+    targets = [(name, agent_of(root, name)) for name in names]
+    check_hosted([(name, herdr) for name, herdr in targets if herdr.get("host_agent")])
+    if len(targets) == 1:
+        return tell_one(root, *targets[0], args.text)
+    results = []
+    for name, herdr in targets:
+        try:
+            results.append(tell_one(root, name, herdr, args.text))
+        except (OSError, ValueError, KeyError, RuntimeError, subprocess.SubprocessError) as exc:
+            results.append({"name": name, "delivered": False, "reason": str(exc)})
+    return results
+
+
+def agent_of(root, name):
+    try:
+        status = read_json(run_path(root, name) / "status.json")
+    except FileNotFoundError as exc:
+        raise Refused(f"there is no investigation {name}, so nothing is sent") from exc
     herdr = status.get("herdr") or {}
+    if not herdr.get("host_agent") and not herdr.get("ledger"):
+        raise Refused(f"investigation {name} records no agent ledger, so nothing is sent")
+    if not herdr.get("host_agent") and not Path(herdr["ledger"]).is_file():
+        raise Refused(f"investigation {name} has no agent ledger at {herdr['ledger']}, so nothing is sent")
+    return herdr
+
+
+def check_hosted(targets):
+    if not targets:
+        return
+    sys.path.insert(0, str(ROOT))
+    from harness.supervisor import supervisor
+    try:
+        listed = supervisor.rpc({"op": "agent_list"}, timeout=30)["agents"]
+    except supervisor.Refused as error:
+        raise Refused(f"the Supervisor refused: {error}") from error
+    except (OSError, ValueError, KeyError) as error:
+        raise Refused(f"the Supervisor does not answer ({error}), and nothing is sent") from error
+    attached = {agent.get("id") for agent in listed if agent.get("status") == "attached"}
+    for name, herdr in targets:
+        if herdr["host_agent"] not in attached:
+            raise Refused(f"the agent of investigation {name} is gone, so nothing is sent")
+
+
+def tell_one(root, name, herdr, text):
     if herdr.get("host_agent"):
-        return tell_hosted(args.name, herdr, args.text)
-    if not herdr.get("ledger"):
-        raise Refused(f"investigation {args.name} records no agent ledger")
+        return tell_hosted(name, herdr, text)
     env = {**os.environ, "HERDR_ENV": "1"}
     sys.path.insert(0, str(HERDR_OPS))
     import _turn
-    with _turn.sending(root, args.name) as lock:
+    with _turn.sending(root, name) as lock:
         if herdr.get("attempt_id"):
             bind_session(herdr["ledger"], herdr["attempt_id"])
         if _turn.moved(herdr):
-            raise Refused(f"nothing was sent, as the conversation of investigation {args.name}'s agent was moved "
+            raise Refused(f"nothing was sent, as the conversation of investigation {name}'s agent was moved "
                           "to a background session")
-        result = subprocess.run([sys.executable, str(HERDR_OPS / "deliver.py"), "--target", args.name,
-                                 "--created-file", herdr["ledger"], "--text", "[main session] " + args.text],
+        result = subprocess.run([sys.executable, str(HERDR_OPS / "deliver.py"), "--target", name,
+                                 "--created-file", herdr["ledger"], "--text", "[main session] " + text],
                                 cwd=root, stdin=subprocess.DEVNULL, capture_output=True, text=True, env=env,
                                 pass_fds=(lock,))
     if result.returncode:
         raise Refused(f"deliver.py exited {result.returncode}: {result.stdout[-500:]}{result.stderr[-500:]}")
-    return {"name": args.name, "delivered": True}
+    return {"name": name, "delivered": True}
 
 
 def tell_hosted(name, herdr, text):
@@ -608,7 +649,9 @@ def main(argv=None):
     p.add_argument("--first", metavar="NAME")
     p.add_argument("--repository", metavar="ROOT")
     command("links")
-    command("tell").add_argument("--text", required=True)
+    p = subs.add_parser("tell", add_help=False)
+    p.add_argument("--name", action="append", required=True)
+    p.add_argument("--text", required=True)
     command("discussing")
     p = command("follow-up")
     group = p.add_mutually_exclusive_group(required=True)
@@ -648,6 +691,7 @@ def main(argv=None):
             result = getattr(investigation_links, args.mode)(args, root)
         elif args.mode == "tell":
             result = tell(args, root)
+            failed = isinstance(result, list) and not all(each["delivered"] for each in result)
         elif args.mode == "bare":
             import investigation_bare
             result = investigation_bare.run(args, root)
