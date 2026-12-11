@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-3b330be1088725b03d85d7beedcf28d4",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/lane-load.md: Keep a test inside what it was given: a test leaves no process running after it ends, however its run ends, and writes nothing outside its own temporary directory, the live Supervisor's registry (~/.local/state/agent-harness/supervisor) included. From investigation lane-load, which split these off as test isolation rather than load (owner, 2026-12-12: 「1」). Failures: f-ah-20261211-023547 (a test's own supervisor.py serve, started by tests/agent_host_fixtures.py serving in pytest's process group and stopped only in its finally, left running 2 h 11 min under parent pid 1 in a lane's worktree, so the landing ended with exit 6) and f-ah-20261211-033501 (a test of scripts/setup_repo.py registered step 5589 in the live Supervisor's registry, whose launch after the temporary repository was gone ended the Supervisor). Measured 2026-12-12: the live registry still holds appeared queue events under 50 distinct test directory names in pytest's temporary root, 45 of the events under test_new_sets_up_the_path_give0, the latest at 04:59 on 2026-12-11.",
+  "summary_date": "2026-12-12"
+}
