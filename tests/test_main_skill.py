@@ -62,7 +62,8 @@ def machine(tmp_path, monkeypatch):
     (tmp_path / "machine/claude/projects").mkdir(parents=True)
     (tmp_path / "machine/home").mkdir()
     monkeypatch.setenv("PYTHONUSERBASE", USER_BASE)
-    for variable in ("HERDR_SOCKET_PATH", "HERDR_ENV", "HERDR_TAB_ID", "HERDR_PANE_ID", "HERDR_WORKSPACE_ID",
+    for variable in ("HERDR_SOCKET_PATH", "HERDR_BIN_PATH", "HERDR_SESSION", "HERDR_ENV", "HERDR_TAB_ID",
+                     "HERDR_PANE_ID", "HERDR_WORKSPACE_ID",
                      "CLAUDE_CODE_SESSION_ID", "CLAUDE_PROJECT_DIR", "AGENT_SUPERVISOR_LAUNCH_TOKEN"):
         monkeypatch.delenv(variable, raising=False)
     for variable in ("GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"):

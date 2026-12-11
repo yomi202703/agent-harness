@@ -1,0 +1,28 @@
+{
+  "id": "c6610c65098e5c2ea6bb",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-2b1465bcd50f2e5b5a4cd0cc38a3b89d"
+  ],
+  "lane": "2b1465bc-1",
+  "decision": "publication history leak scan failed (scanner exit 1, private-home=True, ignored-additions=0)\nThe lane is stopped until this item is answered; the answer starts its next round in the same round directory, and that round's workers are told this stop and the answer.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id c6610c65098e5c2ea6bb --text W`.",
+  "evidence": {
+    "exit_code": 2,
+    "stop_state": null,
+    "refusal": {
+      "id": "herdr-ops:round",
+      "error": {
+        "code": "landing_input",
+        "message": "publication history leak scan failed (scanner exit 1, private-home=True, ignored-additions=0)",
+        "stop_state": "died"
+      }
+    },
+    "resume": null,
+    "starts_round": true
+  },
+  "created_at": "2026-12-12T02:41:00.339984+09:00",
+  "origin_writer": true,
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude"
+}

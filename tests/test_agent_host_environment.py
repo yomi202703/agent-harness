@@ -124,9 +124,13 @@ def test_supervisor_start_runs_serve_on_the_environment_this_trees_requirements_
     (cache / 'venv' / key).symlink_to(made)
     (cache / 'venv' / (key + '.lock')).write_text('')
     state = tmp_path / 'state'
-    environ = {k: v for k, v in os.environ.items() if k not in ('HERDR_SOCKET_PATH', 'AGENT_HARNESS_GIT_GUARD')}
+    herdr = tmp_path / 'herdr'  # what `start` and its Supervisor call, so neither reaches the owner's herdr
+    herdr.write_text('#!/bin/sh\nexit 1\n')
+    herdr.chmod(0o755)
+    environ = {k: v for k, v in os.environ.items()
+               if k not in ('HERDR_SOCKET_PATH', 'HERDR_SESSION', 'XDG_CONFIG_HOME', 'AGENT_HARNESS_GIT_GUARD')}
     environ.update(AGENT_HARNESS_CACHE=str(cache), AGENT_HARNESS_INFRA_STATE_DIR=str(tmp_path / 'infrastructure'),
-                   HOME=str(tmp_path / 'home'))
+                   HOME=str(tmp_path / 'home'), HERDR_BIN_PATH=str(herdr))
     (tmp_path / 'home').mkdir()
     done = subprocess.run([environment.HOMEBREW_PYTHON, str(ROOT / 'harness/supervisor/supervisor.py'), '--state-dir', str(state), 'start'],
                           capture_output=True, text=True, env=environ, timeout=120)

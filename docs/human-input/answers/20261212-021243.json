@@ -1,0 +1,5 @@
+{
+  "input": "543b10cc297b1ac26274",
+  "answer": "Lane tests made in _dev/explore/herdr-socket/lane-tests/ (7 tests, limits total 1570 s); all 7 passed on 5b3ad0302997. Each Test: item of the Spec is checked: End to end by 5 tests (socket from herdr's answer, caller's socket passed on without asking herdr, start without socket and saying why on non-zero exit, the two tests that run start reach no trap herdr named in the caller's HERDR_BIN_PATH with HERDR_SESSION and XDG_CONFIG_HOME set, installed herdr names its socket); Property by 1 test (400 seeded cases through start itself, serve's launch stood in for); Mutation by 1 test (26 alterations in a copy of the tree, all noticed).",
+  "closed_at": "2026-12-12T02:12:43.530410+09:00"
+}

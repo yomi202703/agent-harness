@@ -1,0 +1,5 @@
+{
+  "input": "c6610c65098e5c2ea6bb",
+  "answer": "The leak scan found the private home path in docs/specs/herdr-socket.md Execution notes (added by 5b3ad0302): \"~/.config/herdr/herdr.sock\". Write it as \"~/.config/herdr/herdr.sock\" in a new commit on the lane branch, check that no other added line holds the home path, and continue.",
+  "closed_at": "2026-12-12T02:41:24.913170+09:00"
+}
