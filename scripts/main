@@ -1,0 +1,527 @@
+#!/usr/bin/env python3
+"""What the owner has the main session do, each run to its end by one line
+(docs/specs/main-skill.md).
+
+    scripts/main WORD ARGS          run from a shell, in the directory it is run in
+    scripts/main --line CWD LINE    the owner's `/main LINE` or `$main LINE`, as
+                                    harness/hooks/main_command.py passes it
+
+WORD and the fields its usage names are read from the front of the arguments;
+the rest is the text the command records, as typed. From a shell, a text not
+given as arguments is read from standard input. For an owner's line that needs
+a text only the agent can write, nothing is run and the exit status is
+AGENT_WRITES. A command on a repository gets the main checkout of the
+repository of the directory as its root.
+"""
+from __future__ import annotations
+
+from datetime import datetime
+import filecmp
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+SELF = Path(__file__).resolve()
+ROOT = SELF.parents[1]
+SCRIPTS = ROOT / "scripts"
+SUPERVISOR = ROOT / "harness/supervisor/supervisor.py"
+# The exit status that has the hook let the owner's line through to the agent.
+AGENT_WRITES = 10
+STOP_WAIT_S = 60.0
+
+# WORD, its usage, what it does. `/main` with no WORD prints this.
+WORDS = (
+    ("new", "new PATH --hosting local|github|bitbucket [--bitbucket WORKSPACE/REPO_SLUG]",
+     "make a new repository at PATH, or finish setting one up"),
+    ("idea", "idea TEXT", "record an idea row"),
+    ("drop", "drop ROW-ID REASON", "drop a row; the work it holds is saved into outputs/removed/ROW-ID/"),
+    ("reopen", "reopen ROW-ID REASON", "reopen a dropped row"),
+    ("merge", "merge ROW-ID... [FAILURE-ID...] [TEXT]", "merge idea rows and failures; with one row, add to it"),
+    ("split", "split ROW-ID (--merged | --parts FILE) [--rest] [--leave]", "split an idea row"),
+    ("discard", "discard FAILURE-ID... REASON", "discard failures"),
+    ("ideas", "ideas [ROW-ID...]", "list the idea rows"),
+    ("ready", "ready", "list the adopted rows ready for work"),
+    ("failures", "failures", "list the failures no row has taken up"),
+    ("investigate", "investigate NAME [WORDS]", "start an investigation, whose understanding the agent writes"),
+    ("tell", "tell NAME[,NAME...] TEXT", "send a message to the agent of each investigation named"),
+    ("receive", "receive [--day YYYYMMDD] PATH...",
+     "copy originals exchanged with people into data/received/DAY/"),
+    ("install", "install [--replace] [--retire-legacy] [--dry-run]", "install the harness after a landing"),
+    ("restart", "restart", "restart the Supervisor"),
+)
+USAGE = {word: usage for word, usage, _ in WORDS}
+
+
+class Refused(Exception):
+    pass
+
+
+class NeedsText(Exception):
+    """The command needs a text the arguments do not hold."""
+
+    def __init__(self, what: str):
+        super().__init__(what)
+        self.what = what
+
+
+def listing() -> str:
+    return "\n".join(["/main WORD ARGS ($main WORD ARGS in Codex)",
+                      *(f"  {usage}\n      {what}" for _, usage, what in WORDS)])
+
+
+# --------------------------------------------------------------- the arguments
+
+
+class Typed:
+    """The text the owner typed after `main`, read from its front."""
+
+    PLAIN = re.compile(r"\s*(\S+)")
+    # A word that may hold a quoted or backslashed blank, as a path does.
+    QUOTED = re.compile(r"""\s*((?:[^\s"'\\]|\\.|"(?:[^"\\]|\\.)*"|'[^']*')+)(?=\s|$)""", re.S)
+    from_owner = True
+
+    def __init__(self, text: str):
+        self.text, self.at, self.fields = text, 0, []
+
+    def peek(self) -> str | None:
+        found = self.PLAIN.match(self.text, self.at)
+        return found.group(1) if found else None
+
+    def field(self, path: bool = False) -> str | None:
+        found = self.QUOTED.match(self.text, self.at) if path else None
+        if found:
+            value = shlex.split(found.group(1))[0]
+        elif found := self.PLAIN.match(self.text, self.at):
+            value = found.group(1)
+        else:
+            return None
+        self.at = found.end()
+        self.fields.append(value)
+        return value
+
+    def rest(self) -> str:
+        text, self.at = self.text[self.at:].strip(), len(self.text)
+        return text
+
+
+class Argv:
+    """Arguments a shell has already split; a text not among them is on standard input."""
+
+    from_owner = False
+
+    def __init__(self, words: list[str]):
+        self.words, self.fields = list(words), []
+
+    def peek(self) -> str | None:
+        return self.words[0] if self.words else None
+
+    def field(self, path: bool = False) -> str | None:
+        if not self.words:
+            return None
+        value = self.words.pop(0)
+        self.fields.append(value)
+        return value
+
+    def rest(self) -> str:
+        words, self.words = self.words, []
+        if words:
+            return " ".join(words)
+        return "" if sys.stdin.isatty() else sys.stdin.read().strip()
+
+
+class Call:
+    def __init__(self, word: str, args, cwd: Path):
+        self.word, self.args, self.cwd = word, args, cwd
+
+    def usage(self) -> Refused:
+        return Refused(f"usage: main {USAGE[self.word]}")
+
+    def field(self, path: bool = False) -> str:
+        value = self.args.field(path)
+        if value is None:
+            raise self.usage()
+        return value
+
+    def fields(self) -> list[str]:
+        found = []
+        while (value := self.args.field()) is not None:
+            found.append(value)
+        return found
+
+    def ids(self, prefixes: str) -> list[str]:
+        """The leading row or failure ids."""
+        found = []
+        while (word := self.args.peek()) and re.fullmatch(rf"[{prefixes}]-[a-z0-9]+-[0-9a-f-]+", word):
+            found.append(self.args.field())
+        return found
+
+    def text(self, what: str) -> str:
+        value = self.args.rest()
+        if not value:
+            raise NeedsText(what)
+        return value
+
+    def end(self):
+        if self.args.peek() is not None:
+            raise self.usage()
+
+    def path(self, text: str) -> Path:
+        path = Path(os.path.expanduser(text))
+        return path if path.is_absolute() else self.cwd / path
+
+    def root(self) -> Path:
+        """The main checkout of the repository of the directory."""
+        sys.path.insert(0, str(SCRIPTS))
+        import records
+        if records.common_dir(self.cwd) is None:
+            raise Refused(f"{self.cwd} is in no git repository")
+        return records.main_checkout(self.cwd).resolve()
+
+
+def run(script: Path, *args: str, cwd: Path, stdin=subprocess.DEVNULL) -> int:
+    sys.stdout.flush()
+    sys.stderr.flush()
+    return subprocess.run([sys.executable, str(script), *args], cwd=cwd, stdin=stdin).returncode
+
+
+def todo(call: Call, mode: str, *args: str, stdin=subprocess.DEVNULL) -> int:
+    return run(SCRIPTS / "todo_v3.py", mode, "--root", str(call.root()), *args, cwd=call.cwd, stdin=stdin)
+
+
+# --------------------------------------------------------------- the WORDs
+
+
+def word_new(call: Call) -> int:
+    path = call.field(path=True)
+    rest = call.fields()
+    return run(SCRIPTS / "setup_repo.py", "--root", str(call.path(path)), *rest, cwd=call.cwd)
+
+
+def word_idea(call: Call) -> int:
+    summary = call.text("the idea row's summary")
+    return todo(call, "idea", f"--summary={summary}")
+
+
+def word_drop(call: Call) -> int:
+    row = call.field()
+    reason = call.text("the reason the row is dropped")
+    announce_held(call.root(), row)
+    return todo(call, "drop", "--row", row, f"--reason={reason}")
+
+
+def announce_held(root: Path, row: str):
+    """Before the drop is written: what the row holds that its removal saves.
+    The drop does not wait for it."""
+    sys.path.insert(0, str(ROOT / "harness/farm"))
+    try:
+        import row_save
+        held = row_save.held_lines(root, row)
+        where = row_save.destination(root, row)
+    except Exception as exc:  # The removal saves the work whether or not it was listed here.
+        print(f"What row {row} holds could not be listed: {exc}")
+        return
+    if held:
+        print(f"Row {row} holds this now, which is saved into {where}/ when its material is removed:")
+        for line in held:
+            print(f"  {line}")
+
+
+def word_reopen(call: Call) -> int:
+    row = call.field()
+    reason = call.text("the reason the row is reopened")
+    return todo(call, "reopen", "--row", row, f"--reason={reason}")
+
+
+def word_merge(call: Call) -> int:
+    ids = call.ids("tf")
+    rows = [each for each in ids if each.startswith("t-")]
+    failures = [each for each in ids if each.startswith("f-")]
+    if not rows:
+        raise call.usage()
+    summary = call.args.rest()
+    # Several rows, or a row and failures, merge with no further summary.
+    if not summary and len(rows) == 1 and not failures:
+        raise NeedsText("the summary to add to the row")
+    args = [word for row in rows for word in ("--row", row)]
+    args += [word for failure in failures for word in ("--failure", failure)]
+    if summary:
+        args.append(f"--summary={summary}")
+    return todo(call, "merge", *args)
+
+
+def word_split(call: Call) -> int:
+    row = call.field()
+    args, stdin = [], subprocess.DEVNULL
+    while (flag := call.args.field()) is not None:
+        if flag == "--parts":
+            parts = call.field(path=True)
+            if parts == "-" and not call.args.from_owner:
+                stdin = None
+            else:
+                parts = str(call.path(parts))
+            args += [flag, parts]
+        elif flag in ("--merged", "--rest", "--leave"):
+            args.append(flag)
+        else:
+            raise call.usage()
+    if "--merged" not in args and "--parts" not in args:
+        raise call.usage()
+    return todo(call, "split", "--row", row, *args, stdin=stdin)
+
+
+def word_discard(call: Call) -> int:
+    failures = call.ids("f")
+    if not failures:
+        raise call.usage()
+    reason = call.text("the reason the failures are discarded, in the owner's words")
+    args = [word for failure in failures for word in ("--failure", failure)]
+    return todo(call, "discard", *args, f"--reason={reason}")
+
+
+def word_ideas(call: Call) -> int:
+    return todo(call, "ideas", *(word for row in call.fields() for word in ("--row", row)))
+
+
+def word_ready(call: Call) -> int:
+    call.end()
+    return todo(call, "ready")
+
+
+def word_failures(call: Call) -> int:
+    call.end()
+    return todo(call, "failures")
+
+
+def word_investigate(call: Call) -> int:
+    """`investigate.py start`. The words after `investigate` are its --args; the
+    agent writes on standard input a first line naming the idea row, and then
+    the understanding."""
+    if call.args.peek() is None:
+        raise call.usage()
+    if call.args.from_owner:
+        call.args.rest()
+        raise NeedsText("the idea row and your understanding of the topic")
+    words = " ".join(call.fields())
+    given = "" if sys.stdin.isatty() else sys.stdin.read()
+    first, _, understanding = given.lstrip().partition("\n")
+    head = re.fullmatch(r"(idea-row|summary):\s*(.+?)\s*", first)
+    if not head or not understanding.strip():
+        raise Refused("standard input holds a first line `idea-row: ID`, the idea row of this topic, or "
+                      "`summary: TEXT`, one line to record as a new idea row, and after it the understanding")
+    root = call.root()
+    kind, value = head.groups()
+    if kind == "summary":
+        sys.stdout.flush()
+        done = subprocess.run([sys.executable, str(SCRIPTS / "todo_v3.py"), "idea", "--root", str(root),
+                               f"--summary={value}"], cwd=call.cwd, stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE, text=True)
+        print(done.stdout, end="", flush=True)
+        if done.returncode:
+            return done.returncode
+        value = json.loads(done.stdout.splitlines()[0])["id"]
+    with tempfile.TemporaryDirectory(prefix="main-understanding-") as temporary:
+        path = Path(temporary) / "understanding.md"
+        path.write_text(understanding.strip() + "\n", encoding="utf-8")
+        return run(SCRIPTS / "investigate.py", "start", "--understanding", str(path), f"--args={words}",
+                   "--idea-row", value, cwd=root)
+
+
+def word_tell(call: Call) -> int:
+    names = [name for name in call.field().split(",") if name]
+    if not names:
+        raise call.usage()
+    text = call.text("the message")
+    args = [word for name in names for word in ("--name", name)]
+    return run(SCRIPTS / "investigate.py", "tell", *args, f"--text={text}", cwd=call.root())
+
+
+def word_install(call: Call) -> int:
+    return run(SCRIPTS / "harnessctl.py", "install", *call.fields(), cwd=ROOT)
+
+
+def word_restart(call: Call) -> int:
+    """`supervisor.py stop`, then `start` once the stopped one has let go of its lock."""
+    call.end()
+    code = run(SUPERVISOR, "stop", cwd=ROOT)
+    if code:
+        return code
+    sys.path.insert(0, str(ROOT))
+    from harness.supervisor import store
+    from harness.supervisor.supervisor import state_directory
+    deadline = time.monotonic() + STOP_WAIT_S
+    while store.lock_held(state_directory()):
+        if time.monotonic() > deadline:
+            raise Refused(f"the Supervisor still holds its lock {STOP_WAIT_S:.0f} s after the stop, "
+                          "so none was started")
+        time.sleep(0.2)
+    return run(SUPERVISOR, "start", cwd=ROOT)
+
+
+# --------------------------------------------------------------- receive
+
+
+# What the data check says of a misplaced entry, and where it says such an
+# entry belongs: under a day of received/ or processed/.
+MISPLACED = (
+    (re.compile(r": data/(?P<entry>[^/]+) is not drawn in data/, which "),
+     lambda found, day: (f"data/{found['entry']}", f"data/received/{day}/{found['entry']}")),
+    (re.compile(r": data/(?P<kind>received|processed)/(?P<entry>[^/]+) is not named by eight "),
+     lambda found, day: (f"data/{found['kind']}/{found['entry']}",
+                         f"data/{found['kind']}/{day}/{found['entry']}")),
+)
+
+
+def same_content(one: Path, other: Path) -> bool:
+    if one.is_dir() and other.is_dir() and not other.is_symlink():
+        names = sorted(os.listdir(one))
+        return names == sorted(os.listdir(other)) and all(same_content(one / n, other / n) for n in names)
+    return one.is_file() and other.is_file() and filecmp.cmp(one, other, shallow=False)
+
+
+def check_data(root: Path) -> tuple[bool, str]:
+    """(whether the check ran, what it printed)."""
+    try:
+        done = subprocess.run([sys.executable, str(SCRIPTS / "check_repo_shape.py"), "--data", "--root", str(root)],
+                              capture_output=True, text=True, errors="replace", stdin=subprocess.DEVNULL,
+                              timeout=300)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return False, str(exc)
+    printed = (done.stdout + done.stderr).strip()
+    return done.returncode in (0, 1), printed or f"exit status {done.returncode}"
+
+
+def move_placed(root: Path, printed: str, placed: set[str], day: str):
+    """Move each entry the check's PRINTED findings name, among those PLACED
+    by this run, to where the check says it belongs; nothing else."""
+    for line in printed.splitlines():
+        for pattern, places in MISPLACED:
+            if not (found := pattern.search(line)):
+                continue
+            old, new = places(found, day)
+            if old not in placed or new.startswith(old + "/"):
+                continue
+            if os.path.lexists(root / new) or not os.path.lexists(root / old):
+                continue
+            (root / new).parent.mkdir(parents=True, exist_ok=True)
+            os.rename(root / old, root / new)
+            placed.add(new)
+            print(f"Moved {old} to {new}")
+
+
+def word_receive(call: Call) -> int:
+    day, given = None, []
+    while (value := call.args.field(path=True)) is not None:
+        if value == "--day":
+            day = call.field()
+        elif value.startswith("--day="):
+            day = value.removeprefix("--day=")
+        else:
+            given.append(value)
+    if not given:
+        raise call.usage()
+    if day is None:
+        day = datetime.now().strftime("%Y%m%d")
+    if not re.fullmatch(r"[0-9]{8}", day):
+        raise Refused(f"--day {day} is not eight digits, YYYYMMDD")
+    root = call.root()
+    directory = root / "data/received" / day
+    # Everything is looked at before anything is copied; an original already
+    # there under the same name is never written over.
+    copies: dict[str, Path] = {}
+    for text in given:
+        source = Path(os.path.abspath(call.path(text)))
+        name = source.name
+        if not name or not (source.is_file() or source.is_dir()):
+            raise Refused(f"{text} is no file or directory, so nothing was copied")
+        if source.is_dir() and (directory.resolve().is_relative_to(source.resolve())):
+            raise Refused(f"{text} holds {directory}, so nothing was copied")
+        if name in copies and not same_content(copies[name], source):
+            raise Refused(f"two different originals are named {name}, so nothing was copied")
+        target = directory / name
+        if os.path.lexists(target) and not same_content(source, target):
+            raise Refused(f"{target} already holds something else, so nothing was copied")
+        copies[name] = source
+    placed = {each.relative_to(root).as_posix()
+              for each in (root / "data", root / "data/received", directory) if not each.exists()}
+    directory.mkdir(parents=True, exist_ok=True)
+    for name, source in copies.items():
+        target = directory / name
+        relative = target.relative_to(root).as_posix()
+        if os.path.lexists(target):
+            print(f"Already there: {relative}")
+            continue
+        if source.is_dir():
+            shutil.copytree(source, target, symlinks=True)
+        else:
+            shutil.copy2(source, target)
+        placed.add(relative)
+        print(f"Placed {relative}, a copy of {source}")
+    ran, printed = check_data(root)
+    if ran:
+        move_placed(root, printed, placed, day)
+        ran, printed = check_data(root)
+    if not ran:
+        print(f"The data check could not run: {printed}")
+        return 1
+    print(f"The data check of {root} says:\n{printed}")
+    return 0 if printed.startswith("REPO-SHAPE-OK") else 1
+
+
+# --------------------------------------------------------------- the call
+
+
+def agent_writes(word: str, fields: list[str], line: str, what: str) -> str:
+    command = shlex.join([str(SELF), *line.split()]) if word == "investigate" else shlex.join(
+        [str(SELF), word, *fields])
+    form = ("idea-row: ID          (or `summary: TEXT`, to record a new idea row)\n<your understanding>"
+            if word == "investigate" else "<the text>")
+    return (f"The owner's `main {line.strip()}` needs a text only you can write: {what}. Write it from the "
+            f"conversation and run this once, and nothing else for it:\n\n{command} <<'EOF'\n{form}\nEOF")
+
+
+def main(argv: list[str]) -> int:
+    line = None
+    if argv[:1] == ["--line"]:
+        if len(argv) != 3:
+            print("usage: main --line CWD LINE", file=sys.stderr)
+            return 2
+        cwd, line = Path(argv[1]), argv[2]
+        args = Typed(line)
+        word = args.field()
+        args.fields.clear()
+    else:
+        cwd = Path.cwd()
+        args = Argv(argv)
+        word = args.field()
+        args.fields.clear()
+    if word is None:
+        print(listing())
+        return 0
+    if word not in USAGE:
+        print(f"ERROR main refused: `{word}` is no WORD of main, whose WORDs are "
+              f"{', '.join(USAGE)}", file=sys.stderr)
+        return 2
+    try:
+        code = globals()[f"word_{word}"](Call(word, args, cwd.resolve()))
+    except NeedsText as missing:
+        if line is None:
+            print(f"ERROR main refused: `main {word}` needs {missing.what}, as arguments or on standard input",
+                  file=sys.stderr)
+            return 2
+        print(agent_writes(word, args.fields, line, missing.what))
+        return AGENT_WRITES
+    except (Refused, OSError, ValueError, KeyError, IndexError) as exc:
+        print(f"ERROR main refused: {exc}", file=sys.stderr)
+        return 2
+    return code
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

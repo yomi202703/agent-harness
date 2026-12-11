@@ -290,7 +290,7 @@ def end_investigation(main: Path, name: str, **changes) -> None:
             states.I.write_json(directory / "status.json", status)
 
 
-def end(main: Path, lane: str) -> str | None:
+def end(main: Path, lane: str, *, keep_tests: bool = False) -> str | None:
     data = load(main, lane)
     if data is None or data.get("closed"):
         return None
@@ -298,7 +298,8 @@ def end(main: Path, lane: str) -> str | None:
     name = data["investigation"]
     end_investigation(main, name)
     problem = close_tab(main, name)
-    shutil.rmtree(investigation(main, name) / "lane-tests", ignore_errors=True)
+    if not keep_tests:
+        shutil.rmtree(investigation(main, name) / "lane-tests", ignore_errors=True)
     end_investigation(main, name, agent_state="ended")
     with locked(main, lane) as current:
         if current:

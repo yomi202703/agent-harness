@@ -111,7 +111,7 @@ def test_the_skill_runs_only_on_the_owners_word_in_both_runtimes():
     registry = (ROOT / "registry.toml").read_text()
     assert '[skills.inv]\nsource = "skills/inv"\nenabled = true' in registry
     for argv in (["scripts/non_grill_inventory.py"], ["scripts/skill_shape/shape_gate.py", "skills/inv"],
-                 ["scripts/skill_shape/shape_gate.py", "skills/investigate"]):
+                 ["scripts/skill_shape/shape_gate.py", "skills/main"]):
         done = subprocess.run([sys.executable, *argv], cwd=ROOT, capture_output=True, text=True)
         assert done.returncode == 0, done.stdout + done.stderr
     ownership = json.loads((ROOT / "skills/inv/scripts/script_ownership.json").read_text())
@@ -135,7 +135,7 @@ def test_every_text_the_harness_types_into_an_agents_tab_begins_with_a_bracketed
     monkeypatch.setattr(subprocess, "run", lambda argv, **kw: sent.append(argv) or SimpleNamespace(
         returncode=0, stdout="", stderr=""))
     monkeypatch.setattr(I, "bind_session", lambda *a, **k: None)
-    I.tell(SimpleNamespace(name="alpha", text="hi"), root)
+    I.tell(SimpleNamespace(name=["alpha"], text="hi"), root)
     texts.append(sent[-1][sent[-1].index("--text") + 1])
     assert states.refused(root, "alpha", "a cause")
     for kept in status_of(root, "alpha")["messages"]:

@@ -1,0 +1,5 @@
+interface:
+  display_name: "main"
+  short_description: "What the owner has the main session do, typed as $main WORD ARGS"
+policy:
+  allow_implicit_invocation: false

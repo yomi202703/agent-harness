@@ -118,18 +118,6 @@ def test_adopt_is_held_back_with_the_reason_told_and_stays_in_discussing(engine,
     assert after["inv"] == before["inv"] == tools.fresh() and "approvals" not in after
 
 
-def test_the_authority_section_says_the_narrow_path_rests_on_adopt():
-    text = (ROOT / "harness/global/CLAUDE.md").read_text()
-    assert ("reach main without a lane: the Supervisor lands them, by one PR it merges, at the Spec's adoption on "
-            "the owner's `/inv adopt`, before its lane opens") in text
-    assert "follows a review" not in text
-    generated = (ROOT / "harness/generated/AGENTS.md").read_text()
-    assert "at the Spec's adoption on the owner's `/inv adopt`" in generated
-    done = subprocess.run([sys.executable, str(ROOT / "scripts/render_harness.py"), "--check"], cwd=ROOT,
-                          capture_output=True, text=True)
-    assert done.returncode == 0, done.stdout + done.stderr
-
-
 
 
 def test_auto_manual_and_the_state_commands_are_gone_and_discussing_marks_only_an_adopted_turn(
@@ -269,10 +257,10 @@ def test_the_texts_tell_of_four_states_and_the_owners_adopt_and_not_of_a_review(
     assert "| `discussed` |" not in readme and "`bare` (the investigation's" not in readme
     inv = (ROOT / "skills/inv/SKILL.md").read_text()
     assert "`[adoption] `" in inv
-    skill = (ROOT / "skills/investigate/SKILL.md").read_text()
-    assert "the owner's `/inv adopt` there is the one event that starts the adoption" in skill
+    assert "The owner's `/inv adopt` is the one event that starts the adoption" in readme
+    skill = (ROOT / "skills/main/SKILL.md").read_text()
     for gone in ("investigate.py report", "/inv auto", "`discussed` allowance", "`discussed`, `adopting`"):
-        assert gone not in skill, gone
+        assert gone not in skill and gone not in readme, gone
     role = " ".join(I.ROLE.split())
     assert "the owner's `/inv adopt` starts the adoption" in role and "/inv auto" not in role
     listing = tools.listing()

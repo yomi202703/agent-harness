@@ -262,7 +262,7 @@ def test_the_main_sessions_text_is_not_typed_into_a_moved_agents_pane(pane, monk
     monkeypatch.setattr(subprocess, "run", lambda argv, **kw: typed.append(argv) or SimpleNamespace(
         returncode=0, stdout="", stderr=""))
     with pytest.raises(I.Refused, match="moved to a background session"):
-        I.tell(SimpleNamespace(name="alpha", text="hi"), pane.root)
+        I.tell(SimpleNamespace(name=["alpha"], text="hi"), pane.root)
     assert not any("deliver.py" in str(word) for argv in typed for word in argv)
 
 

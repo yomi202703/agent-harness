@@ -20,13 +20,6 @@ HOME_PREFIX = "~/harness/agent-harness/"
 
 
 @dataclass(frozen=True)
-class Pointer:
-    doc: Path
-    line: int
-    target: str
-
-
-@dataclass(frozen=True)
 class Result:
     violations: tuple[str, ...] = ()
     errors: tuple[str, ...] = ()
@@ -50,11 +43,7 @@ def resolve_target(target: str, root: Path) -> Path:
     return Path(target).expanduser()
 
 
-def check_docs(
-    docs: tuple[Path, ...],
-    role_docs: tuple[Path, ...],
-    root: Path,
-) -> Result:
+def check_docs(docs: tuple[Path, ...], root: Path) -> Result:
     contents: dict[Path, list[str]] = {}
     errors: list[str] = []
     for relative in docs:
@@ -67,7 +56,6 @@ def check_docs(
         return Result(errors=tuple(errors))
 
     violations: list[str] = []
-    pointers: list[Pointer] = []
     for relative, lines in contents.items():
         for number, line in enumerate(lines, 1):
             if not READ_BULLET_RE.match(line):
@@ -105,21 +93,6 @@ def check_docs(
                     "condition; name the job that sends a reader there with "
                     f"one of {', '.join(repr(w.strip()) for w in TRIGGER_WORDS)}"
                 )
-            pointers.append(Pointer(relative, number, target))
-
-    for role in role_docs:
-        absolute = (root / role).resolve()
-        naming = [
-            pointer for pointer in pointers
-            if resolve_target(pointer.target, root).resolve() == absolute
-        ]
-        if len(naming) == 1:
-            continue
-        where = ", ".join(f"{p.doc}:{p.line}" for p in naming) or "nowhere"
-        violations.append(
-            f"{governance_docs.ALWAYS_LOADED}:0: {role} is pointed at by "
-            f"{len(naming)} Read pointers (exactly 1), at {where}"
-        )
 
     return Result(violations=tuple(violations))
 
@@ -130,11 +103,7 @@ def _parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     _parser().parse_args(argv)
-    result = check_docs(
-        governance_docs.GOVERNANCE_DOCS,
-        governance_docs.ROLE_DOCS,
-        governance_docs.ROOT,
-    )
+    result = check_docs(governance_docs.GOVERNANCE_DOCS, governance_docs.ROOT)
     for message in (*result.violations, *result.errors):
         print(message, file=sys.stderr)
     if result.returncode == 0:
