@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261212-013312",
+  "subject": "d-ah-20261212-013312",
+  "type": "supersedes",
+  "object": "d-ah-20261201-141153",
+  "description": "The agent works in the main checkout, no longer in a worktree treated as a lane's, so its use of credentials is bounded as the main session's is.",
+  "extent": "whole",
+  "provenance": "date=2026-12-12; actor=owner; model=claude-sonnet-5-5; basis=docs/specs/row-rewrite.md Scope 4 and the owner's words of 2026-12-11 「investigateがmainと同じ機能を持っていないからこそ作ったものだが今は持っている。てことはmainでしかできなかったことをやっていいはずなんだよ。 デプロイとかね。」; kind=owner-choice"
+}

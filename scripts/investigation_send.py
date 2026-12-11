@@ -104,7 +104,8 @@ def send(args, root: Path) -> dict:
         status = I.read_json(directory / "status.json")
         if states.current(root, name, status) == "ended":
             raise T.Refused(f"investigation {name} has ended")
-        T.gate(name, status, "send", target)
+        if target != "main":
+            T.gate(name, status, "send", target)
         result = {"name": name, "to": target}
         if other is not None:
             other_dir = I.run_path(root, other)

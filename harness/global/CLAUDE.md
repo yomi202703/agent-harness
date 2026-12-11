@@ -9,7 +9,7 @@
 | role | file | read | write | contents |
 | --- | --- | --- | --- | --- |
 | always-loaded knowledge | root `AGENTS.md` | at every session start | when learning a fact from outside the tree | facts no command in the tree can reproduce (d-ah-20261001-214241) |
-| what is next | `docs/rows/`, read through `todo_v3.py ideas` (not yet adopted) and `todo_v3.py ready` (adopted) | before choosing work and reporting completion | when deciding next work | one item per row with an observation showing completion; ideas: `todo_v3.py idea`, then `merge`, `split`, `reopen`; text never rewritten |
+| what is next | `docs/rows/`, read through `todo_v3.py ideas` (not yet adopted) and `todo_v3.py ready` (adopted) | before choosing work and reporting completion | when deciding next work | one item per row with an observation showing completion; ideas: `todo_v3.py idea`, then `merge`, `split`, `reopen`, `rewrite` (new text) |
 | why | `docs/decisions/units/` | through `new_decision.py show <id>` before changing a settled rule, default or path | when reaching a decision | one append-only fixed-field record per decision, plus relations |
 | what went wrong | `docs/failures/records/` | through `todo_v3.py failures` before a merge, and when a check goes red | before the fix, when a premise you relied on (a manual line, script default, plan, expectation, your report) is contradicted; a guard's stop is none (d-ah-20261112-132149) | premise, source, how it broke, decision it realised; never cause or fix (d-ah-20261005-013713) |
 

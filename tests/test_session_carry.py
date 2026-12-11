@@ -295,10 +295,11 @@ def test_the_launch_of_a_claude_investigate_agent_holds_a_session_no_ledger_name
         payload = {"session_id": "named-by-no-ledger", "cwd": str(main), "tool_name": tool, "tool_input": given}
         return subprocess.run(hook["command"], shell=True, input=json.dumps(payload), capture_output=True, text=True)
 
-    for refused in (call("Write", file_path=str(main / "notes.md"), content="words"),
-                    call("Bash", command="echo words > notes.md")):
-        assert refused.returncode == 2 and "outside _dev/explore/demo/" in refused.stderr, refused.stderr
-    assert call("Write", file_path=str(main / "_dev/explore/demo/notes.md"), content="words").returncode == 0
+    for refused in (call("Write", file_path=str(main / "docs/specs/demo.md"), content="words"),
+                    call("Bash", command="echo words > docs/specs/demo.md")):
+        assert refused.returncode == 2 and f"a Spec in the main checkout {main.resolve()}" in refused.stderr, (
+            refused.stderr)
+    assert call("Write", file_path=str(main / "notes.md"), content="words").returncode == 0
 
 
 

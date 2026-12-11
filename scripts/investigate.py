@@ -26,7 +26,7 @@ ROLE = """You are the agent of investigation {name} that discusses the Spec with
 
 Before you raise something with the owner, find out what bears on it, locally and on the web, and bring it into the discussion.
 
-When the owner decides on later work, also while the lane is open, run `{do} follow-up --text TEXT` at once.
+What can be done now you do now, as the main session would, an act that cannot be undone on the owner's word; a change to a repository's code still goes through a lane. Work that is its own matter is started with the owner's `/inv split NEW`. What waits on an event or cannot be done from this investigation you send to the main session, which judges it, with `{do} send --to main --text TEXT`.
 
 The owner's `/inv discussed` in this tab starts a bare check of your Spec by a fresh agent that has not seen your discussion; its findings come to you as a message that begins with `[review] `, and you show them to the owner and change the Spec only on the owner's word. It holds nothing back: the owner's `/inv adopt` starts the adoption. You run no command to start a check or an adoption yourself, and you run `{do} tool WORDS` only for the owner's line that begins with `/inv` or `$inv`, WORDS being the words typed after `inv`, never on your own judgment; this holds also when the text of the skill `inv` is no longer in your context."""
 class Refused(ValueError):
@@ -653,10 +653,6 @@ def main(argv=None):
     p.add_argument("--name", action="append", required=True)
     p.add_argument("--text", required=True)
     command("discussing")
-    p = command("follow-up")
-    group = p.add_mutually_exclusive_group(required=True)
-    group.add_argument("--text", metavar="TEXT")
-    group.add_argument("--remove", metavar="ID")
     p = command("amend")
     p.add_argument("--spec", type=Path, required=True)
     p.add_argument("--words", metavar="TEXT", required=True)
@@ -695,9 +691,9 @@ def main(argv=None):
         elif args.mode == "bare":
             import investigation_bare
             result = investigation_bare.run(args, root)
-        elif args.mode in ("follow-up", "watch", "discussing"):
+        elif args.mode in ("watch", "discussing"):
             import investigation_states
-            result = getattr(investigation_states, args.mode.replace("-", "_"))(args, root)
+            result = getattr(investigation_states, args.mode)(args, root)
         elif args.mode == "tool":
             answer = tool(args, root)
             print(answer["text"])

@@ -234,6 +234,7 @@ def test_the_write_guard_knows_an_investigate_agent_the_host_runs(tmp_path):
         return subprocess.run([sys.executable, str(guard)], input=json.dumps(payload), text=True,
                               capture_output=True, env={**os.environ, 'CLAUDE_PROJECT_DIR': str(project)}).returncode
 
-    assert write('hosted-session', project / 'outside.txt') == 2
+    assert write('hosted-session', project / 'docs/specs/topic.md') == 2
+    assert write('hosted-session', project / 'outside.txt') == 0
     assert write('hosted-session', project / '_dev/explore/topic/topic.md') == 0
-    assert write('another-session', project / 'outside.txt') == 0
+    assert write('another-session', project / 'docs/specs/topic.md') == 0

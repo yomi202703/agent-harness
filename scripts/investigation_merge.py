@@ -142,7 +142,7 @@ class Merge:
                 path = states.spec_file(self.root, self.name, status)
                 text = path.read_text(encoding="utf-8")
                 for entry in added:
-                    text = states.write_item(text, entry["id"], entry["text"], None)
+                    text = states.write_item(text, entry["id"], entry["text"])
                 path.write_text(text, encoding="utf-8")
                 I.write_json(self.directory / "status.json", status)
                 self.status = status

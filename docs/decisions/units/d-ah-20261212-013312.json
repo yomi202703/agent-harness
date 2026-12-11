@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261212-013312",
+  "question": "What limits is an investigation's agent held to in the main checkout, and may it deploy or change a production system?",
+  "choice": "An investigate agent on Claude is held to the limits a Claude main session is held to and to no other. It runs in the permission mode `auto`; spec_guard refuses its writes under `docs/specs/` of the main checkout it works in and a draft Spec over its size limit, and no longer refuses its other writes there. A deploy, a change to a production system or another act that cannot be undone is its own to do on the owner's word, as it is the main session's. This replaces the rule of keep-investigate item 14 that the agent changes nothing in the main checkout outside its own directory.",
+  "rejected": [
+    "UNKNOWN: the Spec names no rejected alternative."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was stated with the choice.",
+  "retrigger": "An investigate agent does an act that cannot be undone without the owner's word, or changes a repository's code without a lane.",
+  "confirmation": "`python3 -m pytest -q tests/test_row_rewrite.py -k \"investigate_agent\"`",
+  "provenance": "date=2026-12-12; actor=owner; model=claude-sonnet-5-5; basis=docs/specs/row-rewrite.md Scope 4 and the owner's words of 2026-12-11 「investigateがmainと同じ機能を持っていないからこそ作ったものだが今は持っている。てことはmainでしかできなかったことをやっていいはずなんだよ。 デプロイとかね。」; kind=owner-choice"
+}

@@ -308,13 +308,21 @@ alike. What the main session does for a start is in the skill `main`.
 `scripts/investigate.py start` makes no branch and no worktree. It prepares the
 draft Spec `_dev/explore/NAME/NAME.md` of the main checkout and starts one
 investigate agent in its own herdr tab, working in the main checkout, and passes
-it only the main session's understanding. The agent changes nothing in the main
-checkout outside `_dev/explore/NAME/`, and an experiment that changes files of
-the repository runs in a clone there. Its start brief holds, in this order, that
-understanding; the failure records the work started from, when there are any;
-and the agent's role, which is to discuss the Spec with the owner and refine it,
-bring what bears on a point into the discussion, and run `follow-up`; it runs no
-command to start a check or an adoption. The understanding, whether the main
+it only the main session's understanding. On Claude the agent is held to the
+limits a main session is held to: it runs in the permission mode `auto`, and
+`spec_guard.py` refuses its write of a Spec under `docs/specs/` of the main
+checkout, as well as a draft Spec over its size limit. On Codex it runs with the
+bypass flag, and `spec_guard.py` refuses its writes in the main checkout outside
+`_dev/explore/NAME/`. Its start brief holds, in this order, that understanding;
+the failure records the work started from, when there are any; and the agent's
+role, which is to discuss the Spec with the owner and refine it, bring what bears
+on a point into the discussion, and do now what can be done now, an act that
+cannot be undone on the owner's word, while a change to a repository's code goes
+through a lane. Work that is its own matter is split off on the owner's `/inv
+split NEW`, and what waits on an event or cannot be done from the investigation
+the agent sends to the main session with `send --to main`, which needs no line of
+the owner. The agent runs no command to start a check or an adoption. The
+understanding, whether the main
 session writes it for `start` or an investigate agent for `spin-off`, holds the
 owner's words on this topic and the facts they lean on and names no other row or
 topic and no proposal of the writer's session. No tool checks that the owner
@@ -411,7 +419,8 @@ arrived, which stays until it is answered or the wait ends.
 
 The Supervisor sends an investigation's messages to its agent. A refused
 adoption (`[adoption] `), the open lane, what its idea row has gained (`[row] `,
-after `todo_v3.py merge` added to the row of an investigation), a link with another
+after `todo_v3.py merge` added to the row of an investigation, or the row's whole
+new text after `todo_v3.py rewrite`), a link with another
 investigation (`investigate.py link`) and the landing of a linked investigation's
 Spec are each kept in a file of the investigation's directory until the agent is
 free (`idle` or `done`); an agent

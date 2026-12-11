@@ -121,7 +121,8 @@ def tool_text(name: str, tool: str, value: str | None) -> str:
         whom = ("the main session of this investigation" if value == "main"
                 else f"the workers of lane {value.split()[1]}" if value.startswith("lane ")
                 else f"the agent of investigation {value}")
-        return (f"The owner's `/inv send {value}` allows one message to {whom}. Write the message from what the owner "
+        said = "asks for" if value == "main" else "allows"
+        return (f"The owner's `/inv send {value}` {said} one message to {whom}. Write the message from what the owner "
                 f"said and send it with `{command} send --to {value} --text TEXT`; it arrives prefixed "
                 f"`[investigation {name}] `.")
     return narrow_text(name)

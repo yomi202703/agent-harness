@@ -435,7 +435,7 @@ def claude_worker_args(model: str, effort: str, *, profile: str = "lane", invest
     if profile != "investigate":
         return flags.claude_args(model, effort)
     return [*flags.claude_args(model, effort, worker=False, hooks=claude_investigate_hooks(investigation, checkout)),
-            "--permission-mode", "bypassPermissions"]
+            "--permission-mode", "auto"]
 
 
 def codex_worker_args(model: str, effort: str, *, profile: str = "lane", investigation: str | None = None,

@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261205-002521",
+  "relation": true,
   "question": "How is an idea row reshaped: is its recorded text ever rewritten, and how many commands does it take?",
   "choice": "No text an idea row holds is rewritten. A row is reshaped by ending it and linking it to the rows that take its place, so an old id leads a reader to the current ones. Merging, splitting and reopening are each one run of todo_v3.py that also takes its records to main, reopen included, which until then only stored its record in the main checkout.",
   "rejected": [

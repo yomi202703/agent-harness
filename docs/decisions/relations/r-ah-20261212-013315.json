@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261212-013315",
+  "subject": "d-ah-20261212-013315",
+  "type": "supersedes",
+  "object": "d-ah-20261205-002521",
+  "description": "An idea row's text may now be rewritten in place; reshaping by ending and linking rows, and one run for each of merge, split and reopen, stay.",
+  "extent": "partial",
+  "provenance": "date=2026-12-12; actor=owner; model=claude-sonnet-5-5; basis=docs/specs/row-rewrite.md Scope 5 and the owner's words 「書いたものを変えることができない。途中で意思決定が変わることは頻繁にある」; kind=owner-choice"
+}

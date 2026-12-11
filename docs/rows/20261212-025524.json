@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-ead8662653f98802a9c94050bb081cd3",
+  "spec": "docs/specs/row-rewrite.md",
+  "status": "done",
+  "depends_on": [],
+  "reason": "Reconciliation dc45543d5cc252bba8f8852bea5241937ced20aa t-ah-ead8662653f98802a9c94050bb081cd3 DONE: Landed lane ead86626-1 at judged head dc45543d5cc252bba8f8852bea5241937ced20aa (lane ead86626-1)",
+  "summary": "2026-12-11: Reconsider that no text an idea row holds is ever rewritten (d-ah-20261205-002521, owner 2026-12-04: 「書き換えはやらないと何回言ったらわかるんだい？」; its rejected option was rewriting in place with the old text kept in the older state record).\nOwner (2026-12-11), on follow-up rows: 「followupの文面って書き換えられない決まりなんだっけ？これちょっと不都合かもしれないな。」, then 「書いたものを変えることができない。途中で意思決定が変わることは頻繁にある」.\nSeen the same day in TDF:\n- A follow-up row stated that 詳細検索 当月＋前12か月 was done when it was not. The fix was an added paragraph, so the wrong sentence stays beside its correction (t-ah-c0ff08827dd1b3afad84c13fbc2c32bb).\n- A follow-up row quoted a 担当者ID's last 4 digits, which work as a password-free login on PR #163's code. The fix was to drop it and refile the text without them (t-ah-9c89c03c76bb2052fe4f5a2e6ac75e99 → t-ah-7cf8abc4be76b08da1a0e1066c5ff68e), and the digits remain in the dropped record and in git history.\n- A follow-up row's premise (\"385 commits behind, port in a lane\") stopped holding after the author merged main, and was handled by an added paragraph (t-ah-7cf8abc4be76b08da1a0e1066c5ff68e).",
+  "summary_date": "2026-12-11",
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude",
+  "note": "Reconciliation dc45543d5cc252bba8f8852bea5241937ced20aa t-ah-ead8662653f98802a9c94050bb081cd3 DONE: Landed lane ead86626-1 at judged head dc45543d5cc252bba8f8852bea5241937ced20aa (lane ead86626-1)"
+}
