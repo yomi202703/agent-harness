@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261211-190837",
+  "premise": "the farm's gate runs a repository's `.agent-harness-check` on a detached worktree of the lane's merge candidate with main, for every repository the farm lands in",
+  "source": "Spec draft `_dev/explore/test-kinds/test-kinds.md` M1 and M27, written by the investigate agent of test-kinds on 2026-12-11 from `check_merge_candidate` in `harness/farm/integrate.py`",
+  "broke": "the bare check of the Spec reported, and `harness/farm/integrate.py` shows, that `_publish_ready` calls `check_merge_candidate` only when the service is `local` (line 1514 to 1518); for agent-harness, whose `.agent-harness.json` names `github`, the gate runs in `record_commit` (line 1436) on the lane head with its records commit, not merged with main",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-11; actor=investigate agent test-kinds; model=claude-opus-5-5; kind=report; observed=2026-12-11; git=b310942e9; run=investigation test-kinds, bare check 2026-12-11"
+}
