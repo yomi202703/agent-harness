@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-2786ac87b7ffb855680984bf044f48fe",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-f7d756fba9620d184423fa3202d572e6",
+  "summary": "From docs/specs/tool-approval.md: Delete the stub harness/hooks/obs_budget.py that tool-approval left exiting 0, once no ~/.claude/settings.json the install writes and no running Claude Code session names the obs-budget hook (at leave-herdr's switch, or after every session started before tool-approval's install has ended). Observation: harness/hooks/obs_budget.py is gone from main, grep finds no obs_budget in ~/.claude/settings.json, and a Bash call in a Claude Code session started after the deletion is not refused.",
+  "summary_date": "2026-12-10"
+}
