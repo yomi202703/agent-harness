@@ -32,8 +32,6 @@ CONTRIBUTING = """# Contributing
 FOURTH_RULE = "4. No secrets and no real data are committed.\n"
 CHECK_RULE = ("5. `.agent-harness-check` is the one entry point of the checks that judge this "
               "repository's lanes: a new check is added to that command, not run by a route of its own.\n")
-CHECK_LINE = ("export PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1; "
-              "python3 -m pytest -q -p no:cacheprovider -rs tests || [ $? -eq 5 ]\n")
 DECISION_PREFIX = "d-ah-"
 RECORD_FORM_DIRS = ("docs/failures/records/",)
 CLAUDE_JSON = Path("~/.claude.json")
@@ -50,6 +48,15 @@ def _load(name: str, path: Path):
 
 def home():
     return _load("farm_home", TOOLS / "harness/farm/home.py")
+
+
+MAIN_TOOLS = f"$HOME/{home().HOME_CHECKOUT}"
+CHECK_LINE = ("export PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1; "
+              f'python="$(python3 "{MAIN_TOOLS}/harness/agent_host/environment.py")" && '
+              '"$python" -m ruff check --isolated '
+              "--select F821,F822,F823,F632,F701,F702,F704,F706,F707 --extend-exclude _dev . && "
+              f'python3 "{MAIN_TOOLS}/scripts/check_test_evidence.py" --root . && '
+              "python3 -m pytest -q -p no:cacheprovider -rs tests || [ $? -eq 5 ]\n")
 
 
 def integrate():

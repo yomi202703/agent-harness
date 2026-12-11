@@ -388,6 +388,23 @@ def check_command(root: Path) -> str:
         return COMMON_CHECK
     except (OSError, UnicodeError) as error:
         raise V3Error(f"{CHECK_FILE}: cannot read: {error}") from error
+    return check_line(text)
+
+
+def main_check_command(root: Path, main: str) -> str:
+    listed = git(root, "ls-tree", "--name-only", main, "--", CHECK_FILE, check=False)
+    if listed.returncode:
+        raise V3Error(f"{CHECK_FILE}: cannot read main {main}: {listed.stderr.decode().strip()}")
+    if not listed.stdout.strip():
+        return COMMON_CHECK
+    try:
+        text = git(root, "show", f"{main}:{CHECK_FILE}").stdout.decode("utf-8")
+    except UnicodeError as error:
+        raise V3Error(f"{CHECK_FILE}: cannot read: {error}") from error
+    return check_line(text)
+
+
+def check_line(text: str) -> str:
     line = next((line.strip() for line in text.splitlines() if line.strip()), None)
     if line is None:
         raise V3Error(f"{CHECK_FILE}: holds no command")
@@ -858,7 +875,9 @@ def follow_ups(text: str) -> list[str]:
 WRITER_PREFACE = ("Implement the Spec above. Read relevant code, implement, and report results, and any premise "
                   "that turned out wrong, with concise Execution notes. Do not create Design, Phase, review-plan "
                   "or questionnaire deliverables. " + FOLLOW_UPS_NOT_LANE_WORK
-                  + " Landing is the farm's, which merges the finished lane's PR, and not yours. ")
+                  + " Landing is the farm's, which merges the finished lane's PR, and not yours. "
+                  "While working, run the gate's `ruff check` and the tests the change touches, a test that "
+                  "drives a browser one run at a time; every test runs at completion in the farm's gate. ")
 
 
 def worker_brief(root: Path, identity: str) -> str:

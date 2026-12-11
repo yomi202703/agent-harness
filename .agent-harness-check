@@ -1,1 +1,1 @@
-export PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1; python="$(python3 harness/agent_host/environment.py)" && "$python" -m pytest -q -p no:cacheprovider -rs tests || [ $? -eq 5 ]
+export PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1; python="$(python3 harness/agent_host/environment.py)" && "$python" -m ruff check --isolated --select F821,F822,F823,F632,F701,F702,F704,F706,F707 --extend-exclude _dev --extend-exclude skills/xlsx-router/converter . && python3 scripts/check_test_evidence.py && "$python" -m pytest -q -p no:cacheprovider -rs tests || [ $? -eq 5 ]

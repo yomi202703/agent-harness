@@ -334,7 +334,7 @@ def run_landing(root, name, status, config, items, branch, base, integrate, left
         git(tree, "commit", "--quiet", "-m", f"Narrow path {item['id']} of investigation {name}",
             "-m", f"change: {item['change']}\n\nreason: {item['reason']}")
     head = git(tree, "rev-parse", "HEAD").strip()
-    command = V.check_command(tree)
+    command = V.main_check_command(root, main)
     log = base / "check.log"
     code = run_group(command, cwd=tree, env=env, seconds=CHECK_SECONDS, log=log, shell=True)
     if code is None:

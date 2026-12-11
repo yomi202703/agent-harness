@@ -1,0 +1,15 @@
+{
+  "id": "t-ah-b236f31db6074e83759f777cb427862f",
+  "spec": "docs/specs/test-kinds.md",
+  "status": "open",
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-12-11: Owner brainstorm (2026-12-11, rough): add type checking, linting and regression testing to verification by reusing existing PBT and E2E rather than building a new verification system; split into a fast check while working and a full check at completion, run one after another to avoid parallel load; keep a reproduction test for each bug found; forbid agents from disabling or weakening checks, enforced by required checks and review rather than prompts alone. The owner wrote it for a TypeScript stack (tsc, ESLint, Vitest, Playwright); full text in _dev/explore/static-verify-material/brainstorm.md.\n\n2026-12-11: Owner (2026-12-11): wants to think about text snapshot testing and ARIA snapshots (comparing a page's accessibility tree as text) as kinds of verification. Owner's words: 「Text Snapshot Testing、ARIA Snapshotについても考えたい」.\n\n2026-12-11: Owner added (2026-12-11): also wants to think about these, from a table the owner shared (technique: usual purpose / use in AI-driven development): Text Snapshot: output stability / catch unwanted added wording; ARIA Snapshot: keeping the UI's semantic structure / catch UI elements added beyond the request; VRT (visual regression testing): design quality / catch appearance changes the AI did not intend; Architecture Testing: keeping design rules / catch ad-hoc implementation by the AI; Mutation Testing: measuring how well tests detect faults / find hollow tests the AI wrote; Differential Testing: comparing behaviour between implementations / catch unneeded behaviour changes by the AI; Regression Test Selection: faster CI / cut verification cost of the AI's repeated implementation. Owner's words: 「ここら辺についても考えておきたいかも」.\n\n2026-12-11: Kinds of verification the owner wants to think about together (owner: 「テスト系idea一気にやるか」): type checking, linting and regression testing reusing existing PBT and E2E, a fast and a full check, a reproduction test per bug, agents forbidden from weakening checks; and text snapshots, ARIA snapshots, VRT, architecture testing, mutation testing, differential testing and regression test selection.",
+  "summary_date": "2026-12-11",
+  "merged_from": [
+    "t-ah-41fc2374a2f3a10087b41910954d5572",
+    "t-ah-64b492b391b51da9e881332876b17d06"
+  ],
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude"
+}

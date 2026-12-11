@@ -4,10 +4,11 @@ from pathlib import Path
 
 FARM_IGNORED = ("/_dev/farm/controller/", "/_dev/farm/rounds/", "/_dev/farm/records/")
 REPOSITORIES = Path("_dev/farm/repositories")
+HOME_CHECKOUT = "harness/agent-harness"
 
 
 def home_checkout() -> Path:
-    return (Path.home() / "harness/agent-harness").expanduser().resolve()
+    return (Path.home() / HOME_CHECKOUT).expanduser().resolve()
 
 
 def listed(checkout: Path) -> list[Path]:
