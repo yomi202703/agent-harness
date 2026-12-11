@@ -1,0 +1,11 @@
+{
+  "lane": "ead86626-1",
+  "worktree": "~/harness/investigate-row-rewrite",
+  "contract": "contracts/ead86626-1.toml",
+  "contract_sha256": "91144814a636bbc25aa38ad9dcd11cf2b4506cb85397bfe1b3a2e6dd7fcf7a4b",
+  "base_commit": "df33c66aa481b4edcd360257716d6acd83679a53",
+  "opened_at": "2026-12-11T16:14:34Z",
+  "row_id": "t-ah-ead8662653f98802a9c94050bb081cd3",
+  "spec": "docs/specs/row-rewrite.md",
+  "admitted": "946a15893eed01c4186ba0efc8731b63b281290d"
+}

@@ -538,11 +538,14 @@ def main() -> int:
     agent = named_agent(given[1:] if codex else given) or investigate_agent(payload)
     if agent:
         tree, name = agent
-        hit = find_violation(payload, outside_own(tree, name), codex=codex)
+        hit = find_violation(payload, outside_own(tree, name) if codex else spec_of(tree), codex=codex)
         if hit is not None:
             print(
                 f"spec-guard: blocked, as this writes {hit} outside _dev/explore/{name}/ of the main checkout "
-                f"{tree}, so make the change under that directory, in a clone there for an experiment",
+                f"{tree}, so make the change under that directory, in a clone there for an experiment"
+                if codex else
+                f"spec-guard: blocked, as this writes {hit}, a Spec in the main checkout {tree}, so write the Spec "
+                f"in _dev/explore/{name}/{name}.md, which the owner's `/inv adopt` takes to its place",
                 file=sys.stderr,
             )
             return 2

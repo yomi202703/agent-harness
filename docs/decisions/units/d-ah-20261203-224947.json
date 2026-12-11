@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261203-224947",
+  "relation": true,
   "question": "Where does an investigation work before its adoption?",
   "choice": "In the repository's main checkout, with its draft kept among the investigation's own untracked files and no branch or worktree; spec_guard refuses its agent's recognised writes elsewhere there. Adoption makes the branch and worktree from the selected main.",
   "rejected": [

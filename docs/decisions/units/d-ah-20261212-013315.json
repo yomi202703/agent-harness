@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261212-013315",
+  "question": "May the text of an idea row be rewritten?",
+  "choice": "Yes. One run of todo_v3.py, given the row and the new text, rewrites an idea row's text. The row keeps its id, the earlier text stays in the row's earlier state record, and the agent of an investigation of the row that has not ended is told the whole new text. Merging, splitting and reopening stay as they were.",
+  "rejected": [
+    "leave a row's text as first written - a row whose premise changed would not say what holds now"
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was stated with the choice.",
+  "retrigger": "A reader is misled because a row's text changed under an id they had already read.",
+  "confirmation": "`python3 -m pytest -q tests/test_row_rewrite.py -k \"rewrite\"`",
+  "provenance": "date=2026-12-12; actor=owner; model=claude-sonnet-5-5; basis=docs/specs/row-rewrite.md Scope 5 and the owner's words 「書いたものを変えることができない。途中で意思決定が変わることは頻繁にある」; kind=owner-choice"
+}

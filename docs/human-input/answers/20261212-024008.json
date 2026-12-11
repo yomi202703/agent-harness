@@ -1,0 +1,5 @@
+{
+  "input": "b73bf3d81c8f93700bd5",
+  "answer": "Lane tests made: 11 tests in _dev/explore/row-rewrite/lane-tests/tests.json, each resting on a quoted Test: item, every one of the Spec's nine Test: items checked by at least one. All 11 pass on dc45543d5cc2 and all 11 fail on main without the lane's change; the worktree stays clean.",
+  "closed_at": "2026-12-12T02:40:08.087177+09:00"
+}

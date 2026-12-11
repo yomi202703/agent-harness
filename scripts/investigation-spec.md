@@ -32,5 +32,3 @@
   text that stands for a kind of thing.
 
 ## Non-goals
-
-## Follow-ups

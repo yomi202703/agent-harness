@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261212-013313",
+  "subject": "d-ah-20261212-013312",
+  "type": "supersedes",
+  "object": "d-ah-20261203-224947",
+  "description": "spec_guard no longer refuses a Claude investigate agent's writes elsewhere in the main checkout, only those under docs/specs/ there; where an investigation works is unchanged.",
+  "extent": "partial",
+  "provenance": "date=2026-12-12; actor=owner; model=claude-sonnet-5-5; basis=docs/specs/row-rewrite.md Scope 4 and the owner's words of 2026-12-11 「investigateがmainと同じ機能を持っていないからこそ作ったものだが今は持っている。てことはmainでしかできなかったことをやっていいはずなんだよ。 デプロイとかね。」; kind=owner-choice"
+}

@@ -268,27 +268,26 @@ def test_spin_off_merge_and_send_are_refused_without_the_owners_line(repo, monke
         I.spin_off(spin, root)
     with pytest.raises(I.Refused, match="/inv merge beta"):
         investigation_merge.merge(SimpleNamespace(name="alpha", other="beta"), root)
-    with pytest.raises(I.Refused, match="/inv send main"):
-        investigation_send.send(SimpleNamespace(name="alpha", to=["main"], text="hello"), root)
+    with pytest.raises(I.Refused, match="/inv send beta"):
+        investigation_send.send(SimpleNamespace(name="alpha", to=["beta"], text="hello"), root)
     assert launched == [] and repo.told == []
 
     data = status_of(root, "alpha")
-    for kind, value in (("split", "gamma"), ("merge", "beta"), ("send", "main")):
+    for kind, value in (("split", "gamma"), ("merge", "beta"), ("send", "beta")):
         tools.add(data, kind, value)
     (root / "_dev/explore/alpha/status.json").write_text(json.dumps(data))
     I.spin_off(spin, root)
     investigation_merge.merge(SimpleNamespace(name="alpha", other="beta"), root)
-    investigation_send.send(SimpleNamespace(name="alpha", to=["main"], text="hello"), root)
+    investigation_send.send(SimpleNamespace(name="alpha", to=["beta"], text="hello"), root)
     assert launched == ["gamma"]
-    assert [r["kind"] for r in repo.told] == ["inv-merge", "notice"]
-    assert repo.told[1]["text"] == "[investigation alpha] hello" and repo.told[1]["session"] == "main-of-alpha"
+    assert [r["kind"] for r in repo.told] == ["inv-merge", "watch"]
     assert status_of(root, "alpha")["inv"]["allowances"] == []
     with pytest.raises(I.Refused, match="/inv split gamma"):
         I.spin_off(spin, root)
     with pytest.raises(I.Refused, match="/inv merge beta"):
         investigation_merge.merge(SimpleNamespace(name="alpha", other="beta"), root)
-    with pytest.raises(I.Refused, match="/inv send main"):
-        investigation_send.send(SimpleNamespace(name="alpha", to=["main"], text="again"), root)
+    with pytest.raises(I.Refused, match="/inv send beta"):
+        investigation_send.send(SimpleNamespace(name="alpha", to=["beta"], text="again"), root)
 
 
 
@@ -350,7 +349,6 @@ def test_a_merge_copies_merges_the_rows_moves_follow_ups_and_links_and_ends_the_
 
     assert status["follow_ups"] == [{"id": FOLLOW, "text": "later"}]
     assert f"- {FOLLOW}: later" in (alpha / "alpha.md").read_text()
-    assert states.hand_written_follow_ups("alpha", status, (alpha / "alpha.md").read_text()) == []
     assert "Investigation beta was merged into investigation alpha" in todo_v3.idea_text(rows[FOLLOW])[1]
 
     assert sorted((sorted(link["names"]), link["first"]) for link in links.read(root)) == [

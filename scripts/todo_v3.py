@@ -34,6 +34,7 @@ FIELDS = {"id", "spec", "status", "depends_on", "reason"}
 OPTIONAL_FIELDS = {"runtime", "session", "hold", "summary", "summary_date", "owner_words", "owner_date",
                    "landed", "yolo", "merged_from", "split_from", "failures"}
 RECORD_ONLY = {"note"}
+REWRITTEN_NOTE = "Rewritten"
 IDEA = "idea"
 STATUSES = {"open", "blocked", "done", "dropped", IDEA}
 TERMINAL = {"done", "dropped"}
@@ -155,6 +156,7 @@ def sections(text: str) -> dict[str, str]:
 
 SPEC_HEADINGS = ("Aim", "Scope", "Verification", "Preconditions", "Narrow path", "Constraints",
                  "Non-goals", "Follow-ups")
+OPTIONAL_HEADINGS = ("Narrow path", "Follow-ups")
 NARROW_PATH_FIELDS = ("change", "reason", "script")
 NARROW_ITEM_ID = re.compile(r"N[1-9][0-9]*")
 NARROW_FIELD = re.compile(r"- ([^\s:]+): ")
@@ -315,7 +317,7 @@ def spec_form_breaks(text: str, name: str) -> list[str]:
         latest = max(latest, SPEC_HEADINGS.index(heading))
     breaks += [f"## {heading} is missing" + (f"; {VERIFICATION_HOLDS}" if heading == "Verification" else "")
                for heading in SPEC_HEADINGS
-               if heading not in found and heading != "Narrow path"]
+               if heading not in found and heading not in OPTIONAL_HEADINGS]
     first = headings[0][0] if headings else len(lines) + 1
     for number in range(2 if titled else 1, first):
         if lines[number - 1].strip() and not (number == 1 and not titled):
@@ -347,7 +349,7 @@ def spec_form_breaks(text: str, name: str) -> list[str]:
         breaks.append(f"## Follow-ups gives no item (line {found['Follow-ups']})")
     if not breaks:
         return []
-    order_said = ", ".join(f"`## {heading}`" + (" (which a Spec may leave out)" if heading == "Narrow path" else "")
+    order_said = ", ".join(f"`## {heading}`" + (" (which a Spec may leave out)" if heading in OPTIONAL_HEADINGS else "")
                            for heading in SPEC_HEADINGS)
     return [f"{each}, and after `{title}` the headings are, in order, {order_said}, and {NARROW_PATH_HOLDS}"
             for each in breaks]
@@ -1595,6 +1597,36 @@ def reopen(root: Path, identity: str, reason: str):
     return run_rows(root, "reopen", decide)
 
 
+def rewrite(root: Path, identity: str, summary: str):
+    if not summary.strip():
+        raise V3Error("rewriting a row requires a nonempty --summary")
+
+    def decide(rows, held):
+        row = row_named(rows, identity)
+        if row["status"] != IDEA:
+            raise V3Error(f"not rewritten, as the status of {identity} is {row['status']}: {not_idea(rows, identity)}")
+        _, investigations, _ = standing(root, identity, held)
+        changed = dict(row)
+        written = []
+        if idea_text(row)[1] != summary:
+            changed.pop("owner_words", None)
+            changed.pop("owner_date", None)
+            changed.update(summary=summary, summary_date=f"{datetime.now():%Y-%m-%d}")
+            written = [changed]
+
+        def tell():
+            import investigation_states
+            for name, directory, state in investigations:
+                if state != "ended":
+                    investigation_states.tell_row(records.main_checkout(Path(root)), name, directory,
+                                                  again=not written)
+
+        return Change(f"Rewrite idea row {identity}", written, [changed],
+                      notes={identity: REWRITTEN_NOTE} if written else None, after=tell)
+
+    return run_rows(root, "rewrite", decide)
+
+
 def check_on_main(root: Path, failures: list[str]):
     if not failures:
         return
@@ -2190,13 +2222,13 @@ def main(argv=None):
     parser = OneLineParser(add_help=False)
     subs = parser.add_subparsers(dest="mode", required=True)
     for name in ("validate", "migrate", "ready", "ideas", "contract", "brief", "admit", "drop", "idea", "merge",
-                 "failures", "discard", "reconcile", "inputs", "acceptance", "reopen", "split"):
+                 "failures", "discard", "reconcile", "inputs", "acceptance", "reopen", "split", "rewrite"):
         sub = subs.add_parser(name, add_help=False)
         sub.add_argument("--root", type=Path, default=Path.cwd())
         if name == "validate":
             sub.add_argument("--lane")
             sub.add_argument("--spec")
-        if name in {"contract", "brief", "reconcile", "acceptance", "drop", "reopen", "split"}:
+        if name in {"contract", "brief", "reconcile", "acceptance", "drop", "reopen", "split", "rewrite"}:
             sub.add_argument("--row", required=True)
         if name in {"drop", "reopen"}:
             sub.add_argument("--reason", required=True)
@@ -2208,7 +2240,7 @@ def main(argv=None):
             sub.add_argument("--why", default="")
             sub.add_argument("--model", default="UNKNOWN")
             sub.add_argument("--row", dest="idea_row", metavar="ID")
-        if name == "idea":
+        if name in {"idea", "rewrite"}:
             sub.add_argument("--summary", required=True, metavar="TEXT")
         if name == "ideas":
             sub.add_argument("--row", action="append", default=[], metavar="ID")
@@ -2262,9 +2294,11 @@ def main(argv=None):
             with record_checkout(root) as tree:
                 print(json.dumps(idea(tree, args.summary), ensure_ascii=False))
                 print(json.dumps(land_row(root, tree), ensure_ascii=False), file=sys.stderr)
-        elif args.mode in ("merge", "split", "reopen"):
+        elif args.mode in ("merge", "split", "reopen", "rewrite"):
             if args.mode == "merge":
                 result = merge(root, args.row, args.summary, failures=args.failure)
+            elif args.mode == "rewrite":
+                result = rewrite(root, args.row, args.summary)
             elif args.mode == "reopen":
                 result = reopen(root, args.row, args.reason)
             else:

@@ -72,7 +72,7 @@ def prepared_text(root: Path, name: str, status: dict) -> bytes:
 def form_breaks(root: Path, name: str, status: dict, content: bytes) -> list[str]:
     import todo_v3
     text = content.decode("utf-8")
-    breaks = todo_v3.spec_form_breaks(text, name) + hand_written_follow_ups(name, status, text)
+    breaks = todo_v3.spec_form_breaks(text, name)
     return breaks + narrow_unasked(name, status, text) + missing_references(I.run_path(root, name), text)
 
 
@@ -85,18 +85,6 @@ def narrow_unasked(name: str, status: dict, text: str) -> list[str]:
         return []
     return [f"the Spec holds `## Narrow path`, which investigation {name}'s Spec holds only after the owner's "
             "`/inv narrow`: take the section out, or the owner types `/inv narrow` in this tab for it"]
-
-
-def hand_written_follow_ups(name: str, status: dict, text: str) -> list[str]:
-    import todo_v3
-    recorded = tuple(f"{entry['id']}:" for entry in status.get("follow_ups", []))
-    try:
-        items = todo_v3.follow_ups(text)
-    except todo_v3.V3Error:
-        return []
-    return [f"## Follow-ups holds an item that `follow-up` did not record: `- {item}`. Take it out of the Spec "
-            f"and record it with `{do(name)} follow-up --text TEXT`, which writes the item"
-            for item in items if not item.startswith(recorded)]
 
 
 JUDGED = "Judged by the owner"
@@ -304,7 +292,8 @@ def begin_adoption(status: dict) -> None:
 
 
 
-def row_gain(root: Path, status: dict) -> tuple[str, str, list[str]] | None:
+def row_gain(root: Path, status: dict) -> tuple[str, str, list[str], bool] | None:
+    import todo_v3
     row = status.get("idea_row")
     every = records.row_states(root)
     states = every.get(row)
@@ -315,9 +304,13 @@ def row_gain(root: Path, status: dict) -> tuple[str, str, list[str]] | None:
     if known is None:
         return None
     text, failures = gain_between(known, states[-1][1], latest)
+    seen = next(index for index, (_, record) in enumerate(states) if record is known)
+    rewritten = any(record.get("note") == todo_v3.REWRITTEN_NOTE for _, record in states[seen + 1:])
+    if rewritten:
+        text = text_of(states[-1][1], latest)
     if not text and not failures:
         return None
-    return states[-1][0], text, failures
+    return states[-1][0], text, failures, rewritten
 
 
 def known_state(states: list, status: dict) -> dict | None:
@@ -332,13 +325,17 @@ def known_state(states: list, status: dict) -> dict | None:
     return known
 
 
+def text_of(record: dict, latest: dict) -> str:
+    import todo_v3
+    record = records.as_read(record, latest)
+    return todo_v3.idea_text(record)[1] if "summary" in record or "owner_words" in record else ""
+
+
 def gain_between(known: dict, newest: dict, latest: dict) -> tuple[str, list[str]]:
     import todo_v3
 
     def read(record):
-        record = records.as_read(record, latest)
-        text = todo_v3.idea_text(record)[1] if "summary" in record or "owner_words" in record else ""
-        return todo_v3.paragraphs(text), record.get("failures", [])
+        return todo_v3.paragraphs(text_of(record, latest)), record.get("failures", [])
 
     (had, named), (now_has, now_named) = read(known), read(newest)
     left = Counter(todo_v3.undated(each) for each in had)
@@ -351,14 +348,15 @@ def gain_between(known: dict, newest: dict, latest: dict) -> tuple[str, list[str
     return "\n\n".join(added), [each for each in now_named if each not in named]
 
 
-def row_message(root: Path, name: str, row: str, text: str, failures: list[str]) -> str:
+def row_message(root: Path, name: str, row: str, text: str, failures: list[str], rewritten: bool = False) -> str:
     import todo_v3
     try:
         on_main = {each["id"]: each for each in todo_v3.main_failures(root)} if failures else {}
     except todo_v3.V3Error:
         on_main = {}
     unread = dict(premise="not read from main", broke="not read from main")
-    parts = [f"[row] The idea row {row} has gained what follows."]
+    parts = [f"[row] The text of the idea row {row} has been rewritten. The whole of it now reads as follows."
+             if rewritten else f"[row] The idea row {row} has gained what follows."]
     if text:
         parts.append(text)
     if failures:
@@ -371,8 +369,8 @@ def add_row_message(root: Path, name: str, directory: Path, status: dict) -> boo
     gain = row_gain(root, status)
     if gain is None:
         return False
-    newest, text, failures = gain
-    add_message(directory, status, "row", row_message(root, name, status["idea_row"], text, failures))
+    newest, text, failures, rewritten = gain
+    add_message(directory, status, "row", row_message(root, name, status["idea_row"], text, failures, rewritten))
     status["row_state"] = newest
     return True
 
@@ -495,7 +493,7 @@ def tell_undelivered(T, root: Path, name: str, directory: Path, identity: int, c
         elif message["kind"] == "refused":
             what = "that its adoption was refused"
         elif message["kind"] == "row":
-            what = "what the idea row has gained"
+            what = "what changed in the idea row"
         elif message["kind"] == "link":
             what = (f"the message of a link with investigation {message['with']}"
                     + (f" of the repository {message['repository']}" if message.get("repository") else ""))
@@ -737,12 +735,10 @@ def follow_up_items(text: str, identity: str) -> tuple[int, int] | None:
     return None
 
 
-def write_item(text: str, identity: str, words: str, old: str | None) -> str:
+def write_item(text: str, identity: str, words: str) -> str:
     if follow_up_items(text, identity):
         return text
     item = f"- {identity}: {words}\n"
-    if old and (span := follow_up_items(text, old)):
-        return text[:span[0]] + item + text[span[1]:]
     import todo_v3
     headers = todo_v3.header_positions(text)
     for index, (heading, _, _) in enumerate(headers):
@@ -751,76 +747,6 @@ def write_item(text: str, identity: str, words: str, old: str | None) -> str:
             gap = "\n" if text[headers[index][2]:end].strip() else "\n\n"
             return text[:end].rstrip("\n") + gap + item + ("\n" + text[end:] if end < len(text) else "")
     return text.rstrip("\n") + "\n\n## Follow-ups\n\n" + item
-
-
-def remove_item(text: str, identity: str) -> str:
-    span = follow_up_items(text, identity)
-    if not span:
-        return text
-    return (text[:span[0]] + text[span[1]:]).rstrip("\n") + "\n"
-
-
-def land_idea(root: Path, summary: str) -> dict:
-    import todo_v3
-    with todo_v3.record_checkout(root) as tree:
-        row = todo_v3.idea(tree, summary)
-        print(json.dumps(todo_v3.land_row(root, tree), ensure_ascii=False), file=sys.stderr)
-    return row
-
-
-def follow_up(args, root: Path) -> dict:
-    import todo_v3
-    name = I.component(args.name)
-    directory = I.run_path(root, name)
-    with I.accepting(directory):
-        status = I.read_json(directory / "status.json")
-        now = current(root, name, status)
-    if now == "ended":
-        raise I.Refused("`follow-up` is not taken in ended, as the investigation has ended and a new one starts "
-                        "with the owner's /main investigate")
-    in_spec = now not in ("adopting", "adopted")
-    made = status.get("follow_ups", [])
-    rows = {row["id"]: row for row in todo_v3.record_rows(root)}
-
-    def edit(change):
-        if not in_spec:
-            return
-        path = spec_file(root, name, status)
-        text = path.read_text(encoding="utf-8")
-        changed = change(text)
-        if changed != text:
-            path.write_text(changed, encoding="utf-8")
-
-    if args.remove:
-        identity = args.remove
-        if not any(entry["id"] == identity for entry in made):
-            raise I.Refused(f"{identity} is no follow-up row this investigation recorded")
-        edit(lambda text: remove_item(text, identity))
-        row = rows.get(identity, {})
-        taken = todo_v3.investigations_by_row(root).get(identity)
-        if row.get("status") == todo_v3.IDEA and not taken:
-            todo_v3.drop(root, identity, f"Taken back by investigation {name}")
-            return {"id": identity, "removed": True, "row": "dropped"}
-        became = (f"investigation {', '.join(taken)} has taken it up" if taken else
-                  f"it is {row.get('status', 'not a row of the main checkout')}: {row.get('reason', '')}".rstrip(": "))
-        return {"id": identity, "removed": True, "row": "left", "became": became}
-    words = " ".join((args.text or "").split())
-    if not words:
-        raise I.Refused("follow-up needs --text TEXT or --remove ID")
-    summary = f"From docs/specs/{name}.md: {words}"
-    earlier = next((entry for entry in reversed(made) if entry["text"] == words), None)
-    old = None
-    if earlier and rows.get(earlier["id"], {}).get("status") != "dropped":
-        identity = earlier["id"]
-    else:
-        old = earlier["id"] if earlier else None
-        identity = land_idea(root, summary)["id"]
-        with I.accepting(directory):
-            latest = I.read_json(directory / "status.json")
-            latest["follow_ups"] = [*latest.get("follow_ups", []), dict(id=identity, text=words)]
-            I.write_json(directory / "status.json", latest)
-    edit(lambda text: write_item(text, identity, words, old))
-    return {"id": identity, "item": f"- {identity}: {words}" if in_spec else None}
 
 
 def recorded_follow_ups(root: Path, name: str | None) -> list[str]:
