@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-1cdbac68083660e850ebd834e48889ea",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-12-12: Retune the main skill for sorting rows and failures. The owner, after typing `/main ideas` in agent-harness: the hook showed the output as 「UserPromptExpansion operation blocked by hook:」 followed by todo_v3.py's JSON lines (escaped \\n, texts cut with …, ids such as t-ah-b8638c9a…), which the owner called 「ほほほこれはおかしいな」. Then the owner's words: 「こういうのってideaを出す、failureを出す、merge候補出す、mergeするまで雑にやってほしいんだよな。というか1コマンドで十分だ。分ける必要性がない。」 and 「俺id知らないから,あんなコマンド出てもわからないからなぁ。」. Today `/main` has separate words ideas, failures, merge, discard, drop, split and reopen, each run by the owner, and merge, discard, drop and split take row and failure ids as arguments. Counts at the time: agent-harness 27 idea lines and 13 failure lines, TDF 30 and 26.",
+  "summary_date": "2026-12-12",
+  "failures": [
+    "f-ah-20261211-012515"
+  ]
+}
