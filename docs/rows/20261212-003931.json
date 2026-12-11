@@ -1,0 +1,17 @@
+{
+  "id": "t-ah-7a33f32cc2aa25e5783ac0d907877fe8",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-11-10: ci/cdに関しては別のideaとして残しましょう。todoに残しておいてください.\n\n2026-11-12: 新規todoにする.mainに頼んで\n\n2026-12-11: From docs/specs/test-kinds.md: Decide what TDF's and MSprimary's Bitbucket Pipelines should run, given the workspace's Free plan (50 build minutes a month, already short: owner, 2026-12-11, 「freee planだね。それはまあ困っている」). Both bitbucket-pipelines.yml run the same step under default (every push to every branch) and again under pull-requests, and the farm does not wait for their result but runs the same checks on this machine (test-kinds Spec M9a, M18). Owner, 2026-12-11: 「bitbucketについて考えるのを後回しにする」.",
+  "summary_date": "2026-11-10",
+  "merged_from": [
+    "t-ah-20261112-174727",
+    "t-ah-85b1c39c876146502e566de3cd66d7e1"
+  ],
+  "failures": [
+    "f-ah-20261211-143507",
+    "f-ah-20261211-190837"
+  ]
+}
