@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-64b492b391b51da9e881332876b17d06",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-b236f31db6074e83759f777cb427862f",
+  "summary": "2026-12-11: Owner (2026-12-11): wants to think about text snapshot testing and ARIA snapshots (comparing a page's accessibility tree as text) as kinds of verification. Owner's words: 「Text Snapshot Testing、ARIA Snapshotについても考えたい」.\n\n2026-12-11: Owner added (2026-12-11): also wants to think about these, from a table the owner shared (technique: usual purpose / use in AI-driven development): Text Snapshot: output stability / catch unwanted added wording; ARIA Snapshot: keeping the UI's semantic structure / catch UI elements added beyond the request; VRT (visual regression testing): design quality / catch appearance changes the AI did not intend; Architecture Testing: keeping design rules / catch ad-hoc implementation by the AI; Mutation Testing: measuring how well tests detect faults / find hollow tests the AI wrote; Differential Testing: comparing behaviour between implementations / catch unneeded behaviour changes by the AI; Regression Test Selection: faster CI / cut verification cost of the AI's repeated implementation. Owner's words: 「ここら辺についても考えておきたいかも」.",
+  "summary_date": "2026-12-11"
+}
