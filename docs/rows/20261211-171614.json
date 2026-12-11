@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-cfbac0c79f8e1c2750ad901d8fd70878",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From docs/specs/test-kinds.md: Show the changes to text a person or an agent reads (string literals in code, text and Markdown files, SKILL.md and CLAUDE.md among them, as their parts change in git at each landing; investigation test-kinds settled what is shown and that it stops nothing) on a screen of the headless app the owner is building now, for people who use agent-harness; not in a herdr tab, not on the chat page's notices, nothing deployed to a cloud. Owner, 2026-12-11: 「これ画面は後回ししようか.今別のheadlessのを作っていてそれにその画面を使うでいいんじゃないのでしょうか。これはagentharnessを利用している人限定だが、私はこれを使う、ないひとはまあ今後作るbitbucketpipelineを活用するとかで良さそうです」; earlier 「herdrに依存したら他のheadlessの使っている人見えないべ」.",
+  "summary_date": "2026-12-11"
+}
