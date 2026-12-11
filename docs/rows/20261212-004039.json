@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-af825339081dc9d53087717d612b47fd",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-0984d3739be22607408b16ecdc383b12",
+  "summary": "From docs/specs/no-comments.md: Make a checker that refuses comments written from now on in every repository listed in _dev/farm/repositories (owner, 2026-12-10: 「すくりぷと作成をfollowupにして」, after 「流石に全repo適用かなぁ。だってもっとも大きなfailureは業務案件とかで出ているから」 and 「書く必要はない、禁止だけでいいと思う」). Settled in investigation no-comments (docs/specs/no-comments.md): what is refused is prose about the code, namely a # comment other than the line-1 shebang, a docstring of a module, class or function, and the description and help of an argparse parser, subparser or argument, in Python and shell files; a text a program prints to its user stays (the owner, 2026-12-10, kept send_back.py's epilog guide and the hand-written help of chatgpt-app and xlsx-router); no rule text is added to the global layer, the checker alone enforces it; the agent of no-comments recommended judging only what a change adds (a comment or docstring the file did not hold before the change), so the checker can run in every repository before each one's comments are removed.",
+  "summary_date": "2026-12-10"
+}
