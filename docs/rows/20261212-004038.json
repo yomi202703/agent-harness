@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-0984d3739be22607408b16ecdc383b12",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-12-10: From docs/specs/no-comments.md: Make a checker that refuses comments written from now on in every repository listed in _dev/farm/repositories (owner, 2026-12-10: 「すくりぷと作成をfollowupにして」, after 「流石に全repo適用かなぁ。だってもっとも大きなfailureは業務案件とかで出ているから」 and 「書く必要はない、禁止だけでいいと思う」). Settled in investigation no-comments (docs/specs/no-comments.md): what is refused is prose about the code, namely a # comment other than the line-1 shebang, a docstring of a module, class or function, and the description and help of an argparse parser, subparser or argument, in Python and shell files; a text a program prints to its user stays (the owner, 2026-12-10, kept send_back.py's epilog guide and the hand-written help of chatgpt-app and xlsx-router); no rule text is added to the global layer, the checker alone enforces it; the agent of no-comments recommended judging only what a change adds (a comment or docstring the file did not hold before the change), so the checker can run in every repository before each one's comments are removed.\n\n2026-12-10: From docs/specs/no-comments.md: Run the removal script that investigation no-comments adds to agent-harness (docs/specs/no-comments.md; it removes the # comments, docstrings and argparse description and help of the repository named by --root) in each of MSprimary, TDF, sonylife/demo, ivy and lab_msad_damage, each through that repository's own change (owner, 2026-12-10: 「このrepoで全部対応するでもいいけどね」, then choosing that the script is built here and run in the other repositories as follow-ups). Measured 2026-12-10 on tracked .py outside _dev/: MSprimary 112 files, 2072 comments, 733 docstrings; TDF 193, 1795, 853; demo 74, 1206, 355; ivy 68, 1985, 169; lab_msad_damage 2, 7, 7.",
+  "summary_date": "2026-12-10",
+  "merged_from": [
+    "t-ah-af825339081dc9d53087717d612b47fd",
+    "t-ah-f85973e461759e4ed465eb0605826aa8"
+  ]
+}
