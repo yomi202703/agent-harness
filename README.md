@@ -260,6 +260,20 @@ agent-harness needs herdr, which its setup installs (`harness/config/Brewfile`).
 The terminal around it is the user's choice; this harness installs and
 configures none.
 
+## Waiting for the machine's load
+
+While the 1-minute load average is at or over the threshold in
+`harness/config/load-gate.toml`, nothing the harness or its agents run begins:
+the farm's gate, an acceptance run and each lane test wait in the harness's own
+code, and every shell command of an agent waits in the hook
+`harness/hooks/load_wait.py` (docs/specs/lane-load.md). When the load falls, the
+waiting ones are let go one at a time, the spacing in the same file apart. What
+is already running is never stopped. A command that arrives while others still
+wait takes its place behind them, whatever the load; one that arrives when none
+waits and the load is under the threshold begins at once. No command is let through while the load
+stays high, one that would end the load included: end such a process from a shell
+of your own.
+
 ## Models and providers
 
 Each workflow role runs the provider, model and effort

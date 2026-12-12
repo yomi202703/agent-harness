@@ -1,0 +1,5 @@
+{
+  "input": "3de73b0ac8bdb02b0d85",
+  "answer": "The lane tests are made in _dev/explore/lane-load/lane-tests/ and pass 5 of 5: agent-e2e, harness-e2e, release-property, gzip-beside-tdf and release-mutation, one per Test: item of the Spec's Verification, each quoting its item as its ground. The first run failed two (agent-e2e, harness-e2e) on a quoting error in the tests' own start stamp, corrected; the release behaved as the items say in that run too. agent-e2e runs the load-wait hook the harness writes into a Claude agent's settings for Bash, as Claude Code runs it, rather than a live model, so it gives the same result each run; the owner, asked, said a real agent is fine either way (「本物でもいいよ」), and the live agent-to-hook path is the one the Execution notes record as observed.",
+  "closed_at": "2026-12-12T17:32:01.466027+09:00"
+}

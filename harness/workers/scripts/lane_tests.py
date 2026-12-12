@@ -17,6 +17,8 @@ COPY = Path("_dev/explore/lane-tests")
 REFERENCES = Path("_dev/explore/references")
 ROOT = Path(__file__).resolve().parents[3]
 GUARD = Path("harness/git-guard")
+sys.path.append(str(ROOT / "scripts"))
+import load_gate
 
 
 def directory(main: Path, name: str) -> Path:
@@ -75,8 +77,6 @@ def environment() -> dict:
 
 
 def earlier_spec(worktree: Path, name: str) -> bool:
-    if str(ROOT / "scripts") not in sys.path:
-        sys.path.append(str(ROOT / "scripts"))
     import todo_v3
     return not todo_v3.has_verification(git(worktree, "show", f"HEAD:docs/specs/{name}.md"))
 
@@ -150,6 +150,7 @@ def end_group(process: subprocess.Popen) -> None:
 
 def run_one(test: dict, worktree: Path, env: dict) -> dict:
     result = {k: test[k] for k in ("id", "ground", "expected", "command")}
+    env = load_gate.start_run(env)
     with tempfile.TemporaryFile() as output:
         process = subprocess.Popen(test["command"], shell=True, cwd=worktree, stdin=subprocess.DEVNULL,
                                    stdout=output, stderr=subprocess.STDOUT, start_new_session=True,

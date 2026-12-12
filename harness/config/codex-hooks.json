@@ -26,6 +26,12 @@
         "hooks": [
           {"type": "command", "command": "AGENT_HARNESS_HOOK=page-guard {python} {root}/harness/hooks/page_guard.py --codex", "timeout": 5}
         ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {"type": "command", "command": "AGENT_HARNESS_HOOK=load-wait {python} {root}/harness/hooks/load_wait.py", "timeout": 2147483}
+        ]
       }
     ],
     "PostToolUse": [
