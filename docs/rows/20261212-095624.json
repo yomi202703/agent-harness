@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-a40edeef17dcdc83e6b99ba638049f96",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-12-12: `scripts/main` waits without end when it runs without a terminal and its words leave out the text. `Args.rest()` reads standard input when stdin is not a tty, so `main merge ROW ROW...` (several rows need no text) run from a session's background shell, whose stdin is an open socket that never closes, blocked for 1 h 18 min in the main session's TDF sorting of 2026-12-12 before anything was written; closing stdin (`</dev/null`) let the same merges run. The owner, on being shown this: 「ideaにして」.",
+  "summary_date": "2026-12-12"
+}
