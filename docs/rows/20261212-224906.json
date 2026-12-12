@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-0155bd455125ca0d2a3336b13e0edd20",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-d7e9a4fe0ce31e41ba8cba344d7252b8",
+  "summary": "2026-12-12: A lane's full test suite runs again at its landing after acceptance has already passed it, and more than once. Round 6 of lane 1cdbac68-1 (remain-skill): acceptance_run ran ruff plus `pytest tests` (517 passed, 2 skipped, 13m46s) and finished at 21:06 JST; then at stage cleanup, inside round.py open_pr -> _spec.landing_input -> harness/farm/integrate.py publish_ready, the same ruff-plus-`pytest tests` command ran again, a run starting at about 21:19 and another at about 21:34 (main had moved with a records PR at 21:19), each about 14 minutes, before the landing's publication scan. Why it ran twice has not been looked into. The owner, while waiting for the lane: 「おっそいな」; on being asked whether to record this: 「ideaにして」.",
+  "summary_date": "2026-12-12"
+}
