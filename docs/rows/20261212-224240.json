@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-c0716b302b745c51c2eb89d072f24d4f",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-12-12: The landing's full check (ruff, check_test_evidence and pytest tests, about 14 minutes) ran twice for round 6 of lane 1cdbac68-1, at about 21:19 and again at about 21:28 after records PRs moved main, on top of the round's acceptance run of the same suite (13m46s, finished 21:06). integrate.py record_commit runs run_common_check once per publish_ready call. The owner, waiting on the lane: 「おっそいな」「違う絶対に終わらないぞこれ」; on taking this up on its own: 「1」.",
+  "summary_date": "2026-12-12"
+}
