@@ -308,14 +308,21 @@ wait for a lane notification.
 What the owner has the main session do is the skill `main`: the owner types
 `/main WORD ARGS` (`$main WORD ARGS` in Codex), and a hook
 (`harness/hooks/main_command.py`) runs `scripts/main` and shows what it printed,
-with no turn of the agent. `/main` alone lists the WORDs with their usage. A
-line that needs a text only the agent can write (`investigate`, or a WORD whose
-text was left out) goes through to the agent, which writes it and runs
-`scripts/main` once.
+with no turn of the agent. `/main` alone lists the WORDs with their usage. Some
+lines go through to the agent instead:
+
+- `sort`: `scripts/main` writes the idea rows and the failures no row has taken
+  up into a file; the agent proposes, with no id, what to merge, discard and
+  drop, and carries out what the owner answers. The merges and discards of one
+  answer land as one records PR.
+- `ready`: `scripts/main` writes the rows ready for work into a file, and the
+  agent tells the owner what is ready.
+- A line that needs a text only the agent can write (`inv`, or a WORD whose
+  text was left out): the agent writes it and runs `scripts/main` once.
 
 ## Investigations
 
-The owner starts one with `/main investigate NAME`, or with `spin-off` on the
+The owner starts one with `/main inv NAME`, or with `spin-off` on the
 owner's word in an investigate agent's tab; the main session is told of both
 alike. What the main session does for a start is in the skill `main`.
 
@@ -386,7 +393,7 @@ An investigation is what `scripts/investigate.py start` or `spin-off` starts: on
 | `discussing` | The Spec is discussed and worked on in the tab, and nothing is adopted. An investigation starts here, and returns here when the adoption is refused. | the agent and the owner: on the owner's `/inv discussed` a bare check of the Spec starts, by an agent that has not seen the discussion, and the agent shows the owner the findings its `[review] ` message brings | the owner's `/inv adopt` starts the adoption, unless something holds it back, which the agent is told; or the idea row is dropped |
 | `adopting` | The Supervisor first lands the Spec's narrow-path items on main, then admits the Spec and opens its lane. | the Supervisor | the lane opens, or the adoption is refused |
 | `adopted` | The lane is open. The Spec changes only through `amend`, and the agent is the lane's kept agent. | the lane | the lane closes |
-| `ended` | The lane has closed, or, before `adopted`, the investigation's idea row was dropped. | nobody | nothing; a new investigation starts with the owner's `/main investigate` |
+| `ended` | The lane has closed, or, before `adopted`, the investigation's idea row was dropped. | nobody | nothing; a new investigation starts with the owner's `/main inv` |
 
 ## Resident Supervisor
 

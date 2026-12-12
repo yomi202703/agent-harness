@@ -33,6 +33,7 @@ sys.path[:0] = [str(ROOT / part) for part in ("scripts", "harness/farm")]
 import investigate as I  # noqa: E402
 
 MAIN = ROOT / "scripts/main"
+AGENT_WRITES = 10
 HOOK = ROOT / "harness/hooks/main_command.py"
 FIRST, SECOND, THIRD = "t-ah-20260101-000001", "t-ah-20260101-000002", "t-ah-20260101-000003"
 FAILURE = "f-ah-20260101-000004"
@@ -43,8 +44,7 @@ AWKWARD = """Don't expand $HOME; keep "quotes"  and `ticks` \\n 日本語の理�
 # packages, and the made environment the restart test links to, read only.
 USER_BASE = site.getuserbase()
 MADE_CACHE = Path(os.environ.get("AGENT_HARNESS_CACHE", "~/.cache/agent-harness")).expanduser() / "venv"
-WORDS = ("new", "idea", "drop", "reopen", "merge", "split", "discard", "ideas", "ready", "failures",
-         "investigate", "tell", "receive", "install", "restart")
+WORDS = ("new", "idea", "sort", "ready", "inv", "tell", "receive", "install", "restart")
 
 
 @pytest.fixture(autouse=True)
@@ -138,6 +138,12 @@ def everything_recorded(root: Path) -> str:
     return "\n".join(texts)
 
 
+def listed_file(printed: str) -> dict:
+    """What `sort` or `ready` wrote, from the file its note names on a line of its own."""
+    name, = [line for line in printed.splitlines() if re.fullmatch(r"/.*/main-(sort|ready)-[^/]*\.json", line)]
+    return json.loads(Path(name).read_text(encoding="utf-8"))
+
+
 def listing_of(root: Path, *tops) -> list[str]:
     return sorted(str(p.relative_to(root)) for top in tops for p in (root / top).rglob("*"))
 
@@ -208,34 +214,13 @@ def records_of(root: Path) -> list[str]:
 
 def test_each_row_and_failure_word_does_what_its_command_does(tmp_path):
     direct, through = make_repo(tmp_path / "direct/repo"), make_repo(tmp_path / "through/repo")
-
-    def both(command, typed_line):
-        one = todo(direct, *command)
-        two = typed(typed_line, through)
-        assert one.returncode == two.returncode == 0, (typed_line, one.stderr, two.stdout, two.stderr)
-        assert normal(two.stdout, through).endswith(normal(one.stdout, direct)), (typed_line, one.stdout, two.stdout)
-        assert records_of(direct) == records_of(through), typed_line
-        return one.stdout, two.stdout
-
-    _, out = both(["idea", f"--summary={AWKWARD}"], f"idea {AWKWARD}")
+    one = todo(direct, "idea", f"--summary={AWKWARD}")
+    two = typed(f"idea {AWKWARD}", through)
+    assert one.returncode == two.returncode == 0, (one.stderr, two.stdout, two.stderr)
+    assert normal(two.stdout, through).endswith(normal(one.stdout, direct)), (one.stdout, two.stdout)
+    assert records_of(direct) == records_of(through)
     git(through, "reset", "-q", "--hard", "main")
-    assert AWKWARD in text_of(through, json.loads(out.splitlines()[0])["id"])
-    both(["ideas"], "ideas")
-    both(["ideas", "--row", FIRST], f"ideas {FIRST}")
-    both(["ready"], "ready")
-    both(["failures"], "failures")
-    both(["drop", "--row", FIRST, f"--reason={AWKWARD}"], f"drop {FIRST} {AWKWARD}")
-    assert status_of(through, FIRST) == status_of(direct, FIRST) == "dropped"
-    both(["reopen", "--row", FIRST, f"--reason={AWKWARD}"], f"reopen {FIRST} {AWKWARD}")
-    both(["merge", "--row", FIRST, f"--summary={AWKWARD}"], f"merge {FIRST} {AWKWARD}")
-    one, two = both(["merge", "--row", SECOND, "--row", THIRD], f"merge {SECOND} {THIRD}")
-    made = [re.findall(r"\bt-ah-[0-9a-f-]{15,}", out) for out in (one, two)]
-    new = [next(i for i in found if i not in ROWS) for found in made]
-    left = todo(direct, "split", "--row", new[0], "--merged")
-    right = typed(f"split {new[1]} --merged", through)
-    assert left.returncode == right.returncode == 0, (left.stderr, right.stdout, right.stderr)
-    assert normal(right.stdout, through) == normal(left.stdout, direct)
-    both(["discard", "--failure", FAILURE, f"--reason={AWKWARD}"], f"discard {FAILURE} {AWKWARD}")
+    assert AWKWARD in text_of(through, json.loads(two.stdout.splitlines()[0])["id"])
 
 
 def test_a_text_from_a_shell_is_read_from_standard_input(tmp_path):
@@ -273,19 +258,16 @@ def test_the_words_on_a_repository_act_on_its_main_checkout_from_a_worktree_too(
         done = main("idea", f"An idea from place {number}.", cwd=where)
         assert done.returncode == 0, done.stderr
         identity = json.loads(done.stdout.splitlines()[0])["id"]
-        listed = main("ideas", cwd=where)
-        assert listed.returncode == 0 and identity in listed.stdout, listed.stderr
-        dropped = main("drop", identity, "Given up.", cwd=where)
-        assert dropped.returncode == 0, dropped.stderr
-        assert status_of(repo, identity) == "dropped"
+        listed = main("sort", cwd=where)
+        assert listed.returncode == AGENT_WRITES, listed.stderr
+        content = listed_file(listed.stdout)
+        assert content["repository"] == str(repo)
+        assert identity in [row["id"] for row in content["idea_rows"]]
         day = f"2026010{number + 1}"
         received = main("receive", "--day", day, str(original), cwd=where)
         assert received.returncode == 0, received.stdout + received.stderr
         assert (repo / "data/received" / day / "original.bin").read_bytes() == original.read_bytes()
         assert not (linked / "data/received" / day).exists()
-    discarded = main("discard", FAILURE, "Not one.", cwd=linked)
-    assert discarded.returncode == 0, discarded.stdout + discarded.stderr
-    assert FAILURE not in main("failures", cwd=repo).stdout
     assert harness == [listing_of(ROOT, top) if (ROOT / top).is_dir() else []
                        for top in ("docs/rows", "docs/failures", "data")]
 
@@ -314,7 +296,7 @@ def test_investigate_starts_with_the_typed_words_and_the_agents_understanding(tm
     monkeypatch.chdir(repo)
     given = f"idea-row: {FIRST}\n## What the owner asked\n\nTheir words.\n"
     monkeypatch.setattr(sys, "stdin", __import__("io").StringIO(given))
-    assert module.main(["investigate", "topic", "split", "from", "other"]) == 0
+    assert module.main(["inv", "topic", "split", "from", "other"]) == 0
     assert ran == [("investigate.py",
                     ["start", "--understanding", "--args=topic split from other", "--idea-row", FIRST],
                     "## What the owner asked\n\nTheir words.\n", repo)]
@@ -689,13 +671,17 @@ def test_a_dropped_rows_work_is_named_at_the_drop_and_saved_before_its_removal(t
     investigation(repo, "topic", FIRST)
     saved = repo / "outputs/removed" / FIRST
 
-    done = main("drop", FIRST, "Given up.", cwd=repo)
-    assert done.returncode == 0, done.stdout + done.stderr
-    before = done.stdout[:done.stdout.index('{')]
+    listed = main("sort", cwd=repo)
+    assert listed.returncode == AGENT_WRITES, listed.stdout + listed.stderr
+    row, = [each for each in listed_file(listed.stdout)["idea_rows"] if each["id"] == FIRST]
+    held = "\n".join(row["held_lines"])
     for expected in (f"uncommitted change: {tree}/.gitignore", f"untracked file: {tree}/notes/untracked.txt",
                      f"commit not on main: {head}", f"{repo}/_dev/explore/topic/",
-                     f"{repo}/_dev/explore/topic/topic.md", f"{saved}/"):
-        assert expected in before, (expected, done.stdout)
+                     f"{repo}/_dev/explore/topic/topic.md"):
+        assert expected in held, (expected, held)
+    assert row["drop_saves_into"] == f"{saved}/"
+    done = todo(repo, "drop", "--row", FIRST, "--reason=Given up.")
+    assert done.returncode == 0, done.stdout + done.stderr
     assert status_of(repo, FIRST) == "dropped" and tree.is_dir()
 
     removal = remove(repo, "remove", "--row", FIRST)
@@ -713,7 +699,7 @@ def test_what_cannot_be_saved_is_left_and_named(tmp_path):
     tree, _ = working(tmp_path, repo, "lane-tree", f"lane/{lane}")
     open_lane(repo, lane, FIRST, tree)
     investigation(repo, "topic", FIRST)
-    assert main("drop", FIRST, "Given up.", cwd=repo).returncode == 0
+    assert todo(repo, "drop", "--row", FIRST, "--reason=Given up.").returncode == 0
     write(repo, "outputs/removed", "a file where the directory has to be\n")
 
     removal = remove(repo, "remove", "--row", FIRST)
@@ -767,17 +753,17 @@ def submit(cwd, prompt):
 ], ids=["claude", "claude-plugin", "codex", "codex-plugin"])
 def test_the_hook_runs_the_owners_line_as_typed_and_blocks_it(tmp_path, given):
     repo = make_repo(tmp_path / "repo")
-    answer = hook(given(repo, f"drop {FIRST} {AWKWARD}"))
-    assert answer["decision"] == "block" and FIRST in answer["reason"], answer
-    states = [json.loads(p.read_text()) for p in (repo / "_dev/farm/records").rglob("*.json")]
-    states += [json.loads(p.read_text()) for p in (repo / "docs/rows").glob("*.json")]
-    assert AWKWARD in [s.get("reason") for s in states if s.get("id") == FIRST]
-    listed = hook(given(repo, "ideas"))
-    assert listed == {"decision": "block", "reason": todo(repo, "ideas").stdout.rstrip()}
+    answer = hook(given(repo, f"idea {AWKWARD}"))
+    assert answer["decision"] == "block", answer
+    # What it printed on both streams, in the order they were written.
+    identity, = [line["id"] for line in map(json.loads, answer["reason"].splitlines()) if "id" in line]
+    git(repo, "reset", "-q", "--hard", "main")
+    assert text_of(repo, identity) == AWKWARD
+    listed = hook(given(repo, ""))
+    assert listed == {"decision": "block", "reason": main(cwd=repo).stdout.rstrip()}
 
 
-@pytest.mark.parametrize("line", ["investigate topic", f"drop {FIRST}", "idea", f"reopen {FIRST}",
-                                  f"merge {FIRST}", f"discard {FAILURE}", "tell topic"])
+@pytest.mark.parametrize("line", ["inv topic", "idea", "tell topic"])
 def test_the_hook_lets_a_line_through_that_needs_the_agents_text(tmp_path, line):
     repo = make_repo(tmp_path / "repo")
     before = everything_recorded(repo)

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """What the owner has the main session do, each run to its end by one line
-(docs/specs/main-skill.md).
+(docs/specs/main-skill.md, docs/specs/remain-skill.md).
 
     scripts/main WORD ARGS          run from a shell, in the directory it is run in
     scripts/main --line CWD LINE    the owner's `/main LINE` or `$main LINE`, as
@@ -10,7 +10,9 @@ WORD and the fields its usage names are read from the front of the arguments;
 the rest is the text the command records, as typed. From a shell, a text not
 given as arguments is read from standard input. For an owner's line that needs
 a text only the agent can write, nothing is run and the exit status is
-AGENT_WRITES. A command on a repository gets the main checkout of the
+AGENT_WRITES. `sort` and `ready` change nothing: they write what they list into
+a new file for the agent to read, say what it is to do with it, and exit
+AGENT_WRITES too. A command on a repository gets the main checkout of the
 repository of the directory as its root.
 """
 from __future__ import annotations
@@ -21,6 +23,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import shlex
 import shutil
 import subprocess
@@ -41,15 +44,9 @@ WORDS = (
     ("new", "new PATH --hosting local|github|bitbucket [--bitbucket WORKSPACE/REPO_SLUG]",
      "make a new repository at PATH, or finish setting one up"),
     ("idea", "idea TEXT", "record an idea row"),
-    ("drop", "drop ROW-ID REASON", "drop a row; the work it holds is saved into outputs/removed/ROW-ID/"),
-    ("reopen", "reopen ROW-ID REASON", "reopen a dropped row"),
-    ("merge", "merge ROW-ID... [FAILURE-ID...] [TEXT]", "merge idea rows and failures; with one row, add to it"),
-    ("split", "split ROW-ID (--merged | --parts FILE) [--rest] [--leave]", "split an idea row"),
-    ("discard", "discard FAILURE-ID... REASON", "discard failures"),
-    ("ideas", "ideas [ROW-ID...]", "list the idea rows"),
-    ("ready", "ready", "list the adopted rows ready for work"),
-    ("failures", "failures", "list the failures no row has taken up"),
-    ("investigate", "investigate NAME [WORDS]", "start an investigation, whose understanding the agent writes"),
+    ("sort", "sort", "have the agent propose what to merge, discard and drop, and carry out what you answer"),
+    ("ready", "ready", "have the agent tell you what is ready for work"),
+    ("inv", "inv NAME [WORDS]", "start an investigation, whose understanding the agent writes"),
     ("tell", "tell NAME[,NAME...] TEXT", "send a message to the agent of each investigation named"),
     ("receive", "receive [--day YYYYMMDD] PATH...",
      "copy originals exchanged with people into data/received/DAY/"),
@@ -155,13 +152,6 @@ class Call:
             found.append(value)
         return found
 
-    def ids(self, prefixes: str) -> list[str]:
-        """The leading row or failure ids."""
-        found = []
-        while (word := self.args.peek()) and re.fullmatch(rf"[{prefixes}]-[a-z0-9]+-[0-9a-f-]+", word):
-            found.append(self.args.field())
-        return found
-
     def text(self, what: str) -> str:
         value = self.args.rest()
         if not value:
@@ -185,14 +175,14 @@ class Call:
         return records.main_checkout(self.cwd).resolve()
 
 
-def run(script: Path, *args: str, cwd: Path, stdin=subprocess.DEVNULL) -> int:
+def run(script: Path, *args: str, cwd: Path) -> int:
     sys.stdout.flush()
     sys.stderr.flush()
-    return subprocess.run([sys.executable, str(script), *args], cwd=cwd, stdin=stdin).returncode
+    return subprocess.run([sys.executable, str(script), *args], cwd=cwd, stdin=subprocess.DEVNULL).returncode
 
 
-def todo(call: Call, mode: str, *args: str, stdin=subprocess.DEVNULL) -> int:
-    return run(SCRIPTS / "todo_v3.py", mode, "--root", str(call.root()), *args, cwd=call.cwd, stdin=stdin)
+def todo(call: Call, mode: str, *args: str) -> int:
+    return run(SCRIPTS / "todo_v3.py", mode, "--root", str(call.root()), *args, cwd=call.cwd)
 
 
 # --------------------------------------------------------------- the WORDs
@@ -209,98 +199,76 @@ def word_idea(call: Call) -> int:
     return todo(call, "idea", f"--summary={summary}")
 
 
-def word_drop(call: Call) -> int:
-    row = call.field()
-    reason = call.text("the reason the row is dropped")
-    announce_held(call.root(), row)
-    return todo(call, "drop", "--row", row, f"--reason={reason}")
+# --------------------------------------------------------------- sort, ready
 
 
-def announce_held(root: Path, row: str):
-    """Before the drop is written: what the row holds that its removal saves.
-    The drop does not wait for it."""
+def write_listing(word: str, content: dict) -> Path:
+    """CONTENT whole, in a new file outside the repository."""
+    handle, name = tempfile.mkstemp(prefix=f"main-{word}-", suffix=".json")
+    with os.fdopen(handle, "w", encoding="utf-8") as stream:
+        json.dump(content, stream, ensure_ascii=False, indent=1)
+        stream.write("\n")
+    return Path(name)
+
+
+def sort_listing(root: Path) -> dict:
+    """Every idea row with its paragraphs whole, every failure no row has taken
+    up, and what the removal of a row with an investigation or a lane saves."""
     sys.path.insert(0, str(ROOT / "harness/farm"))
-    try:
-        import row_save
-        held = row_save.held_lines(root, row)
-        where = row_save.destination(root, row)
-    except Exception as exc:  # The removal saves the work whether or not it was listed here.
-        print(f"What row {row} holds could not be listed: {exc}")
-        return
-    if held:
-        print(f"Row {row} holds this now, which is saved into {where}/ when its material is removed:")
-        for line in held:
-            print(f"  {line}")
+    import row_save
+    import todo_v3
+    listed = [row["id"] for row in todo_v3.idea_listing(root)]
+    # Named, the rows come with their paragraphs whole; with no idea row, both lists are empty.
+    ideas = todo_v3.idea_listing(root, listed)
+    for row in ideas:
+        if not (row["investigation"] or row["lane"]):
+            continue
+        try:
+            row["held_lines"] = row_save.held_lines(root, row["id"])
+        except Exception as exc:  # The removal saves the work whether or not it was listed here.
+            row["held_lines"] = [f"What the row holds could not be listed: {exc}"]
+        row["drop_saves_into"] = f"{row_save.destination(root, row['id'])}/"
+    return dict(repository=str(root), idea_rows=ideas, failures=todo_v3.unmerged_failures(root))
 
 
-def word_reopen(call: Call) -> int:
-    row = call.field()
-    reason = call.text("the reason the row is reopened")
-    return todo(call, "reopen", "--row", row, f"--reason={reason}")
-
-
-def word_merge(call: Call) -> int:
-    ids = call.ids("tf")
-    rows = [each for each in ids if each.startswith("t-")]
-    failures = [each for each in ids if each.startswith("f-")]
-    if not rows:
-        raise call.usage()
-    summary = call.args.rest()
-    # Several rows, or a row and failures, merge with no further summary.
-    if not summary and len(rows) == 1 and not failures:
-        raise NeedsText("the summary to add to the row")
-    args = [word for row in rows for word in ("--row", row)]
-    args += [word for failure in failures for word in ("--failure", failure)]
-    if summary:
-        args.append(f"--summary={summary}")
-    return todo(call, "merge", *args)
-
-
-def word_split(call: Call) -> int:
-    row = call.field()
-    args, stdin = [], subprocess.DEVNULL
-    while (flag := call.args.field()) is not None:
-        if flag == "--parts":
-            parts = call.field(path=True)
-            if parts == "-" and not call.args.from_owner:
-                stdin = None
-            else:
-                parts = str(call.path(parts))
-            args += [flag, parts]
-        elif flag in ("--merged", "--rest", "--leave"):
-            args.append(flag)
-        else:
-            raise call.usage()
-    if "--merged" not in args and "--parts" not in args:
-        raise call.usage()
-    return todo(call, "split", "--row", row, *args, stdin=stdin)
-
-
-def word_discard(call: Call) -> int:
-    failures = call.ids("f")
-    if not failures:
-        raise call.usage()
-    reason = call.text("the reason the failures are discarded, in the owner's words")
-    args = [word for failure in failures for word in ("--failure", failure)]
-    return todo(call, "discard", *args, f"--reason={reason}")
-
-
-def word_ideas(call: Call) -> int:
-    return todo(call, "ideas", *(word for row in call.fields() for word in ("--row", row)))
+def word_sort(call: Call) -> int:
+    call.end()
+    root = call.root()
+    path = write_listing("sort", sort_listing(root))
+    todo_v3 = shlex.join(["python3", str(SCRIPTS / "todo_v3.py")])
+    at = shlex.join(["--root", str(root)])
+    batch = f"{datetime.now():%Y%m%d-%H%M%S}-{secrets.token_hex(3)}"
+    print(f"The owner's `main sort`: propose how to sort the idea rows and failures of {root}, "
+          "as the skill main says under Sorting.\n"
+          f"First read this file to its last line (in Claude Code, one Read with `allow_large: true`):\n\n{path}\n\n"
+          "Then show the owner one numbered proposal, and change nothing before they answer it. "
+          "Carry out only what the answer names, with these commands:\n\n"
+          f"merge:   {todo_v3} merge {at} --batch {batch} --row ID [--row ID ...] [--failure ID ...] "
+          "[--summary TEXT]\n"
+          f"discard: {todo_v3} discard {at} --batch {batch} --failure ID [--failure ID ...] --reason TEXT\n"
+          f"then, once, after the last merge and discard:\n"
+          f"         {todo_v3} land {at} --batch {batch}\n"
+          f"drop:    {todo_v3} drop {at} --row ID --reason TEXT")
+    return AGENT_WRITES
 
 
 def word_ready(call: Call) -> int:
     call.end()
-    return todo(call, "ready")
+    root = call.root()
+    import todo_v3
+    rows = [dict(row, title=todo_v3.spec_title(root, row["spec"])) for row in todo_v3.ready_rows(root)]
+    path = write_listing("ready", dict(repository=str(root), ready=rows))
+    print(f"The owner's `main ready`: the adopted rows of {root} ready for work, {len(rows)} of them, each with "
+          f"its Spec's title, are in this file. Read it to its last line:\n\n{path}\n\n"
+          "Tell the owner what is ready, in their language and with no row id. Change nothing.")
+    return AGENT_WRITES
 
 
-def word_failures(call: Call) -> int:
-    call.end()
-    return todo(call, "failures")
+# --------------------------------------------------------------- the other WORDs
 
 
-def word_investigate(call: Call) -> int:
-    """`investigate.py start`. The words after `investigate` are its --args; the
+def word_inv(call: Call) -> int:
+    """`investigate.py start`. The words after `inv` are its --args; the
     agent writes on standard input a first line naming the idea row, and then
     the understanding."""
     if call.args.peek() is None:
@@ -478,10 +446,10 @@ def word_receive(call: Call) -> int:
 
 
 def agent_writes(word: str, fields: list[str], line: str, what: str) -> str:
-    command = shlex.join([str(SELF), *line.split()]) if word == "investigate" else shlex.join(
+    command = shlex.join([str(SELF), *line.split()]) if word == "inv" else shlex.join(
         [str(SELF), word, *fields])
     form = ("idea-row: ID          (or `summary: TEXT`, to record a new idea row)\n<your understanding>"
-            if word == "investigate" else "<the text>")
+            if word == "inv" else "<the text>")
     return (f"The owner's `main {line.strip()}` needs a text only you can write: {what}. Write it from the "
             f"conversation and run this once, and nothing else for it:\n\n{command} <<'EOF'\n{form}\nEOF")
 

@@ -1,0 +1,5 @@
+{
+  "input": "5b7dff7ef3da87626211",
+  "answer": "The private home path came from the main session's own answer record docs/human-input/answers/20261212-203619.json (it quoted the home path in a sed command), which the landing copies into the PR's records commit. The main session replaced it with ~ in the store copy; the lane's own commits scan clean (scan-publication HEAD passes at 6f431aeed). Nothing in the lane needs changing: go on to landing.",
+  "closed_at": "2026-12-12T21:51:13.863034+09:00"
+}

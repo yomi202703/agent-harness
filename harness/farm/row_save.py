@@ -15,7 +15,7 @@ main checkout:
     _dev/explore/NAME/      the investigation's directory
     docs/specs/NAME.md      its untracked Spec in the main checkout, if any
 
-`held_lines` names what is there now, for `scripts/main drop`; `save` copies
+`held_lines` names what is there now, for `scripts/main sort`; `save` copies
 it. A later save of the same row replaces the earlier one. While a removal is
 not complete, a run again adds to its save instead, so that what an earlier run
 saved and removed stays; a file it would write differently is kept beside the

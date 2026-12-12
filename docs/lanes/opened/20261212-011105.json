@@ -1,0 +1,11 @@
+{
+  "lane": "1cdbac68-1",
+  "worktree": "~/harness/investigate-remain-skill",
+  "contract": "contracts/1cdbac68-1.toml",
+  "contract_sha256": "c55de2630d27e9912b67982022937458b768d44b9660924cf433682ff2ba7e22",
+  "base_commit": "97f02c27becaf54a3b529180b32f913a568f6be5",
+  "opened_at": "2026-12-11T16:11:05Z",
+  "row_id": "t-ah-1cdbac68083660e850ebd834e48889ea",
+  "spec": "docs/specs/remain-skill.md",
+  "admitted": "b00d814e73c40bd70c4f58702674670bf68994df"
+}

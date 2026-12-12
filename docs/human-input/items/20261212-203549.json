@@ -1,0 +1,21 @@
+{
+  "id": "df6b87da70ece4e095c5",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-1cdbac68083660e850ebd834e48889ea"
+  ],
+  "lane": "1cdbac68-1",
+  "decision": "Round 5 of lane 1cdbac68-1 stopped at stage cleanup as died: landing_input: publication history leak scan failed (scanner exit 1, private-home=True, ignored-additions=0)\nThe lane is stopped until this item is answered; the answer starts its next round in the same round directory, and that round's workers are told this stop and the answer.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id df6b87da70ece4e095c5 --text W`.",
+  "evidence": {
+    "exit_code": 2,
+    "stop_state": "died",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/1cdbac68-1/round-5.json",
+    "resume": "stop",
+    "starts_round": true
+  },
+  "created_at": "2026-12-12T20:35:49.255846+09:00",
+  "origin_writer": true,
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude"
+}

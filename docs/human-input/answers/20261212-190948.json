@@ -1,0 +1,5 @@
+{
+  "input": "9184a579f6e03ff17627",
+  "answer": "Sorted mutation-one-pr as a miswritten test, not a bug: its equivalent list was keyed by absolute line numbers, which moved by 2 and 32 when main 2b5028110 was merged in; the batch code did not change. Corrected _dev/explore/remain-skill/lane-tests/mutation.py to count each alteration's line from the start of its function (or assignment), and rekeyed MAIN_EQUIVALENT and BATCH_EQUIVALENT in test_mutation.py the same way (same alterations, same reasons). Ran both mutation lane tests against the lane worktree at 1e90bb487: mutation-main 23 noticed, 0 unlisted not noticed; mutation-one-pr 19 noticed, 0 unlisted not noticed; 2 passed in 512 s, worktree clean. The other 14 lane tests passed in the reviewer's run and are unchanged.",
+  "closed_at": "2026-12-12T19:09:48.778076+09:00"
+}

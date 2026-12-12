@@ -1518,12 +1518,37 @@ def commit_rows(root: Path, rows: list[dict], change: Change, brought: list[str]
     return written
 
 
-def store_rows(main: Path, root: Path, tree: Path, kind: str, change: Change):
+BATCH_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
+
+
+def batch_branch(batch: str) -> str:
+    """The branch that holds the commits of the merges and discards run with
+    `--batch BATCH`, which `land --batch BATCH` lands as one records PR."""
+    if not BATCH_NAME.match(batch):
+        raise V3Error(f"--batch {batch!r} is not lowercase letters and digits joined by hyphens")
+    return f"records/sort-{batch}"
+
+
+def branch_tip(root: Path, branch: str) -> str | None:
+    found = git(root, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}^{{commit}}", check=False)
+    return None if found.returncode else found.stdout.decode().strip()
+
+
+def hold_on(tree: Path, branch: str, tip: str | None):
+    """Move BRANCH from TIP, None where it is not yet made, to the commit of TREE."""
+    git(tree, "update-ref", f"refs/heads/{branch}", "HEAD", tip or "")
+
+
+def store_rows(main: Path, root: Path, tree: Path, kind: str, change: Change, batch: tuple | None = None):
+    """Commit CHANGE in TREE and store its records in the main checkout. The
+    commit goes on a branch of its own, or, with BATCH, a (branch, its tip),
+    onto that branch once the records are stored."""
     brought, _ = bring_records(tree, root, change.rows)
     held = [row for row in record_rows(tree) if "spec" in row]
     written = commit_rows(tree, held, change, brought)
-    git(tree, "switch", "--quiet", "-c",
-        f"records/{kind}-{datetime.now():%Y%m%d-%H%M%S}-{os.getpid()}-{secrets.token_hex(3)}")
+    if batch is None:
+        git(tree, "switch", "--quiet", "-c",
+            f"records/{kind}-{datetime.now():%Y%m%d-%H%M%S}-{os.getpid()}-{secrets.token_hex(3)}")
     entries = [(Path(rel).name, git(tree, "show", f"HEAD:{rel}").stdout.decode("utf-8"))
                for rel in [*brought, *written] if not records.locate(main, rel).is_file()]
     try:
@@ -1532,11 +1557,18 @@ def store_rows(main: Path, root: Path, tree: Path, kind: str, change: Change):
         raise V3Error(f"nothing is stored or landed: the note of the records to store cannot be written: "
                       f"{error}") from error
     complete_note_locked(main)
+    if batch is not None:
+        hold_on(tree, *batch)
 
 
-def run_rows(root: Path, kind: str, decide) -> tuple[list[dict], dict | None]:
+def run_rows(root: Path, kind: str, decide, batch: str | None = None) -> tuple[list[dict], dict | None]:
+    """Write and land what DECIDE changes. With BATCH, its commit is held for
+    `land_batch` and nothing lands now."""
     root = Path(root)
+    branch = None if batch is None else batch_branch(batch)
     if not configured(root):
+        if branch:
+            raise V3Error(f"--batch needs a repository holding {records.POLICY_FILE}")
         with ExitStack() as held, locked_rows(root) as (rows, _, _before):
             change = decide(rows, held)
             if change.rows:
@@ -1550,11 +1582,12 @@ def run_rows(root: Path, kind: str, decide) -> tuple[list[dict], dict | None]:
             complete_note_locked(main)
             change = decide(joined_rows(root), held)
             if change.rows:
-                tree = trees.enter_context(own_worktree(main))
-                store_rows(main, root, tree, kind, change)
+                tip = branch_tip(main, branch) if branch else None
+                tree = trees.enter_context(own_worktree(main, tip))
+                store_rows(main, root, tree, kind, change, (branch, tip) if branch else None)
             if change.after:
                 change.after()
-        landing = land_records.land_quietly(tree) if tree else None
+        landing = land_records.land_quietly(tree) if tree and not branch else None
     return change.printed, landing
 
 
@@ -1562,6 +1595,12 @@ def carry_hint(root: Path) -> str:
     command = shlex.join(["python3", str(INSTALL_ROOT / "scripts" / "records.py"), "carry",
                           "--root", str(records.main_checkout(Path(root)))])
     return f"The new records are stored in the main checkout; `{command}` takes them to main."
+
+
+def held_hint(root: Path, batch: str) -> str:
+    command = shlex.join(["python3", str(INSTALL_ROOT / "scripts" / "todo_v3.py"), "land",
+                          "--root", str(records.main_checkout(Path(root))), "--batch", batch])
+    return f"Held on {batch_branch(batch)}, not yet on main; `{command}` lands it with the rest of the batch."
 
 
 def print_run(root: Path, printed: list[dict], landing: dict | None):
@@ -1648,7 +1687,7 @@ def refuse_whole_text(summary: str, rows: list[dict]):
 
 
 def add(root: Path, identity: str, summary: str | None = None, *, failures: list[str] = (), gone=(),
-        whole_refused: bool = True):
+        whole_refused: bool = True, batch: str | None = None):
     given = list(dict.fromkeys(failures))
 
     def decide(rows, held):
@@ -1683,7 +1722,7 @@ def add(root: Path, identity: str, summary: str | None = None, *, failures: list
 
         return Change(f"Add to idea row {identity}", written, [changed], after=tell)
 
-    return run_rows(root, "idea", decide)
+    return run_rows(root, "idea", decide, batch)
 
 
 def add_to_idea(root: Path, identity: str, summary: str, *, gone=()):
@@ -1698,7 +1737,8 @@ def new_idea(identity: str, text: str, day: str, failures: list[str], **fields) 
     return row
 
 
-def merge(root: Path, identities: list[str], summary: str | None = None, *, failures: list[str] = ()):
+def merge(root: Path, identities: list[str], summary: str | None = None, *, failures: list[str] = (),
+          batch: str | None = None):
     order = list(dict.fromkeys(identities))
     given = list(dict.fromkeys(failures))
     if not order:
@@ -1708,7 +1748,7 @@ def merge(root: Path, identities: list[str], summary: str | None = None, *, fail
     if len(order) == 1:
         if summary is None and not given:
             raise V3Error("merging one row needs --summary or a --failure")
-        return add(root, order[0], summary, failures=given)
+        return add(root, order[0], summary, failures=given, batch=batch)
     check_on_main(root, given)
 
     def decide(rows, held):
@@ -1739,7 +1779,7 @@ def merge(root: Path, identities: list[str], summary: str | None = None, *, fail
                       + (f" and failures {', '.join(given)}" if given else "") + f" into {identity}",
                       changed, changed)
 
-    return run_rows(root, "idea", decide)
+    return run_rows(root, "idea", decide, batch)
 
 
 def merge_investigated(root: Path, kept: str, other: str, taken) -> str:
@@ -1976,6 +2016,45 @@ def discard(root: Path, failures: list[str], reason: str) -> dict:
     return dict(record=name, **record)
 
 
+def discard_into(root: Path, failures: list[str], reason: str, batch: str) -> dict:
+    """`discard`, its commit held for `land_batch`."""
+    branch = batch_branch(batch)
+    main = records.main_checkout(Path(root))
+    with queue_lock(main):
+        tip = branch_tip(main, branch)
+        with own_worktree(main, tip) as tree:
+            record = discard(tree, failures, reason)
+            hold_on(tree, branch, tip)
+    return record
+
+
+def unlanded_hint(root: Path, batch: str) -> str:
+    """How what BATCH holds reaches main when its PR did not land: its merges
+    through `records.py carry`, its discards only by landing the branch."""
+    branch = batch_branch(batch)
+    if branch_tip(root, branch) is None:
+        return ""
+    held = git(root, "diff", "--name-only", f"{main_ref(root)}...refs/heads/{branch}").stdout.decode().split()
+    said = []
+    if any(name.startswith(f"{records.ROWS}/") for name in held):
+        said.append(carry_hint(root))
+    if any(name.startswith(f"{records.FAILURE_DISCARDS}/") for name in held):
+        said.append(f"The discards are on {branch} only, and reach main when this command is run again and "
+                    "lands it.")
+    return " ".join(said)
+
+
+def land_batch(root: Path, batch: str) -> dict:
+    """Land, as one records PR, the merges and discards held for BATCH."""
+    import land_records
+    branch = batch_branch(batch)
+    main = records.main_checkout(Path(root))
+    if branch_tip(main, branch) is None:
+        return dict(landed=False, reason=f"no merge or discard is held on {branch}")
+    with own_worktree(main, branch=branch) as tree:
+        return land_records.land_quietly(tree)
+
+
 @contextmanager
 def record_checkout(root: Path):
     import repo_policy
@@ -1989,11 +2068,14 @@ def record_checkout(root: Path):
 
 
 @contextmanager
-def own_worktree(root: Path):
-    head = git(root, "rev-parse", "HEAD").stdout.decode().strip()
+def own_worktree(root: Path, start: str | None = None, *, branch: str | None = None):
+    """A temporary worktree of ROOT: on BRANCH, or detached at START, which is
+    ROOT's HEAD unless given."""
     with tempfile.TemporaryDirectory(prefix="records-") as temporary:
         tree = Path(temporary) / "tree"
-        git(root, "worktree", "add", "--quiet", "--detach", str(tree), head)
+        checkout = ([str(tree), branch] if branch else
+                    ["--detach", str(tree), start or git(root, "rev-parse", "HEAD").stdout.decode().strip()])
+        git(root, "worktree", "add", "--quiet", *checkout)
         try:
             yield tree
         finally:
@@ -2225,7 +2307,7 @@ def main(argv=None):
     parser = OneLineParser(add_help=False)
     subs = parser.add_subparsers(dest="mode", required=True)
     for name in ("validate", "migrate", "ready", "ideas", "contract", "brief", "admit", "drop", "idea", "merge",
-                 "failures", "discard", "reconcile", "inputs", "acceptance", "reopen", "split", "rewrite"):
+                 "failures", "discard", "reconcile", "inputs", "acceptance", "reopen", "split", "rewrite", "land"):
         sub = subs.add_parser(name, add_help=False)
         sub.add_argument("--root", type=Path, default=Path.cwd())
         if name == "validate":
@@ -2251,6 +2333,8 @@ def main(argv=None):
             sub.add_argument("--row", action="append", required=True, metavar="ID")
             sub.add_argument("--failure", action="append", default=[], metavar="ID")
             sub.add_argument("--summary", metavar="TEXT")
+        if name in {"merge", "discard", "land"}:
+            sub.add_argument("--batch", metavar="NAME", required=name == "land")
         if name == "split":
             sub.add_argument("--parts", metavar="FILE")
             for flag in ("--merged", "--rest", "--leave"):
@@ -2299,7 +2383,7 @@ def main(argv=None):
                 print(json.dumps(land_row(root, tree), ensure_ascii=False), file=sys.stderr)
         elif args.mode in ("merge", "split", "reopen", "rewrite"):
             if args.mode == "merge":
-                result = merge(root, args.row, args.summary, failures=args.failure)
+                result = merge(root, args.row, args.summary, failures=args.failure, batch=args.batch)
             elif args.mode == "rewrite":
                 result = rewrite(root, args.row, args.summary)
             elif args.mode == "reopen":
@@ -2309,6 +2393,17 @@ def main(argv=None):
                 result = split(root, args.row, parts=parts, merged=args.merged, rest=args.rest,
                                leave=args.leave)
             print_run(root, *result)
+            if getattr(args, "batch", None):
+                print(held_hint(root, args.batch), file=sys.stderr)
+        elif args.mode == "discard" and args.batch:
+            print(json.dumps(discard_into(root, args.failure, args.reason, args.batch), ensure_ascii=False),
+                  flush=True)
+            print(held_hint(root, args.batch), file=sys.stderr)
+        elif args.mode == "land":
+            landing = land_batch(root, args.batch)
+            print(json.dumps(landing, ensure_ascii=False))
+            if not landing.get("landed") and (hint := unlanded_hint(root, args.batch)):
+                print(hint, file=sys.stderr)
         elif args.mode == "discard":
             with record_checkout(root) as tree:
                 print(json.dumps(discard(tree, args.failure, args.reason), ensure_ascii=False))
