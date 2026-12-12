@@ -1,0 +1,15 @@
+[threshold]
+load = 20.0
+measured = """2026-12-12, 10 CPUs. Between 20 and the lowest 1-minute load average at which checks were seen
+stopped by load, 27 (docs/specs/lane-load.md L3: lane tests passed their time limits at 27 to 50), there is
+room for what the average has not yet shown when letting go stops: two check runs of about 3 each (see
+spacing). A quiet machine read 4.7 to 6.2."""
+
+[spacing]
+seconds = 30
+measured = """2026-12-12. One run of TDF 3afb3ca structured/verify/tests (401 passed, 77 s, 0.73 of a CPU)
+took the 1-minute load average from 5.5 before it to 6.9 on average and 8.8 at most: one check run adds
+about 3 at most. The average is renewed every 5 s as an exponential average over 60 s (in 201 renewals the
+1-minute and 5-minute figures gave the same running count, median difference 0.18), so it shows 8 % of a new
+run after 5 s, 39 % after 30 s and 63 % after 60 s, and trails runs let go every s seconds by about 60/s of
+them: at 30 s, two runs, about 6."""

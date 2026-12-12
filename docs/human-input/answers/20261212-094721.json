@@ -1,0 +1,5 @@
+{
+  "input": "b05a8e7a805db38e6602",
+  "answer": "(2), the owner's word 「２」. The Spec is amended at 3327628196 (decision d-ah-20261212-094716). S1: a command that arrives while others still wait takes its place behind them in the line, whatever the reading; one that arrives when the line is empty and the average is under the threshold begins at once. Verification 1 now sends several commands at once from subagents running at the same time and checks the spacing on those that waited together; a command sent while they still wait begins after them, and one sent once none waits begins at once. The property item now also checks that no command arriving while others wait is let go before them, and that one arriving on an empty line under the threshold begins at once. No lane tests.json exists, so no lane test changes.",
+  "closed_at": "2026-12-12T09:47:21.003091+09:00"
+}

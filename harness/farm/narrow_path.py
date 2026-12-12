@@ -16,6 +16,7 @@ for _directory in (ROOT / "scripts", ROOT / "harness/workers/scripts"):
 import investigate as I
 import investigation_states as S
 import land_records
+import load_gate
 import records
 import repo_policy
 import todo_v3 as V
@@ -336,7 +337,8 @@ def run_landing(root, name, status, config, items, branch, base, integrate, left
     head = git(tree, "rev-parse", "HEAD").strip()
     command = V.main_check_command(root, main)
     log = base / "check.log"
-    code = run_group(command, cwd=tree, env=env, seconds=CHECK_SECONDS, log=log, shell=True)
+    code = run_group(command, cwd=tree, env=load_gate.start_run(env), seconds=CHECK_SECONDS, log=log,
+                     shell=True)
     if code is None:
         raise Refused(f"the common check `{command}` ran past {CHECK_SECONDS} seconds and was stopped")
     if code:

@@ -25,6 +25,7 @@ import time
 import tomllib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import load_gate
 import records
 from one_line_parser import OneLineParser
 
@@ -1037,7 +1038,7 @@ def end_group(process: subprocess.Popen, grace: float) -> None:
     process.wait()
 
 
-def run_in_group(command: str, *, cwd: Path):
+def run_in_group(command: str, *, cwd: Path, env: dict | None = None):
     nested = os.environ.get("HARNESS_VERIFY_NESTED")
     receipt = None
     argv = command
@@ -1049,7 +1050,7 @@ def run_in_group(command: str, *, cwd: Path):
     try:
         process = subprocess.Popen(
             argv, shell=receipt is None, cwd=cwd, stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE, text=True, start_new_session=True)
+            stderr=subprocess.PIPE, text=True, start_new_session=True, env=env)
         try:
             stdout, stderr = process.communicate()
         except BaseException:
@@ -1064,7 +1065,8 @@ def run_in_group(command: str, *, cwd: Path):
 
 
 def run_acceptance(root: Path, row: dict):
-    completed = run_in_group(acceptance_command(root, row), cwd=root)
+    command = acceptance_command(root, row)
+    completed = run_in_group(command, cwd=root, env=load_gate.start_run())
     detail = (completed.stdout + completed.stderr).strip()
     if completed.returncode:
         return completed.returncode, f"{row['id']}: acceptance failed\n{detail}"

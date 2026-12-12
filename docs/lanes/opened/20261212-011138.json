@@ -1,0 +1,11 @@
+{
+  "lane": "870d1083-1",
+  "worktree": "~/harness/investigate-lane-load",
+  "contract": "contracts/870d1083-1.toml",
+  "contract_sha256": "7f485a13b6b51f33e44495484c8717a7b3bd242b422fa6ac2245a6ea5d2aeb3a",
+  "base_commit": "df33c66aa481b4edcd360257716d6acd83679a53",
+  "opened_at": "2026-12-11T16:11:37Z",
+  "row_id": "t-ah-870d10832895b4cbfc974544354c55f9",
+  "spec": "docs/specs/lane-load.md",
+  "admitted": "71887697d835cbe2a0d50187cd3dd42ddbd0e836"
+}

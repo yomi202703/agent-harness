@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import signal
 import subprocess
 import sys
@@ -14,6 +15,8 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from agent_host_fixtures import ECHO, ROOT, eventually, kill_hosts, serving
 from harness.agent_host import agentdir, fifo
+
+WRITING = re.compile(r'.+\.\d+\.tmp')
 
 
 @pytest.fixture(autouse=True)
@@ -187,6 +190,10 @@ def test_the_agents_root_and_each_directory_are_0700_and_the_fifo_0600_under_uma
         assert (agent.file(agentdir.FIFO).stat().st_mode & 0o777) == 0o600
 
 
+def kept_names(agent):
+    return {p.name for p in agent.path.iterdir() if not WRITING.fullmatch(p.name)}
+
+
 def test_a_closed_agents_record_is_gzipped_and_nothing_is_removed(tmp_path):
     with serving(tmp_path, agents=dict(adapters=dict(third=dict(python=str(ROOT / 'tests/third_adapter.py'),
                                                                    **{'class': 'ThirdAdapter'})))) as serve:
@@ -194,9 +201,9 @@ def test_a_closed_agents_record_is_gzipped_and_nothing_is_removed(tmp_path):
         serve.agent(agent_id, 'send_input', text='hello')
         agent = serve.directory_of(agent_id)
         eventually(lambda: [o for o in outs(agent) if 'sha' in o])
-        before = {p.name for p in agent.path.iterdir()}
+        before = kept_names(agent)
         serve.call('agent_close', id=agent_id)
-        after = {p.name for p in agent.path.iterdir()}
+        after = kept_names(agent)
         assert after == (before - {agentdir.RECORD}) | {agentdir.RECORD_GZ}
         lines = [json.loads(e) for e in __import__('gzip').open(agent.file(agentdir.RECORD_GZ), 'rt').read().splitlines()]
         assert lines[-1]['s'] == 'exit' and lines[-1]['closing'] is True

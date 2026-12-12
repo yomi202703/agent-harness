@@ -1,0 +1,22 @@
+{
+  "id": "b05a8e7a805db38e6602",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-870d10832895b4cbfc974544354c55f9"
+  ],
+  "lane": "870d1083-1",
+  "decision": "needs-decision: [key=agent-command-spacing] Spec Verification 1 expects an agent's several shell commands, once the load falls, to begin no two closer than the spacing (30 s). The build spaces only commands that were waiting in the line; a command that arrives while the load is under the threshold begins at once. One Claude Code agent sends its commands one at a time, so only its first waited, and its next three arrived under the threshold and began 0.2 s apart (Execution notes). Spacing those too would mean any command arriving within 30 s of the last let-go waits its turn, which, while agents keep sending commands, holds the whole machine to one command per 30 s: the cap you dropped on 2026-12-12. Choose: (1) keep as built, so only commands that waited are spaced, and Verification 1 holds for commands that waited together (seen with four parallel subagents: gaps 30.1, 30.3, 30.8 s); or (2) also space a command that arrives under the threshold while others still wait in the line, so newcomers queue behind them until the line is empty, with no spacing on a quiet machine. I recommend (2): it keeps the line fair without the cap.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id b05a8e7a805db38e6602 --text W`.",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/870d1083-1/round-1.json",
+    "resume": 12,
+    "starts_round": true
+  },
+  "created_at": "2026-12-12T02:59:52.047889+09:00",
+  "origin_writer": true,
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude",
+  "kept": "lane-load"
+}
