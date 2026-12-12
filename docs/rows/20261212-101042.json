@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-11dae930b51c9c8302e42ab84e8cd29a",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-12-12: A lane item for a kept investigate agent still comes to the main session as \"the agent ended its turns without answering it\" while the agent waits on a background run it started, after busy-wait landed on 2026-12-11 to stop that; on lane 1cdbac68-1 (remain-skill) the result of its lane tests came to the main session too, while the agent waited for it. The owner, 2026-12-12, asked whether this was a bug not yet solved, and on being told it had recurred, agreed to record it: 「はい」.",
+  "summary_date": "2026-12-12"
+}
