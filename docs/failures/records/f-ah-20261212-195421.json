@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261212-195421",
+  "premise": "Reading the files of an agent's directory with `head` ends.",
+  "source": "The reviewer of kotodane lane 571aa993-1 (native-window), round 2, reading a test agent's directory.",
+  "broke": "On 2026-12-12 the reviewer ran `head` over every file of a test agent's directory, which holds the named pipe `in.fifo`; with the agent closed no writer opened it, so `head -c 3000 in.fifo` (pid 74331) and the reviewer's turn waited about 2 h 20 min. Nothing noticed or stopped it; the native-window investigate agent found it and, on the owner's 「ok」, killed the `head`.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-12; actor=main-session; model=claude-opus-5-5; basis=the owner's screenshot of the native-window agent's tab, 2026-12-12 19:52 JST; observed=2026-12-12; git=7e15ae63b; run=owner's screenshot of the native-window tab"
+}
