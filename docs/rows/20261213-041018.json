@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-e681d478c808167c5fb61062bab59a1c",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-12-13: A large refactoring of agent-harness. The owner, 03:40 JST, after a night in which the parts of the harness ran into each other (the load gate's line holding every agent twice, a lane's full test suite running again at its landing, the publication scan found only at landing, a design guard firing on a Markdown Spec, settings.json reinstalled at every landing): 「次やるべきは大規模リファクタリングかもなぁ。いつやるべきか、がまだ定まっていないけど」 (the next thing may be a large refactoring; when to do it is not yet settled). What to refactor and when are not yet decided. On being asked whether to record it: 「はい」.",
+  "summary_date": "2026-12-13"
+}
