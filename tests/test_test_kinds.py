@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import random
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -15,6 +16,7 @@ from test_pr_landing import address, commit, git, load_integrate, write
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+import todo_v3
 
 LANE = "demo"
 BRANCH = f"lane/{LANE}"
@@ -22,7 +24,7 @@ REPOSITORY = "example/repo"
 SECTIONS = ("Changed text", "Changed tests", "Screen structure")
 
 
-def ready_lane(tmp_path, service, *, base_files=(), changes=(), main_check="true"):
+def ready_lane(tmp_path, service, *, base_files=(), changes=(), main_check="true", bound=()):
     repo, worktree = tmp_path / "repo", tmp_path / "lane"
     repo.mkdir()
     git(repo, "init", "-qb", "main")
@@ -49,13 +51,15 @@ def ready_lane(tmp_path, service, *, base_files=(), changes=(), main_check="true
     integrate = load_integrate()
     contract_mod = integrate._load("contract")
     contract_path = f"contracts/{LANE}.toml"
+    bound = dict(bound)
     written = (f'lane = "{LANE}"\nforbidden_paths = []\non_deviation = "stop_and_report"\n'
+               + "".join(f'{field} = "{value}"\n' for field, value in bound.items()) +
                '[[acceptance]]\nname = "holds"\ncommand = ["true"]\n')
     write(worktree, contract_path, written)
     write(repo, f"{integrate._records().STORE}/{contract_path}", written)
     opened = dict(lane=LANE, worktree=str(worktree), contract=contract_path, base_commit=base,
                   contract_sha256=contract_mod.sha256_of(worktree / contract_path),
-                  opened_at="2026-12-11T10:00:00Z")
+                  opened_at="2026-12-11T10:00:00Z", **bound)
     record_path = "docs/lanes/opened/20261211-100000.json"
     write(worktree, record_path, json.dumps(opened))
     write(repo, f"{integrate._records().STORE}/{record_path}", json.dumps(opened))
@@ -270,6 +274,53 @@ def test_changed_text_past_the_bound_names_each_file_left_out_and_the_pr_is_open
     shown = {path for path in sizes if f"`{path}`\n\n```diff\n" in text}
     assert left_out and shown and left_out | shown == set(sizes) and not left_out & shown
     assert "- assert 1 + 1 == 2" in sections_of(body)["Changed tests"]
+
+
+def test_a_hosted_landing_runs_the_full_check_once_and_a_reconcile_by_hand_still_runs_acceptance(
+        tmp_path, monkeypatch):
+    reached_without_mark(monkeypatch)
+    ran = tmp_path / "ran"
+    identity, spec = "t-ah-20261211-090000", "docs/specs/bound.md"
+    row = dict(id=identity, spec=spec, status="open", depends_on=[], reason="")
+    lane = ready_lane(
+        tmp_path, "github", main_check=f"git rev-parse HEAD >> {shlex.quote(str(ran))}",
+        base_files={spec: "# bound\n\n## Scope\n\nThe tool says hello.\n",
+                    "docs/rows/20261211-090000.json": json.dumps(row) + "\n"},
+        changes={"tool.py": 'MESSAGE = "hello"\n'}, bound=dict(row_id=identity, spec=spec))
+    host = StandInGitHub()
+    monkeypatch.setattr(lane.integrate, "hosting", lambda repo, config: host)
+
+    lane.integrate._publish_ready(lane.repo, LANE, round_record(lane.head), fetch=False)
+
+    assert len(host.opened) == 1
+    records_commit, = ran.read_text().split()
+    assert git(lane.repo, "log", "-1", "--format=%P %s", records_commit) == (
+        f"{lane.head} farm: records of lane {LANE} at {lane.head}")
+    written = git(lane.repo, "diff", "--name-only", "--diff-filter=A", lane.head, records_commit,
+                  "--", "docs/rows").split()
+    states = [json.loads(git(lane.repo, "show", f"{records_commit}:{path}")) for path in written]
+    assert [(state["id"], state["status"]) for state in states] == [(identity, "done")]
+
+    by_hand = tmp_path / "by-hand"
+    git(lane.repo, "worktree", "add", "-q", "--detach", str(by_hand), lane.head)
+    command = [sys.executable, str(ROOT / "scripts/todo_v3.py"), "reconcile", "--root", str(by_hand),
+               "--row", identity, "--outcome", "DONE", "--commit", lane.head, "--note", "checked by hand"]
+
+    def status():
+        return {r["id"]: r["status"] for r in todo_v3.load(by_hand)[0]}[identity]
+
+    kept = (by_hand / ".agent-harness-check").read_text()
+    ran.unlink()
+    write(by_hand, ".agent-harness-check", "exit 1\n")
+    refused = subprocess.run(command, capture_output=True, text=True)
+    assert refused.returncode == 1 and "acceptance failed" in refused.stderr, refused.stderr
+    assert status() == "open"
+
+    write(by_hand, ".agent-harness-check", kept)
+    done = subprocess.run(command, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    assert ran.read_text().split() == [lane.head]
+    assert status() == "done"
 
 
 WORDS = ("a", "b", "plain text", "日本語", "- item", "```", "@name")

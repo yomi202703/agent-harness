@@ -1087,7 +1087,7 @@ def unmet_dependencies(rows, row) -> list[tuple[str, str]]:
 
 
 def reconcile(root: Path, identity: str, outcome: str, commit: str, *, note: str,
-              lane: str | None = None):
+              lane: str | None = None, accepted: bool = False):
     revision = landed(root, commit)
     if outcome not in {"DONE", "CONTINUE"} or not note.strip():
         raise V3Error("reconciliation needs a named outcome and evidence/reason in note")
@@ -1106,9 +1106,10 @@ def reconcile(root: Path, identity: str, outcome: str, commit: str, *, note: str
             unmet = unmet_dependencies(rows, row)
             if unmet:
                 raise V3Error(f"unfinished dependencies: {unmet}")
-            code, detail = run_acceptance(root, row)
-            if code != 0:
-                raise V3Error(f"acceptance failed: {detail}")
+            if not accepted:
+                code, detail = run_acceptance(root, row)
+                if code != 0:
+                    raise V3Error(f"acceptance failed: {detail}")
             row.update(status="done", reason=f"{marker} {note}")
         elif outcome == "CONTINUE":
             row.update(status="open", reason=f"{marker} {note}")

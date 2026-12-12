@@ -86,4 +86,4 @@ def finish(repo, contract, entry, commit, args, *, lane):
         return
     row, _ = bound
     root = Path(repo)
-    V3.reconcile(root, row["id"], args.outcome, commit, note=args.note, lane=lane)
+    V3.reconcile(root, row["id"], args.outcome, commit, note=args.note, lane=lane, accepted=True)

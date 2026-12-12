@@ -1,0 +1,11 @@
+{
+  "lane": "d7e9a4fe-1",
+  "worktree": "~/harness/investigate-test-rerun",
+  "contract": "contracts/d7e9a4fe-1.toml",
+  "contract_sha256": "d234980241926fd0cbb28c32fc600a9603492fc5142d22f73cf6a04d708c94be",
+  "base_commit": "bc0c5cc58424c80f146254c1afe01f043c07d6fc",
+  "opened_at": "2026-12-12T13:54:10Z",
+  "row_id": "t-ah-d7e9a4fe0ce31e41ba8cba344d7252b8",
+  "spec": "docs/specs/test-rerun.md",
+  "admitted": "ed75424dd81fef8373e25397759034b699fe77fd"
+}
