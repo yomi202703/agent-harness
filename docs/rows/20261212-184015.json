@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-6d27e04c9b352c5d5bb7131c5e354311",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-12-12: Let the session's agent know what the owner's `/main WORD` ran and what it printed. The hook carries out a `/main` line such as `install` or `restart` and shows its output to the owner as \"UserPromptExpansion operation blocked by hook\"; the session's agent gets no turn and nothing of it, so on 2026-12-12 the main session asked the owner whether to run install and restart after the owner had already run both, and learned of them only from a screenshot. The owner: 「やっぱこれagentが認識できないの問題だな。知っておくべきだろうねぇ。」 and 「ideaにして」.",
+  "summary_date": "2026-12-12"
+}
