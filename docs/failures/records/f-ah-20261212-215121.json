@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261212-215121",
+  "premise": "The main session took a human-input answer it writes to a lane to stay out of the lane's published history, so it quoted the home path literally in a sed command in its answer to escalation df6b87da70ece4e095c5.",
+  "source": "The main session's answer of 2026-12-12 20:36 JST, recorded as docs/human-input/answers/20261212-203619.json in the store _dev/farm/records/.",
+  "broke": "Round 6 of lane 1cdbac68-1 passed review and acceptance, then stopped at cleanup with \"landing_input: publication history leak scan failed (scanner exit 1, private-home=True, ignored-additions=0)\": integrate.py record_commit copies the lane's input items and answers (lane_input_files) into the PR's records commit, and that answer held the home path 4 times, while `repo_policy.py scan-publication HEAD` on the lane head 6f431aeed passed. The round had spent about 50 minutes on acceptance and the landing's checks before the scan.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-12 actor=claude:3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce model=claude-opus-5-5; observed=2026-12-12; git=050b845fa; run=remain-skill lane 1cdbac68-1 round 6 landing"
+}
