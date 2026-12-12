@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261212-224739",
+  "premise": "A home path once committed to a lane stays red at the landing's publication scan until the lane's commits are rewritten, since a later fixing commit leaves it in an unpublished commit. The main session held this in its answers to lane 2b1465bc-1 (herdr-socket) and to escalation df6b87da70ece4e095c5 of lane 1cdbac68-1 (rewrite with git filter-branch), and wrote it into the brief of investigation leak-early (Facts, cases 1 and 2); the leak-early Spec draft (Aim) took it up, and on it the owner chose (「1」) that the round rewrite the lane's commits to ~ after each writer turn.",
+  "source": "_dev/explore/leak-early/start-brief-27181190ce934a6da47d9dbc9de57b7b.txt and item 2 of _dev/explore/leak-early/leak-early.md; the main session's reading of scripts/repo_policy.py publication_scan without reading its caller.",
+  "broke": "harness/farm/integrate.py publish_ready builds pr_head with `git commit-tree combined[0] -p base` (line 1531), whose one parent is main, and scans only [pr_head] (line 1549), so publication_scan reads the one commit's changed blobs and message, not the lane's history; docs/specs/git-hooks.md says the lane's own commits are never pushed. A fixing commit that removes the path from the tree clears the scan. Found by the bare check of the leak-early Spec; related to f-ah-20261212-224515 (test-rerun), the same misreading of the scan.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-12 actor=claude:3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce model=claude-opus-5-5; observed=2026-12-12; git=c9deb5080; run=leak-early brief and Spec draft, and the earlier answers to herdr-socket and remain-skill"
+}
