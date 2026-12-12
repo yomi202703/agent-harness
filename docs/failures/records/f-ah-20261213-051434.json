@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261213-051434",
+  "premise": "The lane worker of load-line told the owner that, the main checkout's harness/hooks/load_wait.py holding an uncommitted `return 0`, no agent's shell call waited at any load, so the spinner run of the Spec's Verification made none wait.",
+  "source": "`git diff harness/hooks/load_wait.py` in the main checkout and ~/.claude/settings.json, read at about 04:32 JST 2026-12-13.",
+  "broke": "During the spinner run (load 53 to 68, 04:57:50 to 05:01:25 JST) an agent of another session, started by an agent host of a scratch clone of the harness under /private/tmp/claude-501/s/578527489005, had a shell call held by that clone's own harness/hooks/load_wait.py (pid 14380) from about 04:59:40 until the load had fallen under 20 again (gone by about 05:03).",
+  "decision": "d-ah-20261213-042837",
+  "provenance": "date=2026-12-13 actor=claude:lane-40c6dba7-1-attempt-18572e56 model=claude-sonnet-5-5; observed=2026-12-13; git=9923e7af4; run=the lane's end-to-end run of docs/specs/load-line.md"
+}

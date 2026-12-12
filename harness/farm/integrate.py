@@ -1420,9 +1420,7 @@ def publication_commit(repo, tree, parent, inputs):
 
 def run_common_check(repo, main, tree, commit):
     command = _todo_v3().main_check_command(repo, main)
-    import load_gate
-    checked = subprocess.run(command, shell=True, cwd=tree, capture_output=True, text=True,
-                             env=load_gate.start_run())
+    checked = subprocess.run(command, shell=True, cwd=tree, capture_output=True, text=True)
     if checked.returncode:
         tail = " ".join((checked.stdout + checked.stderr).strip().splitlines()[-20:])
         raise ValueError(f"the check `{command}` fails at {commit[:12]}: {tail}")

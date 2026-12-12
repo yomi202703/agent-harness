@@ -18,7 +18,7 @@ REFERENCES = Path("_dev/explore/references")
 ROOT = Path(__file__).resolve().parents[3]
 GUARD = Path("harness/git-guard")
 sys.path.append(str(ROOT / "scripts"))
-import load_gate
+import cpu_limit
 
 
 def directory(main: Path, name: str) -> Path:
@@ -150,18 +150,18 @@ def end_group(process: subprocess.Popen) -> None:
 
 def run_one(test: dict, worktree: Path, env: dict) -> dict:
     result = {k: test[k] for k in ("id", "ground", "expected", "command")}
-    env = load_gate.start_run(env)
     with tempfile.TemporaryFile() as output:
         process = subprocess.Popen(test["command"], shell=True, cwd=worktree, stdin=subprocess.DEVNULL,
                                    stdout=output, stderr=subprocess.STDOUT, start_new_session=True,
                                    env=env)
-        why = ""
         try:
-            code = process.wait(timeout=test["limit_seconds"])
-        except subprocess.TimeoutExpired:
-            code, why = None, f"it passed its time limit of {test['limit_seconds']} seconds and was stopped"
+            ended = cpu_limit.wait(process, test["limit_seconds"])
         finally:
             end_group(process)
+        code, why = ended.code, ""
+        if ended.passed:
+            why = (f"it passed {ended.passed} and was stopped, {ended.wall_seconds:.0f} seconds after it "
+                   f"began, with {ended.cpu_seconds:.0f} seconds of CPU time read")
         output.seek(0, os.SEEK_END)
         output.seek(max(0, output.tell() - OUTPUT_CAP))
         text = output.read().decode("utf-8", "replace")
