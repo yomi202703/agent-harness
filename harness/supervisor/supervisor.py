@@ -888,6 +888,25 @@ class Supervisor:
     def table(self):
         return self.pass_table if self.pass_table is not None else self.processes()
 
+    def process_verdict(self, facts):
+        if (facts.get('runtime') != 'claude' or not facts.get('native') or not facts.get('ready')
+                or not facts.get('pid') or not facts.get('start')):
+            return 'plain'
+        found = claude_sessions.counted(facts['pid'], facts['start'], self.s['sessions'].values())
+        if not found:
+            return 'unfiled'
+        return 'plain' if found['sessionId'] == facts['native'] else 'contradicted'
+
+    def unfiled_held(self, key, facts):
+        session = self.s['sessions'].get(key)
+        if session and session.get('pid') and (session.get('pid'), session.get('start')) != (facts.get('pid'), facts.get('start')):
+            running = self.table().get(session['pid'])
+            if running and running.get('start') == session.get('start'):
+                return True
+        return any(other['key'] != key and other.get('identity') == 'confirmed' and other.get('liveness') != 'closed'
+                   and (other.get('pid'), other.get('start')) == (facts.get('pid'), facts.get('start'))
+                   for other in self.s['sessions'].values())
+
     def observe(self, key, facts):
         session = self.s['sessions'][key]
         previous_response = session.get('known_response')
@@ -1549,6 +1568,12 @@ def herdr_call(*args):
     return data.get('result', {})
 
 
+def pane_process(info, table, runtime):
+    processes = [table[p['pid']] for p in info.get('foreground_processes') or []
+                 if p.get('pid') in table and (table[p['pid']]['name'] == runtime or table[p['pid']]['name'].startswith(str(runtime) + '-'))]
+    return processes[0] if len(processes) == 1 and processes[0].get('start') else None
+
+
 def herdr_snapshot():
     listing = herdr_call('agent', 'list')
     agents = listing.get('agents', [])
@@ -1564,11 +1589,10 @@ def herdr_snapshot():
                      status=agent.get('agent_status'), ready=False, how='agent list + pane process-info')
         try:
             info = herdr_call('pane', 'process-info', '--pane', agent['pane_id']).get('process_info', {})
-            processes = [table[p['pid']] for p in info.get('foreground_processes', [])
-                         if p.get('pid') in table and (table[p['pid']]['name'] == runtime or table[p['pid']]['name'].startswith(str(runtime) + '-'))]
-            if len(processes) == 1 and processes[0].get('start'):
-                facts.update(pid=processes[0]['pid'], start=processes[0]['start'], ready=True,
-                             cwd=next(p.get('cwd') for p in info['foreground_processes'] if p.get('pid') == processes[0]['pid']))
+            process = pane_process(info, table, runtime)
+            if process:
+                facts.update(pid=process['pid'], start=process['start'], ready=True,
+                             cwd=next(p.get('cwd') for p in info['foreground_processes'] if p.get('pid') == process['pid']))
         except (OSError, ValueError, subprocess.SubprocessError) as error:
             facts['reason'] = str(error)
         observations.append(facts)
@@ -2306,6 +2330,16 @@ class Resident:
                 raise ValueError('unexpected herdr snapshot')
             await self.hold_table()
             seen = set()
+            verdicts = {}
+
+            def set_aside(facts):
+                if id(facts) not in verdicts:
+                    verdicts[id(facts)] = e.process_verdict(facts)
+                verdict = verdicts[id(facts)]
+                if verdict == 'unfiled':
+                    return e.unfiled_held(session_key(facts['runtime'], facts['native']), facts)
+                return verdict == 'contradicted'
+
             for facts in observations:
                 runtime, native = facts.get('runtime'), facts.get('native')
                 pending = self.engine.s.setdefault('unidentified_agents', {})
@@ -2313,7 +2347,7 @@ class Resident:
                     pending[str(facts.get('pane'))] = dict(facts, identity='identity_pending')
                 else:
                     pending.pop(str(facts.get('pane')), None)
-                if runtime in {'claude', 'codex'} and native:
+                if runtime in {'claude', 'codex'} and native and not set_aside(facts):
                     key = session_key(runtime, native)
                     if key not in e.s['sessions']:
                         e.s['sessions'][key] = dict(key=key, runtime=runtime, native=native, binding=1,
@@ -2353,7 +2387,8 @@ class Resident:
             e.attach_workers()
             for key, session in e.s['sessions'].items():
                 native_matches = [f for f in observations if f.get('runtime') == session.get('runtime')
-                                  and f.get('native') == session.get('native') and f.get('ready')]
+                                  and f.get('native') == session.get('native') and f.get('ready')
+                                  and not set_aside(f)]
                 identities = {(f.get('pid'), f.get('start')) for f in native_matches}
                 if len(identities) > 1:
                     session.update(identity='ambiguous', response='unknown')

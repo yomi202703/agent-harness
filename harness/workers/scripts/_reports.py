@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import hashlib
 import functools
+import json
 import os
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -11,6 +13,7 @@ import _run_state as R
 import _worker_failure as F
 
 FINAL_SETTLE_S = 3.0
+ROOT = Path(__file__).resolve().parents[3]
 
 
 @functools.cache
@@ -115,11 +118,77 @@ def prepared(entry):
         return False
 
 
-def binding(entry, agent):
+def placed(entry, agent):
     if predates_reboot(entry):
         return False
-    if (not isinstance(agent, dict) or agent.get("pane_id") != entry.get("pane_id")
-            or agent.get("tab_id") != entry.get("tab_id") or agent.get("agent") != entry.get("kind")):
+    return not (not isinstance(agent, dict) or agent.get("pane_id") != entry.get("pane_id")
+                or agent.get("tab_id") != entry.get("tab_id") or agent.get("agent") != entry.get("kind"))
+
+
+def registry_state():
+    sys.path.append(str(ROOT))
+    from harness.supervisor import store
+    connection = store.Store(store.state_directory(), readonly=True)
+    try:
+        return json.loads(connection.read_state() or "{}")
+    finally:
+        connection.close()
+
+
+def pane_file(pane_id, sessions):
+    import _start
+    sys.path.append(str(ROOT))
+    from harness.supervisor import claude_sessions, supervisor as S
+    call = _start.process_info(pane_id)
+    result = (call.get("json") or {}).get("result") or {}
+    process = S.pane_process(result.get("process_info") or {}, S.process_table(), "claude")
+    if call.get("exit") != 0 or not process:
+        return None, None
+    return process, claude_sessions.counted(process["pid"], process["start"], sessions.values())
+
+
+def claude_session(session, pane_id):
+    return (isinstance(session, dict) and session.get("agent") == "claude" and bool(session.get("value"))
+            and bool(pane_id))
+
+
+def pane_names(session, pane_id):
+    if not claude_session(session, pane_id):
+        return False
+    try:
+        sessions = registry_state().get("sessions") or {}
+    except Exception:
+        sessions = {}
+    try:
+        found = pane_file(pane_id, sessions)[1]
+    except Exception:
+        return False
+    return bool(found and found["sessionId"] == session["value"])
+
+
+def pane_shows(session, pane_id):
+    if not claude_session(session, pane_id):
+        return False
+    try:
+        from harness.supervisor.supervisor import session_key
+        sessions = registry_state().get("sessions") or {}
+        process, found = pane_file(pane_id, sessions)
+        record = sessions.get(session_key("claude", session["value"]))
+        if not process or not isinstance(record, dict) or record.get("identity") != "confirmed":
+            return False
+        if (record.get("pid"), record.get("start")) != (process["pid"], process["start"]):
+            return False
+    except Exception:
+        return False
+    return bool(found and found["sessionId"] == session["value"] and not found.get("parkedJobId"))
+
+
+def held_by_process(entry, agent):
+    return bool(placed(entry, agent) and pane_shows(entry.get("restored_session"), entry.get("pane_id")))
+
+
+def binding(entry, agent):
+    if not placed(entry, agent):
         return False
     if entry.get("restored_session"):
         return session_identity(agent) == entry["restored_session"]

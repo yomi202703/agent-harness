@@ -234,6 +234,8 @@ def bind_session(ledger_path, attempt_id, rebind=True):
            for agent in holders) or len(holders) != 1:
         return
     agent = holders[0]
+    if session.get("agent") == "claude" and not P.pane_names(session, agent["pane_id"]):
+        return
     import _run_state as R
     with R.lock(R.run_dir(ledger_path) / "ledger.lock"):
         saved = C.load_ledger(ledger_path)

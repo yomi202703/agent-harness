@@ -459,7 +459,8 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
         args.target = selected.get("pane_id") or args.target
     def restored(observed):
         agent = ((observed.get("json") or {}).get("result") or {}).get("agent")
-        if selected and selected.get("restored_session") and not P.matches_agent(selected, agent):
+        if (selected and selected.get("restored_session") and not P.matches_agent(selected, agent)
+                and not P.held_by_process(selected, agent)):
             error("reboot_recovery", "the restored pane no longer holds this worker's session; no further prompt sent",
                   event=F.INFRASTRUCTURE_HELD, exit_code=2)
     def completed_replay(prompts=0):
