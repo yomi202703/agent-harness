@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-c09b3fa5a3bf4f334111e394105b90f2",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-12-13: Remove mutation testing from the Verification of the Spec template. scripts/investigation-spec.md, from which every new investigation's Spec is made, holds since test-kinds (b236f31d-1, 2026-12-11) the item \"Test: Mutation testing where a wrong result would not be tolerated: the code the work changes is altered on purpose, one small change at a time, and the item says which alterations no test noticed. Only the fast tests that reach the changed code run, one run at a time, never a test that drives a browser.\" In lane 1cdbac68-1 (remain-skill) the owner amended the Spec in round 7 (755097c5d) with 「あまりにも時間がかかりすぎているこれはテストをもう削って良いと思います」, which removed its mutation Test: item. The owner, 2026-12-13: 「あとmutationtestingに関しては記載消すべきだな。あれ重すぎる」 (the mutation testing text should be removed; it is far too heavy); asked whether to record it and fix it in a small investigation, and also tell running investigations meanwhile: 「1」 (record it and fix it in an investigation only).",
+  "summary_date": "2026-12-13"
+}
