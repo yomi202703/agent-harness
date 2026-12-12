@@ -25,7 +25,6 @@ import time
 import tomllib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import load_gate
 import records
 from one_line_parser import OneLineParser
 
@@ -1066,7 +1065,7 @@ def run_in_group(command: str, *, cwd: Path, env: dict | None = None):
 
 def run_acceptance(root: Path, row: dict):
     command = acceptance_command(root, row)
-    completed = run_in_group(command, cwd=root, env=load_gate.start_run())
+    completed = run_in_group(command, cwd=root)
     detail = (completed.stdout + completed.stderr).strip()
     if completed.returncode:
         return completed.returncode, f"{row['id']}: acceptance failed\n{detail}"

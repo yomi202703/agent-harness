@@ -13,10 +13,10 @@ ROOT = HERE.parents[1]
 for _directory in (ROOT / "scripts", ROOT / "harness/workers/scripts"):
     if str(_directory) not in sys.path:
         sys.path.insert(0, str(_directory))
+import cpu_limit
 import investigate as I
 import investigation_states as S
 import land_records
-import load_gate
 import records
 import repo_policy
 import todo_v3 as V
@@ -60,19 +60,24 @@ def git(cwd: Path, *args: str, env=None, input: str | None = None) -> str:
     return done.stdout
 
 
-def run_group(argv, *, cwd: Path, env: dict, seconds: float, log: Path, shell: bool = False):
+def run_group(argv, *, cwd: Path, env: dict, seconds: int, log: Path, shell: bool = False,
+              by_cpu: bool = False) -> tuple[int | None, str]:
     with log.open("wb") as out:
         process = subprocess.Popen(argv, cwd=cwd, env=env, shell=shell, stdin=subprocess.DEVNULL,
                                    stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
         try:
-            code = process.wait(timeout=seconds)
+            if by_cpu:
+                ended = cpu_limit.wait(process, seconds)
+                code, passed = ended.code, ended.passed
+            else:
+                code, passed = process.wait(timeout=seconds), ""
         except subprocess.TimeoutExpired:
-            code = None
+            code, passed = None, f"its time limit of {seconds} seconds"
         except BaseException:
             V.end_group(process, V.KILL_GRACE_S)
             raise
         V.end_group(process, V.KILL_GRACE_S)
-    return code
+    return code, passed
 
 
 def tail(log: Path, size: int = 1500) -> str:
@@ -296,10 +301,10 @@ def run_landing(root, name, status, config, items, branch, base, integrate, left
     for item, script in scripts:
         before = snapshot(copy)
         log = base / f"{item['id']}.log"
-        code = run_group(["python3", str(script)], cwd=copy, env=for_script,
-                         seconds=SCRIPT_SECONDS, log=log)
+        code, passed = run_group(["python3", str(script)], cwd=copy, env=for_script,
+                                 seconds=SCRIPT_SECONDS, log=log)
         if code is None:
-            raise Refused(f"item {item['id']}: its script ran past {SCRIPT_SECONDS} seconds and was stopped")
+            raise Refused(f"item {item['id']}: its script passed {passed} and was stopped")
         if code:
             raise Refused(f"item {item['id']}: its script exited {code}: {tail(log)}")
         after = snapshot(copy)
@@ -337,10 +342,10 @@ def run_landing(root, name, status, config, items, branch, base, integrate, left
     head = git(tree, "rev-parse", "HEAD").strip()
     command = V.main_check_command(root, main)
     log = base / "check.log"
-    code = run_group(command, cwd=tree, env=load_gate.start_run(env), seconds=CHECK_SECONDS, log=log,
-                     shell=True)
+    code, passed = run_group(command, cwd=tree, env=env, seconds=CHECK_SECONDS, log=log, shell=True,
+                             by_cpu=True)
     if code is None:
-        raise Refused(f"the common check `{command}` ran past {CHECK_SECONDS} seconds and was stopped")
+        raise Refused(f"the common check `{command}` passed {passed} and was stopped")
     if code:
         raise Refused(f"the common check `{command}` failed on the items' change (exit status {code}): "
                       f"{tail(log)}")

@@ -1,0 +1,11 @@
+{
+  "lane": "40c6dba7-1",
+  "worktree": "~/harness/investigate-load-line",
+  "contract": "contracts/40c6dba7-1.toml",
+  "contract_sha256": "8902f60a9cf5ed0d2e81b89a6a25afc8f20390df09ee93c0411715fb50258d63",
+  "base_commit": "9e42a3bce1ec21d972d16baa72f3d91c40cc292d",
+  "opened_at": "2026-12-12T19:29:18Z",
+  "row_id": "t-ah-40c6dba7f6ce6b12f43e2a3523dea324",
+  "spec": "docs/specs/load-line.md",
+  "admitted": "2ac5f72c1bfa692540e7c50361e8168e2bee5d30"
+}
