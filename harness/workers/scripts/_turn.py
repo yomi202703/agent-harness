@@ -80,13 +80,7 @@ def entry_of(herdr: dict) -> dict | None:
 
 
 def registry_state() -> dict:
-    sys.path.append(str(ROOT))
-    from harness.supervisor import store
-    connection = store.Store(store.state_directory(), readonly=True)
-    try:
-        return json.loads(connection.read_state() or "{}")
-    finally:
-        connection.close()
+    return _modules()[0].herdr_modules()[1].registry_state()
 
 
 def stop_report_wait_seconds() -> float:
@@ -188,7 +182,8 @@ def observe(herdr: dict) -> tuple[str, int | None]:
             if call.get("exit") == 0 and agent:
                 status = agent.get("agent_status")
                 if status not in failures.DEAD_STATUSES and (
-                        not session or reports.session_identity(agent) in (session, None)):
+                        not session or reports.session_identity(agent) in (session, None)
+                        or reports.pane_shows(session, entry["pane_id"])):
                     if not session and moved_session(reports.session_identity(agent)):
                         return UNSHOWN, None
                     return status or UNKNOWN, agent.get("state_change_seq")

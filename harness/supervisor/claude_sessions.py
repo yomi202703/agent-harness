@@ -33,12 +33,30 @@ def same_process(found: dict, pid, start) -> bool:
         return False
 
 
-def of_session(session: dict) -> dict | None:
-    pid, start = session.get('pid'), session.get('start')
-    if session.get('runtime') != 'claude' or not pid:
+def of_process(pid, start, config_dir=None) -> dict | None:
+    if not pid:
         return None
-    found = read(directory(session.get('config_dir')) / 'sessions' / f'{pid}.json')
+    found = read(directory(config_dir) / 'sessions' / f'{pid}.json')
     return found if found and same_process(found, pid, start) else None
+
+
+def of_session(session: dict) -> dict | None:
+    if session.get('runtime') != 'claude':
+        return None
+    return of_process(session.get('pid'), session.get('start'), session.get('config_dir'))
+
+
+def config_of(sessions, pid, start):
+    for each in sessions:
+        if each.get('config_dir') and pid and (each.get('pid'), each.get('start')) == (pid, start):
+            return each['config_dir']
+    return None
+
+
+def counted(pid, start, sessions) -> dict | None:
+    found = of_process(pid, start, config_of(sessions, pid, start))
+    session = (found or {}).get('sessionId')
+    return found if isinstance(session, str) and session else None
 
 
 def background(session: dict) -> dict | None:

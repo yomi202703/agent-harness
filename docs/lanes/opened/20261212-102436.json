@@ -1,0 +1,11 @@
+{
+  "lane": "16acfe37-1",
+  "worktree": "~/harness/investigate-session-follow",
+  "contract": "contracts/16acfe37-1.toml",
+  "contract_sha256": "cf6f0dc95593db7c2001316d5a720d6c81d06b6027b17bc803368a56ca4ecbc9",
+  "base_commit": "6a8ec93fb8d3f04778f5ac691732d0e046d4fe00",
+  "opened_at": "2026-12-12T01:24:36Z",
+  "row_id": "t-ah-16acfe37df9b71e8b70124c3b2ae8cae",
+  "spec": "docs/specs/session-follow.md",
+  "admitted": "31cd82b6b0d6259cda786a7b2cf62167c0b29460"
+}
