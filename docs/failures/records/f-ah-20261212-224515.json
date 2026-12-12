@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261212-224515",
+  "premise": "The investigate agent of test-rerun told the owner that both landing stops of lane 1cdbac68-1 (rounds 5 and 6) came from content already in the lane's commits before the tests ran, so a publication scan of the lane's head before acceptance would have found each about 42 minutes sooner.",
+  "source": "The agent's report to the owner of 2026-12-12 in investigation test-rerun, and item 2 of the draft _dev/explore/test-rerun/test-rerun.md.",
+  "broke": "Round 6's PR commit 121a399a1 holds the home path only in docs/human-input/answers/20261212-203619.json, an input record that record_commit copies in (lane_input_files) and that no lane commit holds; round 5's PR commit 91b33c92f held it in tests/EVIDENCE.jsonl. The landing scans only the PR commit, whose one parent is main (integrate.py line 1531), not the lane's commits, as the bare check of the Spec pointed out.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-12 actor=investigate agent of test-rerun model=claude-opus-5-5; observed=2026-12-12; git=5474a0deb; run=investigation test-rerun, bare check of the Spec"
+}
