@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261212-195352",
+  "premise": "`scripts/main merge ROW ROW...` with several rows needs no text, so run with only ids it merges and ends.",
+  "source": "skills/main/SKILL.md table and `word_merge` of scripts/main (\"Several rows, or a row and failures, merge with no further summary\").",
+  "broke": "On 2026-12-12 the main session ran the owner-approved TDF sorting as one background shell; `main merge` of three rows and a failure waited 1 h 18 min without writing anything, as `Args.rest()` reads standard input whenever stdin is not a tty and the background shell's stdin was an open socket that never closed. Nothing noticed or stopped it; the main session found it by chance, stopped the shell and ran the rest with `</dev/null`.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-12; actor=main-session; model=claude-opus-5-5; basis=ps and lsof of the waiting process (fd 0 a unix socket), scripts/main `Args.rest`; observed=2026-12-12; git=5ee6e3b58; run=main session TDF sorting, background shell b0iuwy5dv"
+}
