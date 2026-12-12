@@ -1,0 +1,22 @@
+{
+  "id": "e0e0a20752290ed4fce2",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-2ea0ccdf43e50d41fc49e0d3e9482700"
+  ],
+  "lane": "2ea0ccdf-1",
+  "decision": "Lane 2ea0ccdf-1 stopped for the correction of the Spec that was asked for: run `python3 ~/harness/agent-harness/scripts/investigate.py amend --name leak-early --spec FILE --words TEXT` again, bring the lane tests into line: when the lane has a `tests.json` (an empty list included), or the item is the request for lane tests, every `Test:` item the amendment adds or changes is checked by a lane test before the item is answered, a lane test is corrected when the amendment changes its `Test:` item, and removed when the amendment removes that item; otherwise no lane test is made before the request for lane tests comes, then answer.\nThe lane is stopped until this item is answered.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id e0e0a20752290ed4fce2 --text W`.",
+  "evidence": {
+    "kind": "correction",
+    "resume": "lane",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/2ea0ccdf-1/round-1.json",
+    "commit": "8862d18437bb914d5f21531e8be87f84db4f1b5a",
+    "starts_round": true
+  },
+  "created_at": "2026-12-13T04:38:56.396244+09:00",
+  "origin_writer": true,
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude",
+  "kept": "leak-early"
+}

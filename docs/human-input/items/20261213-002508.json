@@ -1,0 +1,26 @@
+{
+  "id": "6bc371065f5b4c61b080",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-2ea0ccdf43e50d41fc49e0d3e9482700"
+  ],
+  "lane": "2ea0ccdf-1",
+  "decision": "The writer of round 1 of lane 2ea0ccdf-1 rests: it has not been seen working for 10 s and the round has accepted no report of it. Pane w35:p2W, status idle.\nIts screen is saved at ~/harness/agent-harness/_dev/farm/rounds/2ea0ccdf-1/round-1/screens/1-3d5ea7fc434946ee84c9eb6abbfdd915.txt.\nThe round is still waiting for this worker. This item is withdrawn by itself when the worker goes on; an answer is sent to this same worker.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id 6bc371065f5b4c61b080 --text W`.",
+  "evidence": {
+    "kind": "worker-rest",
+    "run": "~/harness/agent-harness/_dev/farm/rounds/2ea0ccdf-1/round-1",
+    "attempt": "3d5ea7fc434946ee84c9eb6abbfdd915",
+    "round": 1,
+    "role": "writer",
+    "pane": "w35:p2W",
+    "episode": 1,
+    "status": "idle",
+    "screen": "~/harness/agent-harness/_dev/farm/rounds/2ea0ccdf-1/round-1/screens/1-3d5ea7fc434946ee84c9eb6abbfdd915.txt",
+    "line": null
+  },
+  "created_at": "2026-12-13T00:25:08.844271+09:00",
+  "origin_writer": true,
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude"
+}

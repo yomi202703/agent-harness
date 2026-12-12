@@ -1,0 +1,11 @@
+{
+  "lane": "2ea0ccdf-1",
+  "worktree": "~/harness/investigate-leak-early",
+  "contract": "contracts/2ea0ccdf-1.toml",
+  "contract_sha256": "f4dc732a28cdf97af13adfa9405c33489fb42765c352829c4e47295e7a58c2f4",
+  "base_commit": "bc0c5cc58424c80f146254c1afe01f043c07d6fc",
+  "opened_at": "2026-12-12T14:02:07Z",
+  "row_id": "t-ah-2ea0ccdf43e50d41fc49e0d3e9482700",
+  "spec": "docs/specs/leak-early.md",
+  "admitted": "1edd5ecc56eed31f6e1edab373a62ea32b615735"
+}

@@ -180,9 +180,19 @@ def dump(record: dict) -> str:
     return json.dumps(record, ensure_ascii=False, indent=2) + "\n"
 
 
+def refuse_home(record: dict) -> None:
+    home = os.fsencode(Path.home())
+    for field, value in record.items():
+        if home in os.fsencode(dump({field: value})):
+            named = "a field's name" if home in os.fsencode(field) else f"the field {field!r}"
+            raise RecordError(f"the record is not written, as {named} holds the home folder's absolute path, "
+                              "so write `~` for it instead")
+
+
 def write(root: Path, directory: str, record: dict, *, now: datetime | None = None) -> Path:
     if directory not in CLOCK_DIRS:
         raise RecordError(f"{directory} is not a clock-named record directory")
+    refuse_home(record)
     folder = target(root, directory) if directory in STORED_DIRS else Path(root) / directory
     folder.mkdir(parents=True, exist_ok=True)
     claims = claim_dir(root, directory)
@@ -199,6 +209,7 @@ def write(root: Path, directory: str, record: dict, *, now: datetime | None = No
 
 
 def write_named(root: Path, directory: str, name: str, record: dict) -> Path:
+    refuse_home(record)
     target = root / directory
     target.mkdir(parents=True, exist_ok=True)
     path = target / f"{name}.json"

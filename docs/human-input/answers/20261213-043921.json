@@ -1,0 +1,5 @@
+{
+  "input": "e0e0a20752290ed4fce2",
+  "answer": "Amended the Spec in commit 086cd4d5a (decision d-ah-20261213-043917) on the owner's 「1」: the Aim, one Test: item and one Non-goal now match main after test-rerun's merge 9e42a3bce, where a landing runs the full suite once, through run_common_check. Scope is unchanged. The lane has no tests.json (_dev/explore/leak-early/lane-tests/ does not exist), so no lane test was made or changed.",
+  "closed_at": "2026-12-13T04:39:21.654990+09:00"
+}
