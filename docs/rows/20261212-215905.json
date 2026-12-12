@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-2ea0ccdf43e50d41fc49e0d3e9482700",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-12-12: Find a private home path that a lane's commits add before its landing, not first at the landing's publication scan. Twice on 2026-12-12 a lane whose review said ok and whose acceptance passed stopped at landing with \"publication history leak scan failed (scanner exit 1, private-home=True)\": lane 2b1465bc-1 (herdr-socket), whose Execution notes in docs/specs/herdr-socket.md named the measured socket path under the owner's home; and lane 1cdbac68-1 (remain-skill) at round 5's cleanup, whose tests/EVIDENCE.jsonl quoted RED test output holding the home path in 6 of 12 lines. As `repo_policy.publication_scan` reads every blob of every commit not on the remote, each needed its lane commits rewritten, after several rounds had already been run on them. The owner, on being asked whether to record it: 「はい」.\n\n2026-12-12: A third case, 2026-12-12: round 6 of lane 1cdbac68-1 (remain-skill) passed review and acceptance, then the landing's publication scan found the home path not in the lane's commits (scan-publication on the lane head 6f431aeed passed) but in a main-session answer record, docs/human-input/answers/20261212-203619.json, which integrate.py record_commit copies into the PR's records commit (lane_input_files). The answer had quoted the home path in a sed command. The stop came after about 50 minutes of acceptance and landing checks, and answering it started round 7 from review.",
+  "summary_date": "2026-12-12",
+  "failures": [
+    "f-ah-20261212-215121"
+  ]
+}
