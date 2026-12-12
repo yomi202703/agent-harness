@@ -1,0 +1,22 @@
+{
+  "id": "585636942d20f99cbdc9",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-1cdbac68083660e850ebd834e48889ea"
+  ],
+  "lane": "1cdbac68-1",
+  "decision": "Lane 1cdbac68-1 stopped for the correction of the Spec that was asked for: run `python3 ~/harness/agent-harness/scripts/investigate.py amend --name remain-skill --spec FILE --words TEXT` again, bring the lane tests into line: when the lane has a `tests.json` (an empty list included), or the item is the request for lane tests, every `Test:` item the amendment adds or changes is checked by a lane test before the item is answered, a lane test is corrected when the amendment changes its `Test:` item, and removed when the amendment removes that item; otherwise no lane test is made before the request for lane tests comes, then answer.\nThe lane is stopped until this item is answered.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id 585636942d20f99cbdc9 --text W`.",
+  "evidence": {
+    "kind": "correction",
+    "resume": "lane",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/1cdbac68-1/round-7.json",
+    "commit": "21bbe907f22a6d7061b126f924a886232c0b345d",
+    "starts_round": true
+  },
+  "created_at": "2026-12-12T22:15:02.037120+09:00",
+  "origin_writer": true,
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude",
+  "kept": "remain-skill"
+}

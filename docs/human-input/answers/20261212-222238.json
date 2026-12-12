@@ -1,0 +1,5 @@
+{
+  "input": "585636942d20f99cbdc9",
+  "answer": "Amended docs/specs/remain-skill.md on the owner's words (commit 755097c5d, decision d-ah-20261212-221702): the mutation-testing Test: item is removed from ## Verification and Non-goals names mutation testing of this work. Lane tests brought into line: mutation-main and mutation-one-pr, whose ground was that item, are removed from tests.json, with mutation.py and test_mutation.py. 13 lane tests remain (limits total 855 s); every remaining Test: item (7) is still checked by at least one of them, and no Test: item was added or changed.",
+  "closed_at": "2026-12-12T22:22:38.066297+09:00"
+}

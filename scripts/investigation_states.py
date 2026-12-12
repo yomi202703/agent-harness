@@ -35,7 +35,7 @@ STATE_MEANINGS = (
     ("ended",
      "The lane has closed, or, before `adopted`, the investigation's idea row was dropped.",
      "nobody",
-     "nothing; a new investigation starts with the owner's `/main investigate`"),
+     "nothing; a new investigation starts with the owner's `/main inv`"),
 )
 STATES = tuple(state for state, _, _, _ in STATE_MEANINGS)
 

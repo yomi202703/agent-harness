@@ -494,7 +494,7 @@ def spin_off(args, root):
 @contextmanager
 def accepting(directory):
     ending = directory / investigation_lock.ENDING
-    refusal = f"investigation {directory.name} is ending; a new one starts with the owner's /main investigate"
+    refusal = f"investigation {directory.name} is ending; a new one starts with the owner's /main inv"
     if ending.exists():
         raise InvestigationEnding(refusal)
     with investigation_lock.locked(directory):

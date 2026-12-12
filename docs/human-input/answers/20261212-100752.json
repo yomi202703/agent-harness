@@ -1,0 +1,5 @@
+{
+  "input": "99d8c60de37413c07893",
+  "answer": "Lane tests made in _dev/explore/remain-skill/lane-tests/: 15 tests (limits total 1755 s), each resting on a quoted Test: item, covering all 8 Verification items (sort file, hook and seven-word refusal, one records PR with drops to the store, ready/inv/no main investigate, SKILL.md with shape_gate and check_skill_lifecycle, real Claude Code and Codex sessions, property over 20 seeded repositories, mutation of scripts/main and the batch landing code). The official run passed 15 of 15; no failures to sort. The owner accepted that the two real-session tests use real models, cost about 1-2 USD per run, and leave session records.",
+  "closed_at": "2026-12-12T10:07:52.560878+09:00"
+}

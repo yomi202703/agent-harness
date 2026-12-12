@@ -1,0 +1,5 @@
+{
+  "input": "df6b87da70ece4e095c5",
+  "answer": "The private home path is in tests/EVIDENCE.jsonl: commit c5a5efc8e added 12 lines, 6 of which quote a RED failure output holding \"~/...\" (e.g. \"CompletedProcess(args=['~...\"), and HEAD still holds them. The publication scan reads every blob of every commit not on origin, so a new fixing commit is not enough: every lane commit not on origin/main must be rewritten so that none adds the home path. Do this on lane/1cdbac68-1: (1) rewrite only the lane commits, keeping their merges, e.g. `git filter-branch --tree-filter \"test -f tests/EVIDENCE.jsonl && sed -i \\\"\\\" \\\"s#~#~#g\\\" tests/EVIDENCE.jsonl || true\" -- HEAD --not origin/main` (or an equivalent that keeps the two \"Merge main\" commits as merges); (2) check `git log -p HEAD --not origin/main | grep -c ~` prints 0 and `git log --format=%B HEAD --not origin/main | grep -c ~` prints 0; (3) check the evidence still binds (`todo_v3.py acceptance --row t-ah-1cdbac68083660e850ebd834e48889ea`); then continue to landing.",
+  "closed_at": "2026-12-12T20:36:19.698613+09:00"
+}
