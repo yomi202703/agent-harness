@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-f30fab01a3a3ffdf50fcd948d98dc2ac",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-c79882227dfba58d7810e63899480761",
+  "summary": "From docs/specs/agent-host.md: Move the tree under ~/.local/state/agent-harness (the Supervisor's registry under supervisor/, and infrastructure/, rendered/, retired/, groups/, managed/, transactions/; 114 MB on 2026-12-08) to outputs/state/ of the main checkout once no hook of the harness runs any longer (tool-approval ends them), so that no supervisor_waiter.py of an open owner's session still polls, and no hook still writes the inbox, in the old tree. Every reader and writer (harness/supervisor/store.py, harness/supervisor/supervisor.py, harness/infrastructure/monitor.py, scripts/harnessctl.py, scripts/skillctl.py, scripts/skill_identity.py, scripts/status_view.py) takes the new place from one function, AGENT_SUPERVISOR_STATE_DIR and AGENT_HARNESS_STATE still overriding it; the copy is made under the old tree's supervisor/supervisor.lock while no Supervisor holds it, each SQLite database through the backup API with its -wal, -shm and -journal files left out of the plain copy; a Supervisor on the new place refuses to start while another process holds the old lock; the old tree is copied, not removed (owner, 2026-11-29: 「本来.localもtmpもprivateも捨てられるための場所だからね」; 2026-12-08: 「hookが終わった後に回す」, after a review of agent-host found that a waiter started before the move would keep polling the old tree).",
+  "summary_date": "2026-12-08"
+}
