@@ -25,13 +25,18 @@ def controller_root(worktree):
     raise ValueError("main must have a worktree for the controller's Human Input Queue")
 
 
-def landing_input(worktree, lane, commit, record):
+def farm_integrate():
     import importlib.util
     source = SCRIPTS.parent / 'harness/farm/integrate.py'
     spec = importlib.util.spec_from_file_location('pr_ready_integrate', source)
     integrate = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = integrate
     spec.loader.exec_module(integrate)
+    return integrate
+
+
+def landing_input(worktree, lane, commit, record):
+    integrate = farm_integrate()
     result = V3.git(Path(worktree), 'rev-parse', 'HEAD').stdout.decode().strip()
     if result != commit:
         raise ValueError('reviewed head moved before PR readiness')

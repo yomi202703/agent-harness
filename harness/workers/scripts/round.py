@@ -113,7 +113,7 @@ def items_of(record):
 
 
 ITEM_KEYS = ("source", "test", "output", "amendment")
-UNLOCATED = ("acceptance", "worktree", "verdict", "rejoin", "lane-test", "amendment")
+UNLOCATED = ("acceptance", "worktree", "verdict", "rejoin", "lane-test", "amendment", "publication-scan")
 
 
 def prior_findings(previous):
@@ -230,6 +230,63 @@ def merge_brief(args):
             + " Finish it before committing anything else. This task authorizes that commit despite the generic "
             "worker no-merge wording. Run no other merge, and do not rebase or discard work. Ask, as you ask any "
             "question, about what the Spec does not settle.\n")
+
+
+def publication_scan(worktree, commit):
+    started = time.monotonic()
+    done = subprocess.run([sys.executable, str(ROOT / "scripts/repo_policy.py"), "--root", str(worktree),
+                           "scan-publication", commit], capture_output=True, text=True, errors="replace")
+    output = (done.stdout + done.stderr).replace(str(Path.home()), "~")
+    return done.returncode, output, round(time.monotonic() - started, 1)
+
+
+def publication_findings(args, record, after):
+    """Scan what the landing would publish of the lane at its head; return the items for what it finds."""
+    import repo_policy
+    worktree = Path(args.worktree)
+    config = repo_policy.settings(worktree)
+    if not config or config["service"] == "local":
+        return []
+    integrate = S.farm_integrate()
+    controller = S.controller_root(worktree)
+    head = head_of(worktree)
+    main = repo_policy.selected_main_ref(config)
+    parent = W.git(worktree, "merge-base", head, main).stdout.strip()
+    inputs = integrate.lane_input_files(S.V3.records.main_checkout(worktree), args.lane)
+    outside = [path for path in inputs if W.git(worktree, "cat-file", "-e", f"{head}:{path}",
+                                                check=False).returncode]
+
+    def scan(tree):
+        commit = integrate.publication_commit(controller, tree, parent, outside)
+        code, output, seconds = publication_scan(controller, commit)
+        record.setdefault("publication_scans", []).append(
+            {"after": after, "head": head, "commit": commit, "seconds": seconds, "passed": not code})
+        if code and "publication history leak scan failed" not in output:
+            refuse("publication_scan", f"the publication scan did not run: {output[-2000:]}", F.TRANSIENT_FAILURE)
+        return code, output
+
+    code, output = scan(f"{head}^{{tree}}")
+    if not code:
+        return []
+    if outside:
+        records_code, records_output = scan(f"{parent}^{{tree}}")
+        if records_code:
+            refuse("publication_scan", "a finding in the lane's input records, which no lane role can change: "
+                   f"{records_output[-4000:]}", F.TRANSIENT_FAILURE)
+    named = [line for line in output.splitlines() if line.startswith("publication: ")]
+    return [{"source": "publication-scan",
+             "finding": (f"the publication scan of the lane's tree at {head[:12]} fails, so its PR cannot be "
+                         "published; take what it found out of the files its output names with an ordinary "
+                         "commit, rewriting no history. " + " ".join(named)).strip(),
+             "output": output}]
+
+
+def writer_scan_text(args, record):
+    found = publication_findings(args, record, "writer")
+    if not found:
+        return ""
+    return ("\nA finding of this round, from the publication scan of the writer's commits. Fix it on the current "
+            "branch; the script scans again after your turn:\n" + json.dumps(found, ensure_ascii=False) + "\n")
 
 
 def tell(failed, text, *options):
@@ -466,7 +523,8 @@ def run(args, previous, record, save, resume=False):
             entry = record[role]
             options = ["--writer"] if role == "writer" else ["--reviewer", "--fixing", "--base",
                 judged_base(args.worktree, args.base), "--branch", args.branch]
-            task.write_text(briefs[role] + merge_brief(args), encoding="utf-8")
+            scanned = writer_scan_text(args, record) if role == "reviewer" and "writer" in roles(record) else ""
+            task.write_text(briefs[role] + merge_brief(args) + scanned, encoding="utf-8")
             try:
                 call("deliver.py", "--target", entry["pane_id"], "--created-file", ledger,
                      "--attempt-id", entry["attempt_id"], "--task-file", task, *options)
@@ -493,8 +551,13 @@ def run(args, previous, record, save, resume=False):
         record["stage"] = "acceptance_run"
         save()
     if record["stage"] == "acceptance_run":
-        acceptance(args, record, save)
-        judge(args, previous, record)
+        found = publication_findings(args, record, "reviewer")
+        if found:
+            record["judged_commit"] = head_of(args.worktree)
+            record["clean"] = worktree_clean(args.worktree)
+        else:
+            acceptance(args, record, save)
+        judge(args, previous, record, found)
         lane_stage.end_of_round(args, record)
         record["stage"] = "cleanup"
         save()
@@ -697,11 +760,12 @@ def acceptance(args, record, save):
     save()
 
 
-def judge(args, previous, record):
-    items = []
+def judge(args, previous, record, scanned):
+    items = list(scanned)
     judge_rejoin(args, record, items)
-    output = Path(record["acceptance"]["output"]).read_text(encoding="utf-8") if record["acceptance"].get("output") else ""
-    for test in record["acceptance"]["failed"]:
+    acceptance = record.get("acceptance") or {}
+    output = Path(acceptance["output"]).read_text(encoding="utf-8") if acceptance.get("output") else ""
+    for test in acceptance.get("failed", []):
         item = {"source": "acceptance", "test": test,
                 "finding": f"acceptance test {test} fails on {record['judged_commit'][:12]}",
                 "output": failure_output(test, output)}

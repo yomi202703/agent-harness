@@ -1110,6 +1110,15 @@ def tell_linked(repo, old, new, lanes, unserved):
     return problems
 
 
+def home_word(path):
+    """A shell word for `path` that holds no home path: an unquoted `~` for the home folder."""
+    home = Path.home()
+    if not Path(path).is_relative_to(home):
+        return shlex.quote(str(path))
+    rest = Path(path).relative_to(home).as_posix()
+    return "~" if rest == "." else f"~/{shlex.quote(rest)}"
+
+
 def write_landed(repo, old, new, lanes):
     if not lanes:
         return
@@ -1131,7 +1140,7 @@ def write_landed(repo, old, new, lanes):
             identity = hashlib.sha256(json.dumps(["LANDED", lane, merge]).encode()).hexdigest()[:20]
             if identity in known:
                 continue
-            command = (f"cd {shlex.quote(str(repo))} && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py "
+            command = (f"cd {home_word(repo)} && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py "
                        f"answer --id {identity} --text W")
             decision = (f"Lane {lane} of row {row or '(none)'} landed on main in merge {merge}. "
                         f"Nothing waits on this item; answer it with `{command}`, which resumes no lane.")
@@ -1387,6 +1396,28 @@ def lane_input_files(home, lane):
     return found
 
 
+def publication_commit(repo, tree, parent, inputs):
+    """A commit of `tree`, with each input record it lacks added, on `parent`, for a scan; no ref moves."""
+    records = _records()
+    home = records.main_checkout(repo)
+    with tempfile.TemporaryDirectory(prefix="publication-commit-") as scratch:
+        env = dict(os.environ, GIT_INDEX_FILE=str(Path(scratch) / "index"))
+        env.pop("AGENT_HARNESS_GIT_GUARD", None)
+
+        def run(*args):
+            done = subprocess.run(("git", "-C", str(repo), *args), capture_output=True, text=True, env=env)
+            if done.returncode:
+                raise ValueError(f"git {' '.join(args)} failed in {repo}: {done.stderr.strip()}")
+            return done.stdout.strip()
+
+        run("read-tree", tree)
+        for path in inputs:
+            if not _blob(repo, tree, path):
+                blob = run("hash-object", "-w", str(records.locate(home, path)))
+                run("update-index", "--add", "--cacheinfo", f"100644,{blob},{path}")
+        return run("commit-tree", run("write-tree"), "-p", parent, "-m", "farm: publication scan")
+
+
 def run_common_check(repo, main, tree, commit):
     command = _todo_v3().main_check_command(repo, main)
     import load_gate
@@ -1520,6 +1551,11 @@ def _publish_ready(repo, lane, record, fetch=True):
     outcome = argparse.Namespace(
         outcome=chosen.get('outcome') or 'DONE',
         note=chosen.get('note') or f'Landed lane {lane} at judged head {head}')
+    if config['service'] != 'local':
+        merged = build_candidate(repo, lane, base, head)
+        if not isinstance(merged, str):
+            inputs = lane_input_files(_records().main_checkout(repo), lane)
+            policy.publication_scan(repo, [publication_commit(repo, merged[0], base, inputs)])
     record_head = record_commit(repo, lane, entry, contract, head, base, outcome)
     combined = build_candidate(repo, lane, base, record_head)
     if isinstance(combined, str):

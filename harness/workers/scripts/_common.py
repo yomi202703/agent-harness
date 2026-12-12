@@ -116,7 +116,9 @@ WRITER_PROTOCOL = (
     "and do not touch any other worktree. Linked inputs are read-only. "
     "Linked credentials may reach outside services only as far as checking that the work runs needs, "
     "never for a deploy, a change to a production system or another act that cannot be undone. "
-    "Commit your work before writing the report and name the commits in it."
+    "Commit your work before writing the report and name the commits in it. "
+    "No committed file or commit message holds the home folder's absolute path; write `~` for it. "
+    "A round hands back a finding when the lane's tree holds it."
 )
 
 

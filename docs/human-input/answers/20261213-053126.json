@@ -1,0 +1,5 @@
+{
+  "input": "51f2ba7c697fc0858b38",
+  "answer": "Lane tests made in _dev/explore/leak-early/lane-tests/ (tests.json, test_leak_early_lane.py): round-scan, landing-scan and record-refusal, one for each of the Spec's three Test: items, each quoting its item as ground. The harness run passed 3 of 3, so there is no failure to sort. They drive the lane's round.py, integrate.py and records.py in scratch repositories, standing in only for the agent processes, the lane-test stage and the hosted service; each scan took 1.6 to 2.2 s, and the landing stopped on the leaking answer in 6.6 s with no common check run.",
+  "closed_at": "2026-12-13T05:31:26.004769+09:00"
+}

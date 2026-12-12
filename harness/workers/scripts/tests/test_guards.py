@@ -271,6 +271,7 @@ def test_round_closes_the_reviewer_tab_before_the_common_check(monkeypatch, tmp_
         calls.append(('acceptance_run',))
         record.update(judged_commit='same', clean=True, acceptance=dict(passed=True, commit='same', failed=[]))
     monkeypatch.setattr(ROUND, 'acceptance', common_check)
+    monkeypatch.setattr(ROUND, 'publication_findings', lambda *a: [])
     ROUND.run(args, [], record, lambda: None, resume=True)
     order = [c[0] for c in calls]
     close = calls.index(('cleanup.py', '--created-file', str(tmp_path / 'ledger.json'),

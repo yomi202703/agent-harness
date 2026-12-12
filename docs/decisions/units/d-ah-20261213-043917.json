@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261213-043917",
+  "question": "How is the adopted docs/specs/leak-early.md changed while lane 2ea0ccdf-1 works it?",
+  "choice": "Amend docs/specs/leak-early.md on the owner's words 「1」; the amended text has SHA-256 176e293f4bb43994a9e0a5a8537f0f3900f496169c8f0bd1d885fd59818cfc7e.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's agreement.",
+  "retrigger": "The owner changes the adopted purpose or requirements again.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-12-13; actor=owner; model=UNKNOWN; basis=1; note=amendment of investigation leak-early during lane 2ea0ccdf-1; kind=spec"
+}
