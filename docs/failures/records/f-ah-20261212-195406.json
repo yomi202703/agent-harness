@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261212-195406",
+  "premise": "A `claude -p PROMPT` that an agent runs as one shell command ends after its one reply.",
+  "source": "Claude Code's print mode as the writer of lane 16acfe37-1 (session-follow) used it in a live check.",
+  "broke": "On 2026-12-12 the writer of lane 16acfe37-1 ran `claude -p \"reply with exactly: earlier conversation\" --model claude-haiku-5-5 --session-id ...` in a scratch directory with a test Supervisor of its own; its child `harness/hooks/supervisor_waiter.py` (the installed agent-harness hook) did not end, and the command and the writer's turn waited 6 h 15 min, a Mac sleep included. Nothing noticed or stopped it; the main session found it when the owner asked whether the lane was dead, and on the owner's ok ended the `claude -p` and the hook.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-12; actor=main-session; model=claude-opus-5-5; basis=herdr pane read of w35:p28, ps of pids 46339 and 46353; observed=2026-12-12; git=f641bff95; run=herdr pane read w35:p28, ps of the lane writer's processes"
+}
