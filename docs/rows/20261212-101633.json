@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-dc5dd70ac7dc037f30480371e7a6126a",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-c79882227dfba58d7810e63899480761",
+  "summary": "From docs/specs/agent-host.md: When the harness's Claude Code agents run through the host on the CLI the pinned claude-agent-sdk bundles (agent-host), take the Supervisor's reads of the Claude models and efforts it offers and its tries of each role's choice (docs/specs/model-choice.md items 1 and 6) from that bundled CLI instead of the installed claude that the hourly claude update keeps current, so that what is offered and tried is what the agents run on (found by a review of agent-host on 2026-12-08; the installed claude was 2.1.339 and the bundled one 2.1.337).",
+  "summary_date": "2026-12-08"
+}
