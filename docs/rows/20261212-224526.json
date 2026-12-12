@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-40c6dba7f6ce6b12f43e2a3523dea324",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-12-12: Once a line forms at the load gate, it does not drain while agents keep calling Bash, though the load has fallen. harness/hooks/load_wait.py is a PreToolUse hook on \"Bash|Monitor\" (~/.claude/settings.json) that calls scripts/load_gate.py wait; a call arriving while others wait in ~/.local/state/agent-harness/load-gate/waiting takes its place behind them even under the threshold, and the gate lets one go each spacing (harness/config/load-gate.toml, 30 s), so the line drains at one call per 30 s whatever the load. At about 22:27 JST every agent, the main session included, sat at \"running PreToolUse hooks… 6/7\" with a 1-minute load of 3.7 against a threshold of 20 and eight load_wait.py waiters aged 6 s to 2 min 24 s. The main session set spacing to 0 in the main checkout (not committed) and the owner ran pkill on the waiters; the line emptied. In lane-load (docs/specs/lane-load.md) the owner had chosen the load alone with no telling of commands apart (「じゃあもう負荷だけでよくね.めんどくせえ」) and 「２」 to a command arriving while others wait taking its place behind them. The owner, on the cause: 「これ作った理由何だっけ？」, 「なんで20とかなんだろ。低くね」; on being asked whether to record this: 「ideaにしておいて」.",
+  "summary_date": "2026-12-12"
+}
