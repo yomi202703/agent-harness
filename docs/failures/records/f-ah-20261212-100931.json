@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261212-100931",
+  "premise": "After busy-wait (row t-ah-1313785fc44aa07da01bf91bb6d6741e, landed in lane 1313785f-1 on 2026-12-11), a kept investigate agent that ends its turns to wait on background runs it started keeps its lane item, and the item and the result of its lane tests are not handed to the main session as \"the agent ended its turns without answering it\".",
+  "source": "docs/specs/busy-wait.md and the row text of t-ah-1313785fc44aa07da01bf91bb6d6741e; `turn_ended` and `again` of harness/farm/lane_agent.py at 242b46446.",
+  "broke": "On 2026-12-12 lane 1cdbac68-1 (remain-skill) stopped for its lane tests at 21867a285926 and the item went to remain-skill's agent. The agent wrote tests.json with 15 tests and ran a mutation test in a background shell; the item arrived again, the agent wrote \"The same request has arrived again. I'm continuing the work already under way\" and \"The mutation test hasn't finished yet\" and ended its turn. At about 03:37 JST the item came to the main session (request `~/harness/agent-harness#99d8c60de37413c07893`, \"the agent ended its turns without answering it\") while the agent's pane showed one running shell. The lane-tests result (\"15 of 15 lane tests passed\") then came to the main session's Stop hook, while the agent's pane read that it waited for the result before answering.",
+  "decision": "d-ah-20261203-224908",
+  "provenance": "date=2026-12-12; actor=main-session; model=claude-opus-5-5; basis=supervisor.py show of the request, herdr pane read of the agent's pane w24:p37 and _dev/explore/remain-skill/lane-tests/ of the main checkout; observed=2026-12-12; git=68b91808a; run=supervisor show of the request, herdr pane read of the agent pane w24:p37"
+}
