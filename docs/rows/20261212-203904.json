@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-a5f66b9cb0c6fc849e21084a456f72fa",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-12-12: Keep a window the harness or a lane test starts from taking over the owner's screen. The lane tests of kotodane's native-window start the built kotodane.app again and again (six tests, each through Playwright's Electron support or `open`), and each start pulls the owner's focus to its window. The owner runs AeroSpace (0.21.3-Beta, ~/.aerospace.toml) as window manager. The owner, 2026-12-12: 「起動のたびに起動したものにwindowが引っ張られるんだよね。nativewindowのtestがずっと引っ張ってきてうざいんだけど」, 「ideaにしておいて.これはaerospaceが関連しているものだと思います。あと起動した時にweztermを半分カットしやがるのも気になる。加えて、たまにwindow1だけ見えなくなる（weztermが入っている部分）ことがあるんで」 (it is AeroSpace-related; on a start the new window cuts WezTerm in half; and at times workspace 1, where WezTerm is, cannot be seen).",
+  "summary_date": "2026-12-12"
+}
