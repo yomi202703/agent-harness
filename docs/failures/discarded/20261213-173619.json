@@ -1,0 +1,9 @@
+{
+  "failures": [
+    "f-ah-20261126-182236",
+    "f-ah-20261129-165757",
+    "f-ah-20261129-193420"
+  ],
+  "reason": "Each is a command waiting or running without end (claude -p on a hook, cat on stdin, a spinning pytest), which the stuck-cmd lane takes up.\nThe owner's answer: OK",
+  "date": "2026-12-13"
+}
