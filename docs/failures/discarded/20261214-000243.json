@@ -1,0 +1,7 @@
+{
+  "failures": [
+    "f-ah-20261213-223403"
+  ],
+  "reason": "A measurement during investigation window-focus; whether the owner moved the view in between is not known, and the switcher was fixed by yomi202703/dotfiles#2, which the owner checked by use.\nThe owner's answer: ok",
+  "date": "2026-12-14"
+}
