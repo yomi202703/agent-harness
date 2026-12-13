@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-25e678a0ecbf3df9b20059be18350058",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "A lane whose branch already carries a change its round refuses (a forbidden path such as contracts/**) stops at every round before any worker runs: harness/workers/scripts/round.py assignment runs scripts/todo_v3.py validate_lane over base..head first, so an ESCALATION answer cannot let the lane's workers undo it, and only a hand revert of the lane branch moved it (lane 010535-1 in MSprimary on 2026-11-29, lane 104611-1 on 2026-12-03). Such a stop is told as needing a revert of the lane branch, not left waiting for an answer. Owner, 2026-12-13, in investigation no-failure: 「OK」.",
+  "summary_date": "2026-12-13"
+}
