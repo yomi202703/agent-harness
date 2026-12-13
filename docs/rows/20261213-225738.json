@@ -1,0 +1,17 @@
+{
+  "id": "t-ah-b6c4968358fa403f220e7ed13c0499a7",
+  "spec": "docs/specs/stuck-cmd.md",
+  "status": "done",
+  "depends_on": [],
+  "reason": "Reconciliation 79f48da7b0c27a39baa050352157d12fe20c7ec8 t-ah-b6c4968358fa403f220e7ed13c0499a7 DONE: Landed lane b6c49683-1 at judged head 79f48da7b0c27a39baa050352157d12fe20c7ec8 (lane b6c49683-1)",
+  "summary": "2026-12-12: Notice and stop a command an agent runs that waits without end on input that will not come (standard input, a named pipe, a hook), instead of leaving the agent's turn waiting until someone happens to look. Three times on 2026-12-12: the main session's `main merge` waited 1 h 18 min on stdin, a lane writer's `claude -p` waited 6 h 15 min on a hook, a lane reviewer's `head` waited 2 h 20 min on a FIFO. The owner: 「あこれまだ生じてたわ間違ったコマンドを打つことでスタックすること」 and 「OK.ideaにして」.",
+  "summary_date": "2026-12-12",
+  "failures": [
+    "f-ah-20261212-195352",
+    "f-ah-20261212-195406",
+    "f-ah-20261212-195421"
+  ],
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude",
+  "note": "Reconciliation 79f48da7b0c27a39baa050352157d12fe20c7ec8 t-ah-b6c4968358fa403f220e7ed13c0499a7 DONE: Landed lane b6c49683-1 at judged head 79f48da7b0c27a39baa050352157d12fe20c7ec8 (lane b6c49683-1)"
+}

@@ -139,10 +139,11 @@ class Hosted:
             return dict(result='nothing_sent', reason=str(error))
         return dict(result='submitted', accepted=True)
 
-    async def send_once(self, agent_id, text):
+    async def send_once(self, agent_id, text, while_working=False):
         arguments = dict(text=text, composed=True)
         runtime = self.service.get(agent_id)
-        if runtime.adapter.queues_input:
+        # Left unnamed, the message is taken as soon as one the owner types would be.
+        if runtime.adapter.queues_input and not while_working:
             arguments['priority'] = 'later'
         return await self.service.operate(agent_id, 'send_input', **arguments)
 

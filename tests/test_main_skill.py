@@ -278,8 +278,10 @@ def test_investigate_starts_with_the_typed_words_and_the_agents_understanding(tm
     monkeypatch.setattr(module, "run", run)
     monkeypatch.chdir(repo)
     given = f"idea-row: {FIRST}\n## What the owner asked\n\nTheir words.\n"
-    monkeypatch.setattr(sys, "stdin", __import__("io").StringIO(given))
-    assert module.main(["inv", "topic", "split", "from", "other"]) == 0
+    (tmp_path / "given").write_text(given, encoding="utf-8")
+    with (tmp_path / "given").open(encoding="utf-8") as stream:
+        monkeypatch.setattr(sys, "stdin", stream)
+        assert module.main(["inv", "topic", "split", "from", "other"]) == 0
     assert ran == [("investigate.py",
                     ["start", "--understanding", "--args=topic split from other", "--idea-row", FIRST],
                     "## What the owner asked\n\nTheir words.\n", repo)]

@@ -81,7 +81,8 @@ def investigations(engine, root, hosted):
                     session = engine.s['sessions'].get(f"{entry['agent_session'].get('agent')}:{value}")
             agent = dict(id=None, name=name, role='investigate', vendor=status.get('provider'),
                          state='ended' if herdr.get('host_agent') else session_state(session),
-                         where='ended' if herdr.get('host_agent') else 'herdr')
+                         where='ended' if herdr.get('host_agent') else 'herdr',
+                         slot=(session or {}).get('key'))
         rows.append(dict(name=name, state=status.get('agent_state'), agent=dict(agent, name=name)))
     return rows
 
@@ -181,12 +182,54 @@ def lanes(engine, root, hosted):
                 continue
             agents.append(dict(id=None, name=worker.get('name') or worker.get('role'), role=worker.get('role'),
                                round=worker.get('loop_round') or worker.get('round'), where='herdr',
-                               vendor=(session or {}).get('runtime'), state=session_state(session)))
+                               vendor=(session or {}).get('runtime'), state=session_state(session),
+                               slot=worker['session']))
         rows.append(dict(lane=lane, row=opened_record.get('row'), round=record.get('round'), stage=record.get('stage'),
                          stop_state=record.get('stop_state'), reason=stop_reason(engine, root, lane, record),
                          waits=waits(root, lane),
                          agents=sorted(agents, key=lambda a: (str(a.get('round')), str(a.get('role'))))))
     return rows
+
+
+def idle_commands(engine):
+    """The commands found idle (command_watch.py), by the session of their agent."""
+    now, found = engine.clock(), {}
+    for entry in engine.s.get('idle_commands', {}).values():
+        found.setdefault(entry['session'], []).append(dict(
+            command=entry['command'], minutes=int((now - entry['since']) // 60),
+            processes=[f'{name} {pid}' for pid, _, name in entry['processes']],
+            stop_at=entry['deadline'], survivors=list(entry['survivors'])))
+    return found
+
+
+def place_commands(engine, shown, hosted):
+    """Puts each idle command on its agent's row; an agent the page has no row for,
+    as a main session in herdr, gets one under its repository."""
+    found = idle_commands(engine)
+    if not found:
+        return
+    sessions = engine.s['sessions']
+    held = {s['hosted']: key for key, s in sessions.items() if s.get('hosted')}
+    rows = [a for repo in shown for a in (*repo['mains'], *repo['others'],
+            *(i['agent'] for i in repo['investigations']), *(a for lane in repo['lanes'] for a in lane['agents']))]
+    placed = set()
+    for row in (*rows, *hosted):
+        key = held.get(row['id']) if row['id'] else row.get('slot')
+        if key in found:
+            row['commands'] = found[key]
+            placed.add(key)
+    for key in sorted(set(found) - placed):
+        session = sessions.get(key) or {}
+        work = engine.s['work'].get(session.get('worker')) or {}
+        repository = str(Path(work.get('repository') or session.get('repository') or '/').resolve())
+        repo = next((r for r in shown if r['path'] == repository), None)
+        if repo is None:
+            repo = dict(path=repository, name=Path(repository).name, startable=False, mains=[], investigations=[],
+                        lanes=[], others=[])
+            shown.append(repo)
+        repo['others' if work else 'mains'].append(dict(
+            id=None, slot=key, name=work.get('name') or session.get('name') or key[:20], role=work.get('role'),
+            vendor=session.get('runtime'), state=session_state(session), where='herdr', commands=found[key]))
 
 
 def notices(resident, hosted):
@@ -213,6 +256,12 @@ def notices(resident, hosted):
                           kind=record.get('type'), lane=record.get('lane'),
                           text=record.get('decision') or record.get('request') or record.get('type'),
                           agent=pointed(notice.get('repository'), record.get('lane'), notice.get('origin'))))
+    forms = engine.s.get('command_forms')
+    if forms and not forms.get('passed'):
+        found.append(dict(id=f"command-forms:{forms['version']}", at=forms.get('at'), repository=None,
+                          kind='command watch', lane=None, agent=None,
+                          text=f"Claude Code {forms['version']} のコマンドは見張れていません（待機の通知も停止もしません）: "
+                               f"{forms.get('reason')}"))
     if resident.agents is not None:
         try:
             raised = (resident.agents.root / 'owner-notices.jsonl').read_text().splitlines()[-NOTICES_KEPT:]
@@ -247,4 +296,5 @@ def view(resident):
             continue
         shown.append(dict(path=root, name=Path(root).name, startable=startable, mains=mains,
                           investigations=found_investigations, lanes=found_lanes, others=others))
+    place_commands(resident.engine, shown, hosted)
     return dict(repositories=shown, notices=notices(resident, hosted), agents=hosted)

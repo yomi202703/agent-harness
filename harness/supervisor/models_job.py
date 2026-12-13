@@ -8,6 +8,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -16,9 +17,11 @@ import providers
 
 VERSION = re.compile(r"\d+\.\d+\.\d+")
 JOB_FAULT = "models"
-LIMITS = {"update": 600, "list": 120, "version": 120, "try": 300}
+LIMITS = {"update": 600, "list": 120, "version": 120, "try": 300, "forms": 300}
 STOP_GRACE_S = 5
 MODELS_READ_S = 30
+FORMS_MODEL = "claude-haiku-5-5"
+FORMS_PROMPT = "Run exactly this command with the Bash tool, once, in the foreground, then reply with done: {command}"
 
 
 class CommandFailed(Exception):
@@ -32,6 +35,8 @@ def default_commands() -> dict:
         commands[name + "_update"] = entry.update_argv
         commands[name + "_list"] = providers.own_argv("read-list", name, "--version", "{version}")
         commands[name + "_try"] = providers.own_argv("try", name, "{model}", "{effort}")
+    commands["claude_forms"] = ["claude", "-p", FORMS_PROMPT, "--model", FORMS_MODEL, "--setting-sources", "",
+                                "--strict-mcp-config", "--no-session-persistence", "--allowedTools", "Bash"]
     return commands
 
 
@@ -197,6 +202,53 @@ class Job:
         else:
             self.clear(name)
 
+    async def check_forms(self, version: str | None):
+        """A new Claude Code version may have changed how its Bash commands look to
+        the command watch (docs/specs/stuck-cmd.md item 4); one `claude -p` shows it."""
+        if sys.platform != "darwin" or not version or not self.commands.get("claude_forms"):
+            return
+        held = self.engine.s.get("command_forms")
+        if held and held["version"] == version:
+            return
+        from harness.supervisor import command_watch
+        marker = "harness-forms-" + uuid.uuid4().hex
+        argv = self.argv("claude_forms", command=command_watch.forms_command(marker))
+        loop = asyncio.get_running_loop()
+        passed, wrong, ended = False, None, "did not start"
+        with tempfile.TemporaryDirectory(prefix="harness-forms-") as scratch:
+            try:
+                process = await asyncio.create_subprocess_exec(
+                    *argv, cwd=scratch, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL,
+                    stderr=asyncio.subprocess.DEVNULL, start_new_session=True)
+            except OSError:
+                pass
+            else:
+                task = asyncio.ensure_future(process.wait())
+                system, began = command_watch.System(), loop.time()
+                try:
+                    while not passed and not task.done() and loop.time() - began < self.limits["forms"]:
+                        passed, reason = await asyncio.to_thread(command_watch.look_for_forms, system,
+                                                                 process.pid, marker)
+                        wrong = reason or wrong
+                        await asyncio.sleep(0.2)
+                    await asyncio.wait([task], timeout=max(0, self.limits["forms"] - (loop.time() - began)))
+                    ended = f"exit {process.returncode}" if task.done() else "did not end in time"
+                finally:
+                    if not task.done():
+                        await self.stop(process, task)
+        if not passed and not wrong:
+            self.fault("claude_forms", f"the Bash command forms of Claude Code {version} could not be checked: "
+                                       f"`claude -p` ran no command that was seen ({ended})")
+            return
+        self.engine.s["command_forms"] = dict(version=version, passed=passed, reason=None if passed else wrong,
+                                              at=self.engine.clock())
+        if passed:
+            self.clear("claude_forms")
+        else:
+            self.fault("claude_forms", f"Claude Code {version}: {wrong}; no Claude Code command is judged idle or "
+                                       "stopped until a later version passes this check")
+        self.engine.registry.save()
+
     async def read_list(self, provider: str, version: str | None):
         name = provider + "_list"
         if provider == "codex" and not version:
@@ -291,6 +343,7 @@ class Job:
             await self.read_list(provider, versions[provider])
         self.resident.lists_ready.set()
         self.first = False
+        await self.check_forms(versions.get("claude"))
         offered = self.check_choices(await self.choices())
         by_choice: dict = {}
         for role, choice in offered.items():

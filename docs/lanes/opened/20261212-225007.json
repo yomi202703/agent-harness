@@ -1,0 +1,11 @@
+{
+  "lane": "b6c49683-1",
+  "worktree": "~/harness/investigate-stuck-cmd",
+  "contract": "contracts/b6c49683-1.toml",
+  "contract_sha256": "e3988cc59060023831f2f7d70d659de221a0502c26138907a9508d9f874bf9bd",
+  "base_commit": "bc0c5cc58424c80f146254c1afe01f043c07d6fc",
+  "opened_at": "2026-12-12T13:50:07Z",
+  "row_id": "t-ah-b6c4968358fa403f220e7ed13c0499a7",
+  "spec": "docs/specs/stuck-cmd.md",
+  "admitted": "fc39404fbc5096788f102cdfea7e08624e40a750"
+}

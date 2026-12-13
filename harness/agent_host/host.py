@@ -2,22 +2,23 @@
 from __future__ import annotations
 
 import argparse
-import errno
 import fcntl
 import json
 import os
 from pathlib import Path
 import selectors
 import signal
+import socket
 import subprocess
 import sys
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
 from one_line_parser import OneLineParser
+from harness.agent_host.agentdir import SOCKET, socket_directory
 
 RECORD = 'record.jsonl'
-FIFO = 'in.fifo'
 PID_FILE = 'host.pid'
 PENDING_LIMIT = 4 << 20
 CHUNK = 1 << 16
@@ -32,6 +33,19 @@ def set_nonblocking(fd):
     fcntl.fcntl(fd, fcntl.F_SETFL, flags | os.O_NONBLOCK)
 
 
+def listen(directory):
+    """The socket the Supervisor's lines come in through. The caller holds
+    host.pid, so a socket already there is an earlier host's."""
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    with socket_directory(directory):
+        Path(SOCKET).unlink(missing_ok=True)
+        listener.bind(SOCKET)
+        os.chmod(SOCKET, 0o600)
+    listener.listen(8)
+    listener.setblocking(False)
+    return listener
+
+
 class Host:
     def __init__(self, directory, argv, grace=DEFAULT_GRACE):
         self.directory = Path(directory)
@@ -40,7 +54,11 @@ class Host:
         self.record_fd = os.open(self.directory / RECORD, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
         self.selector = selectors.DefaultSelector()
         self.process = None
-        self.fifo_fd = None
+        self.listener = None
+        self.connection = None
+        self.taken = 0
+        # Another connection waits, so the one in hand is read to its end however much the vendor still has to read.
+        self.draining = False
         self.stdin_fd = None
         self.pending = bytearray()
         self.partial = bytearray()
@@ -49,12 +67,12 @@ class Host:
         self.closing = False
         self.close_at = None
         self.kill_at = None
-        self.relay_requested = False
         self.exited_at = None
         self.wake_read, self.wake_write = os.pipe()
         set_nonblocking(self.wake_read)
         set_nonblocking(self.wake_write)
-        self.fifo_reading = False
+        self.listening = False
+        self.reading = False
 
 
     def append(self, stream, **fields):
@@ -70,8 +88,6 @@ class Host:
         if number == signal.SIGTERM and not self.closing:
             self.closing = True
             self.close_at = time.monotonic()
-        elif number == signal.SIGUSR1:
-            self.relay_requested = True
         try:
             os.write(self.wake_write, b'x')
         except OSError:
@@ -89,28 +105,52 @@ class Host:
             self.append('in', line=line.decode('utf-8', 'replace'))
             self.pending += line + b'\n'
 
-    def read_fifo(self, everything=False):
-        while True:
-            if not everything and len(self.pending) >= PENDING_LIMIT:
+    def take_connection(self):
+        """A new connection is taken only after the one before it was read to its
+        end, so that its lines come after all of those."""
+        if self.connection is not None:
+            self.draining = True
+            self.read_connection()
+            if self.connection is not None:
+                return
+        try:
+            connection, _ = self.listener.accept()
+        except (BlockingIOError, ConnectionAbortedError):
+            return
+        connection.setblocking(False)
+        self.connection = connection
+        self.taken += 1
+        self.append('take', conn=self.taken)
+        try:
+            connection.send(b'\x01')
+        except OSError:
+            pass
+
+    def read_connection(self):
+        while self.connection is not None:
+            if not self.draining and len(self.pending) >= PENDING_LIMIT:
                 return
             try:
-                data = os.read(self.fifo_fd, CHUNK)
+                data = self.connection.recv(CHUNK)
             except BlockingIOError:
                 return
-            except OSError as error:
-                if error.errno == errno.EINTR:
-                    continue
-                raise
+            except OSError:
+                data = b''
             if not data:
+                self.end_connection()
                 return
             self.take_lines(data)
 
-    def relay(self):
-        self.read_fifo(everything=True)
-        dropped = len(self.partial)
+    def end_connection(self):
+        """The end of a connection is not the end of the vendor's input."""
+        if self.reading:
+            self.selector.unregister(self.connection)
+            self.reading = False
+        self.connection.close()
+        self.connection = None
+        self.draining = False
+        self.append('drop', bytes=len(self.partial), conn=self.taken)
         self.partial = bytearray()
-        self.append('drop', bytes=dropped)
-        self.update_registration()
 
     def write_stdin(self):
         if self.stdin_fd is None or not self.pending:
@@ -165,13 +205,21 @@ class Host:
 
 
     def update_registration(self):
-        wants_fifo = self.fifo_fd is not None and not self.closing and len(self.pending) < PENDING_LIMIT
-        if wants_fifo and not self.fifo_reading:
-            self.selector.register(self.fifo_fd, selectors.EVENT_READ, 'fifo')
-            self.fifo_reading = True
-        elif not wants_fifo and self.fifo_reading:
-            self.selector.unregister(self.fifo_fd)
-            self.fifo_reading = False
+        wants_listener = self.listener is not None and not self.draining
+        if wants_listener and not self.listening:
+            self.selector.register(self.listener, selectors.EVENT_READ, 'listener')
+            self.listening = True
+        elif not wants_listener and self.listening:
+            self.selector.unregister(self.listener)
+            self.listening = False
+        wants_lines = self.connection is not None and (
+            self.draining or not self.closing and len(self.pending) < PENDING_LIMIT)
+        if wants_lines and not self.reading:
+            self.selector.register(self.connection, selectors.EVENT_READ, 'connection')
+            self.reading = True
+        elif not wants_lines and self.reading:
+            self.selector.unregister(self.connection)
+            self.reading = False
         if self.stdin_fd is not None:
             try:
                 key = self.selector.get_key(self.stdin_fd)
@@ -184,11 +232,10 @@ class Host:
 
 
     def run(self):
-        for number in (signal.SIGTERM, signal.SIGUSR1):
-            signal.signal(number, self.signalled)
+        signal.signal(signal.SIGTERM, self.signalled)
         signal.signal(signal.SIGINT, signal.SIG_IGN)
         signal.signal(signal.SIGPIPE, signal.SIG_IGN)
-        self.fifo_fd = os.open(self.directory / FIFO, os.O_RDWR | os.O_NONBLOCK)
+        self.listener = listen(self.directory)
         try:
             self.process = subprocess.Popen(self.argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                             stderr=subprocess.PIPE, close_fds=True)
@@ -212,15 +259,14 @@ class Host:
                         os.read(self.wake_read, 4096)
                     except BlockingIOError:
                         pass
-                elif tag == 'fifo':
-                    self.read_fifo()
+                elif tag == 'listener':
+                    self.take_connection()
+                elif tag == 'connection':
+                    self.read_connection()
                 elif tag == 'stdin':
                     self.write_stdin()
                 else:
                     self.read_stream(tag, key.fd)
-            if self.relay_requested:
-                self.relay_requested = False
-                self.relay()
             self.write_stdin()
             self.step_closing()
             self.update_registration()

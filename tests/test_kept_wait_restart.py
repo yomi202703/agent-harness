@@ -233,9 +233,13 @@ def test_a_restart_that_fails_is_told_to_the_main_session_by_its_stop_waiter(mac
 
     machine.land()
 
-    waiter = subprocess.run([sys.executable, str(machine.copy / "harness/hooks/supervisor_waiter.py")],
+    # The waiter runs under a stand-in for an interactive `claude`, as a test has no controlling terminal and the
+    # waiter of a print-mode session returns at once (docs/specs/stuck-cmd.md item 1).
+    stand_in = dict(os.environ, STAND_IN_TERMINAL="1",
+                    STAND_IN_RUN=str(machine.copy / "harness/hooks/supervisor_waiter.py"))
+    waiter = subprocess.run([sys.executable, str(ROOT / "tests/stand_in_parent.py")],
                             input=json.dumps(dict(session_id=MAIN_SESSION)), capture_output=True, text=True,
-                            timeout=150)
+                            timeout=150, start_new_session=True, env=stand_in)
     assert waiter.returncode == 2, (machine.state / "serve.err").read_text()
     assert "no new one serves" in waiter.stderr
     tail = waiter.stderr.split("The last 20 lines of serve.err are:\n")[1]

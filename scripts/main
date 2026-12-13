@@ -8,7 +8,8 @@
 
 WORD and the fields its usage names are read from the front of the arguments;
 the rest is the text the command records, as typed. From a shell, a text not
-given as arguments is read from standard input. For an owner's line that needs
+given as arguments is read from standard input when that is a pipe or a file;
+a socket or a device is no text. For an owner's line that needs
 a text only the agent can write, nothing is run and the exit status is
 AGENT_WRITES. `sort` and `ready` change nothing: they write what they list into
 a new file for the agent to read, say what it is to do with it, and exit
@@ -26,6 +27,7 @@ import re
 import secrets
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -108,6 +110,20 @@ class Typed:
         return text
 
 
+def input_holds_text() -> bool:
+    """Whether standard input is a pipe or a regular file. A socket or a device
+    may never end, so it is not read."""
+    try:
+        mode = os.fstat(sys.stdin.fileno()).st_mode
+    except (AttributeError, OSError, ValueError):
+        return False
+    return stat.S_ISFIFO(mode) or stat.S_ISREG(mode)
+
+
+def input_text() -> str:
+    return sys.stdin.read() if input_holds_text() else ""
+
+
 class Argv:
     """Arguments a shell has already split; a text not among them is on standard input."""
 
@@ -130,7 +146,7 @@ class Argv:
         words, self.words = self.words, []
         if words:
             return " ".join(words)
-        return "" if sys.stdin.isatty() else sys.stdin.read().strip()
+        return input_text().strip()
 
 
 class Call:
@@ -277,7 +293,7 @@ def word_inv(call: Call) -> int:
         call.args.rest()
         raise NeedsText("the idea row and your understanding of the topic")
     words = " ".join(call.fields())
-    given = "" if sys.stdin.isatty() else sys.stdin.read()
+    given = input_text()
     first, _, understanding = given.lstrip().partition("\n")
     head = re.fullmatch(r"(idea-row|summary):\s*(.+?)\s*", first)
     if not head or not understanding.strip():

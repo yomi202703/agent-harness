@@ -1,4 +1,3 @@
-import errno
 import hashlib
 import json
 import os
@@ -14,7 +13,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from agent_host_fixtures import ECHO, ROOT, eventually, kill_hosts, serving
-from harness.agent_host import agentdir, fifo
+from harness.agent_host import agentdir, writer as inlet
 
 WRITING = re.compile(r'.+\.\d+\.tmp')
 
@@ -45,14 +44,14 @@ def sha(text):
 def test_the_record_holds_every_line_in_and_out_in_order_with_its_stream_also_while_no_supervisor_is_attached(tmp_path):
     agent = make_agent(tmp_path, env={'STAND_IN_TICK': '0.1'})
     try:
-        writer = fifo.Writer(agent)
+        writer = inlet.Writer(agent)
         writer.attach()
         writer.send(b'one\nerr:to-stderr\ntwo\n')
         eventually(lambda: len(outs(agent)) >= 5)
         writer.close()
         before = len([o for o in outs(agent) if 'tick' in o])
         eventually(lambda: len([o for o in outs(agent) if 'tick' in o]) >= before + 3)
-        writer = fifo.Writer(agent)
+        writer = inlet.Writer(agent)
         writer.attach()
         writer.send(b'quit\n')
         eventually(lambda: agent.read(0)[0][-1].get('s') == 'exit')
@@ -62,7 +61,7 @@ def test_the_record_holds_every_line_in_and_out_in_order_with_its_stream_also_wh
         assert [e['line'] for e in entries if e['s'] == 'err'] == ['to-stderr']
         answers = [json.loads(e['line']) for e in entries if e['s'] == 'out' and 'sha' in json.loads(e['line'])]
         assert [a['sha'] for a in answers] == [sha('one'), sha('err:to-stderr'), sha('two')]
-        assert all(isinstance(e['t'], float) and e['s'] in ('start', 'in', 'out', 'err', 'drop', 'exit') for e in entries)
+        assert all(isinstance(e['t'], float) and e['s'] in ('start', 'take', 'in', 'out', 'err', 'drop', 'exit') for e in entries)
         position = {e['at']: i for i, e in enumerate(entries)}
         first_in = next(e for e in entries if e.get('line') == 'one')
         first_out = next(e for e in entries if e['s'] == 'out' and 'sha' in e['line'])
@@ -75,12 +74,12 @@ def test_the_record_holds_every_line_in_and_out_in_order_with_its_stream_also_wh
 
 def test_a_path_over_104_bytes_a_2_mb_line_and_short_lines_reach_the_vendor_whole_and_in_order(tmp_path):
     deep = tmp_path
-    while len(str(deep / 'agents' / 'agent' / agentdir.FIFO)) <= 120:
+    while len(str(deep / 'agents' / 'agent' / agentdir.SOCKET)) <= 120:
         deep = deep / 'a-directory-with-a-long-name'
     agent = make_agent(deep)
-    assert len(str(agent.file(agentdir.FIFO))) > 104
+    assert len(str(agent.file(agentdir.SOCKET))) > 104
     try:
-        writer = fifo.Writer(agent)
+        writer = inlet.Writer(agent)
         writer.attach()
         big = 'x' * (2 << 20)
         shorts = [f'short-{i}' for i in range(20)]
@@ -125,30 +124,32 @@ def test_a_vendor_that_reads_nothing_holds_back_no_other_agent_and_no_control_so
         del calls
 
 
-def test_with_no_host_the_open_of_the_fifo_fails_with_enxio(tmp_path):
+def test_with_no_host_a_connection_fails_at_once(tmp_path):
     agent = make_agent(tmp_path)
-    writer = fifo.Writer(agent)
+    writer = inlet.Writer(agent)
     writer.attach()
     writer.send(b'quit\n')
     eventually(lambda: not agent.host_alive())
     writer.close()
-    with pytest.raises(OSError) as raised:
-        os.open(agent.file(agentdir.FIFO), os.O_WRONLY | os.O_NONBLOCK)
-    assert raised.value.errno == errno.ENXIO
-    with pytest.raises(fifo.HostGone):
-        fifo.Writer(agent).open()
+    assert agent.file(agentdir.SOCKET).is_socket()
+    started = time.monotonic()
+    again = inlet.Writer(agent)
+    with pytest.raises(inlet.HostGone):
+        again.open()
+    assert time.monotonic() - started < 1
+    again.close()
 
 
 CUT = '''
 import os, sys, signal
 sys.path.insert(0, {root!r})
 from pathlib import Path
-from harness.agent_host import agentdir, fifo
+from harness.agent_host import agentdir, writer as inlet
 agent = agentdir.AgentDir(Path({agent!r}))
-writer = fifo.Writer(agent)
+writer = inlet.Writer(agent)
 writer.attach()
 data = ('z' * (2 << 20) + chr(10)).encode()
-written = os.write(writer.fd, data[:65536])
+written = writer.sock.send(data[:65536])
 print(written, flush=True)
 os.kill(os.getpid(), signal.SIGKILL)
 '''
@@ -161,17 +162,21 @@ def test_a_serve_killed_mid_line_leaves_a_part_the_next_serve_waits_the_hosts_an
     left = int(cut.stdout.strip())
     assert 0 < left <= 65536
     assert cut.returncode == -signal.SIGKILL
-    first = fifo.Writer(agent)
+    first = inlet.Writer(agent)
     first.take_lock()
-    second = fifo.Writer(agent)
-    with pytest.raises(fifo.WriterHeld):
+    second = inlet.Writer(agent)
+    with pytest.raises(inlet.WriterHeld):
         second.open()
-    assert second.fd is None
+    assert second.sock is None
     first.close()
     size = agent.record_size()
-    writer = fifo.Writer(agent)
-    answer = writer.attach()
-    assert answer['bytes'] == left and answer['s'] == 'drop'
+    writer = inlet.Writer(agent)
+    writer.attach()
+    entries = agent.read(0)[0]
+    dropped = [e for e in entries if e['s'] == 'drop']
+    assert [(e['bytes'], e['conn']) for e in dropped] == [(left, 1)]
+    assert [e['conn'] for e in entries if e['s'] == 'take'] == [1, 2]
+    assert entries.index(dropped[0]) < entries.index([e for e in entries if e['s'] == 'take'][1])
     assert all(e.get('s') != 'in' for e in agent.read(size)[0])
     writer.send(b'after\n')
     eventually(lambda: [o for o in outs(agent) if 'sha' in o])
@@ -180,14 +185,15 @@ def test_a_serve_killed_mid_line_leaves_a_part_the_next_serve_waits_the_hosts_an
     writer.close()
 
 
-def test_the_agents_root_and_each_directory_are_0700_and_the_fifo_0600_under_umask_000(tmp_path):
+def test_the_agents_root_and_each_directory_are_0700_and_the_socket_0600_under_umask_000(tmp_path):
     with serving(tmp_path, umask=0, agents=dict(adapters=dict(third=dict(python=str(ROOT / 'tests/third_adapter.py'),
                                                                             **{'class': 'ThirdAdapter'})))) as serve:
         agent_id = serve.start_agent('third')
         agent = serve.directory_of(agent_id)
         assert (serve.agents_root.stat().st_mode & 0o777) == 0o700
         assert (agent.path.stat().st_mode & 0o777) == 0o700
-        assert (agent.file(agentdir.FIFO).stat().st_mode & 0o777) == 0o600
+        assert agent.file(agentdir.SOCKET).is_socket()
+        assert (agent.file(agentdir.SOCKET).stat().st_mode & 0o777) == 0o600
 
 
 def kept_names(agent):

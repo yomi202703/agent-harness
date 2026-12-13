@@ -1,0 +1,5 @@
+{
+  "input": "c06c47e77e25e502871a",
+  "answer": "Lane tests made in _dev/explore/stuck-cmd/lane-tests/tests.json: 8 tests over all six Test: items (waiter-stand-in, waiter-real-claude, main-stdin, host-socket, idle-rule, live-watch, generated-arguments, generated-readings), limits 1740 s in all. Run: 7 of 8 passed. Sorted: live-watch failed because no notice reached the main session within 2 min 15 s; the Supervisor still uses the fixed 600 s and 300 s and does not read AGENT_HARNESS_IDLE_SECONDS / AGENT_HARNESS_STOP_SECONDS, which the Spec as amended on 2026-12-13 (owner's 「1」, d-ah-20261213-172838) requires in Scope item 4 and Verification item 5. That is a real bug: the test stays. The same test passed (237 s) on a scratch copy of this worktree whose command_watch.py reads the two variables, so the test itself is sound. The amendment is the round's open item.",
+  "closed_at": "2026-12-13T18:24:26.194385+09:00"
+}

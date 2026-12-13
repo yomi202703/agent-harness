@@ -1,24 +1,44 @@
 from __future__ import annotations
 
+from contextlib import contextmanager
 import fcntl
 import gzip
 import json
 import os
 from pathlib import Path
 import shutil
+import stat
 import subprocess
 import sys
+import threading
 import time
 import uuid
 
 START = 'start.json'
 RECORD = 'record.jsonl'
 RECORD_GZ = 'record.jsonl.gz'
-FIFO = 'in.fifo'
+SOCKET = 'in.sock'
+# The named pipe an earlier host took its input through; only its removal is left.
+OLD_PIPE = 'in.fifo'
 PID_FILE = 'host.pid'
 WRITER_LOCK = 'writer.lock'
 CURSOR = 'cursor.json'
 HOST = Path(__file__).resolve().with_name('host.py')
+_CWD_LOCK = threading.Lock()
+
+
+@contextmanager
+def socket_directory(path):
+    """Inside `path`, so that a unix socket there is bound or connected by its
+    short name, whatever the path's length. The caller awaits nothing meanwhile."""
+    with _CWD_LOCK:
+        previous = os.open('.', os.O_RDONLY)
+        try:
+            os.chdir(path)
+            yield
+        finally:
+            os.fchdir(previous)
+            os.close(previous)
 
 
 def private_directory(path):
@@ -73,10 +93,6 @@ class AgentDir:
     def create(self, start):
         private_directory(self.path.parent)
         private_directory(self.path)
-        fifo = self.file(FIFO)
-        if not fifo.exists():
-            os.mkfifo(fifo, 0o600)
-        os.chmod(fifo, 0o600)
         self.save_start(start)
         self.file(RECORD).touch(mode=0o600)
         os.chmod(self.file(RECORD), 0o600)
@@ -100,6 +116,30 @@ class AgentDir:
                 return True
             fcntl.flock(descriptor, fcntl.LOCK_UN)
             return False
+        finally:
+            os.close(descriptor)
+
+    def takes_only_a_pipe(self):
+        """A live host started before the input was a socket."""
+        return self.file(OLD_PIPE).exists() and not self.file(SOCKET).exists() and self.host_alive()
+
+    def drop_old_pipe(self):
+        """Removes the pipe of a host that is not alive, and nothing else, holding
+        the lock a host of this directory holds."""
+        pipe = self.file(OLD_PIPE)
+        try:
+            if not stat.S_ISFIFO(os.lstat(pipe).st_mode):
+                return False
+            descriptor = os.open(self.file(PID_FILE), os.O_RDWR | os.O_CREAT, 0o600)
+        except OSError:
+            return False
+        try:
+            try:
+                fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                return False
+            pipe.unlink(missing_ok=True)
+            return True
         finally:
             os.close(descriptor)
 
