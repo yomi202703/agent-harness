@@ -1,0 +1,10 @@
+{
+  "failures": [
+    "f-ah-20261106-142749",
+    "f-ah-20261106-201949",
+    "f-ah-20261109-190807",
+    "f-ah-20261129-195442"
+  ],
+  "reason": "One-offs or already covered, proposed in investigation no-failure: a background run's last line not read before moving main, npm installing into an ancestor directory as npm does, a pipeline taking the last filter's status, and a lane acceptance red from main's own red, which docs/specs/red-main.md covers.\nThe owner's answer: OK",
+  "date": "2026-12-13"
+}
