@@ -1,0 +1,5 @@
+{
+  "input": "2eb9d026f24ae4ea1173",
+  "answer": "The lane tests are made in _dev/explore/inv-repo/lane-tests/: 6 tests in tests.json, one or more for each of the 6 Test: items of the Spec's Verification, each quoting its item as its ground; the run passed 6 of 6, so there is no failure to sort. The two item 1 tests fail on main without the flush, with the Expecting value error of f-ah-20261212-211941.",
+  "closed_at": "2026-12-14T05:06:18.504230+09:00"
+}

@@ -35,6 +35,7 @@ def record_bytes(root):
 
 def template_spec(name, follow_ups=""):
     text = I.SPEC_TEMPLATE.read_text(encoding="utf-8").replace("{name}", name)
+    text = text.replace("{repository}", "~/harness/example")
     start, end = text.index("## Verification\n"), text.index("## Preconditions\n")
     text = text[:start] + "## Verification\n\n- Test: the work holds.\n\n" + text[end:]
     return text.replace("## Scope\n", "## Scope\n\n1. The work.\n") + follow_ups

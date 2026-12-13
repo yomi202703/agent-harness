@@ -155,9 +155,9 @@ def sections(text: str) -> dict[str, str]:
     return found
 
 
-SPEC_HEADINGS = ("Aim", "Scope", "Verification", "Preconditions", "Narrow path", "Constraints",
+SPEC_HEADINGS = ("Aim", "Repository", "Scope", "Verification", "Preconditions", "Narrow path", "Constraints",
                  "Non-goals", "Follow-ups")
-OPTIONAL_HEADINGS = ("Narrow path", "Follow-ups")
+OPTIONAL_HEADINGS = ("Repository", "Narrow path", "Follow-ups")
 NARROW_PATH_FIELDS = ("change", "reason", "script")
 NARROW_ITEM_ID = re.compile(r"N[1-9][0-9]*")
 NARROW_FIELD = re.compile(r"- ([^\s:]+): ")
@@ -170,6 +170,28 @@ NARROW_PATH_HOLDS = (
     "under the investigation's `_dev/explore/NAME/` that makes the fix), in this order, each a line beginning `- `, "
     "the field's name and `: `, going on over the indented lines after it, with Scope written with each item's "
     "change as done")
+REPOSITORY_STEP = ("write there the path of the main checkout of the repository whose files the Spec changes, "
+                   "written from `~` under the home directory")
+
+
+def repository_break(held: list[str], number: int) -> str | None:
+    """What is wrong with the lines of `## Repository`, or None when they hold a path."""
+    lines = [line for line in held if line.strip()]
+    if not lines:
+        what = "is empty"
+    elif len(lines) > 1:
+        what = "holds more than one line"
+    else:
+        line, home = lines[0], os.path.expanduser("~").rstrip("/")
+        if not (line.startswith("/") or line.startswith("~/")):
+            what = f"holds `{line}`, which does not begin with `/` or `~/`"
+        elif line.startswith("/") and (line == home or line.startswith(home + "/")):
+            what = f"holds `{line}`, a path under the home directory that is not written from `~`"
+        else:
+            return None
+    return f"## Repository {what} (line {number}), so {REPOSITORY_STEP}"
+
+
 VERIFICATION_HOLDS = (
     "`## Verification` holds one or more items and nothing else but blank lines, where an item begins a line "
     "with `- Test: ` (what a test can decide before the work lands) or `- Owner: ` (what only the owner's eye can "
@@ -343,6 +365,9 @@ def spec_form_breaks(text: str, name: str) -> list[str]:
 
     if "Scope" in found and not body("Scope").strip():
         breaks.append(f"## Scope is empty (line {found['Scope']})")
+    repository = None
+    if "Repository" in found:
+        repository = repository_break(body("Repository").split("\n"), found["Repository"])
     if "Verification" in found:
         held = body("Verification").split("\n")
         items, strays = verification_items(held)
@@ -360,11 +385,12 @@ def spec_form_breaks(text: str, name: str) -> list[str]:
             and not follow_ups("## Follow-ups\n" + body("Follow-ups"))):
         breaks.append(f"## Follow-ups gives no item (line {found['Follow-ups']})")
     if not breaks:
-        return []
+        return [repository] if repository else []
     order_said = ", ".join(f"`## {heading}`" + (" (which a Spec may leave out)" if heading in OPTIONAL_HEADINGS else "")
                            for heading in SPEC_HEADINGS)
-    return [f"{each}, and after `{title}` the headings are, in order, {order_said}, and {NARROW_PATH_HOLDS}"
-            for each in breaks]
+    return ([repository] if repository else []) + [
+        f"{each}, and after `{title}` the headings are, in order, {order_said}, and {NARROW_PATH_HOLDS}"
+        for each in breaks]
 
 
 def farm_scope():
@@ -2312,7 +2338,7 @@ def main(argv=None):
                                    idea_row=args.idea_row)))
         elif args.mode == "idea":
             with record_checkout(root) as tree:
-                print(json.dumps(idea(tree, args.summary), ensure_ascii=False))
+                print(json.dumps(idea(tree, args.summary), ensure_ascii=False), flush=True)
                 print(json.dumps(land_row(root, tree), ensure_ascii=False), file=sys.stderr)
         elif args.mode in ("merge", "split", "reopen", "rewrite"):
             if args.mode == "merge":
