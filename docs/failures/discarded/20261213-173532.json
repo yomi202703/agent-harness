@@ -1,0 +1,14 @@
+{
+  "failures": [
+    "f-ah-20261105-160625",
+    "f-ah-20261106-013655",
+    "f-ah-20261106-160932",
+    "f-ah-20261107-210053",
+    "f-ah-20261106-191828",
+    "f-ah-20261109-033532",
+    "f-ah-20261109-145436",
+    "f-ah-20261109-180534"
+  ],
+  "reason": "Each is a guard stopping an act (the auto-mode classifier refusing a java or claude launch or a pkill, idle-wait-guard refusing a foreground wait); a guard's stop is not a failure (d-ah-20261112-132149).\nThe owner's answer: OK",
+  "date": "2026-12-13"
+}
