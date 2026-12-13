@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261213-231606",
+  "premise": "The lane opened for the ui-tune Spec has in its worktree the code the Spec changes, so its worker can complete the work there.",
+  "source": "docs/specs/ui-tune.md, Constraints (\"The worker completes the work in the lane's worktree within the lane contract\"), and the lane 80f38550-1 start brief (\"Work and commit only in your assigned worktree\").",
+  "broke": "the worktree of lane 80f38550-1 is a worktree of kotodane (git common dir ~/Projects/kotodane/.git), where git ls-files lists no harness/page/static/ and no harness/supervisor/page_view.py, the files the Spec's Aim names in saying the change is made in agent-harness. Filed first by the lane's worker as f-ah-20261213-230728, committed only on lane branch lane/80f38550-1 (4828295), which was dropped on 2026-12-13; refiled here by the main session.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-13; actor=main session (refiling lane worker 41307db5's record); model=claude-opus-5-5; kind=premise-contradicted; observed=2026-12-13; git=abf5a6d54; run=lane 80f38550-1, worker attempt 41307db5"
+}
