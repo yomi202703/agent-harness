@@ -1,0 +1,8 @@
+{
+  "failures": [
+    "f-ah-20261212-224515",
+    "f-ah-20261212-224739"
+  ],
+  "reason": "Both record a misreading of the landing's publication scan (by the test-rerun agent and by the main session); leak-early has since landed and the scan's reach is settled.\nThe owner's answer: OK",
+  "date": "2026-12-13"
+}
