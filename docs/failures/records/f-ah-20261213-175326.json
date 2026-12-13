@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261213-175326",
+  "premise": "The lane-test agent of test-leftover held that its mutation lane test (_dev/explore/test-leftover/lane-tests/test_mutation.py), which alters scripts/run_marks.py, scripts/process_reader.py and harness/supervisor/supervisor.py only inside a throwaway clone under pytest's temporary directory and runs the fast tests there, could change nothing outside that clone.",
+  "source": "The agent's own design of test_mutation.py, written and run at 17:38:24 JST 2026-12-13 from the scratch clone /private/tmp/claude-501/s/052040323305/scratchpad/trial/lane.",
+  "broke": "During that one trial run (17:38:24 to about 17:39:12 JST) a Python process, pid 41919, sent termination signals to the owner's applications AeroSpace and Tailscale (17:38:44), Codex, Raycast, Okta and Google Drive (17:38:45), and SketchyBar and ActivityWatch (17:38:50), as the macOS log shows. Every pytest run in the clone loads its tests/run_guard.py, whose pytest_configure and pytest_sessionfinish sweep the machine's real process table through the altered run_marks; one alteration turns `any` into `all` in of_owners_over, and all([]) is true for every readable process carrying no mark, so the sweep chose the owner's applications. The tie of pid 41919 to that run is by time and by the 5 s TERM-then-KILL pattern, not by a recorded pid.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-13; actor=claude:investigation-test-leftover; model=claude-opus-5-5; basis=the owner's reading of the macOS log; observed=2026-12-13; git=66e7908e5; run=trial run of the lane test test_mutation.py of investigation test-leftover in a scratch clone"
+}
