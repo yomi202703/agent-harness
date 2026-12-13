@@ -1,6 +1,7 @@
-"""Guards for docs/specs/main-skill.md: the skill `main`, `scripts/main` and the
-hook that runs it, `investigate.py tell` to several investigations, and the
-saving of a row's work before its material is removed.
+"""Guards for docs/specs/main-skill.md: `scripts/main`, `investigate.py tell` to
+several investigations, and the saving of a row's work before its material is
+removed. docs/specs/main-echo.md supersedes its item 3, whose guards
+tests/test_main_echo.py replaces.
 
 Each test works on repositories it makes, with a home, a Supervisor state
 directory and Claude Code and herdr run directories of its own.
@@ -22,7 +23,6 @@ import time
 from types import SimpleNamespace
 
 import pytest
-import yaml
 
 from git_fixtures import configure, reached_without_mark, unmarked
 from run_guard import real_environment
@@ -33,8 +33,6 @@ sys.path[:0] = [str(ROOT / part) for part in ("scripts", "harness/farm")]
 import investigate as I  # noqa: E402
 
 MAIN = ROOT / "scripts/main"
-AGENT_WRITES = 10
-HOOK = ROOT / "harness/hooks/main_command.py"
 FIRST, SECOND, THIRD = "t-ah-20260101-000001", "t-ah-20260101-000002", "t-ah-20260101-000003"
 FAILURE = "f-ah-20260101-000004"
 ROWS = {FIRST: "The first matter.", SECOND: "The second matter.", THIRD: "The third matter."}
@@ -87,10 +85,6 @@ def main(*args, cwd, stdin=""):
     return script(MAIN, *args, cwd=cwd, stdin=stdin)
 
 
-def typed(line, cwd):
-    return script(MAIN, "--line", cwd, line, cwd=cwd, stdin="")
-
-
 def todo(root, mode, *args):
     return script(ROOT / "scripts/todo_v3.py", mode, "--root", root, *args, cwd=root, stdin="")
 
@@ -131,37 +125,6 @@ def listing_of(root: Path, *tops) -> list[str]:
     return sorted(str(p.relative_to(root)) for top in tops for p in (root / top).rglob("*"))
 
 
-# ---------------------------------------------------------------- the skill
-
-
-def test_the_skill_main_runs_only_on_the_owners_typed_line():
-    text = (ROOT / "skills/main/SKILL.md").read_text(encoding="utf-8")
-    front = yaml.safe_load(text.split("---")[1])
-    assert front["name"] == "main" and front["disable-model-invocation"] is True
-    policy = yaml.safe_load((ROOT / "skills/main/agents/openai.yaml").read_text())["policy"]
-    assert policy["allow_implicit_invocation"] is False
-    assert '[skills.main]\nsource = "skills/main"\nenabled = true' in (ROOT / "registry.toml").read_text()
-    ownership = json.loads((ROOT / "skills/main/scripts/script_ownership.json").read_text())
-    assert ownership["reviewed_sha256"] == hashlib.sha256(text.encode()).hexdigest()
-    for argv in (["scripts/skill_shape/shape_gate.py", "skills/main"], ["scripts/check_skill_lifecycle.py"],
-                 ["scripts/non_grill_inventory.py"]):
-        done = script(*argv, cwd=ROOT)
-        assert done.returncode == 0, done.stdout + done.stderr
-
-
-def test_both_templates_run_the_hook_on_the_owners_line():
-    claude = json.loads((ROOT / "harness/config/claude-settings.json").read_text())["hooks"]
-    codex = json.loads((ROOT / "harness/config/codex-hooks.json").read_text())["hooks"]
-    expansion, = claude["UserPromptExpansion"]
-    assert expansion["matcher"] == "main|agent-harness:main"
-    submit, = codex["UserPromptSubmit"]
-    assert "matcher" not in submit
-    for group in (expansion, submit):
-        hook, = group["hooks"]
-        assert hook["command"] == "AGENT_HARNESS_HOOK=main-command {python} {root}/harness/hooks/main_command.py"
-        assert hook["timeout"] >= 600
-
-
 # ---------------------------------------------------------------- scripts/main
 
 
@@ -172,7 +135,6 @@ def test_main_with_no_word_lists_every_word_and_an_unknown_word_is_refused(tmp_p
     for word in WORDS:
         at = next(i for i, line in enumerate(lines) if line.split()[:1] == [word])
         assert lines[at + 1].startswith("      ") and lines[at + 1].strip(), word
-    assert typed("", tmp_path).stdout == done.stdout
     refused = main("bogus", cwd=tmp_path)
     assert refused.returncode == 2 and "`bogus`" in refused.stderr
     assert all(word in refused.stderr for word in WORDS)
@@ -198,7 +160,7 @@ def records_of(root: Path) -> list[str]:
 def test_each_row_and_failure_word_does_what_its_command_does(tmp_path):
     direct, through = make_repo(tmp_path / "direct/repo"), make_repo(tmp_path / "through/repo")
     one = todo(direct, "idea", f"--summary={AWKWARD}")
-    two = typed(f"idea {AWKWARD}", through)
+    two = main("idea", cwd=through, stdin=AWKWARD)
     assert one.returncode == two.returncode == 0, (one.stderr, two.stdout, two.stderr)
     assert normal(two.stdout, through).endswith(normal(one.stdout, direct)), (one.stdout, two.stdout)
     assert records_of(direct) == records_of(through)
@@ -221,7 +183,7 @@ def test_new_sets_up_the_path_given_and_not_the_repository_it_is_run_from(tmp_pa
     direct, through = tmp_path / "direct/new", tmp_path / "through/new"
     direct.mkdir(parents=True), through.mkdir(parents=True)
     one = script(ROOT / "scripts/setup_repo.py", "--root", direct, "--hosting", "local", cwd=here, stdin="")
-    two = typed(f"new {through} --hosting local", here)
+    two = main("new", str(through), "--hosting", "local", cwd=here)
     assert one.returncode == two.returncode == 0, (one.stderr, two.stdout, two.stderr)
     assert normal(two.stdout, through.resolve()) == normal(one.stdout, direct.resolve())
     tracked = [normal(git(each, "ls-files"), each.resolve()) for each in (direct, through)]
@@ -242,7 +204,7 @@ def test_the_words_on_a_repository_act_on_its_main_checkout_from_a_worktree_too(
         assert done.returncode == 0, done.stderr
         identity = json.loads(done.stdout.splitlines()[0])["id"]
         listed = main("sort", cwd=where)
-        assert listed.returncode == AGENT_WRITES, listed.stderr
+        assert listed.returncode == 0, listed.stderr
         content = listed_file(listed.stdout)
         assert content["repository"] == str(repo)
         assert identity in [row["id"] for row in content["idea_rows"]]
@@ -260,8 +222,9 @@ def test_install_and_restart_pass_no_root(tmp_path, monkeypatch):
     ran = []
     monkeypatch.setattr(module, "run", lambda path, *args, **kwargs: ran.append((Path(path).name, args)) or 0)
     sys.path.insert(0, str(ROOT))
-    assert module.main(["--line", str(tmp_path), "install"]) == 0
-    assert module.main(["--line", str(tmp_path), "restart"]) == 0
+    monkeypatch.chdir(tmp_path)
+    assert module.main(["install"]) == 0
+    assert module.main(["restart"]) == 0
     assert ran == [("harnessctl.py", ("install",)), ("supervisor.py", ("stop",)), ("supervisor.py", ("start",))]
 
 
@@ -330,8 +293,7 @@ def test_install_takes_out_the_links_of_the_retired_skill(tmp_path, monkeypatch)
     assert not any(os.path.lexists(link) for link in links)
     assert all((home / part / "skills/main").is_symlink() for part in (".claude", ".agents"))
     settings = json.loads((home / ".claude/settings.json").read_text())
-    assert "main_command.py" in json.dumps(settings["hooks"]["UserPromptExpansion"])
-    assert "main_command.py" not in (home / ".codex/hooks.json").read_text()
+    assert "main_command.py" not in json.dumps(settings) + (home / ".codex/hooks.json").read_text()
 
 
 # What a Supervisor calls on the machine: herdr, the agents, gh, brew, npm,
@@ -537,14 +499,14 @@ def test_receive_places_byte_identical_copies_under_the_day(tmp_path, monkeypatc
             return cls(2031, 2, 3, 4, 5, 6)
 
     monkeypatch.setattr(module, "datetime", Clock)
-    line = f'receive "{outside}/one file.txt" "{outside}/a folder"'
-    code = module.main(["--line", str(repo), line])
+    monkeypatch.chdir(repo)
+    code = module.main(["receive", f"{outside}/one file.txt", f"{outside}/a folder"])
     printed = capsys.readouterr().out
     today = repo / "data/received/20310203"
     assert (today / "one file.txt").read_bytes() == (outside / "one file.txt").read_bytes()
     assert (today / "a folder/inner/two.bin").read_bytes() == b"\0\r\n\xff"
     # The second run's findings are printed, and what this run did not place stays.
-    assert code == 1 and "data/stray is not drawn in data/" in printed
+    assert code == 0 and "data/stray is not drawn in data/" in printed
     assert (repo / "data/stray").is_file()
 
     (repo / "data/stray").unlink()
@@ -650,7 +612,7 @@ def test_a_dropped_rows_work_is_named_at_the_drop_and_saved_before_its_removal(t
     saved = repo / "outputs/removed" / FIRST
 
     listed = main("sort", cwd=repo)
-    assert listed.returncode == AGENT_WRITES, listed.stdout + listed.stderr
+    assert listed.returncode == 0, listed.stdout + listed.stderr
     row, = [each for each in listed_file(listed.stdout)["idea_rows"] if each["id"] == FIRST]
     held = "\n".join(row["held_lines"])
     for expected in (f"uncommitted change: {tree}/.gitignore", f"untracked file: {tree}/notes/untracked.txt",
@@ -703,78 +665,3 @@ def test_stop_investigation_saves_the_investigations_work(tmp_path):
     assert_saved(repo, saved / "worktrees/investigate-topic", head, tmp_path)
     # This command writes its report to standard output.
     assert f"saved into {saved}/" in removal.stdout and "commits.bundle" in removal.stdout, removal.stdout
-
-
-# ---------------------------------------------------------------- the hook
-
-
-def hook(given: dict):
-    done = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(given), capture_output=True, text=True,
-                          timeout=300)
-    assert done.returncode == 0, done.stderr
-    return json.loads(done.stdout) if done.stdout.strip() else None
-
-
-def expansion(cwd, args, name="main"):
-    return {"hook_event_name": "UserPromptExpansion", "command_name": name, "command_args": args, "cwd": str(cwd)}
-
-
-def submit(cwd, prompt):
-    return {"hook_event_name": "UserPromptSubmit", "prompt": prompt, "cwd": str(cwd)}
-
-
-@pytest.mark.parametrize("given", [
-    lambda cwd, line: expansion(cwd, line),
-    lambda cwd, line: expansion(cwd, line, "agent-harness:main"),
-    lambda cwd, line: submit(cwd, "$main " + line),
-    lambda cwd, line: submit(cwd, "$agent-harness:main " + line),
-], ids=["claude", "claude-plugin", "codex", "codex-plugin"])
-def test_the_hook_runs_the_owners_line_as_typed_and_blocks_it(tmp_path, given):
-    repo = make_repo(tmp_path / "repo")
-    answer = hook(given(repo, f"idea {AWKWARD}"))
-    assert answer["decision"] == "block", answer
-    # What it printed on both streams, in the order they were written.
-    identity, = [line["id"] for line in map(json.loads, answer["reason"].splitlines()) if "id" in line]
-    git(repo, "reset", "-q", "--hard", "main")
-    assert text_of(repo, identity) == AWKWARD
-    listed = hook(given(repo, ""))
-    assert listed == {"decision": "block", "reason": main(cwd=repo).stdout.rstrip()}
-
-
-@pytest.mark.parametrize("line", ["inv topic", "idea", "tell topic"])
-def test_the_hook_lets_a_line_through_that_needs_the_agents_text(tmp_path, line):
-    repo = make_repo(tmp_path / "repo")
-    before = everything_recorded(repo)
-    for given, event in ((expansion(repo, line), "UserPromptExpansion"),
-                         (submit(repo, "$main " + line), "UserPromptSubmit")):
-        answer = hook(given)
-        assert "decision" not in answer, answer
-        assert answer["hookSpecificOutput"]["hookEventName"] == event
-        said = answer["hookSpecificOutput"]["additionalContext"]
-        assert f"{MAIN} {line}" in said and "<<'EOF'" in said, said
-    assert everything_recorded(repo) == before
-
-
-@pytest.mark.parametrize("prompt", ["Run $main ideas", "$mainly this", "ideas", " $main ideas", "/main ideas",
-                                    "$agent-harness:mainly this", "$other:main ideas"])
-def test_the_hook_passes_every_other_codex_prompt_untouched(tmp_path, prompt):
-    assert hook(submit(tmp_path, prompt)) is None
-
-
-def test_a_codex_agent_of_the_host_shows_what_the_hook_blocked_the_line_with():
-    sys.path.insert(0, str(ROOT))
-    from harness.agent_host.codex import CodexAdapter
-    adapter = CodexAdapter()
-    state = adapter.new_state()
-
-    def told(method, **params):
-        return adapter.fold({"s": "out", "line": json.dumps({"method": method, "params": params})}, state)
-
-    def turn(identity, status):
-        told("turn/started", turn={"id": identity})
-        told("hook/completed", run={"eventName": "userPromptSubmit", "status": status,
-                                    "entries": [{"kind": "feedback", "text": "the list"}]})
-        return told("turn/completed", turn={"id": identity, "status": "completed"})[-1]
-
-    assert turn("one", "blocked")["text"] == "the list"
-    assert "text" not in turn("two", "completed")

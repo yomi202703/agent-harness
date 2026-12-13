@@ -1,7 +1,7 @@
 """docs/specs/stuck-cmd.md item 2: `scripts/main` reads standard input only when
 it is a pipe or a file. A socket that stays open ends no read.
 
-The words of main's remain-skill: `idea` takes its text through `Argv.rest`,
+The words of main's remain-skill: `idea` takes its text through `Args.rest`,
 and `inv` (the former `investigate`) its understanding; no word with an optional
 text and no `split` is left."""
 import socket
@@ -41,11 +41,12 @@ def test_a_socket_is_no_text_and_holds_no_understanding(tmp_path):
     repo = make_repo(tmp_path / 'repo')
     before = ideas(repo)
     idea, unread = with_socket(repo, 'idea')
-    assert idea.returncode != 0 and 'needs the idea row' in idea.stderr, idea.stderr
+    # docs/specs/main-echo.md item 5: a WORD given no text prints the note and exits 0.
+    assert idea.returncode == 0 and "the idea row's summary" in idea.stdout, idea.stderr
     assert unread == b'A text that is never read.\n'
     assert ideas(repo) == before
     started, unread = with_socket(repo, 'inv', 'topic')
-    assert started.returncode != 0 and 'standard input holds a first line' in started.stderr, started.stderr
+    assert started.returncode == 0 and 'your understanding of the topic' in started.stdout, started.stderr
     assert unread == b'A text that is never read.\n'
 
 
@@ -53,7 +54,7 @@ def test_a_socket_is_no_text_and_holds_no_understanding(tmp_path):
 def test_text_on_a_pipe_or_in_a_file_is_read_and_on_a_socket_is_not(tmp_path, kind):
     repo = make_repo(tmp_path / 'repo')
     refused, _ = with_socket(repo, 'idea')
-    assert 'needs the idea row' in refused.stderr, refused.stderr
+    assert "the idea row's summary" in refused.stdout, refused.stderr
     recorded = with_text(kind, tmp_path, repo, 'A matter given on standard input.', 'idea')
     assert recorded.returncode == 0, recorded.stderr
     assert 'A matter given on standard input.' in ideas(repo)
