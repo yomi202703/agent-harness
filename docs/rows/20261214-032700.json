@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-c0d6f3e35c08ffebe51cd98b15345071",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-12-14: Refactor the texts the harness prints and gives, across the whole harness. The owner, 2026-12-14, on the refusal of `/inv adopt` in investigation forbidden-stop: 「シンプルにadoptの文章長すぎ問題がある。文章リファクタを全体でやるideaも追加しておいて」. Seen: `scripts/inv forbidden-stop tool adopt` refused because the Spec broke the form in three places (a `## Findings` heading at line 100, and two template lines of `## Verification` left in at lines 150 and 153). For each of the three it printed the whole form rule again (the heading order, which headings may be left out, and the Narrow path item's id and its fields change, reason and script), so the same paragraph of about ten lines stood three times, and the closing line \"Nothing of this `/inv adopt` is kept. Once the cause is gone, tell the owner; the owner's `/inv adopt` in this tab starts the adoption.\" twice.",
+  "summary_date": "2026-12-14"
+}
