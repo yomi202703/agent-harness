@@ -1,0 +1,22 @@
+{
+  "id": "346c523a711172e86800",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-6d27e04c9b352c5d5bb7131c5e354311"
+  ],
+  "lane": "6d27e04c-1",
+  "decision": "needs-decision: [key=skill-main-review-hash] Merging main 8daf86b3f (no-failure) conflicted in skills/main/SKILL.md only in the Sorting paragraph: I kept the lane's wording ('sort prints a note...') with main's removal of 'every failure no row has taken up'. The merged SKILL.md hashes to 7904481a2108aa64b26b867f2f8235771289cd47b3d510f151a932b5ffbc3dfc, and skills/main/scripts/script_ownership.json needs that as reviewed_sha256 (non_grill_inventory.py, test_main_echo's skill test). Auto mode refused my write of the new hash as undermining oversight, as it did for the no-failure lane. May I set reviewed_sha256 to that hash and finish the merge commit? Approving the pending file write does it. Everything else is resolved and staged-ready: 51 of 52 affected tests pass, the one failing on this hash; the lane's fast tests pass.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id 346c523a711172e86800 --text W`.",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/6d27e04c-1/round-8.json",
+    "resume": 12,
+    "starts_round": true
+  },
+  "created_at": "2026-12-14T01:05:27.246153+09:00",
+  "origin_writer": true,
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude",
+  "kept": "main-echo"
+}

@@ -16,12 +16,10 @@ import shlex
 import subprocess
 import sys
 
-import pytest
-
 from git_fixtures import configure, reached_without_mark, unmarked
-from test_main_skill import (AGENT_WRITES, AWKWARD, FIRST, MAIN, ROOT, SECOND, THIRD, WORDS,
-                             expansion, hook, investigation, listed_file, machine,  # noqa: F401
-                             main, make_repo, script, status_of, submit, todo, typed, working)
+from test_main_skill import (AWKWARD, FIRST, MAIN, ROOT, SECOND, THIRD, WORDS, investigation,
+                             listed_file, machine,  # noqa: F401
+                             main, make_repo, script, status_of, todo, working)
 from test_pr_landing import commit, git, write
 
 import row_save  # test_main_skill put harness/farm on the path
@@ -97,8 +95,8 @@ def sortable(root: Path) -> Path:
 def test_sort_writes_every_idea_row_whole_names_no_failure_to_act_on_and_changes_nothing(tmp_path):
     repo = sortable(tmp_path / "repo")
     before = everything_in(repo)
-    done = typed("sort", repo)
-    assert done.returncode == AGENT_WRITES, done.stdout + done.stderr
+    done = main("sort", cwd=repo)
+    assert done.returncode == 0, done.stdout + done.stderr
     content = listed_file(done.stdout)
     assert content["repository"] == str(repo)
     assert_holds_what_todo_prints(content, repo)
@@ -117,7 +115,7 @@ def test_sort_writes_every_idea_row_whole_names_no_failure_to_act_on_and_changes
     assert "--failure" not in done.stdout and "discard" not in done.stdout
     assert everything_in(repo) == before
     # Each run writes a file of its own, with a batch of its own.
-    again = typed("sort", repo).stdout
+    again = main("sort", cwd=repo).stdout
     assert name not in again and re.findall(r"--batch (\S+)", again)[0] != re.findall(r"--batch (\S+)", done.stdout)[0]
 
 
@@ -127,25 +125,12 @@ def test_sort_from_a_linked_worktree_lists_the_main_checkout(tmp_path):
     git(repo, "worktree", "add", "-q", "-b", "side", str(linked))
     record_row(repo, "20260103-000001", idea_row(FOURTH, "Only in the main checkout."))
     commit(repo)
-    done = typed("sort", linked)
-    assert done.returncode == AGENT_WRITES, done.stdout + done.stderr
+    done = main("sort", cwd=linked)
+    assert done.returncode == 0, done.stdout + done.stderr
     content = listed_file(done.stdout)
     assert content["repository"] == str(repo) and f"--root {repo} " in done.stdout
     assert FOURTH in [row["id"] for row in content["idea_rows"]]
     assert_holds_what_todo_prints(content, repo)
-
-
-@pytest.mark.parametrize("given, event", [
-    (lambda cwd: expansion(cwd, "sort"), "UserPromptExpansion"),
-    (lambda cwd: submit(cwd, "$main sort"), "UserPromptSubmit"),
-], ids=["claude", "codex"])
-def test_the_hook_lets_sort_through_with_its_note(tmp_path, given, event):
-    repo = make_repo(tmp_path / "repo")
-    answer = hook(given(repo))
-    assert "decision" not in answer, answer
-    assert answer["hookSpecificOutput"]["hookEventName"] == event
-    note = answer["hookSpecificOutput"]["additionalContext"]
-    assert listed_file(note)["repository"] == str(repo) and "todo_v3.py merge" in note
 
 
 def test_main_lists_sort_and_refuses_the_seven_words_it_replaced(tmp_path):
@@ -155,13 +140,11 @@ def test_main_lists_sort_and_refuses_the_seven_words_it_replaced(tmp_path):
     repo = make_repo(tmp_path / "repo")
     before = everything_in(repo)
     for word in REPLACED:
-        refused = typed(f"{word} {FIRST} A reason.", repo)
+        refused = main(word, FIRST, "A reason.", cwd=repo)
         assert refused.returncode == 2 and f"`{word}` is no WORD of main" in refused.stderr, refused.stderr
         assert refused.stderr.strip().endswith(", ".join(WORDS))
-        blocked = hook(expansion(repo, word))
-        assert blocked["decision"] == "block" and f"`{word}` is no WORD of main" in blocked["reason"]
     for line in ("sort now", "ready all"):
-        refused = typed(line, repo)
+        refused = main(*line.split(), cwd=repo)
         assert refused.returncode == 2 and "usage: main " in refused.stderr, line
     assert everything_in(repo) == before
 
@@ -256,8 +239,8 @@ class Hosted:
         monkeypatch.setenv("PATH", f"{gh.parent}{os.pathsep}{os.environ['PATH']}")
 
     def sort(self):
-        done = typed("sort", self.repo)
-        assert done.returncode == AGENT_WRITES, done.stdout + done.stderr
+        done = main("sort", cwd=self.repo)
+        assert done.returncode == 0, done.stdout + done.stderr
         self.commands = {}
         for found in re.finditer(r"python3 \S*todo_v3\.py (merge|land|drop) .*", done.stdout):
             words = shlex.split(found[0])
@@ -372,26 +355,24 @@ def test_ready_writes_the_rows_todo_ready_lists_with_their_specs_titles(tmp_path
                                                  depends_on=[FOURTH]))
     commit(repo)
     before = everything_in(repo)
-    done = typed("ready", repo)
-    assert done.returncode == AGENT_WRITES, done.stdout + done.stderr
+    done = main("ready", cwd=repo)
+    assert done.returncode == 0, done.stdout + done.stderr
     content = listed_file(done.stdout)
     assert content["repository"] == str(repo)
     assert [{k: v for k, v in row.items() if k != "title"} for row in content["ready"]] == printed(repo, "ready")
     assert {row["id"]: row["title"] for row in content["ready"]} == titles
     assert everything_in(repo) == before
-    answer = hook(expansion(repo, "ready"))
-    assert listed_file(answer["hookSpecificOutput"]["additionalContext"]) == content
 
 
 def test_inv_is_the_word_that_starts_an_investigation(tmp_path):
     repo = make_repo(tmp_path / "repo")
-    done = typed("inv topic split from other", repo)
-    assert done.returncode == AGENT_WRITES, done.stdout + done.stderr
+    done = main("inv", "topic", "split", "from", "other", cwd=repo)
+    assert done.returncode == 0, done.stdout + done.stderr
     assert f"{MAIN} inv topic split from other <<'EOF'\nidea-row: ID" in done.stdout
     # Run as the note says, it reaches the start's reading of standard input.
     refused = main("inv", "topic", cwd=repo, stdin="no first line\n")
     assert refused.returncode == 2 and "standard input holds a first line `idea-row: ID`" in refused.stderr
-    old = typed("investigate topic", repo)
+    old = main("investigate", "topic", cwd=repo)
     assert old.returncode == 2 and "`investigate` is no WORD of main" in old.stderr
 
 
@@ -493,8 +474,8 @@ def test_over_generated_repositories_the_files_hold_what_todo_prints_and_no_more
     for seed in range(10):
         repo, holds = generated(tmp_path, seed)
         held |= holds
-        sorted_ = typed("sort", repo)
-        assert sorted_.returncode == AGENT_WRITES, (seed, sorted_.stdout, sorted_.stderr)
+        sorted_ = main("sort", cwd=repo)
+        assert sorted_.returncode == 0, (seed, sorted_.stdout, sorted_.stderr)
         content = listed_file(sorted_.stdout)
         assert_holds_what_todo_prints(content, repo)
         for row in content["idea_rows"]:
@@ -503,8 +484,8 @@ def test_over_generated_repositories_the_files_hold_what_todo_prints_and_no_more
                 held |= {"held lines"} if row["held_lines"] else set()
             else:
                 assert not set(ADDED) & set(row), (seed, row["id"])
-        ready = typed("ready", repo)
-        assert ready.returncode == AGENT_WRITES, (seed, ready.stdout, ready.stderr)
+        ready = main("ready", cwd=repo)
+        assert ready.returncode == 0, (seed, ready.stdout, ready.stderr)
         listed = listed_file(ready.stdout)["ready"]
         assert [row["id"] for row in listed] == [row["id"] for row in printed(repo, "ready")], seed
         held |= {"ready"} if listed else set()

@@ -1,0 +1,5 @@
+{
+  "input": "6329358086d1b2305e77",
+  "answer": "The investigation updated the lane tests in _dev/explore/main-echo/lane-tests/ for test-leftover: their conftest imports run_guard's private_machine, pytest_configure and pytest_sessionfinish; the made environment comes from run_guard.real_environment() and the cache run_guard already links, with MADE_CACHE gone; the sessions take the owner's login from run_guard._run['login']. All 7 lane tests (8 pytest cases) passed against the lane at 4be44ca73. Do not close them as wrong; run the lane tests again.",
+  "closed_at": "2026-12-13T23:07:34.593510+09:00"
+}

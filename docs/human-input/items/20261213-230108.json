@@ -1,0 +1,22 @@
+{
+  "id": "6329358086d1b2305e77",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-6d27e04c9b352c5d5bb7131c5e354311"
+  ],
+  "lane": "6d27e04c-1",
+  "decision": "needs-decision: [key=lane-tests-run-guard] After merging main a158adad5 (test-leftover), 5 of main-echo's 7 lane tests (no-word-exits-agent-writes, idea-texts-as-given, claude-records-an-idea, codex-refused-and-says-so, auto-mode-install-restart) fail at collection. They live in the main checkout's _dev/explore/main-echo/lane-tests/, which I cannot edit. They import MADE_CACHE, which test-leftover removed from tests/test_main_skill.py, and they use test_main_skill.machine, which now needs run_guard's private_machine fixture that their conftest does not load. The tree is not at fault. A copy changed only for that passed all 5 on the lane at 4be44ca73: its conftest imports run_guard's hooks and fixture, made = real_environment(), the cache link is skipped when it already exists, and the sessions keep the owner's login from run_guard._run['login']. Should the investigation's owner update the lane tests that way, or should I close these 5 as wrong in my report and leave them as they are?\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id 6329358086d1b2305e77 --text W`.",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/6d27e04c-1/round-6.json",
+    "resume": 12,
+    "starts_round": true
+  },
+  "created_at": "2026-12-13T23:01:08.380935+09:00",
+  "origin_writer": true,
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude",
+  "kept": "main-echo"
+}

@@ -1,25 +1,53 @@
 ---
 name: main
-description: What the owner has the main session do, typed by the owner as /main WORD ARGS or $main WORD ARGS; never run on the agent's own judgment.
-disable-model-invocation: true
+description: What the owner has the main session do (new repository, idea row, sorting, what is ready, investigation, message to one, files into data/, install, restart); use it when the owner asks for one of these, in plain words or as /main WORD ARGS or $main WORD ARGS.
 ---
 
 # main
 
-A hook carries out the owner's `/main WORD ARGS` (`$main WORD ARGS` in Codex)
-and shows the owner what it printed; you take no turn for it. The line reaches
-you in three cases, and the hook's note says which: `sort` (Sorting), `ready`
-(What is ready), and a line that needs a text you write, which is `inv` or a
-WORD whose text the owner left out. For such a text the note names it and the
-command. Write the text from the conversation and run, once and nothing else
-for it:
+The owner asks for one of the commands below in plain words, or types
+`/main WORD ARGS` (`$main WORD ARGS` in Codex). Either way you run it yourself,
+in your own turn, so that you know what it did and what it printed. When the
+owner types `/main` with no WORD, tell them what you can do, from the table
+under Commands.
+
+## Running a command
+
+WORD and the fields its usage names are arguments:
+
+    ~/harness/agent-harness/scripts/main WORD ARGS
+
+A text the command records (an idea row's summary, a message, an
+understanding) goes on standard input through a quoted here-document, so that
+the shell changes nothing in it:
 
     ~/harness/agent-harness/scripts/main WORD ARGS <<'EOF'
     the text
     EOF
 
-WORD and ARGS are those the owner typed. Quote the delimiter, as above, so the
-shell changes nothing in the text.
+In a typed line, the first word after `/main` or `$main` is WORD: it is the
+command's first argument and never part of the text. The text is what follows
+WORD and its fields, and it goes in as the owner typed or gave it. When they
+left it out, write it from the conversation. Run the command once for what was
+asked.
+
+In Claude Code, give that Bash run the tool's longest timeout, 600000 ms, and
+act on the result only once the command has ended: when the tool has moved it
+to the background, wait for its end before you tell the owner anything of it.
+
+For `inv`, `sort` and `ready`, then follow their sections below. For any other
+WORD, tell the owner what the command printed.
+
+In Codex, when the sandbox or the approval policy refuses a command you run for
+a WORD, tell the owner which command was refused and what it printed, and run
+nothing else in its place.
+
+## Only when the owner asks
+
+Start an investigation, drop a row, discard failures, merge rows, split a row
+or reopen a dropped one only when the owner has asked for that in the
+conversation, and never on your own judgment. The install and the restart,
+which the farm's landings call for, you run when the owner asks for them.
 
 ## Commands
 
@@ -40,8 +68,8 @@ session is in.
 
 ## Sorting
 
-The note of `sort` names a file and the commands that change something. The
-file holds every idea row with its paragraphs whole and, for a row with an
+`sort` prints a note that names a file and the commands that change something.
+The file holds every idea row with its paragraphs whole and, for a row with an
 investigation or a lane, `held_lines`: what that row holds.
 
 ### The proposal
@@ -106,23 +134,23 @@ as it is removed, so report that as what happens next, not as done.
 ## Splitting and reopening
 
 Split a row with `todo_v3.py split`, or reopen a dropped one with
-`todo_v3.py reopen`, when the owner asks for it in plain words, and on no
-judgment of your own. MAIN is the main checkout of the repository:
+`todo_v3.py reopen`, when the owner asks for it in plain words. MAIN is the
+main checkout of the repository:
 
     python3 ~/harness/agent-harness/scripts/todo_v3.py split --root MAIN --row ID (--merged | --parts FILE) [--rest] [--leave]
     python3 ~/harness/agent-harness/scripts/todo_v3.py reopen --root MAIN --row ID --reason TEXT
 
 ## What is ready
 
-The note of `ready` names a file holding each adopted row ready for work, with
+`ready` prints a note that names a file holding each adopted row ready for work, with
 its Spec's title. Read it to its last line, then tell the owner what is ready,
 in their language and with no row id. When it holds none, say so.
 
 ## Starting an investigation
 
-Only the owner starts an investigation: never run `inv`, `spin-off` or `link`
-on your own judgment. NAME is the first word of the owner's `/main inv NAME`.
-NAME is new: a start refuses one whose Spec, `_dev/explore/NAME/`, branch
+Never run `inv`, `spin-off` or `link` unless the owner asked for it. NAME is the
+one the owner gave, as in `/main inv NAME`; when they gave none, ask them for
+one. The words after NAME in a typed line follow it as arguments. NAME is new: a start refuses one whose Spec, `_dev/explore/NAME/`, branch
 `investigate/NAME` or worktree path already exists, and a change to landed work
 takes a Spec of its own under a new name. The repository is prepared first
 (`new`).

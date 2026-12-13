@@ -291,23 +291,28 @@ wait for a lane notification.
 
 ## The main session's commands
 
-What the owner has the main session do is the skill `main`: the owner types
-`/main WORD ARGS` (`$main WORD ARGS` in Codex), and a hook
-(`harness/hooks/main_command.py`) runs `scripts/main` and shows what it printed,
-with no turn of the agent. `/main` alone lists the WORDs with their usage. Some
-lines go through to the agent instead:
+What the owner has the main session do is the skill `main`, which the agent uses
+itself: the owner asks in plain words, or types `/main WORD ARGS` (`$main WORD
+ARGS` in Codex), and either way the agent runs `scripts/main` in its own turn,
+so it knows what was done and what was printed. It gives the command a text it
+records (an idea row's summary, a message) on standard input. It tells the owner
+what the command printed, and after these it does more:
 
 - `sort`: `scripts/main` writes the idea rows into a file; the agent proposes,
   with no id, what to merge and drop, and carries out what the owner answers.
   The merges of one answer land as one records PR.
 - `ready`: `scripts/main` writes the rows ready for work into a file, and the
   agent tells the owner what is ready.
-- A line that needs a text only the agent can write (`inv`, or a WORD whose
-  text was left out): the agent writes it and runs `scripts/main` once.
+- `inv`: the agent writes the understanding the investigation starts from.
+
+`/main` alone has the agent say what it can do. In Codex, where the sandbox or
+the approval policy refuses a command, the agent says which, and runs nothing in
+its place.
 
 ## Investigations
 
-The owner starts one with `/main inv NAME`, or with `spin-off` on the
+The owner starts one with `/main inv NAME` or by asking the main session in plain
+words, or with `spin-off` on the
 owner's word in an investigate agent's tab; the main session is told of both
 alike. What the main session does for a start is in the skill `main`.
 

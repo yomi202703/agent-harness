@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-6d27e04c9b352c5d5bb7131c5e354311",
+  "spec": "docs/specs/main-echo.md",
+  "status": "done",
+  "depends_on": [],
+  "reason": "Reconciliation 986a95bc8c38c22d9451c6275071cd36a7e6ff52 t-ah-6d27e04c9b352c5d5bb7131c5e354311 DONE: Landed lane 6d27e04c-1 at judged head 986a95bc8c38c22d9451c6275071cd36a7e6ff52 (lane 6d27e04c-1)",
+  "summary": "2026-12-12: Let the session's agent know what the owner's `/main WORD` ran and what it printed. The hook carries out a `/main` line such as `install` or `restart` and shows its output to the owner as \"UserPromptExpansion operation blocked by hook\"; the session's agent gets no turn and nothing of it, so on 2026-12-12 the main session asked the owner whether to run install and restart after the owner had already run both, and learned of them only from a screenshot. The owner: 「やっぱこれagentが認識できないの問題だな。知っておくべきだろうねぇ。」 and 「ideaにして」.",
+  "summary_date": "2026-12-12",
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude",
+  "note": "Reconciliation 986a95bc8c38c22d9451c6275071cd36a7e6ff52 t-ah-6d27e04c9b352c5d5bb7131c5e354311 DONE: Landed lane 6d27e04c-1 at judged head 986a95bc8c38c22d9451c6275071cd36a7e6ff52 (lane 6d27e04c-1)"
+}

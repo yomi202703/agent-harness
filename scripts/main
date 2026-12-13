@@ -1,20 +1,17 @@
 #!/usr/bin/env python3
-"""What the owner has the main session do, each run to its end by one line
-(docs/specs/main-skill.md, docs/specs/remain-skill.md).
+"""What the owner has the main session do, each run to its end by one command
+(docs/specs/main-skill.md, docs/specs/remain-skill.md, docs/specs/main-echo.md).
 
-    scripts/main WORD ARGS          run from a shell, in the directory it is run in
-    scripts/main --line CWD LINE    the owner's `/main LINE` or `$main LINE`, as
-                                    harness/hooks/main_command.py passes it
+    scripts/main WORD ARGS          run by the agent of the session, in its directory
 
-WORD and the fields its usage names are read from the front of the arguments;
-the rest is the text the command records, as typed. From a shell, a text not
+The skill `main` has the agent run this itself, so what it printed is in the
+agent's own turn. WORD and the fields its usage names are arguments; a text not
 given as arguments is read from standard input when that is a pipe or a file;
-a socket or a device is no text. For an owner's line that needs
-a text only the agent can write, nothing is run and the exit status is
-AGENT_WRITES. `sort` and `ready` change nothing: they write what they list into
-a new file for the agent to read, say what it is to do with it, and exit
-AGENT_WRITES too. A command on a repository gets the main checkout of the
-repository of the directory as its root.
+a socket or a device is no text. Given none there either, a WORD
+that needs a text prints what text it needs and the command to run with it.
+`sort` and `ready` change nothing: they write what they list into a new file for
+the agent to read and say what it is to do with it. A command on a repository
+gets the main checkout of the repository of the directory as its root.
 """
 from __future__ import annotations
 
@@ -37,8 +34,6 @@ SELF = Path(__file__).resolve()
 ROOT = SELF.parents[1]
 SCRIPTS = ROOT / "scripts"
 SUPERVISOR = ROOT / "harness/supervisor/supervisor.py"
-# The exit status that has the hook let the owner's line through to the agent.
-AGENT_WRITES = 10
 STOP_WAIT_S = 60.0
 
 # WORD, its usage, what it does. `/main` with no WORD prints this.
@@ -78,38 +73,6 @@ def listing() -> str:
 # --------------------------------------------------------------- the arguments
 
 
-class Typed:
-    """The text the owner typed after `main`, read from its front."""
-
-    PLAIN = re.compile(r"\s*(\S+)")
-    # A word that may hold a quoted or backslashed blank, as a path does.
-    QUOTED = re.compile(r"""\s*((?:[^\s"'\\]|\\.|"(?:[^"\\]|\\.)*"|'[^']*')+)(?=\s|$)""", re.S)
-    from_owner = True
-
-    def __init__(self, text: str):
-        self.text, self.at, self.fields = text, 0, []
-
-    def peek(self) -> str | None:
-        found = self.PLAIN.match(self.text, self.at)
-        return found.group(1) if found else None
-
-    def field(self, path: bool = False) -> str | None:
-        found = self.QUOTED.match(self.text, self.at) if path else None
-        if found:
-            value = shlex.split(found.group(1))[0]
-        elif found := self.PLAIN.match(self.text, self.at):
-            value = found.group(1)
-        else:
-            return None
-        self.at = found.end()
-        self.fields.append(value)
-        return value
-
-    def rest(self) -> str:
-        text, self.at = self.text[self.at:].strip(), len(self.text)
-        return text
-
-
 def input_holds_text() -> bool:
     """Whether standard input is a pipe or a regular file. A socket or a device
     may never end, so it is not read."""
@@ -124,23 +87,18 @@ def input_text() -> str:
     return sys.stdin.read() if input_holds_text() else ""
 
 
-class Argv:
-    """Arguments a shell has already split; a text not among them is on standard input."""
-
-    from_owner = False
+class Args:
+    """The arguments after `main`, read from their front; a text not among them
+    is on standard input."""
 
     def __init__(self, words: list[str]):
-        self.words, self.fields = list(words), []
+        self.words = list(words)
 
     def peek(self) -> str | None:
         return self.words[0] if self.words else None
 
-    def field(self, path: bool = False) -> str | None:
-        if not self.words:
-            return None
-        value = self.words.pop(0)
-        self.fields.append(value)
-        return value
+    def field(self) -> str | None:
+        return self.words.pop(0) if self.words else None
 
     def rest(self) -> str:
         words, self.words = self.words, []
@@ -156,8 +114,8 @@ class Call:
     def usage(self) -> Refused:
         return Refused(f"usage: main {USAGE[self.word]}")
 
-    def field(self, path: bool = False) -> str:
-        value = self.args.field(path)
+    def field(self) -> str:
+        value = self.args.field()
         if value is None:
             raise self.usage()
         return value
@@ -205,7 +163,7 @@ def todo(call: Call, mode: str, *args: str) -> int:
 
 
 def word_new(call: Call) -> int:
-    path = call.field(path=True)
+    path = call.field()
     rest = call.fields()
     return run(SCRIPTS / "setup_repo.py", "--root", str(call.path(path)), *rest, cwd=call.cwd)
 
@@ -263,7 +221,7 @@ def word_sort(call: Call) -> int:
           f"then, once, after the last merge:\n"
           f"         {todo_v3} land {at} --batch {batch}\n"
           f"drop:    {todo_v3} drop {at} --row ID --reason TEXT")
-    return AGENT_WRITES
+    return 0
 
 
 def word_ready(call: Call) -> int:
@@ -275,7 +233,7 @@ def word_ready(call: Call) -> int:
     print(f"The owner's `main ready`: the adopted rows of {root} ready for work, {len(rows)} of them, each with "
           f"its Spec's title, are in this file. Read it to its last line:\n\n{path}\n\n"
           "Tell the owner what is ready, in their language and with no row id. Change nothing.")
-    return AGENT_WRITES
+    return 0
 
 
 # --------------------------------------------------------------- the other WORDs
@@ -287,11 +245,10 @@ def word_inv(call: Call) -> int:
     the understanding."""
     if call.args.peek() is None:
         raise call.usage()
-    if call.args.from_owner:
-        call.args.rest()
-        raise NeedsText("the idea row and your understanding of the topic")
     words = " ".join(call.fields())
     given = input_text()
+    if not given.strip():
+        raise NeedsText("the idea row and your understanding of the topic")
     first, _, understanding = given.lstrip().partition("\n")
     head = re.fullmatch(r"(idea-row|summary):\s*(.+?)\s*", first)
     if not head or not understanding.strip():
@@ -405,7 +362,7 @@ def move_placed(root: Path, printed: str, placed: set[str], day: str):
 
 def word_receive(call: Call) -> int:
     day, given = None, []
-    while (value := call.args.field(path=True)) is not None:
+    while (value := call.args.field()) is not None:
         if value == "--day":
             day = call.field()
         elif value.startswith("--day="):
@@ -459,36 +416,24 @@ def word_receive(call: Call) -> int:
         print(f"The data check could not run: {printed}")
         return 1
     print(f"The data check of {root} says:\n{printed}")
-    return 0 if printed.startswith("REPO-SHAPE-OK") else 1
+    return 0  # The originals are placed and checked: what the check names is for the agent to tell.
 
 
 # --------------------------------------------------------------- the call
 
 
-def agent_writes(word: str, fields: list[str], line: str, what: str) -> str:
-    command = shlex.join([str(SELF), *line.split()]) if word == "inv" else shlex.join(
-        [str(SELF), word, *fields])
+def needs_text(argv: list[str], what: str) -> str:
+    """What the agent is to write, and the command that records it."""
+    command = shlex.join([str(SELF), *(each for each in argv if each)])
     form = ("idea-row: ID          (or `summary: TEXT`, to record a new idea row)\n<your understanding>"
-            if word == "inv" else "<the text>")
-    return (f"The owner's `main {line.strip()}` needs a text only you can write: {what}. Write it from the "
+            if argv[0] == "inv" else "<the text>")
+    return (f"The owner's `main {shlex.join(argv)}` needs a text only you can write: {what}. Write it from the "
             f"conversation and run this once, and nothing else for it:\n\n{command} <<'EOF'\n{form}\nEOF")
 
 
 def main(argv: list[str]) -> int:
-    line = None
-    if argv[:1] == ["--line"]:
-        if len(argv) != 3:
-            print("usage: main --line CWD LINE", file=sys.stderr)
-            return 2
-        cwd, line = Path(argv[1]), argv[2]
-        args = Typed(line)
-        word = args.field()
-        args.fields.clear()
-    else:
-        cwd = Path.cwd()
-        args = Argv(argv)
-        word = args.field()
-        args.fields.clear()
+    args = Args(argv)
+    word = args.field()
     if word is None:
         print(listing())
         return 0
@@ -497,18 +442,13 @@ def main(argv: list[str]) -> int:
               f"{', '.join(USAGE)}", file=sys.stderr)
         return 2
     try:
-        code = globals()[f"word_{word}"](Call(word, args, cwd.resolve()))
+        return globals()[f"word_{word}"](Call(word, args, Path.cwd().resolve()))
     except NeedsText as missing:
-        if line is None:
-            print(f"ERROR main refused: `main {word}` needs {missing.what}, as arguments or on standard input",
-                  file=sys.stderr)
-            return 2
-        print(agent_writes(word, args.fields, line, missing.what))
-        return AGENT_WRITES
+        print(needs_text(argv, missing.what))
+        return 0
     except (Refused, OSError, ValueError, KeyError, IndexError) as exc:
         print(f"ERROR main refused: {exc}", file=sys.stderr)
         return 2
-    return code
 
 
 if __name__ == "__main__":

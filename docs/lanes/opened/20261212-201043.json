@@ -1,0 +1,11 @@
+{
+  "lane": "6d27e04c-1",
+  "worktree": "~/harness/investigate-main-echo",
+  "contract": "contracts/6d27e04c-1.toml",
+  "contract_sha256": "81b46934ed49cbe35c0eea2d79e2a9b8228beb5e2b7894a073df7c1645250fbb",
+  "base_commit": "b283b3fffcd3ca245f5b88d0d6fe5eeafc830968",
+  "opened_at": "2026-12-12T11:10:43Z",
+  "row_id": "t-ah-6d27e04c9b352c5d5bb7131c5e354311",
+  "spec": "docs/specs/main-echo.md",
+  "admitted": "c72e3625e19d3abc2bd4a7cede4eeb1cda876a7f"
+}

@@ -1,0 +1,26 @@
+{
+  "id": "914c153352b0aba6c8db",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-6d27e04c9b352c5d5bb7131c5e354311"
+  ],
+  "lane": "6d27e04c-1",
+  "decision": "The writer of round 1 of lane 6d27e04c-1 rests: it has not been seen working for 10 s and the round has accepted no report of it. Pane w35:p2F, status idle.\nIts screen is saved at ~/harness/agent-harness/_dev/farm/rounds/6d27e04c-1/round-1/screens/2-b7ba83f5c29e413eb72e6258a99b5a16.txt.\nIts last status line: blocked: [key=base-before-remain-skill] The Spec precondition does not hold: lane/6d27e04c-1 was opened from main b283b3fff, and lane 1cdbac68-1 (remain-skill, head 6126a4339) has not landed there, locally or on origin, as of 20:11 JST 2026-12-12 (its round-5.json shows verdict ok, stage cleanup). Here scripts/main has no inv or sort WORD and docs/specs/remain-skill.md is absent, so items 2 and 5 and their tests cannot be done; remain-skill also rewrites scripts/main, skills/main/SKILL.md, README.md and tests/test_main_skill.py, which this work edits. I made no commit or file change. Needed: after 1cdbac68-1 lands, bring main into this lane, or tell me I may merge main into it myself, and I will then implement the Spec.\nThe round is still waiting for this worker. This item is withdrawn by itself when the worker goes on; an answer is sent to this same worker.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id 914c153352b0aba6c8db --text W`.",
+  "evidence": {
+    "kind": "worker-rest",
+    "run": "~/harness/agent-harness/_dev/farm/rounds/6d27e04c-1/round-1",
+    "attempt": "b7ba83f5c29e413eb72e6258a99b5a16",
+    "round": 1,
+    "role": "writer",
+    "pane": "w35:p2F",
+    "episode": 1,
+    "status": "idle",
+    "screen": "~/harness/agent-harness/_dev/farm/rounds/6d27e04c-1/round-1/screens/2-b7ba83f5c29e413eb72e6258a99b5a16.txt",
+    "line": "blocked: [key=base-before-remain-skill] The Spec precondition does not hold: lane/6d27e04c-1 was opened from main b283b3fff, and lane 1cdbac68-1 (remain-skill, head 6126a4339) has not landed there, locally or on origin, as of 20:11 JST 2026-12-12 (its round-5.json shows verdict ok, stage cleanup). Here scripts/main has no inv or sort WORD and docs/specs/remain-skill.md is absent, so items 2 and 5 and their tests cannot be done; remain-skill also rewrites scripts/main, skills/main/SKILL.md, README.md and tests/test_main_skill.py, which this work edits. I made no commit or file change. Needed: after 1cdbac68-1 lands, bring main into this lane, or tell me I may merge main into it myself, and I will then implement the Spec."
+  },
+  "created_at": "2026-12-12T20:12:07.398180+09:00",
+  "origin_writer": true,
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude"
+}
