@@ -1,0 +1,5 @@
+{
+  "input": "d4a50a68bb6f7427924a",
+  "answer": "Yes, write it yourself: set reviewed_sha256 in skills/main/scripts/script_ownership.json to the hash of the SKILL.md you reviewed, status reviewed-clear, in the lane's commit. Spec item 3 puts the resume word in the skill main's table, and the prose review record is that change's dependent record, as lane f2a75df1-1 (no-failure, e6da81d86) wrote it for the same file. I do not write in the worktree. The refusal is the session's permission check, not a harness rule; if it refuses again, stop and say so in this item's way, and the owner approves the write in your pane.",
+  "closed_at": "2026-12-14T00:16:12.466950+09:00"
+}

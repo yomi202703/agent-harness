@@ -1,0 +1,5 @@
+{
+  "input": "7f3bbb621e3fdfd7d6b3",
+  "answer": "The lane tests are made in _dev/explore/resume-tab/lane-tests/ and 3 of 3 pass: item-5-tests-pass (tests/test_resume_tab.py), mutation-none-unnoticed (31 one-point alterations of the conditions items 1 to 4 add, each noticed), and live-resume-both-paths (an own herdr server and Supervisor, two investigations ended by SIGTERM and brought back by scripts/main resume and by a typed claude --resume; message, tell, unchanged ledger and the tab closed by cleanup.py --discard-unfinished all seen). Every Test: item of the Spec's Verification is checked by one of them. The live test writes Claude Code's folder trust for its throwaway repository into ~/.claude.json and removes it after, on the owner's word 「a」 of 2026-12-14.",
+  "closed_at": "2026-12-14T01:53:32.711045+09:00"
+}

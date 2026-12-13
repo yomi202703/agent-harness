@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-f0cb01f0717b5203ea89ada38c951b1e",
+  "spec": "docs/specs/resume-tab.md",
+  "status": "done",
+  "depends_on": [],
+  "reason": "Reconciliation 59a305a4c02d8044a7f3d5028e2b1b1ba11f9a78 t-ah-f0cb01f0717b5203ea89ada38c951b1e DONE: Landed lane f0cb01f0-1 at judged head 59a305a4c02d8044a7f3d5028e2b1b1ba11f9a78 (lane f0cb01f0-1)",
+  "summary": "Bring an investigate agent back in its own tab after its process ends, so that the harness still owns that tab and closes it at the lane's landing without the owner's word.",
+  "summary_date": "2026-12-13",
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude",
+  "note": "Reconciliation 59a305a4c02d8044a7f3d5028e2b1b1ba11f9a78 t-ah-f0cb01f0717b5203ea89ada38c951b1e DONE: Landed lane f0cb01f0-1 at judged head 59a305a4c02d8044a7f3d5028e2b1b1ba11f9a78 (lane f0cb01f0-1)"
+}

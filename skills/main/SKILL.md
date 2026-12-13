@@ -1,6 +1,6 @@
 ---
 name: main
-description: What the owner has the main session do (new repository, idea row, sorting, what is ready, investigation, message to one, files into data/, install, restart); use it when the owner asks for one of these, in plain words or as /main WORD ARGS or $main WORD ARGS.
+description: What the owner has the main session do (new repository, idea row, sorting, what is ready, investigation, message to one, bringing back ended investigate agents, files into data/, install, restart); use it when the owner asks for one of these, in plain words or as /main WORD ARGS or $main WORD ARGS.
 ---
 
 # main
@@ -59,6 +59,7 @@ which the farm's landings call for, you run when the owner asks for them.
 | `ready` | tell the owner what is ready for work | yours to tell, from what `todo_v3.py ready` lists |
 | `inv NAME [WORDS]` | start an investigation | `investigate.py start` |
 | `tell NAME[,NAME...] TEXT` | send TEXT to the agent of each investigation named | `investigate.py tell` |
+| `resume [NAME...]` | bring back investigate agents whose process ended, in their own panes: those NAMEd in this repository, or with no NAME every one of every listed repository | `investigate.py resume` |
 | `receive [--day YYYYMMDD] PATH...` | copy originals exchanged with people into `data/received/DAY/`, DAY being today unless `--day` names the day of the exchange | `check_repo_shape.py --data`, after the copy |
 | `install` | install the harness after a landing | `scripts/harnessctl.py install` |
 | `restart` | restart the Supervisor | `supervisor.py stop`, then `start` |

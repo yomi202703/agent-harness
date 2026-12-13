@@ -118,6 +118,7 @@ def test_no_word_exits_as_a_line_the_hook_handed_on(tmp_path, monkeypatch, capfd
         "ready": ["ready"],
         "inv": ["inv", "topic"],
         "tell": ["tell", "topic", "A message."],
+        "resume": ["resume", "topic"],
         "receive": ["receive", str(original)],
         "install": ["install"],
         "restart": ["restart"],
@@ -133,7 +134,8 @@ def test_no_word_exits_as_a_line_the_hook_handed_on(tmp_path, monkeypatch, capfd
             code = module.main(argv)
         printed = capfd.readouterr()
         assert code == 0, (word, printed.out, printed.err)
-    assert ran == ["investigate.py", "investigate.py", "harnessctl.py", "supervisor.py", "supervisor.py"]
+    assert ran == ["investigate.py", "investigate.py", "investigate.py", "harnessctl.py", "supervisor.py",
+                   "supervisor.py"]
 
 
 def test_what_the_hook_handed_the_agent_is_now_printed(tmp_path):
