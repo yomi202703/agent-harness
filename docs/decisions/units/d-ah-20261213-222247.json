@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261213-222247",
+  "question": "Does ~/dotfiles stop being a repository, as docs/specs/fold-repos.md adopted?",
+  "choice": "No. ~/dotfiles and its GitHub repository yomi202703/dotfiles stay, outside the harness and not set up with scripts/setup_repo.py; its files are not moved under harness/machines/mac-main/ or ~/.config/aerospace/, and the repository is not deleted. The rest of fold-repos (xlsx-jsf folded in and deleted) stands.",
+  "rejected": [
+    "carry out fold-repos for dotfiles - the owner chose on 2026-12-12 to keep it outside the harness; ~/.config/wezterm, ~/.config/nvim and ~/.config/herdr/config.toml link into it, and investigation window-focus changes its AeroSpace switcher through a ~/dotfiles lane"
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was stated with the choice.",
+  "retrigger": "The owner again wants ~/dotfiles folded into agent-harness or deleted.",
+  "confirmation": "`git -C ~/dotfiles remote get-url origin`",
+  "provenance": "date=2026-12-13; actor=owner; model=claude-opus-5-5; basis=the owner's words of 2026-12-12 「dotfilesってこれ自体ignoreじゃダメなの？」 then 「OK」 (idea row t-ah-20261114-023659 paragraph of 2026-12-12), and the owner's 「ok」 of 2026-12-13 in investigation window-focus to recording it; kind=owner-choice"
+}
