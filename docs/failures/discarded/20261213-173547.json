@@ -1,0 +1,10 @@
+{
+  "failures": [
+    "f-ah-20261212-223322",
+    "f-ah-20261213-032907",
+    "f-ah-20261213-033325",
+    "f-ah-20261213-051434"
+  ],
+  "reason": "The load gate these concern is gone: load-line landed (285458f01), making harness/hooks/load_wait.py a no-op and removing harness/config/load-gate.toml.\nThe owner's answer: OK",
+  "date": "2026-12-13"
+}

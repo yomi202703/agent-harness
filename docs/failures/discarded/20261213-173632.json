@@ -1,0 +1,13 @@
+{
+  "failures": [
+    "f-ah-20261107-225511",
+    "f-ah-20261129-191723",
+    "f-ah-20261129-193953",
+    "f-ah-20261129-230659",
+    "f-ah-20261130-170524",
+    "f-ah-20261201-225925",
+    "f-ah-20261204-143614"
+  ],
+  "reason": "One-off records from the controller.py era, which is no longer on main, or already settled: a detached controller wait, farm-rebuild's row state, a reviewer's own loop, a reviewer not merging main, Non-goals against failure records (settled by the owner), a hand merge that dropped changes, and a wrong premise that nothing writes a withdrawal.\nThe owner's answer: OK",
+  "date": "2026-12-13"
+}
