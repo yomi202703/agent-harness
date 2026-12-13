@@ -1,0 +1,11 @@
+{
+  "lane": "c09b3fa5-1",
+  "worktree": "~/harness/investigate-no-mutation",
+  "contract": "contracts/c09b3fa5-1.toml",
+  "contract_sha256": "130d5f3a0e528599d5ef2c48e237a23c3f84d165a1c2c687ec39efea6a9f65e3",
+  "base_commit": "1d3516e2e45d00625e3d6f088f2b7abb211ed900",
+  "opened_at": "2026-12-13T10:21:59Z",
+  "row_id": "t-ah-c09b3fa5a3bf4f334111e394105b90f2",
+  "spec": "docs/specs/no-mutation.md",
+  "admitted": "35c2d2aa696d2dadde1d2e39d169ec4c923a7142"
+}

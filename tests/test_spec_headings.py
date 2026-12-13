@@ -17,3 +17,12 @@ def test_a_heading_with_a_trailing_space_breaks_the_form(heading):
     text = SPEC.replace(f"## {heading}\n", f"## {heading} \n")
     assert heading not in todo_v3.sections(text)
     assert todo_v3.spec_form_breaks(text, "example"), "the form takes a heading no reader finds"
+
+
+def test_the_mutation_item_the_template_no_longer_holds_is_refused():
+    item = ("- Test: Mutation testing where a wrong result would not be tolerated: the code the work changes "
+            "is altered on purpose, one small change at a time, and the item says which alterations no test "
+            "noticed. Only the fast tests that reach the changed code run, one run at a time, never a test "
+            "that drives a browser.")
+    breaks = todo_v3.spec_form_breaks(SPEC.replace("- Owner: look", item), "example")
+    assert len(breaks) == 1 and "a line the template no longer holds" in breaks[0], breaks

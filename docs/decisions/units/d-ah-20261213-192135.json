@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261213-192135",
+  "question": "Which implementation specification was adopted?",
+  "choice": "Adopt docs/specs/no-mutation.md as the implementation authority; SHA-256 7cc3db0482b0bbc69b88307ab587adfa373e8866e455227ce6af54796350447c.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-12-13; actor=agent-harness; model=UNKNOWN; basis=investigation no-mutation, adopted on the owner's /inv adopt; note=no-mutation; kind=spec"
+}
