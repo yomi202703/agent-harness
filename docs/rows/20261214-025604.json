@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-0bf4f162299b27ffbe2f585902309037",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-12-14: Five commits were made directly on jev-radar's main after its farm setup (first setup/ merge 2026-12-11 01:08 +0900), and how they were made is not known: 2026-12-11 02:52 'Stop collecting and displaying GitHub Releases across JEV', 26f4a6b 2026-12-11 11:58, 4fce551 2026-12-12 11:12, 60b7c31 2026-12-12 11:34 and f226976 2026-12-12 13:14, each a non-merge commit on main's first-parent line, author and committer yomi202703. harness/git-guard/git, present since 72eb3551f (2026-12-03), refuses commit in a main checkout. Found by investigation comment-gate, whose Spec leaves direct commits out; the owner chose on 2026-12-14 that how they happen is a matter of its own, and said 「はい」 to recording it.",
+  "summary_date": "2026-12-14"
+}
