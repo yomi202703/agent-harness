@@ -197,15 +197,26 @@ def verification_items(lines: list[str]) -> tuple[list[tuple[str, str]], list[in
     return [(kind, "\n".join(held).rstrip()) for kind, held in items], strays
 
 
-def unchanged_template_items(lines: list[str]) -> list[tuple[int, str]]:
+REMOVED_TEMPLATE_ITEMS = """- Test: Mutation testing where a wrong result would not be tolerated:
+  the code the work changes is altered on purpose, one small change at a
+  time, and the item says which alterations no test noticed. Only the
+  fast tests that reach the changed code run, one run at a time, never a
+  test that drives a browser.
+"""
+
+
+def unchanged_template_items(lines: list[str]) -> list[tuple[int, str, str]]:
     from investigate import SPEC_TEMPLATE
 
     def read(held):
         return [" ".join(item.split()) for _, item in verification_items(held)[0]]
 
-    template = set(read(sections(SPEC_TEMPLATE.read_text(encoding="utf-8"))["Verification"].split("\n")))
+    template = sections(SPEC_TEMPLATE.read_text(encoding="utf-8"))["Verification"].split("\n")
+    refused = dict.fromkeys(read(REMOVED_TEMPLATE_ITEMS.split("\n")), "a line the template no longer holds")
+    refused.update(dict.fromkeys(read(template), "a line of the template"))
     starts = [index for index, line in enumerate(lines) if VERIFICATION_ITEM.match(line)]
-    return [(index, lines[index]) for index, item in zip(starts, read(lines)) if item in template]
+    return [(index, lines[index], refused[item])
+            for index, item in zip(starts, read(lines)) if item in refused]
 
 
 def heading_lines(text: str) -> list[tuple[int, str]]:
@@ -339,9 +350,9 @@ def spec_form_breaks(text: str, name: str) -> list[str]:
             breaks.append(f"## Verification gives no item (line {found['Verification']}), and {VERIFICATION_HOLDS}")
         breaks += [f"`{held[index]}` belongs to no item of ## Verification "
                    f"(line {found['Verification'] + 1 + index}), and {VERIFICATION_HOLDS}" for index in strays]
-        breaks += [f"`{line}` begins an item of ## Verification that is a line of the template, to be rewritten "
+        breaks += [f"`{line}` begins an item of ## Verification that is {what}, to be rewritten "
                    f"for the work or removed (line {found['Verification'] + 1 + index})"
-                   for index, line in unchanged_template_items(held)]
+                   for index, line, what in unchanged_template_items(held)]
     if "Narrow path" in found:
         breaks += narrow_path_items(body("Narrow path").split("\n"), found["Narrow path"] + 1,
                                     {n for n, _ in heading_lines(text)})[1]

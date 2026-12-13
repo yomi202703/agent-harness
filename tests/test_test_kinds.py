@@ -385,12 +385,6 @@ def test_changed_text_lists_exactly_the_literals_one_source_holds_and_the_other_
     assert differing > 100
 
 
-MUTATION_LINE = """- Test: Mutation testing where a wrong result would not be tolerated:
-  the code the work changes is altered on purpose, one small change at a
-  time, and the item says which alterations no test noticed. Only the
-  fast tests that reach the changed code run, one run at a time, never a
-  test that drives a browser.
-"""
 WHILE_WORKING = ("While working, run the gate's `ruff check` and the tests the change touches, a test that "
                  "drives a browser one run at a time; every test runs at completion in the farm's gate.")
 
@@ -400,5 +394,7 @@ def test_the_spec_template_and_the_worker_brief_hold_the_agreed_lines():
     template = (ROOT / "scripts/investigation-spec.md").read_text()
     verification = template.split("## Verification\n", 1)[1].split("\n## ", 1)[0]
     items = ["- Test:" + item for item in verification.split("- Test:")[1:]]
-    assert len(items) == 3 and items[2].rstrip("\n") + "\n" == MUTATION_LINE
+    assert len(items) == 2
+    assert items[0].startswith("- Test: End to end") and items[1].startswith("- Test: A property")
+    assert "mutation" not in template.lower()
     assert WHILE_WORKING in todo_v3.WRITER_PREFACE

@@ -1,0 +1,5 @@
+{
+  "input": "5741f97af7f2f785f2b6",
+  "answer": "Lane tests made in _dev/explore/no-mutation/lane-tests/ (4 tests, all pass on 6e5283b5c127). launch-draft-has-no-mutation and admit-refuses-the-removed-item rest on the end-to-end Test: item; form-breaks-of-the-removed-item rests on the item 3 Test: item (300 whitespace variants from seed 20261213 included); template-test-passes-now-fails-before rests on the item 2 Test: item. The property Test: item has no lane test: its sub-item says none is stated, the work being the removal of one fixed item. Sorted: one first-run failure was the test's own (the admitting session, unbound in a lane test's environment, is now stood in for as tests/test_row_rewrite.py does); no failure contradicts a ground.",
+  "closed_at": "2026-12-13T20:48:20.178917+09:00"
+}
