@@ -88,7 +88,8 @@ def test_a_turn_end_with_background_work_leaves_the_item_and_sends_nothing(engin
     assert item()["state"] == "again" and len(sent) == 2 and not handed
     agent.update(seq=agent["seq"] + 2)
     carrier.step()
-    assert item()["state"] == "main" and item()["case"] == "silent" and len(handed) == 1
+    carrier.step()
+    assert item()["state"] == "again" and len(sent) == 2 and not handed
 
 
 def test_a_waiting_delivery_waits_for_the_stop_report_of_the_turn_the_agent_was_busy_with(tmp_path, monkeypatch):

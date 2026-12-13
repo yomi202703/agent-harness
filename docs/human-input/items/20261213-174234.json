@@ -1,0 +1,53 @@
+{
+  "id": "92152c78e7d34597f1da",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-11dae930b51c9c8302e42ab84e8cd29a"
+  ],
+  "lane": "11dae930-1",
+  "decision": "Step round of lane 11dae930-1 has no exit status: ~/.cache/agent-harness/venv/b40d57c3a55c3019/bin/python ~/harness/agent-harness/harness/farm/workspace.py --repo ~/harness/agent-harness -- ~/.cache/agent-harness/venv/b40d57c3a55c3019/bin/python ~/harness/agent-harness/harness/workers/scripts/round.py --lane 11dae930-1 --worktree ~/harness/investigate-kept-wait --branch lane/11dae930-1 --base 050b845fae5f29045c6162d6536c3b2990126b2d --row t-ah-11dae930b51c9c8302e42ab84e8cd29a --round-dir ~/harness/agent-harness/_dev/farm/rounds/11dae930-1 --round-offset 0 --judgments ~/harness/agent-harness/_dev/farm/controller/reviews/11dae930-1.json --rejoin-main 285458f01f38bb04b0379c5eef0db8bebdc6e820\nthe step has no exit status\nThe step may still be running; look for its process first.\nIts output ends:\n\nIts error output ends:\n\nAnswering runs the step again; or drop the row.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id 92152c78e7d34597f1da --text W`.",
+  "evidence": {
+    "kind": "step-failed",
+    "resume": "stop",
+    "entry": 6072,
+    "step": "round",
+    "argv": [
+      "~/.cache/agent-harness/venv/b40d57c3a55c3019/bin/python",
+      "~/harness/agent-harness/harness/farm/workspace.py",
+      "--repo",
+      "~/harness/agent-harness",
+      "--",
+      "~/.cache/agent-harness/venv/b40d57c3a55c3019/bin/python",
+      "~/harness/agent-harness/harness/workers/scripts/round.py",
+      "--lane",
+      "11dae930-1",
+      "--worktree",
+      "~/harness/investigate-kept-wait",
+      "--branch",
+      "lane/11dae930-1",
+      "--base",
+      "050b845fae5f29045c6162d6536c3b2990126b2d",
+      "--row",
+      "t-ah-11dae930b51c9c8302e42ab84e8cd29a",
+      "--round-dir",
+      "~/harness/agent-harness/_dev/farm/rounds/11dae930-1",
+      "--round-offset",
+      "0",
+      "--judgments",
+      "~/harness/agent-harness/_dev/farm/controller/reviews/11dae930-1.json",
+      "--rejoin-main",
+      "285458f01f38bb04b0379c5eef0db8bebdc6e820"
+    ],
+    "exit_code": null,
+    "output_file": "~/.local/state/agent-harness/supervisor/step-6072",
+    "error_file": "~/.local/state/agent-harness/supervisor/step-6072.err",
+    "stdout": "",
+    "stderr": "",
+    "starts_round": true
+  },
+  "created_at": "2026-12-13T17:42:34.228783+09:00",
+  "origin_writer": true,
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude"
+}

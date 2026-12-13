@@ -253,8 +253,31 @@ def addressed_path(directory, key, suffix):
     return Path(directory) / 'waiters' / (hashlib.sha256(key.encode()).hexdigest() + suffix)
 
 
-def take_waiter_lock(stream):
-    fcntl.lockf(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+def restart_lock(directory):
+    """The open lock that one restart of the Supervisor holds at a time; BlockingIOError while another holds it."""
+    stream = (private_directory(directory) / 'restart.lock').open('a')
+    try:
+        fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        stream.close()
+        raise
+    return stream
+
+
+def start_restarter(directory, origins):
+    """The process that stops this Supervisor and starts one on the code now landed, or None while another restart
+    runs. `origins` are the sessions that are told when no new one serves."""
+    try:
+        lock = restart_lock(directory)
+    except BlockingIOError:
+        return None
+    # Only a Claude Code session in herdr runs the Stop waiter that reads these; a file for another is left unread.
+    notices = [str(addressed_path(directory, key, '.notice')) for key in origins if key.startswith('claude:')]
+    with lock, open(Path(directory) / 'serve.err', 'ab') as log:
+        # -I: what landed beside it cannot stand in for a module of the standard library.
+        return subprocess.Popen([sys.executable, '-I', str(ROOT / 'harness/supervisor/restarter.py'), str(directory),
+                                 str(os.getpid()), *notices], cwd='/', stdin=subprocess.DEVNULL, stdout=log,
+                                stderr=log, start_new_session=True, pass_fds=(lock.fileno(),))
 
 
 def waiter_running(directory, key):
@@ -1112,13 +1135,6 @@ class Supervisor:
             return False
         return data['items'].get(record['id'], {}).get('state') != 'main'
 
-    def kept_main(self, repository, identity):
-        for notice in list(self.s['notices'].values()):
-            if (notice['record'].get('id') == identity and notice.get('origin')
-                    and notice['record'].get('type') in {'ESCALATION', 'LANDED'}):
-                self.delivery(notice, notice['origin'])
-        self.registry.save()
-
     def forget_notice(self, key):
         if self.s['notices'].pop(key, None) is None:
             return
@@ -1931,19 +1947,18 @@ class Resident:
             self.engine.fault(target, kind, reason)
             self.engine.registry.save()
 
-        def kept_main(repository, identity):
-            self.engine.kept_main(repository, identity)
-            self.mark('farm')
-
         def identify(chain):
             data = self.farm.store.read_state()
             found = bound_session((json.loads(data) if data else {}).get('sessions', {}), chain)
             return dict(runtime=found['runtime'], native=found['native']) if found else None
 
-        self.farm = farm_module.Farm(directory, self.farm_checkout(), notify=on_loop(notice), enroll=on_loop(enroll),
+        checkout = self.farm_checkout()
+        # Only a landing into the checkout this code runs from changes what a restart would load.
+        restart = functools.partial(start_restarter, directory) if checkout == ROOT.resolve() else None
+        self.farm = farm_module.Farm(directory, checkout, notify=on_loop(notice), enroll=on_loop(enroll),
                                      submit=on_loop(submit_message), fault=on_loop(fault),
                                      precise_start=precise_start, row_origin=row_origin, identify=identify,
-                                     kept_main=on_loop(kept_main), python=sys.executable)
+                                     restart=restart, python=sys.executable)
 
         def run_farm():
             try:
@@ -2882,6 +2897,7 @@ def audit(directory):
                     **audit_sections(state, directory))
 
 
+SERVING_SECONDS = 30
 START_ENV = ('HERDR_SOCKET_PATH', 'HERDR_BIN_PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'SSH_AUTH_SOCK',
              '__CF_USER_TEXT_ENCODING', 'AGENT_SUPERVISOR_STATE_DIR')
 START_PATH = ':'.join(['/opt/homebrew/opt/python@3.14/libexec/bin', '/opt/homebrew/opt/python@3.14/bin',
@@ -2947,14 +2963,24 @@ def start(directory):
                 pass_fds=(write_end,), start_new_session=True)
     finally:
         os.close(write_end)
-    with os.fdopen(read_end) as pipe:
-        line = pipe.readline()
+    ready, _, _ = select.select([read_end], [], [], SERVING_SECONDS)
+    line = os.read(read_end, 64) if ready else None
+    os.close(read_end)
     if line:
         print(f'Supervisor started: process {process.pid}.')
         print(f'HERDR_SOCKET_PATH: {herdr_socket_said}')
         print(f'SSH_AUTH_SOCK: {environment.get("SSH_AUTH_SOCK", "missing (not set in the calling environment)")}')
         return 0
-    print('the Supervisor ended before it served, and the last 20 lines of serve.err are: '
+    if line is None:
+        process.terminate()
+        try:
+            process.wait(5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+    ended = ('ended before it served' if line is not None
+             else f'did not serve within {SERVING_SECONDS} seconds, so it was ended')
+    print(f'the Supervisor {ended}, and the last 20 lines of serve.err are: '
           + ' '.join(registry_store.serve_err_tail(directory).split()), file=sys.stderr)
     return 1
 

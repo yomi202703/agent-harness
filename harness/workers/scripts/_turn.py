@@ -18,6 +18,8 @@ UNSHOWN = "unshown"
 UNKNOWN = "unknown"
 FREE = ("idle", "done")
 USAGE_PROVIDERS = ("claude", "codex")
+INTERRUPTED = "[Request interrupted by user"
+LOCAL_COMMAND = ("<local-command-", "<command-name>")
 
 
 def _modules():
@@ -250,7 +252,7 @@ def send(root: Path, name: str, herdr: dict, text: str, lock: int) -> tuple[str,
             done = subprocess.run(
                 [sys.executable, str(HERE / "deliver.py"), "--target", name, "--created-file", herdr["ledger"],
                  "--text-file", message.name], cwd=root, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                env={**os.environ, "HERDR_ENV": "1"}, pass_fds=(lock,))
+                env={**os.environ, "HERDR_ENV": "1"}, pass_fds=(lock,), start_new_session=True)
         except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
             return "unsent", str(error)
     output = f"deliver.py exited {done.returncode}\n{done.stdout}{done.stderr}"
@@ -264,9 +266,11 @@ class Turn:
         self.started = delivered
         self.base = None if delivered else observe(herdr)[1] if base is None else base
         self.seq = None
+        self.status = None
 
     def poll(self) -> str | None:
         status, seq = observe(self.herdr)
+        self.status = status
         if status == GONE:
             return GONE
         if status in ("working", "blocked"):
@@ -275,6 +279,8 @@ class Turn:
             if self.started or (isinstance(seq, int) and isinstance(self.base, int) and seq - self.base >= 2):
                 self.seq = seq
                 return "ended"
+            if self.base is None:
+                self.base = seq
         return None
 
 
@@ -299,7 +305,16 @@ def usage_reset(provider: str) -> float | None:
     return max(resets) if resets and max(resets) > time.time() else None
 
 
-def last_answer_error(herdr: dict) -> str | None:
+def texts_of(record: dict) -> list[str]:
+    content = (record.get("message") or {}).get("content")
+    if isinstance(content, str):
+        return [content]
+    return [block.get("text") or "" for block in content or []
+            if isinstance(block, dict) and block.get("type") == "text"]
+
+
+def transcript_ending(herdr: dict) -> str | None:
+    """How the last turn of a Claude Code agent ended, by the last record of its main conversation."""
     entry = entry_of(herdr) or {}
     session = (entry.get("agent_session") or {}).get("value")
     if not session or "/" in session:
@@ -314,26 +329,30 @@ def last_answer_error(herdr: dict) -> str | None:
                 record = json.loads(line)
             except ValueError:
                 continue
-            if record.get("type") == "assistant" and not record.get("isSidechain"):
-                return str(record.get("error") or "error") if record.get("isApiErrorMessage") else None
+            if record.get("type") not in ("user", "assistant") or record.get("isSidechain"):
+                continue
+            if record["type"] == "assistant":
+                if not record.get("isApiErrorMessage"):
+                    return None
+                return "usage_limit" if record.get("error") == "rate_limit" else "failed"
+            texts = texts_of(record)
+            if texts and texts[0].startswith(LOCAL_COMMAND):
+                continue
+            return "interrupted" if any(text.startswith(INTERRUPTED) for text in texts) else None
     return None
 
 
-def turn_failure(herdr: dict, provider: str | None) -> tuple[str, float | None] | None:
+def turn_failure(herdr: dict, provider: str | None) -> str | None:
+    """The agent host's word for how the last turn ended when it did not complete."""
     if herdr.get("host_agent"):
         try:
             row = hosted_row(herdr) or {}
         except (OSError, ValueError, KeyError):
             return None
         if row.get("limit"):
-            return "limit", row["limit"].get("reset_at") or time.time() + 3600
-        return ("error", None) if row.get("last_outcome") == "failed" else None
+            return "usage_limit"
+        outcome = row.get("last_outcome")
+        return None if outcome == "completed" else outcome
     if provider == "claude":
-        error = last_answer_error(herdr)
-        if error is None:
-            return None
-        if error != "rate_limit":
-            return "error", None
-        return "limit", usage_reset(provider) or time.time() + 3600
-    reset = usage_reset(provider or "")
-    return ("limit", reset) if reset else None
+        return transcript_ending(herdr)
+    return "usage_limit" if usage_reset(provider or "") else None

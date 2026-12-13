@@ -122,6 +122,7 @@ function renderSide() {
         const where = [lane.round ? `round ${lane.round}` : null, lane.stage, lane.stop_state].filter(Boolean).join(" · ");
         info.append(el("b", null, lane.lane), el("span", null, " " + where));
         if (lane.reason) info.append(el("span", "reason", lane.reason));
+        for (const waits of lane.waits || []) info.append(el("span", "reason", waits));
         box.append(info);
         lane.agents.forEach((a, n) => {
           const entry = entries.get(a.id || `${repo.path}#lane:${lane.lane}:${n}`);

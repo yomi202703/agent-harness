@@ -141,7 +141,8 @@ def test_auto_manual_and_the_state_commands_are_gone_and_discussing_marks_only_a
     kept.write(root, {"lane": "lane-1", "investigation": "alpha", "items": {"item-1": {"state": "delivered"}}})
     import lane_agent
     carrier = lane_agent.Carrier(root, "lane-1", "item-1")
-    carrier.turns = SimpleNamespace(Turn=lambda herdr, delivered: None)
+    carrier.turns = SimpleNamespace(Turn=lambda herdr, delivered: SimpleNamespace(base=None, started=delivered),
+                                    turn_failure=lambda herdr, provider: None)
     monkeypatch.setattr(carrier, "queue_item", lambda: {"id": "item-1", "status": "pending"})
     assert states.discussing(SimpleNamespace(name="alpha"), root) == {"state": "adopted", "escalations": 1}
     carrier.turn_ended({}, {"id": "item-1"}, "delivered", False)

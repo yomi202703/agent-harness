@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# What reads a notice file and hands it on imports nothing of the harness: the process that reports a failed restart
+# writes to that file, and the code that failed to start must not silence it.
+import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -21,13 +25,20 @@ def report(directory, payload, observed_at):
         pass
 
 
+def state_directory():
+    return Path(os.environ.get('AGENT_SUPERVISOR_STATE_DIR',
+                               '~/.local/state/agent-harness/supervisor')).expanduser().resolve()
+
+
 def wait(directory, key, parent):
-    from harness.supervisor.supervisor import addressed_path, private_directory, take_waiter_lock
-    path = addressed_path(directory, key, '.notice')
-    private_directory(path.parent)
-    with addressed_path(directory, key, '.lock').open('a') as lock:
+    waiters = Path(directory) / 'waiters'
+    stem = hashlib.sha256(key.encode()).hexdigest()
+    path = waiters / (stem + '.notice')
+    waiters.mkdir(parents=True, exist_ok=True, mode=0o700)
+    os.chmod(waiters, 0o700)
+    with (waiters / (stem + '.lock')).open('a') as lock:
         try:
-            take_waiter_lock(lock)
+            fcntl.lockf(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except (BlockingIOError, PermissionError):
             return 0
         while True:
@@ -48,13 +59,15 @@ def main():
     started = time.time()
     parent = os.getppid()
     try:
-        from harness.supervisor.supervisor import session_key, state_directory
         payload = json.load(sys.stdin)
         if payload.get('agent_id'):
             return 0
         directory = state_directory()
         report(directory, payload, started)
-        return wait(directory, session_key('claude', payload['session_id']), parent)
+        native = payload['session_id']
+        if not isinstance(native, str) or not native.strip():
+            return 0
+        return wait(directory, f'claude:{native}', parent)
     except Exception:
         return 0
 
