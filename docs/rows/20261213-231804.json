@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-38a3706965f0d1c2884d3f2eef3d94bc",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Rework agent-harness's chat page (harness/page/static/, harness/supervisor/page_view.py), which kotodane opens, to t3code's layout and behaviour with main sessions always shown and investigations and lanes chosen per repository.",
+  "summary_date": "2026-12-13"
+}
