@@ -20,7 +20,8 @@ def wake(target):
             return dict(result='nothing_sent', accepted=False, reason='conversation moved to a background session')
         if match[0]['status'] == 'blocked':
             return dict(result='nothing_sent', accepted=False, reason='agent_blocked', observation=match[0])
-        if match[0]['status'] not in {'idle', 'done'}:
+        ready = {'idle', 'done', 'working'} if target.get('while_working') else {'idle', 'done'}
+        if match[0]['status'] not in ready:
             return dict(result='nothing_sent', accepted=False, reason='worker not ready', observation=match[0])
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         return dict(result='nothing_sent', accepted=False, reason=str(error))

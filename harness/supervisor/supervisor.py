@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import collections.abc
-import ctypes
 import asyncio
 from contextlib import ExitStack, contextmanager
 from datetime import datetime
@@ -34,6 +33,7 @@ sys.path.append(str(ROOT / 'harness/farm'))
 if str(ROOT) not in sys.path:
     sys.path.append(str(ROOT))
 import kept as kept_agent
+from harness.agent_host.agentdir import socket_directory
 sys.path.append(str(Path(__file__).resolve().parents[2] / "scripts"))
 from one_line_parser import OneLineParser
 DEFAULTS = dict(reconcile_seconds=30, herdr_seconds=5, wake_seconds=60, stall_seconds=900, late_tie_seconds=60,
@@ -45,7 +45,6 @@ REQUEST_LINE_LIMIT = 256 << 20
 INTERPRETER = '/opt/homebrew/opt/python@3.14/bin/python3.14'
 LOG_LIMIT = 10_000_000
 HISTORIES = ('fault_history', 'show_uses', 'starts', 'recoveries', 'inbox_refused', 'deferred_printed')
-_CWD_LOCK = threading.Lock()
 
 
 FINISHED_WORK = frozenset({'result', 'retired', 'died'})
@@ -64,18 +63,6 @@ def private_directory(path):
     path.mkdir(parents=True, exist_ok=True, mode=0o700)
     os.chmod(path, 0o700)
     return path
-
-
-@contextmanager
-def socket_directory(path):
-    with _CWD_LOCK:
-        previous = os.open('.', os.O_RDONLY)
-        try:
-            os.chdir(path)
-            yield
-        finally:
-            os.fchdir(previous)
-            os.close(previous)
 
 
 def rpc(message, directory=None, timeout=4):
@@ -190,17 +177,9 @@ def holdings_of(repository, queues, faults, steps, requests):
 
 def precise_start(pid):
     if sys.platform == 'darwin':
-        class BSDInfo(ctypes.Structure):
-            _fields_ = [('prefix', ctypes.c_uint32 * 12), ('comm', ctypes.c_char * 16),
-                        ('name', ctypes.c_char * 32), ('details', ctypes.c_uint32 * 6),
-                        ('seconds', ctypes.c_uint64), ('microseconds', ctypes.c_uint64)]
-        library = ctypes.CDLL('/usr/lib/libproc.dylib', use_errno=True)
-        library.proc_pidinfo.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_uint64, ctypes.c_void_p, ctypes.c_int]
-        library.proc_pidinfo.restype = ctypes.c_int
-        info = BSDInfo()
-        if library.proc_pidinfo(pid, 3, 0, ctypes.byref(info), ctypes.sizeof(info)) != ctypes.sizeof(info):
-            return None
-        return f'{info.seconds}.{info.microseconds:06d}'
+        from harness.supervisor import darwin_process
+        info = darwin_process.bsd_info(pid)
+        return info and info['start']
     try:
         stat = Path(f'/proc/{pid}/stat').read_text().rsplit(')', 1)[1].split()
         return Path('/proc/sys/kernel/random/boot_id').read_text().strip() + ':' + stat[19]
@@ -1872,6 +1851,7 @@ class Resident:
         self.agents = None
         self.hosted = None
         self.page = None
+        self.command_watch = None
 
     @property
     def lists(self):
@@ -2014,16 +1994,33 @@ class Resident:
         self.farm_thread = threading.Thread(target=run_farm, name='farm')
         self.farm_thread.start()
 
-    async def send_one(self, session, work, text):
+    async def send_one(self, session, work, text, while_working=False):
+        """`while_working` sends to an agent in a turn too, as a message the owner
+        types does."""
         try:
             if session.get('hosted') and self.hosted is not None:
-                await self.hosted.send_once(session['hosted'], text)
+                await self.hosted.send_once(session['hosted'], text, while_working)
             else:
-                await asyncio.to_thread(send_notice, self.engine.directory, session, work, text)
+                await asyncio.to_thread(send_notice, self.engine.directory, session, work, text, while_working)
         except Exception as exc:
             self.serve_error(f'notice to {session["key"]} failed: {type(exc).__name__}: {exc}')
             return False
         return True
+
+    def start_command_watch(self):
+        """`command_watch` in a config turns it on."""
+        spec = self.scheduled('command_watch', {})
+        if spec is None or sys.platform != 'darwin':
+            return
+        from harness.supervisor import command_watch
+
+        def waiter_ready(key):
+            directory = self.engine.directory
+            return waiter_running(directory, key) and not addressed_path(directory, key, '.notice').exists()
+
+        self.command_watch = command_watch.Driver(
+            self, command_watch.System(), route=wake_kind, waiter_ready=waiter_ready,
+            home=lambda path: queue_home(path) or str(Path(path).resolve()))
 
     def stop_farm(self):
         if self.farm:
@@ -2756,6 +2753,7 @@ class Resident:
         self.files = FileNotifications(lambda: loop.call_soon_threadsafe(self.notified))
         self.start_agents(loop)
         self.start_page()
+        self.start_command_watch()
         try:
             self.start_lock_watch()
             self.begin_pass('start')
@@ -2813,6 +2811,9 @@ class Resident:
                 if self.page is not None:
                     with part('page'):
                         self.page.keep(now)
+                if self.command_watch is not None:
+                    with part('command_watch'):
+                        self.command_watch.step()
                 with part('tick'):
                     e.tick(e.watching and not gap)
                 with part('schedule_monitor'):
@@ -2868,7 +2869,7 @@ def wake_kind(session):
     return 'waiter' if session['runtime'] == 'claude' and in_herdr else 'unsupported'
 
 
-def send_notice(directory, session, work, text):
+def send_notice(directory, session, work, text, while_working=False):
     directory = Path(directory)
     route = wake_kind(session)
     if route == 'waiter':
@@ -2882,7 +2883,8 @@ def send_notice(directory, session, work, text):
     if route not in ('herdr', 'codex'):
         raise ValueError(f"no wake route for {session['key']}")
     module = load_module('wake_' + route, Path(__file__).resolve().parent / f'wake_{route}.py')
-    answer = module.wake(dict(session, text=text, directory=str(directory), thread=(work or {}).get('codex_thread')))
+    answer = module.wake(dict(session, text=text, directory=str(directory), thread=(work or {}).get('codex_thread'),
+                              while_working=while_working))
     if answer.get('result') != 'submitted':
         raise ValueError(f'wake route {route} did not submit: {answer}')
 

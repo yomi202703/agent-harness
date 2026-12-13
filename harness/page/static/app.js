@@ -58,12 +58,12 @@ function listed() {
   const found = [];
   for (const repo of app.view.repositories) {
     const add = (agent, name, key) => found.push({ ...agent, name, key: agent.id || key, repo: repo.path, repoName: repo.name });
-    for (const a of repo.mains) add(a, a.name, "");
+    for (const a of repo.mains) add(a, a.name, `${repo.path}#session:${a.slot}`);
     for (const i of repo.investigations) add(i.agent, i.name, `${repo.path}#inv:${i.name}`);
     for (const lane of repo.lanes) {
       lane.agents.forEach((a, n) => add(a, `${lane.lane} ${a.round ? "r" + a.round + " " : ""}${a.role || ""}`, `${repo.path}#lane:${lane.lane}:${n}`));
     }
-    for (const a of repo.others) add(a, a.name, "");
+    for (const a of repo.others) add(a, a.name, `${repo.path}#session:${a.slot}`);
   }
   return found;
 }
@@ -73,8 +73,19 @@ function row(entry, label) {
   button.type = "button";
   button.dataset.key = entry.key;
   button.append(el("span", "t", label || entry.name), el("span", "st", STATE_JA[entry.state] || entry.state));
+  for (const command of entry.commands || []) button.append(idleCommand(command));
   button.addEventListener("click", () => select(entry.key));
   return button;
+}
+
+/** A Bash command of the agent's that waits idle. */
+function idleCommand(command) {
+  const parts = [`待機 ${command.minutes}分: ${command.command}`, command.processes.join(", ")];
+  if (command.survivors.length) parts.push(`停止できないプロセス: ${command.survivors.join(", ")}`);
+  else if (command.stop_at) parts.push(`${new Date(command.stop_at * 1000).toLocaleTimeString()} に停止`);
+  const line = el("span", "cmd", parts.join(" ／ "));
+  line.title = line.textContent;
+  return line;
 }
 
 function renderSide() {
@@ -110,7 +121,7 @@ function renderSide() {
       head.append(start);
     }
     box.append(head);
-    if (repo.mains.length) box.append(el("div", "group", "メイン"), ...repo.mains.map((a) => row(entries.get(a.id))));
+    if (repo.mains.length) box.append(el("div", "group", "メイン"), ...repo.mains.map((a) => row(entries.get(a.id || `${repo.path}#session:${a.slot}`))));
     if (repo.investigations.length) {
       box.append(el("div", "group", "調査"));
       for (const i of repo.investigations) box.append(row(entries.get(i.agent.id || `${repo.path}#inv:${i.name}`), i.name));
@@ -130,7 +141,7 @@ function renderSide() {
         });
       }
     }
-    if (repo.others.length) box.append(el("div", "group", "その他"), ...repo.others.map((a) => row(entries.get(a.id))));
+    if (repo.others.length) box.append(el("div", "group", "その他"), ...repo.others.map((a) => row(entries.get(a.id || `${repo.path}#session:${a.slot}`))));
     tree.append(box);
   }
   tree.scrollTop = scrolled;

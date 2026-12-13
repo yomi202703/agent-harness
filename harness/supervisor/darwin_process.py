@@ -1,0 +1,124 @@
+"""What macOS tells of one process from outside (libproc and sysctl). Every
+function answers None when the process cannot be read."""
+from __future__ import annotations
+
+import ctypes
+import functools
+import os
+import stat
+import struct
+
+PIDTBSDINFO, PIDTASKINFO = 3, 4
+FDVNODEPATHINFO = 2
+NO_TERMINAL = 0xFFFFFFFF
+CTL_KERN, KERN_PROCARGS2, KERN_ARGMAX = 1, 49, 8
+
+
+class BSDInfo(ctypes.Structure):
+    _fields_ = [('flags', ctypes.c_uint32), ('status', ctypes.c_uint32), ('xstatus', ctypes.c_uint32),
+                ('pid', ctypes.c_uint32), ('ppid', ctypes.c_uint32), ('ids', ctypes.c_uint32 * 7),
+                ('comm', ctypes.c_char * 16), ('name', ctypes.c_char * 32), ('nfiles', ctypes.c_uint32),
+                ('pgid', ctypes.c_uint32), ('pjobc', ctypes.c_uint32), ('tdev', ctypes.c_uint32),
+                ('tpgid', ctypes.c_uint32), ('nice', ctypes.c_int32), ('seconds', ctypes.c_uint64),
+                ('microseconds', ctypes.c_uint64)]
+
+
+class TaskInfo(ctypes.Structure):
+    _fields_ = [('virtual', ctypes.c_uint64), ('resident', ctypes.c_uint64), ('user', ctypes.c_uint64),
+                ('system', ctypes.c_uint64), ('threads_user', ctypes.c_uint64),
+                ('threads_system', ctypes.c_uint64), ('rest', ctypes.c_int32 * 12)]
+
+
+class Timebase(ctypes.Structure):
+    _fields_ = [('numer', ctypes.c_uint32), ('denom', ctypes.c_uint32)]
+
+
+@functools.lru_cache(maxsize=1)
+def library():
+    found = ctypes.CDLL('/usr/lib/libproc.dylib', use_errno=True)
+    found.proc_pidinfo.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_uint64, ctypes.c_void_p, ctypes.c_int]
+    found.proc_pidinfo.restype = ctypes.c_int
+    found.proc_pidfdinfo.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_void_p, ctypes.c_int]
+    found.proc_pidfdinfo.restype = ctypes.c_int
+    return found
+
+
+@functools.lru_cache(maxsize=1)
+def system_library():
+    return ctypes.CDLL('/usr/lib/libSystem.B.dylib', use_errno=True)
+
+
+@functools.lru_cache(maxsize=1)
+def timebase():
+    found = Timebase()
+    system_library().mach_timebase_info(ctypes.byref(found))
+    return found.numer, found.denom
+
+
+def pid_info(pid, flavor, structure):
+    found = structure()
+    size = ctypes.sizeof(found)
+    if library().proc_pidinfo(pid, flavor, 0, ctypes.byref(found), size) != size:
+        return None
+    return found
+
+
+def bsd_info(pid):
+    """`start` is what supervisor.precise_start answers; `terminal` is
+    None for a process with no controlling terminal."""
+    found = pid_info(pid, PIDTBSDINFO, BSDInfo)
+    if found is None:
+        return None
+    return dict(start=f'{found.seconds}.{found.microseconds:06d}',
+                terminal=None if found.tdev == NO_TERMINAL else found.tdev)
+
+
+def processor_time(pid):
+    """User plus system time in nanoseconds."""
+    found = pid_info(pid, PIDTASKINFO, TaskInfo)
+    if found is None:
+        return None
+    numer, denom = timebase()
+    return (found.user + found.system) * numer // denom
+
+
+def arguments(pid):
+    """The argument vector as the kernel holds it."""
+    system = system_library()
+    maximum, size = ctypes.c_int(0), ctypes.c_size_t(ctypes.sizeof(ctypes.c_int))
+    name = (ctypes.c_int * 2)(CTL_KERN, KERN_ARGMAX)
+    if system.sysctl(name, 2, ctypes.byref(maximum), ctypes.byref(size), None, 0):
+        return None
+    buffer = ctypes.create_string_buffer(maximum.value)
+    size = ctypes.c_size_t(maximum.value)
+    name = (ctypes.c_int * 3)(CTL_KERN, KERN_PROCARGS2, pid)
+    if system.sysctl(name, 3, buffer, ctypes.byref(size), None, 0) or size.value < 4:
+        return None
+    data = buffer.raw[:size.value]
+    count = struct.unpack_from('i', data)[0]
+    end = data.find(b'\0', 4)
+    if end < 0:
+        return None
+    while end < len(data) and data[end] == 0:
+        end += 1
+    words = data[end:].split(b'\0')
+    if len(words) <= count:
+        return None
+    return [word.decode('utf-8', 'surrogateescape') for word in words[:count]]
+
+
+def file_of(pid, descriptor):
+    """(path, mode) of a descriptor that is a file in the file system; None for
+    any other kind of descriptor, and when it cannot be read."""
+    buffer = ctypes.create_string_buffer(1200)
+    if library().proc_pidfdinfo(pid, descriptor, FDVNODEPATHINFO, buffer, len(buffer)) != len(buffer):
+        return None
+    mode = struct.unpack_from('H', buffer.raw, 28)[0]
+    path = buffer.raw[176:].split(b'\0', 1)[0]
+    return os.fsdecode(path), mode
+
+
+def standard_output(pid):
+    """The path of the regular file the process holds as standard output."""
+    found = file_of(pid, 1)
+    return found[0] if found and stat.S_ISREG(found[1]) else None

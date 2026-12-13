@@ -11,6 +11,38 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+# The short flags of `claude --help` that take a value: what follows one of them in a cluster is its value.
+VALUE_FLAGS = frozenset('dnrw')
+
+
+def print_arguments(argv):
+    for word in argv[1:]:
+        if word == '--':
+            break
+        if word == '--print' or word.startswith('--print='):
+            return True
+        if word.startswith('-') and not word.startswith('--'):
+            for letter in word[1:]:
+                if letter == 'p':
+                    return True
+                if letter in VALUE_FLAGS or not (letter.isascii() and letter.isalpha()):
+                    break
+    return False
+
+
+def print_session(claude):
+    """Whether the `claude` process was started in print mode, where a waiter still
+    running keeps it from ending. Known on macOS alone."""
+    if sys.platform != 'darwin':
+        return False
+    from harness.supervisor import darwin_process
+    info = darwin_process.bsd_info(claude)
+    if info is None:
+        return False
+    if info['terminal'] is None:
+        return True
+    return print_arguments(darwin_process.arguments(claude) or [])
+
 
 def report(directory, payload, observed_at):
     try:
@@ -58,6 +90,13 @@ def main():
         return 0
     started = time.time()
     parent = os.getppid()
+    try:
+        print_mode = print_session(parent)
+    except Exception:
+        # Deciding imports the harness; a landing that breaks it leaves it waiting as in a session not in print mode.
+        print_mode = False
+    if print_mode:
+        return 0
     try:
         payload = json.load(sys.stdin)
         if payload.get('agent_id'):

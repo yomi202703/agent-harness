@@ -636,19 +636,21 @@ def test_waiter_consumes_only_its_address_and_duplicate_waiter_exits(engine, tmp
     key = session(engine, worker=False)
     lock_path = S.addressed_path(engine.directory, key, '.lock')
     lock_path.parent.mkdir(exist_ok=True)
-    script = ROOT / 'harness/hooks/supervisor_waiter.py'
-    env = dict(os.environ, AGENT_SUPERVISOR_STATE_DIR=str(engine.directory), **{MARK: '1'})
+    env = dict(os.environ, AGENT_SUPERVISOR_STATE_DIR=str(engine.directory),
+               STAND_IN_RUN=str(ROOT / 'harness/hooks/supervisor_waiter.py'), STAND_IN_TERMINAL='1', **{MARK: '1'})
+    # As under an interactive `claude`: a parent with a controlling terminal of its own.
+    command = [sys.executable, str(ROOT / 'tests/stand_in_parent.py')]
     with lock_path.open('a') as lock:
         fcntl.lockf(lock, fcntl.LOCK_EX)
-        result = subprocess.run([sys.executable, str(script)], input=json.dumps(dict(session_id='one')),
-                                capture_output=True, text=True, env=env, timeout=5)
+        result = subprocess.run(command, input=json.dumps(dict(session_id='one')),
+                                capture_output=True, text=True, env=env, timeout=5, start_new_session=True)
         assert result.returncode == 0 and not result.stdout and not result.stderr
     other = S.addressed_path(engine.directory, 'claude:other', '.notice')
     other.write_text('other only')
     own = S.addressed_path(engine.directory, key, '.notice')
     own.write_text('own request')
-    result = subprocess.run([sys.executable, str(script)], input=json.dumps(dict(session_id='one')),
-                            capture_output=True, text=True, env=env, timeout=5)
+    result = subprocess.run(command, input=json.dumps(dict(session_id='one')),
+                            capture_output=True, text=True, env=env, timeout=5, start_new_session=True)
     assert result.returncode == 2 and result.stderr.strip() == 'own request'
     assert other.read_text() == 'other only' and not own.exists()
 

@@ -1,0 +1,5 @@
+{
+  "input": "d1a246a265a6b25788cc",
+  "answer": "1. The owner chose 1. The Spec is amended (8493ef572, d-ah-20261213-192039): item 2 names Argv.rest (idea) and word_inv; item 4's load-gate clause and the load-gate parts of Verification items 4, 5 and 6 are gone; Verification item 2 is now scripts/main idea and inv. Remove the gate check (System's gate directory, the reading's gate field and their tests). The lane tests are remade to match: main-stdin runs idea and inv, and idle-rule, generated-readings and live-watch no longer use any gate (live-watch config holds command_watch: {} and reads with W.System() without arguments). Run in this worktree at a741b5f57: main-stdin, idle-rule and generated-readings pass; live-watch passed (told 84 s, gone 119 s) and left the worktree clean.",
+  "closed_at": "2026-12-13T19:26:47.131636+09:00"
+}

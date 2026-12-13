@@ -9,7 +9,7 @@ from pathlib import Path
 import signal
 import time
 
-from . import agentdir, fifo
+from . import agentdir, writer
 from .adapter import GO_ON, Link, NeedsOwner, Refused
 
 ROLES = ('owner', 'worker')
@@ -26,7 +26,8 @@ class Runtime:
         self.state = adapter.new_state()
         self.events = []
         self.offset = 0
-        self.writer = fifo.Writer(agent, service.loop)
+        self.writer = writer.Writer(agent, service.loop)
+        self.old_host = False
         self.link = Link(agent=agent, start=agent.start, write=self.write_line)
         self.status = 'new'
         self.live = False
@@ -145,7 +146,7 @@ class AgentService:
         try:
             await self.run_host(runtime, launch)
             await self.attach(runtime)
-        except (NeedsOwner, Refused, fifo.HostGone, OSError, asyncio.TimeoutError) as error:
+        except (NeedsOwner, Refused, writer.HostGone, OSError, asyncio.TimeoutError) as error:
             await self.fail(runtime, error)
             raise
         if prompt:
@@ -158,7 +159,7 @@ class AgentService:
         alive = await self.wait(lambda: runtime.agent.host_alive() and any(
             entry.get('s') == 'start' for entry in runtime.agent.read(before)[0]), 15)
         if not alive:
-            raise fifo.HostGone(f'{runtime.agent.id}: the host did not start')
+            raise writer.HostGone(f'{runtime.agent.id}: the host did not start')
 
     async def wait(self, function, timeout, interval=0.02):
         until = time.monotonic() + timeout
@@ -178,7 +179,7 @@ class AgentService:
         if runtime.pump_task is None:
             runtime.pump_task = self.spawn(self.pump(runtime))
         if not await self.wait(lambda: runtime.state['started'] > before, 15):
-            raise fifo.HostGone(f'{runtime.agent.id}: the record shows no start of the vendor')
+            raise writer.HostGone(f'{runtime.agent.id}: the record shows no start of the vendor')
         runtime.writer.on_gone = lambda: self.gone(runtime)
         await runtime.adapter.attach(runtime.link, runtime.state)
         runtime.status = 'attached'
@@ -232,6 +233,9 @@ class AgentService:
         while True:
             await asyncio.sleep(max(self.poll * 10, 0.2))
             for runtime in list(self.runtimes.values()):
+                if runtime.old_host and runtime.status == 'unattached' and not runtime.agent.host_alive():
+                    runtime.agent.drop_old_pipe()
+                    runtime.status = 'ended'
                 if runtime.status == 'attached' and runtime.live and not runtime.closing \
                         and not runtime.agent.host_alive():
                     entries, end = runtime.agent.read(runtime.offset)
@@ -264,6 +268,8 @@ class AgentService:
     async def recover(self):
         if self.watcher is None:
             self.watcher = self.spawn(self.watch_hosts())
+        for directory in self.root.glob('*'):
+            agentdir.AgentDir(directory).drop_old_pipe()
         for agent in agentdir.list_agents(self.root):
             try:
                 await self.adopt(agent)
@@ -286,16 +292,21 @@ class AgentService:
             runtime.status = 'closed'
             agent.gzip_record()
             return
+        if agent.takes_only_a_pipe():
+            runtime.old_host, runtime.status = True, 'unattached'
+            self.raise_with_owner('this agent must be resumed: its host was started before the input was a socket, '
+                                  'so nothing can be sent to it. Close it and resume its conversation.', runtime)
+            return
         try:
             runtime.writer.take_lock()
-        except fifo.WriterHeld as error:
+        except writer.WriterHeld as error:
             runtime.status = 'unattached'
             self.raise_with_owner(error, runtime)
             return
         if agent.host_alive():
             try:
                 await self.attach(runtime, before=runtime.state['started'] - 1)
-            except fifo.HostGone:
+            except writer.HostGone:
                 await self.dead(runtime, control)
             return
         await self.dead(runtime, control)
@@ -329,7 +340,7 @@ class AgentService:
             launch = runtime.adapter.launch(start, resume=not fresh and bool(start.get('session_id')))
             await self.run_host(runtime, launch)
             await self.attach(runtime, before=before)
-        except (NeedsOwner, Refused, fifo.HostGone, OSError, asyncio.TimeoutError) as error:
+        except (NeedsOwner, Refused, writer.HostGone, OSError, asyncio.TimeoutError) as error:
             runtime.status = 'ended'
             self.raise_with_owner(f'resume failed: {error}', runtime)
             return
@@ -458,6 +469,7 @@ class AgentService:
             runtime.pump_task.cancel()
             runtime.pump_task = None
         runtime.writer.close()
+        agent.drop_old_pipe()
         runtime.status = 'closed'
         runtime.save()
         agent.gzip_record()

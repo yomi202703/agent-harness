@@ -1,15 +1,16 @@
 from __future__ import annotations
 
 import asyncio
-import errno
 import fcntl
 import os
-import signal
+import socket
 import time
 
 from . import agentdir
 
 QUEUE_LIMIT = 256 << 20
+# The bytes written in one turn of the loop, and the socket's send buffer.
+TURN_LIMIT = 1 << 18
 
 
 class HostGone(OSError):
@@ -25,7 +26,8 @@ class Writer:
         self.agent = agent
         self.loop = loop
         self.lock_fd = None
-        self.fd = None
+        self.sock = None
+        self.taken = False
         self.queue = []
         self.queued = 0
         self.registered = False
@@ -46,89 +48,92 @@ class Writer:
 
     def open(self):
         self.take_lock()
+        connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        connection.setblocking(False)
         try:
-            self.fd = os.open(self.agent.file(agentdir.FIFO), os.O_WRONLY | os.O_NONBLOCK)
-        except OSError as error:
-            if error.errno == errno.ENXIO:
-                raise HostGone(f'{self.agent.id}: the FIFO has no host') from None
+            connection.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, TURN_LIMIT)
+            with agentdir.socket_directory(self.agent.path):
+                connection.connect(agentdir.SOCKET)
+        except (FileNotFoundError, ConnectionRefusedError, BlockingIOError):
+            connection.close()
+            raise HostGone(f'{self.agent.id}: the socket has no host') from None
+        except OSError:
+            connection.close()
             raise
+        self.sock = connection
+
+    def disconnect(self):
+        if self.registered and self.loop is not None:
+            self.loop.remove_writer(self.sock.fileno())
+            self.registered = False
+        if self.sock is not None:
+            self.sock.close()
+            self.sock = None
+        self.taken = False
 
     def reopen(self):
-        if self.registered and self.loop is not None:
-            self.loop.remove_writer(self.fd)
-            self.registered = False
-        if self.fd is not None:
-            try:
-                os.close(self.fd)
-            except OSError:
-                pass
-            self.fd = None
+        self.disconnect()
         self.queue.clear()
         self.queued = 0
         self.gone = False
         self.open()
 
-    def handshake_request(self):
-        pid = self.agent.host_pid()
-        if not pid:
-            raise HostGone(f'{self.agent.id}: no host process id')
-        before = self.agent.record_size()
-        try:
-            os.kill(pid, signal.SIGUSR1)
-        except ProcessLookupError:
-            raise HostGone(f'{self.agent.id}: the host ended') from None
-        return before
-
-    def answered(self, before):
-        entries, _ = self.agent.read(before)
-        for entry in entries:
-            if entry.get('s') == 'drop':
-                return entry
-        return None
+    def take_answer(self):
+        """Whether the host has recorded taking this connection, after which
+        lines are sent on it."""
+        if not self.taken:
+            try:
+                answer = self.sock.recv(1)
+            except BlockingIOError:
+                return False
+            except OSError:
+                answer = b''
+            if not answer:
+                raise HostGone(f'{self.agent.id}: the host ended')
+            self.taken = True
+            self.flush()
+        return True
 
     async def handshake(self, timeout=10.0):
-        before = self.handshake_request()
         until = time.monotonic() + timeout
-        while True:
-            answer = self.answered(before)
-            if answer:
-                return answer
+        while not self.take_answer():
             if time.monotonic() > until or not self.agent.host_alive():
-                raise HostGone(f'{self.agent.id}: the host gave no answer to SIGUSR1')
+                raise HostGone(f'{self.agent.id}: the host did not take the connection')
             await asyncio.sleep(0.01)
 
     def attach(self):
         self.open()
-        before = self.handshake_request()
-        answer = agentdir.wait_for(lambda: self.answered(before), 10.0)
-        if not answer:
-            raise HostGone(f'{self.agent.id}: the host gave no answer to SIGUSR1')
-        return answer
+        if not agentdir.wait_for(self.take_answer, 10.0):
+            raise HostGone(f'{self.agent.id}: the host did not take the connection')
 
 
     def send(self, data):
         if self.gone:
             raise HostGone(f'{self.agent.id}: the host ended')
-        if self.fd is None:
-            raise HostGone(f'{self.agent.id}: the FIFO is not open')
+        if self.sock is None:
+            raise HostGone(f'{self.agent.id}: the socket is not open')
         if self.queued + len(data) > QUEUE_LIMIT:
             raise OSError(f'{self.agent.id}: more than {QUEUE_LIMIT} bytes wait for the vendor')
-        self.queue.append(data)
+        self.queue.append(memoryview(data))
         self.queued += len(data)
-        self.flush()
+        # While the loop watches the socket, it alone writes: one bounded amount per turn.
+        if not self.registered:
+            self.flush()
 
     def flush(self):
-        while self.queue:
+        if not self.taken:
+            return
+        left = TURN_LIMIT
+        while self.queue and left > 0:
             chunk = self.queue[0]
             try:
-                written = os.write(self.fd, chunk)
+                written = self.sock.send(chunk[:left])
             except BlockingIOError:
                 break
-            except OSError as error:
-                if error.errno == errno.EINTR:
-                    continue
+            except OSError:
                 self.fail()
                 return
+            left -= written
             self.queued -= written
             if written == len(chunk):
                 self.queue.pop(0)
@@ -144,16 +149,16 @@ class Writer:
             if self.queue:
                 if time.monotonic() > until:
                     raise TimeoutError(f'{self.agent.id}: the vendor did not read what waits for it')
-                select.select([], [self.fd], [], 0.1)
+                select.select([], [self.sock], [], 0.1)
 
     def arm(self):
         if self.loop is None:
             return
         if self.queue and not self.registered:
-            self.loop.add_writer(self.fd, self.flush)
+            self.loop.add_writer(self.sock.fileno(), self.flush)
             self.registered = True
         elif not self.queue and self.registered:
-            self.loop.remove_writer(self.fd)
+            self.loop.remove_writer(self.sock.fileno())
             self.registered = False
 
     def fail(self):
@@ -165,14 +170,7 @@ class Writer:
             self.on_gone()
 
     def close(self):
-        if self.registered and self.loop is not None:
-            self.loop.remove_writer(self.fd)
-            self.registered = False
-        for name in ('fd', 'lock_fd'):
-            descriptor = getattr(self, name)
-            if descriptor is not None:
-                try:
-                    os.close(descriptor)
-                except OSError:
-                    pass
-                setattr(self, name, None)
+        self.disconnect()
+        if self.lock_fd is not None:
+            os.close(self.lock_fd)
+            self.lock_fd = None

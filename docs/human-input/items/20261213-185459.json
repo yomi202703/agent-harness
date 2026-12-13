@@ -1,0 +1,22 @@
+{
+  "id": "d1a246a265a6b25788cc",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-b6c4968358fa403f220e7ed13c0499a7"
+  ],
+  "lane": "b6c49683-1",
+  "decision": "needs-decision: [key=main-removed] Merged main e86d789c3 (ab32ff311). Handed item 1:1 is fixed (904da2726: the watch takes AGENT_HARNESS_IDLE_SECONDS / AGENT_HARNESS_STOP_SECONDS; live run told 82 s, stopped 117 s). But main removed what this Spec names: remain-skill removed the words main merge and split (investigate is now inv), and load-line removed scripts/load_gate.py, so no command can hold a place in the gate's line any more. Lane tests main-stdin (runs main merge) and live-watch (imports load_gate) fail for that alone; 6 of 8 pass, and live-watch passes in a scratch copy with the gate place made by a held file (84 s, 120 s). Spec item 2, item 4's gate clause and Verification items 2, 4, 5 and 6 still name them. Until you answer, the tree keeps the gate clause (the watch reads the gate directory by path) and tests/test_main_stdin.py runs idea and inv. Choose: 1 (recommended) amend the Spec so item 2 names idea and inv and the load-gate clause and its Verification parts go; I then remove the gate check and its tests, and the main session remakes lane tests main-stdin and live-watch; 2 keep the gate clause as now, amend item 2 only, and remake the two lane tests; 3 other.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id d1a246a265a6b25788cc --text W`.",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/b6c49683-1/round-2.json",
+    "resume": 12,
+    "starts_round": true
+  },
+  "created_at": "2026-12-13T18:54:59.168867+09:00",
+  "origin_writer": true,
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude",
+  "kept": "stuck-cmd"
+}
