@@ -1,0 +1,11 @@
+{
+  "lane": "03acf842-1",
+  "worktree": "~/harness/investigate-inv-repo",
+  "contract": "contracts/03acf842-1.toml",
+  "contract_sha256": "5817587c3549bce6d7156343fd8cf18d412f3e326b89b02f32afe555e2da5ae8",
+  "base_commit": "7778c1d4b95ebb82400ea0fa4de68e351f3d67b5",
+  "opened_at": "2026-12-13T18:00:47Z",
+  "row_id": "t-ah-03acf84210acebacdd8f58350d79a5c8",
+  "spec": "docs/specs/inv-repo.md",
+  "admitted": "57fb3381e944105094bf627ad52c6c18ee9c0d3a"
+}

@@ -366,6 +366,15 @@ def start(args, root):
                   row_state=row_state)
 
 
+def spec_draft(root, name):
+    """The Spec template for NAME, with `{repository}` filled by the main checkout of ROOT, written from `~`
+    under the home directory."""
+    from todo_v3 import relativize_own_home
+    main = records.main_checkout(Path(root))
+    text = SPEC_TEMPLATE.read_text(encoding="utf-8")
+    return text.replace("{name}", name).replace("{repository}", relativize_own_home(str(main), main))
+
+
 def launch(root, name, idea_row, understanding, failures, choice, session, parent=None, words=None, row_state=None):
     import investigation_links
     from _worktree import WorktreeError, declared_links
@@ -378,7 +387,7 @@ def launch(root, name, idea_row, understanding, failures, choice, session, paren
     directory.mkdir(parents=True, mode=0o700)
     (directory / "herdr").mkdir(mode=0o700)
     draft = directory / f"{name}.md"
-    draft.write_text(SPEC_TEMPLATE.read_text(encoding="utf-8").replace("{name}", name), encoding="utf-8")
+    draft.write_text(spec_draft(root, name), encoding="utf-8")
     ledger, report = directory / "herdr/ledger.json", directory / "report.md"
     relative = draft.relative_to(root).as_posix()
     import investigation_tools

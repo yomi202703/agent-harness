@@ -366,8 +366,7 @@ def record_investigator(repository, name, runtime):
         if status is None:
             draft = directory / f'{name}.md'
             if not draft.exists():
-                template = investigate.SPEC_TEMPLATE.read_text(encoding='utf-8')
-                draft.write_text(template.replace('{name}', name), encoding='utf-8')
+                draft.write_text(investigate.spec_draft(repository, name), encoding='utf-8')
             status = {'state': 'running', 'spec': f'docs/specs/{name}.md', 'started_at': investigate.now(),
                       'draft': draft.relative_to(repository).as_posix(), 'agent_state': 'discussing',
                       investigation_tools.RECORD: investigation_tools.fresh()}
