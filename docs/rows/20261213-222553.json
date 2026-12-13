@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-f0cb01f0717b5203ea89ada38c951b1e",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Bring an investigate agent back in its own tab after its process ends, so that the harness still owns that tab and closes it at the lane's landing without the owner's word.",
+  "summary_date": "2026-12-13"
+}
