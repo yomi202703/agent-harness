@@ -1,0 +1,11 @@
+{
+  "failures": [
+    "f-ah-20261203-095812",
+    "f-ah-20261205-043638",
+    "f-ah-20261205-064310",
+    "f-ah-20261205-114731",
+    "f-ah-20261213-175326"
+  ],
+  "reason": "Proposed in investigation no-failure: a round reading main's rows with the scripts it started with, met only when the row form changes; todo_v3.py merge in a repository without .agent-harness.json, which now commits in the checkout; two lane tests failing only beside other lane tests; and the mutation lane test of test-leftover that signalled the owner's applications, which work already running takes up.\nThe owner's answer: 16はすでに走っている. 15くらいかな",
+  "date": "2026-12-13"
+}
