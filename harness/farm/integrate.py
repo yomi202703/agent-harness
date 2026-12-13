@@ -1396,6 +1396,17 @@ def lane_input_files(home, lane):
     return found
 
 
+def row_session(repo, lane) -> dict | None:
+    """The session that handed over the row of LANE."""
+    try:
+        registry = _load("registry")
+        row = registry.find(registry.registry_path(repo), lane).row_id
+        record = next(each for each in _todo_v3().record_rows(repo) if each["id"] == row)
+    except Exception:
+        return None
+    return dict(session=record.get("session"), runtime=record.get("runtime") or record.get("provider"))
+
+
 def publication_commit(repo, tree, parent, inputs):
     """A commit of `tree`, with each input record it lacks added, on `parent`, for a scan; no ref moves."""
     records = _records()
@@ -1418,11 +1429,25 @@ def publication_commit(repo, tree, parent, inputs):
         return run("commit-tree", run("write-tree"), "-p", parent, "-m", "farm: publication scan")
 
 
-def run_common_check(repo, main, tree, commit):
+def run_common_check(repo, main, tree, commit, lane=None):
     command = _todo_v3().main_check_command(repo, main)
-    checked = subprocess.run(command, shell=True, cwd=tree, capture_output=True, text=True)
+    import run_marks
+    env = run_marks.mark_command(dict(os.environ))
+    # The output goes to a file, so that a process left holding it cannot keep the runner waiting.
+    with tempfile.TemporaryFile() as output:
+        checked = subprocess.Popen(command, shell=True, cwd=tree, stdout=output, stderr=subprocess.STDOUT, env=env)
+        try:
+            checked.wait()
+        finally:
+            if checked.poll() is None:
+                checked.kill()
+                checked.wait()
+            run_marks.after_command(env, repository=_records().main_checkout(Path(repo)), runner="common check",
+                                    cwd=tree, session=row_session(repo, lane) if lane else None)
+        output.seek(0)
+        said = output.read().decode("utf-8", "replace")
     if checked.returncode:
-        tail = " ".join((checked.stdout + checked.stderr).strip().splitlines()[-20:])
+        tail = " ".join(said.strip().splitlines()[-20:])
         raise ValueError(f"the check `{command}` fails at {commit[:12]}: {tail}")
 
 
@@ -1481,7 +1506,7 @@ def record_commit(repo, lane, entry, contract, head, main, outcome):
         for path, shown in kept_out.items():
             (tree / path).parent.mkdir(parents=True, exist_ok=True)
             (tree / path).write_bytes(shown)
-        run_common_check(repo, main, tree, commit)
+        run_common_check(repo, main, tree, commit, lane)
         return commit
     finally:
         subprocess.run(("git", "-C", str(repo), "worktree", "remove", "--force", str(tree)),

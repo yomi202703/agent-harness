@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261213-182457",
+  "question": "How is the adopted docs/specs/test-leftover.md changed while lane 3b330be1-1 works it?",
+  "choice": "Amend docs/specs/test-leftover.md on the owner's words 「Owner (\"OK\") to the proposal: a whole run of scripts/check.py takes about 1260 CPU seconds, past a lane test's 600 and, run twice, past the 1800 of all lane tests together, so the stand-in item and the real-machine item become one item whose single whole run against the stand-in on the real machine is shared among lane tests; and the lane test of the three ways a run ends runs outside the signal sandbox, since the Supervisor it starts runs the setuid /bin/ps, which a macOS sandbox refuses.」; the amended text has SHA-256 bb9060a8b4188016bea05ada11cdfd6ff9904adca40b171edc66dd45898eae6a.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's agreement.",
+  "retrigger": "The owner changes the adopted purpose or requirements again.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-12-13; actor=owner; model=UNKNOWN; basis=Owner (\"OK\") to the proposal: a whole run of scripts/check.py takes about 1260 CPU seconds, past a lane test's 600 and, run twice, past the 1800 of all lane tests together, so the stand-in item and the real-machine item become one item whose single whole run against the stand-in on the real machine is shared among lane tests; and the lane test of the three ways a run ends runs outside the signal sandbox, since the Supervisor it starts runs the setuid /bin/ps, which a macOS sandbox refuses.; note=amendment of investigation test-leftover during lane 3b330be1-1; kind=spec"
+}

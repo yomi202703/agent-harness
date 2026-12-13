@@ -11,6 +11,9 @@ import zipfile
 
 import pytest
 
+from run_guard import marked_environment, real_environment
+from test_main_skill import stand_ins
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from agent_host_fixtures import ROOT, eventually
 from harness.agent_host import environment
@@ -116,13 +119,11 @@ def test_show_audit_whoami_and_the_agent_command_run_without_claude_agent_sdk(tm
 
 def test_supervisor_start_runs_serve_on_the_environment_this_trees_requirements_file_names(tmp_path):
     key = environment.key(ROOT / 'harness/requirements.txt')
-    made = environment.cache_directory() / key
-    if not environment.starts(made):
+    made = real_environment()
+    if made is None:
         pytest.skip('the real environment of this tree is not made on this machine and the test makes none from the network')
     cache = tmp_path / 'cache'
-    (cache / 'venv').mkdir(parents=True)
-    (cache / 'venv' / key).symlink_to(made)
-    (cache / 'venv' / (key + '.lock')).write_text('')
+    marked_environment(cache)
     state = tmp_path / 'state'
     herdr = tmp_path / 'herdr'  # what `start` and its Supervisor call, so neither reaches the owner's herdr
     herdr.write_text('#!/bin/sh\nexit 1\n')
@@ -131,7 +132,7 @@ def test_supervisor_start_runs_serve_on_the_environment_this_trees_requirements_
                if k not in ('HERDR_SOCKET_PATH', 'HERDR_SESSION', 'XDG_CONFIG_HOME', 'AGENT_HARNESS_GIT_GUARD')}
     environ.update(AGENT_HARNESS_CACHE=str(cache), AGENT_HARNESS_INFRA_STATE_DIR=str(tmp_path / 'infrastructure'),
                    HOME=str(tmp_path / 'home'), HERDR_BIN_PATH=str(herdr))
-    (tmp_path / 'home').mkdir()
+    stand_ins(tmp_path / 'home/.local/bin')  # first on the PATH `start` gives: the Supervisor reaches no real brew or agent
     done = subprocess.run([environment.HOMEBREW_PYTHON, str(ROOT / 'harness/supervisor/supervisor.py'), '--state-dir', str(state), 'start'],
                           capture_output=True, text=True, env=environ, timeout=120)
     try:
@@ -139,7 +140,7 @@ def test_supervisor_start_runs_serve_on_the_environment_this_trees_requirements_
         pid = int(done.stdout.split('process ')[1].split('.')[0])
         held = subprocess.run(['ps', 'eww', '-p', str(pid)], capture_output=True, text=True).stdout
         assert f'__PYVENV_LAUNCHER__={made.resolve() / "bin/python"}' in held
-        assert sorted(p.name for p in (cache / 'venv').iterdir()) == [key, key + '.lock']
+        assert sorted(p.name for p in (cache / 'venv').iterdir()) == [key]
     finally:
         if done.returncode == 0:
             try:

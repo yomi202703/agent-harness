@@ -16,7 +16,8 @@ from unittest import mock
 import pytest
 
 from git_fixtures import reached_without_mark
-from test_main_skill import MADE_CACHE, own_repository, running, stand_ins, tree_copy
+from run_guard import marked_environment, real_environment
+from test_main_skill import own_repository, running, stand_ins, tree_copy
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -43,14 +44,9 @@ def started(tmp_path, monkeypatch):
     holds no HERDR_ name, and returns its output and the environment `ps eww` shows the started `serve`
     to hold. The Supervisor runs from a copy of the tree made a repository of its own, since one run
     from this tree would serve the farm of its main checkout."""
-    key = environment.key(ROOT / "harness/requirements.txt")
-    made = MADE_CACHE / key
-    if not environment.starts(made):
+    if real_environment() is None:
         pytest.skip("the real environment of this tree is not made on this machine and the test makes none")
-    cache = tmp_path / "cache/venv"
-    cache.mkdir(parents=True)
-    (cache / key).symlink_to(made)
-    (cache / (key + ".lock")).write_text("")
+    marked_environment(tmp_path / "cache")
     home, state = tmp_path / "home", tmp_path / "state"
     stand_ins(home / ".local/bin")
     reached_without_mark(monkeypatch)
@@ -124,16 +120,18 @@ def test_start_still_starts_and_says_why_when_herdr_exits_non_zero(tmp_path, sta
     assert "status server --json" in calls()
 
 
-def test_the_installed_herdr_names_its_socket_in_its_json_status():
+def test_the_installed_herdr_names_its_socket_in_its_json_status(tmp_path):
     """Reads herdr only. Red when an update of herdr changes the answer `start` relies on, which
     herdr's documentation does not describe."""
     command = shutil.which("herdr", path=S.START_PATH.format(home=os.environ["HOME"]))
     if command is None:
         pytest.skip("herdr is not installed on this machine")
     asking = {name: value for name, value in os.environ.items() if name != "HERDR_SOCKET_PATH"}
+    # herdr derives a socket from HOME and refuses a path too long for one, so HOME is named relatively.
+    asking.update(HOME=".", XDG_CONFIG_HOME=".")
 
-    done = subprocess.run([command, "status", "server", "--json"], env=asking, capture_output=True, text=True,
-                          timeout=30)
+    done = subprocess.run([command, "status", "server", "--json"], cwd=tmp_path, env=asking, capture_output=True,
+                          text=True, timeout=30)
 
     assert done.returncode == 0, done.stderr
     assert isinstance(json.loads(done.stdout).get("socket"), str), done.stdout

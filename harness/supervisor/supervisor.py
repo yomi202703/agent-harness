@@ -176,6 +176,18 @@ def row_origin(row):
     return origin_of(row)
 
 
+def holdings_of(repository, queues, faults, steps, requests):
+    """What the registry holds of the repository REPOSITORY: whether it is in `queues`, the key of its
+    `queue` fault, and the keys of the steps and requests whose repository it is."""
+    fault = json.dumps([repository, 'queue'])
+    return dict(
+        queue=repository in queues,
+        fault=fault if fault in faults else None,
+        steps=[key for key, entry in steps if entry.get('repository') == repository],
+        requests=[key for key, request in requests
+                  if (request.get('repository') or (request.get('message') or {}).get('repository')) == repository])
+
+
 def precise_start(pid):
     if sys.platform == 'darwin':
         class BSDInfo(ctypes.Structure):
@@ -1491,8 +1503,39 @@ class Supervisor:
         stops[key] = dict(at=at, background=[dict(id=t.get('id'), type=t.get('type'))
                                              for t in message.get('background') or []])
 
+    def forget_repository(self, repository):
+        """Remove a repository that is no longer on disk from the registry (docs/specs/test-leftover.md
+        Scope 5): its queue and `queue` fault, and its steps and requests with their files."""
+        root = str(Path(repository).resolve())
+        if Path(root).exists():
+            raise ValueError(f'{root} is still on disk, so nothing was removed')
+        store = self.registry.store
+        with store.transaction():
+            held = holdings_of(root, self.s.get('queues', {}), self.s['faults'], store.all('steps'),
+                               store.all('requests'))
+            if not any(held.values()):
+                raise ValueError(f'the registry holds no queue, fault, step or request of {root}')
+            for table in ('steps', 'requests'):
+                for key in held[table]:
+                    store.delete(table, key)
+            if held['queue']:
+                del self.s['queues'][root]
+            if held['fault']:
+                del self.s['faults'][held['fault']]
+            self.registry.save()
+        for seen in (self.queue_seen, self.queue_closed):
+            seen.pop(root, None)
+        self.install_queues.discard(root)
+        for key in held['steps']:
+            for suffix in ('', '.err'):
+                (self.directory / f'step-{key}{suffix}').unlink(missing_ok=True)
+        return dict(repository=root, queue=held['queue'], fault=bool(held['fault']), steps=held['steps'],
+                    requests=held['requests'])
+
     def handle(self, message, pid=None):
         op = message.get('op')
+        if op == 'forget_repository':
+            return self.forget_repository(message['repository'])
         if op == 'whoami':
             return dict(text=self.whoami(pid))
         if op == 'inv_tool':
@@ -3073,6 +3116,8 @@ def main(argv=None):
     show = commands.add_parser('show')
     show.add_argument('key')
     commands.add_parser('page')
+    forget = commands.add_parser('forget', help='remove repositories that are no longer on disk from the registry')
+    forget.add_argument('--repository', action='append', required=True)
     from harness.agent_host import cli as agent_cli
     agent_cli.add_parser(commands)
     args = parser.parse_args(argv)
@@ -3098,6 +3143,19 @@ def main(argv=None):
     if args.op == 'audit':
         print(json.dumps(audit(directory), indent=2))
         return 0
+    if args.op == 'forget':
+        code = 0
+        for repository in args.repository:
+            try:
+                removed = rpc(dict(op='forget_repository', repository=str(Path(repository).resolve())), directory,
+                              timeout=30)
+            except (OSError, ValueError) as error:
+                print(f'Supervisor: {repository}: {error}', file=sys.stderr)
+                code = 1
+                continue
+            print(f'{removed["repository"]}: removed queue {"yes" if removed["queue"] else "no"}, queue fault '
+                  f'{"yes" if removed["fault"] else "no"}, steps {removed["steps"]}, requests {removed["requests"]}')
+        return code
     if args.op == 'page':
         try:
             print(rpc({'op': 'page_url'}, directory, timeout=20)['url'])

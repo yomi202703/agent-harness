@@ -5,6 +5,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from git_fixtures import isolate_git
+from run_guard import private_machine, pytest_configure, pytest_sessionfinish
 
 
 @pytest.fixture(autouse=True)

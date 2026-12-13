@@ -8,6 +8,7 @@ SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS.parents[2] / 'tests'))
 sys.path.insert(0, str(SCRIPTS))
 from git_fixtures import isolate_git
+from run_guard import private_machine, pytest_configure, pytest_sessionfinish
 import _common
 import spawn
 
@@ -52,8 +53,3 @@ def isolated_git(monkeypatch, tmp_path_factory):
 @pytest.fixture(autouse=True)
 def pinned_herdr_probes(monkeypatch):
     monkeypatch.setattr(spawn, "pin_check", SPAWN_PIN_CHECK)
-
-
-@pytest.fixture(autouse=True)
-def private_supervisor(monkeypatch, tmp_path_factory):
-    monkeypatch.setenv("AGENT_SUPERVISOR_STATE_DIR", str(tmp_path_factory.mktemp("sv")))

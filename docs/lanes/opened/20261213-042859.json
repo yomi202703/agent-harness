@@ -1,0 +1,11 @@
+{
+  "lane": "3b330be1-1",
+  "worktree": "~/harness/investigate-test-leftover",
+  "contract": "contracts/3b330be1-1.toml",
+  "contract_sha256": "b7d85dcc028f1aa50e9ca06edf542e6b9c0b2b4d6316ff6f4b2c1baaad9a5e87",
+  "base_commit": "9e42a3bce1ec21d972d16baa72f3d91c40cc292d",
+  "opened_at": "2026-12-12T19:28:59Z",
+  "row_id": "t-ah-3b330be1088725b03d85d7beedcf28d4",
+  "spec": "docs/specs/test-leftover.md",
+  "admitted": "0fde1365d275dc6fb0ccd32e4405a17f4ab0e3f6"
+}
