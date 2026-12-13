@@ -1,0 +1,7 @@
+{
+  "failures": [
+    "f-ah-20261129-194836"
+  ],
+  "reason": "Settled, proposed in investigation no-failure: todo_v3.py merge no longer commits on the calling worktree's branch; since idea-flex (2026-12-05) it commits only the row change in a worktree of its own made from the main checkout's HEAD, so another commit of that branch is not carried to main. That a merge run anywhere changes main is its design.\nThe owner's answer: はい",
+  "date": "2026-12-13"
+}
