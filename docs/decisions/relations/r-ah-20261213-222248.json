@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261213-222248",
+  "subject": "d-ah-20261213-222247",
+  "type": "supersedes",
+  "object": "d-ah-20261115-015305",
+  "description": "~/dotfiles stays a repository; the dotfiles part of fold-repos is withdrawn, the xlsx-jsf part stands.",
+  "extent": "partial",
+  "provenance": "date=2026-12-13; actor=owner; model=claude-opus-5-5; basis=the owner's words of 2026-12-12 「dotfilesってこれ自体ignoreじゃダメなの？」 then 「OK」 (idea row t-ah-20261114-023659 paragraph of 2026-12-12), and the owner's 「ok」 of 2026-12-13 in investigation window-focus to recording it; kind=owner-choice"
+}
