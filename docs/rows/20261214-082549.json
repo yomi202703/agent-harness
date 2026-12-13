@@ -1,0 +1,16 @@
+{
+  "id": "t-ah-25e678a0ecbf3df9b20059be18350058",
+  "spec": "docs/specs/forbidden-stop.md",
+  "status": "done",
+  "depends_on": [],
+  "reason": "Reconciliation 3e6f684b6ad1a8e0fabc3e4f72d1943612d89919 t-ah-25e678a0ecbf3df9b20059be18350058 DONE: Landed lane 25e678a0-1 at judged head 3e6f684b6ad1a8e0fabc3e4f72d1943612d89919 (lane 25e678a0-1)",
+  "summary": "A lane whose branch already carries a change its round refuses (a forbidden path such as contracts/**) stops at every round before any worker runs: harness/workers/scripts/round.py assignment runs scripts/todo_v3.py validate_lane over base..head first, so an ESCALATION answer cannot let the lane's workers undo it, and only a hand revert of the lane branch moved it (lane 010535-1 in MSprimary on 2026-11-29, lane 104611-1 on 2026-12-03). Such a stop is told as needing a revert of the lane branch, not left waiting for an answer. Owner, 2026-12-13, in investigation no-failure: 「OK」.",
+  "summary_date": "2026-12-13",
+  "failures": [
+    "f-ah-20261130-170454",
+    "f-ah-20261203-141229"
+  ],
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude",
+  "note": "Reconciliation 3e6f684b6ad1a8e0fabc3e4f72d1943612d89919 t-ah-25e678a0ecbf3df9b20059be18350058 DONE: Landed lane 25e678a0-1 at judged head 3e6f684b6ad1a8e0fabc3e4f72d1943612d89919 (lane 25e678a0-1)"
+}

@@ -1,0 +1,11 @@
+{
+  "lane": "25e678a0-1",
+  "worktree": "~/harness/investigate-forbidden-stop",
+  "contract": "contracts/25e678a0-1.toml",
+  "contract_sha256": "c53b7f0ad5e973b7e6d62b775f5b3125f80be207bb68fed6a097e95e16987dec",
+  "base_commit": "7778c1d4b95ebb82400ea0fa4de68e351f3d67b5",
+  "opened_at": "2026-12-13T18:28:42Z",
+  "row_id": "t-ah-25e678a0ecbf3df9b20059be18350058",
+  "spec": "docs/specs/forbidden-stop.md",
+  "admitted": "609b3060f42e293796f031644320a9f8dcdbb561"
+}

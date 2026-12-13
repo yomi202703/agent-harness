@@ -1,0 +1,5 @@
+{
+  "input": "772e08f0aec28b1f42d6",
+  "answer": "Lane tests made: 11 tests in _dev/explore/forbidden-stop/lane-tests/, one per Test: item of the Spec's Verification, each quoting its item as ground. All 11 pass at 7b39fbb13579. The first run's 5 failures were the lane tests' own fixture, which stood in for records.lanes for the whole process so round.py's check read a stand-in base; it is now stood in only while the Supervisor acts. No failure went to the fixing reviewer.",
+  "closed_at": "2026-12-14T06:20:49.478027+09:00"
+}

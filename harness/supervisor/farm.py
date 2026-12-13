@@ -54,6 +54,8 @@ WORKER_POLL_SECONDS = 2
 FOLLOW_PERIOD_SECONDS = 600
 EXIT_BUSY, EXIT_UNCLOSED = 4, 6
 FINDINGS = 'follow-findings'
+BRANCH_REFUSED = 'lane_branch_refused'
+RESUME_ROUND = 'resume-round'
 FINDING_PREFIX = 'finding: '
 
 
@@ -1038,8 +1040,16 @@ class Farm:
                 text = refusal.get('message', 'round refused without a matching record')
                 condition = ['refusal', refusal.get('code', refusal)]
                 resume = 'stop' if refusal.get('code') == 'landing-preparation' else None
-            text += ('\nThe lane is stopped until this item is answered; the answer starts its next round in '
-                     'the same round directory, and that round\'s workers are told this stop and the answer.')
+            refused = (record.get('error') if record else refusal) or {}
+            if refused.get('code') == BRANCH_REFUSED:
+                if not record and '--resume' in entry['ctx'].get('flags', []):
+                    resume = RESUME_ROUND
+                    text += ('\nThis stop came on the resume of a round stopped at its worker\'s question. '
+                             'Answering this item once the branch is corrected resumes that round, which keeps '
+                             'the answer already given to its worker.')
+            else:
+                text += ('\nThe lane is stopped until this item is answered; the answer starts its next round in '
+                         'the same round directory, and that round\'s workers are told this stop and the answer.')
         evidence['resume'] = resume
         evidence['starts_round'] = True
         return self.escalate(entry['repository'], entry['row'], lane, condition, text, evidence)
@@ -1757,6 +1767,8 @@ class Farm:
                 flags = ['--resume']
             else:
                 return self.deliver(root, lane, row, hkey, item, record, words, old_key)
+        elif resume == RESUME_ROUND:
+            flags = ['--resume']
         elif kind != REVIEW:
             self.brief_answer(root, lane, item, item.get('decision', ''), words)
         nxt = (self.round_entry(root, lane, row, hkey, flags) if flags
