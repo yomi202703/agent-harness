@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261213-172800",
+  "question": "How is the adopted docs/specs/kept-wait.md changed while lane 11dae930-1 works it?",
+  "choice": "Amend docs/specs/kept-wait.md on the owner's words 「a」; the amended text has SHA-256 d4311dfc4b489e181684dd2fa55006644988d5e11929087409f333f62ced96f2.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's agreement.",
+  "retrigger": "The owner changes the adopted purpose or requirements again.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-12-13; actor=owner; model=UNKNOWN; basis=a; note=amendment of investigation kept-wait during lane 11dae930-1; kind=spec"
+}

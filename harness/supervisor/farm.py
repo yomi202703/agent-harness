@@ -8,6 +8,7 @@ import os
 import re
 import select
 import shlex
+import signal
 import socket
 import subprocess
 import sys
@@ -43,6 +44,8 @@ CAP = 1024
 EXIT_CANDIDATE, EXIT_FETCH, EXIT_UNMERGED, EXIT_PREPARATION = 5, 8, 9, 10
 CARRIERS = ('investigate-watch', 'investigate-opened', 'kept-item', 'investigate-stop')
 CARRIER_RESTART_SECONDS = 15
+CODE_STEPS = ('landing', 'follow-main')
+CODE_DIRECTORIES = ('harness', 'scripts')
 ROUND_STEPS = ('round', 'deliver', 'selected-main')
 LANE_STOPS = (kept.TESTS, kept.LOOK, kept.CORRECTION)
 WORKER_REST, WORKER_TEXT = 'worker-rest', 'worker-text'
@@ -93,12 +96,13 @@ class Fatal(BaseException):
 
 class Farm:
     def __init__(self, directory, checkout, *, notify, enroll, submit, fault, precise_start, row_origin,
-                 identify=None, kept_main=None, python=sys.executable):
+                 identify=None, restart=None, python=sys.executable):
         self.directory = Path(directory)
         self.checkout = Path(checkout).resolve() if checkout else None
         self.notify, self.enroll, self.submit_message, self.fault = notify, enroll, submit, fault
         self.precise_start, self.row_origin, self.identify = precise_start, row_origin, identify
-        self.kept_main = kept_main
+        self.restart, self.head = restart, None
+        self.restarting = None
         self.python, self.clock = python, time.time
         self.procs = {}
         self.drops_seen = {}
@@ -173,8 +177,12 @@ class Farm:
             self.piece(f'drop records of {data}', self.read_drops, data)
         elif kind == 'proc':
             self.piece(f'exit of entry {data}', self.process_ended, data)
+        elif kind == 'restarter':
+            self.piece('exit of the restart', self.restart_ended)
 
     def next_timeout(self):
+        if self.restarting:
+            return None
         dues = [e['due'] for _, e in self.store.all('steps') if e['status'] == 'waiting' and e.get('due')]
         dues += list(self.follow_dues().values())
         wait = max(0.0, min(dues) - self.clock()) if dues else None
@@ -185,6 +193,7 @@ class Farm:
 
     def startup(self):
         self.started_at = self.clock()
+        self.head = self.checkout_head()
         self.vnode(self.directory / registry_store.WAKE, select.KQ_NOTE_ATTRIB, 'wake')
         if self.checkout is not None:
             home = _load_home(TOOLS / 'harness/farm/home.py')
@@ -213,7 +222,9 @@ class Farm:
         for root in self.served.values():
             self.piece(f'items of live workers of {root}', self.hold_worker_items, root)
         for key, entry in self.store.all('steps'):
-            if entry['status'] == 'started':
+            if entry['name'] == 'kept-item' and entry['status'] == 'started':
+                self.piece(f'replacement of entry {key}', self.replace_step, key, entry)
+            elif entry['status'] == 'started':
                 self.piece(f'entry {key}', self.take_over, key, entry)
 
     def clean_files(self):
@@ -314,9 +325,6 @@ class Farm:
                 self.err(f"farm: no session to tell about {request['repository']}: {request['text']}")
         elif kind == 'stop-investigation':
             self.serve_stop(key, request)
-        elif kind == 'kept-main':
-            self.store.delete('requests', key)
-            self.to_main(request['repository'], request['id'])
         elif kind == 'inv-merge':
             root, name = request['repository'], request['investigation']
             step = self.make('investigate-merge', [self.python, TOOLS / 'scripts/investigate.py', 'merge-step',
@@ -368,6 +376,8 @@ class Farm:
 
 
     def schedule(self):
+        if self.restarting:
+            return
         tried = set()
         self.piece('follows of main', self.plan_follows)
         while True:
@@ -432,10 +442,11 @@ class Farm:
         out = open(self.out(key), 'ab')
         err = open(self.err_file(key), 'ab')
         try:
+            finish = ['--finish-on-term'] if entry['name'] == 'kept-item' else []
             process = subprocess.Popen([self.python, str(HERE / 'step_launch.py'), '--state-dir', str(self.directory),
-                                        '--key', str(key), '--', *argv], cwd=entry['cwd'], stdin=subprocess.DEVNULL,
-                                       stdout=out, stderr=err, start_new_session=True, close_fds=True,
-                                       env=step_env())
+                                        '--key', str(key), *finish, '--', *argv], cwd=entry['cwd'],
+                                       stdin=subprocess.DEVNULL, stdout=out, stderr=err, start_new_session=True,
+                                       close_fds=True, env=step_env())
         finally:
             out.close()
             err.close()
@@ -484,13 +495,24 @@ class Farm:
         self.settle(key, entry)
 
     def settle(self, key, entry):
+        source = self.code_source(entry)
+        self.settle_step(key, entry)
+        if source:
+            self.piece('restart onto the landed code', self.restart_if_landed, *source)
+
+    def settle_step(self, key, entry):
         if entry['status'] == 'escalated':
             return
+        if entry.get('replaced'):
+            return self.apply(remove=[key], add=[self.kept_step(entry['repository'], entry['row'], entry['lane'],
+                                                                entry['ctx']['item'])])
         if entry['name'] in LANE_STEPS and not kept_after_close(entry):
             if self.piece(f'close record of entry {key}', self.ended_with_lane, entry,
                           on_error=lambda text: self.entry_raised(key, text)) is not False:
                 return
         code = entry.get('exit')
+        if code is None and entry['name'] == 'kept-item':
+            code = -1
         if code is None and entry['name'] == 'send-text':
             return self.piece(f'exit of entry {key}', self.on_send_text, key, entry, None,
                               on_error=lambda text: self.entry_raised(key, text))
@@ -521,6 +543,78 @@ class Farm:
             return self.settle(key, entry)
         self.watches[(pid, select.KQ_FILTER_PROC)] = ('proc', key)
 
+
+    def replace_step(self, key, entry):
+        """End a step an earlier Supervisor started, which runs that one's code, and start it again when it
+        has ended."""
+        self.store.update('steps', key, lambda e: e.update(replaced=True))
+        pid = entry.get('pid')
+        if pid and entry.get('exit') is None and self.precise_start(pid) == entry.get('start'):
+            try:
+                os.killpg(pid, signal.SIGTERM)
+            except (ProcessLookupError, PermissionError):
+                pass
+        self.take_over(key, self.store.get('steps', key))
+
+    def git(self, *args):
+        done = subprocess.run(['git', '-C', str(self.checkout), *args], capture_output=True, text=True,
+                              stdin=subprocess.DEVNULL)
+        if done.returncode:
+            raise ValueError(f"git {' '.join(args)} exited {done.returncode}: {done.stderr.strip()[-CAP:]}")
+        return done.stdout
+
+    def checkout_head(self):
+        if self.checkout is None:
+            return None
+        return self.piece('commit of the checkout', lambda: self.git('rev-parse', '--verify', 'HEAD').strip())
+
+    def code_source(self, entry):
+        """The row and the request of a step whose end may have moved the checkout this Supervisor runs."""
+        if (entry['name'] not in CODE_STEPS or self.checkout is None
+                or Path(entry['repository']).resolve() != self.checkout):
+            return None
+        request = self.store.get('requests', entry['request']) if entry.get('request') else None
+        return entry.get('row'), request
+
+    def restart_if_landed(self, row, request):
+        if self.restarting or self.restart is None or self.head is None:
+            return
+        head = self.git('rev-parse', '--verify', 'HEAD').strip()
+        if head == self.head:
+            return
+        changed = self.git('diff', '--name-only', '--no-renames', '-z', self.head, head, '--', *CODE_DIRECTORIES)
+        if not any(name.endswith('.py') for name in changed.split('\0')):
+            return
+        origins = self.piece('sessions the landed lanes were asked by', self.landed_origins, row, request, head)
+        process = self.restart(sorted(origins or []))
+        if process is None:
+            return
+        self.restarting = process
+        try:
+            self.kq.control([select.kevent(process.pid, select.KQ_FILTER_PROC,
+                                           select.KQ_EV_ADD | select.KQ_EV_ONESHOT, select.KQ_NOTE_EXIT)], 0, 0)
+            self.watches[(process.pid, select.KQ_FILTER_PROC)] = ('restarter', None)
+        except OSError as error:
+            if error.errno != errno.ESRCH:
+                raise
+            self.restart_ended()
+
+    def restart_ended(self):
+        """The process of the restart ended and this Supervisor still serves."""
+        process, self.restarting = self.restarting, None
+        if process:
+            self.err(f'farm: the restart onto the landed code exited {process.wait()} without stopping this '
+                     'Supervisor')
+
+    def landed_origins(self, row, request, head):
+        rows = {row} if row else set()
+        if not rows:
+            added = self.git('diff', '--name-only', '--no-renames', '--diff-filter=A', '-z', self.head, head, '--',
+                             records.LANES_CLOSED)
+            lanes = {json.loads(self.git('show', f'{head}:{name}')).get('lane')
+                     for name in added.split('\0') if name.endswith('.json')}
+            rows = {r.get('row_id') for r in records.lanes(self.checkout) if r.get('lane') in lanes}
+        return {self.row_origin_of(self.checkout, each, request=request) for each in rows if each} - {None}
 
     def row_record(self, root, row, tree=None):
         if not row:
@@ -799,15 +893,11 @@ class Farm:
     def carry(self, root, row, lane, identity):
         if any(e['name'] == 'kept-item' and e['ctx'].get('item') == identity for _, e in self.store.all('steps')):
             return
-        if kept.load(root, lane)['items'].get(identity, {}).get('state') == 'main':
-            return
-        self.apply(add=[self.make('kept-item', [self.python, TOOLS / 'scripts/investigate.py', 'item', '--lane', lane,
-                                                '--id', identity], root, lane=lane, row=row,
-                                  ctx=dict(item=identity))])
+        self.apply(add=[self.kept_step(root, row, lane, identity)])
 
-    def to_main(self, repository, identity):
-        if self.kept_main:
-            self.kept_main(str(repository), identity)
+    def kept_step(self, root, row, lane, identity, due=None):
+        return self.make('kept-item', [self.python, TOOLS / 'scripts/investigate.py', 'item', '--lane', lane,
+                                       '--id', identity], root, lane=lane, row=row, due=due, ctx=dict(item=identity))
 
     def on_investigate_watch(self, key, entry, code):
         if code != 0:
@@ -836,16 +926,10 @@ class Farm:
         add = []
         if code != 0:
             self.err(f'farm: the step carrying item {identity} for the agent exited {code}')
-            with kept.locked(root, lane) as current:
-                if current:
-                    item = current['items'].setdefault(identity, {})
-                    if item.get('state') != 'main':
-                        item.update(state='main', case='step')
-                    if item.get('result') or (current.get('testing') or {}).get('item') == identity:
-                        add = [self.again(entry, self.clock() + CARRIER_RESTART_SECONDS)]
+            data = kept.load(root, lane)
+            if data and not data.get('closed') and data['items'].get(identity, {}).get('state') != 'ended':
+                add = [self.kept_step(root, entry['row'], lane, identity, self.clock() + CARRIER_RESTART_SECONDS)]
         self.apply(remove=[key], add=add)
-        if code != 0:
-            self.to_main(root, identity)
 
     def serve_stop(self, key, request):
         root, name = request['repository'], request['investigation']

@@ -317,19 +317,25 @@ def word_install(call: Call) -> int:
 def word_restart(call: Call) -> int:
     """`supervisor.py stop`, then `start` once the stopped one has let go of its lock."""
     call.end()
-    code = run(SUPERVISOR, "stop", cwd=ROOT)
-    if code:
-        return code
     sys.path.insert(0, str(ROOT))
     from harness.supervisor import store
-    from harness.supervisor.supervisor import state_directory
-    deadline = time.monotonic() + STOP_WAIT_S
-    while store.lock_held(state_directory()):
-        if time.monotonic() > deadline:
-            raise Refused(f"the Supervisor still holds its lock {STOP_WAIT_S:.0f} s after the stop, "
-                          "so none was started")
-        time.sleep(0.2)
-    return run(SUPERVISOR, "start", cwd=ROOT)
+    from harness.supervisor.supervisor import restart_lock, state_directory
+    try:
+        lock = restart_lock(state_directory())
+    except BlockingIOError:
+        raise Refused("the Supervisor is being restarted onto landed code, so nothing was stopped or started "
+                      "and this works once that restart has ended")
+    with lock:
+        code = run(SUPERVISOR, "stop", cwd=ROOT)
+        if code:
+            return code
+        deadline = time.monotonic() + STOP_WAIT_S
+        while store.lock_held(state_directory()):
+            if time.monotonic() > deadline:
+                raise Refused(f"the Supervisor still holds its lock {STOP_WAIT_S:.0f} s after the stop, "
+                              "so none was started")
+            time.sleep(0.2)
+        return run(SUPERVISOR, "start", cwd=ROOT)
 
 
 # --------------------------------------------------------------- receive

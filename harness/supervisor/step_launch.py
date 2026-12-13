@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import signal
 import sqlite3
 import subprocess
 import sys
@@ -16,10 +17,19 @@ def main(argv=None):
     parser = OneLineParser()
     parser.add_argument('--state-dir', required=True, type=Path)
     parser.add_argument('--key', required=True, type=int)
+    parser.add_argument('--finish-on-term', action='store_true')
     parser.add_argument('command', nargs=argparse.REMAINDER)
     args = parser.parse_args(argv)
     command = args.command[1:] if args.command[:1] == ['--'] else args.command
-    child = subprocess.Popen(command, stdin=subprocess.DEVNULL)
+    child, asked = None, []
+    if args.finish_on_term:
+        # A SIGTERM of this group only asks the command to end: it has a group of its own, so what it is running
+        # is not signalled with it, and its exit is still written here.
+        signal.signal(signal.SIGTERM, lambda *_: (asked.append(True), child and child.terminate()))
+    child = subprocess.Popen(command, stdin=subprocess.DEVNULL,
+                             process_group=0 if args.finish_on_term else None)
+    if asked:
+        child.terminate()
     code = child.wait()
     ended = time.time()
     try:

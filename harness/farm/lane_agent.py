@@ -23,6 +23,8 @@ import todo_v3 as V
 
 AGENT_STEPS = ("kept-item", "investigate-watch", "investigate-opened")
 ROUND_STEPS = ("round", "deliver", "selected-main")
+SEND_RETRY_SECONDS = 15
+SEND_RETRY_LIMIT_SECONDS = 600
 
 
 def lane_of(root: Path, name: str) -> dict:
@@ -266,8 +268,8 @@ def lane_tests(args, root: Path) -> dict:
                      "--id", item["id"]], cwd=root, stdin=subprocess.DEVNULL, stdout=stream, stderr=stream,
                     start_new_session=True)
             current["testing"] = dict(item=item["id"], pid=process.pid, started_at=kept.now())
-    return {"state": "testing", "item": item["id"], "note": "the results reach whoever holds the item when "
-                                                            "the run ends"}
+    return {"state": "testing", "item": item["id"], "note": "the results reach the lane's kept investigate "
+                                                            "agent when the run ends"}
 
 
 def run_tests(args, root: Path) -> dict:
@@ -290,7 +292,7 @@ def run_tests(args, root: Path) -> dict:
         text = f"The run of the lane tests failed: {type(error).__name__}: {error}"
     with kept.locked(root, lane) as current:
         current["testing"] = None
-        current["items"].setdefault(args.id, {"state": "delivered"})["result"] = text
+        current["items"].setdefault(args.id, {"state": "delivered"}).setdefault("results", []).append(text)
     return {"item": args.id, "result": text}
 
 
@@ -341,14 +343,25 @@ def opened(args, root: Path) -> dict:
 
 
 def item(args, root: Path) -> dict:
+    stopping = []
+    # A Supervisor that starts replaces this step, which ends between two of its steps.
+    signal.signal(signal.SIGTERM, lambda *_: stopping.append(True))
     carrier = Carrier(root, args.lane, args.id)
-    while carrier.step():
+    while not stopping and carrier.step():
         time.sleep(carrier.turns.poll_seconds())
     data = kept.load(root, args.lane) or {}
     return {"item": args.id, "state": (data.get("items", {}).get(args.id) or {}).get("state")}
 
 
+def results_of(record: dict) -> list[str]:
+    """The results of the lane tests not yet sent. `result` is what a run started before they were a list wrote."""
+    return ([record["result"]] if record.get("result") else []) + record.get("results", [])
+
+
 class Carrier:
+    """Carries one lane item to the lane's kept agent. The item stays with that agent until it ends, and all
+    that a step replacing this one needs is in the kept-agent record."""
+
     def __init__(self, root: Path, lane: str, identity: str):
         import _turn
         self.turns = _turn
@@ -366,50 +379,69 @@ class Carrier:
     def record(self) -> dict:
         return (kept.load(self.root, self.lane) or {}).get("items", {}).get(self.id) or {"state": "ended"}
 
-    def set(self, **changes) -> None:
+    def set(self, sent_result: str | None = None, **changes) -> None:
         with kept.locked(self.root, self.lane) as data:
-            if data and data["items"].get(self.id, {}).get("state") != "ended":
-                data["items"].setdefault(self.id, {}).update(changes)
+            if not data or data["items"].get(self.id, {}).get("state") == "ended":
+                return
+            record = data["items"].setdefault(self.id, {})
+            record.update(changes)
+            if sent_result is None:
+                return
+            if record.get("result") == sent_result:
+                del record["result"]
+            else:
+                record["results"].remove(sent_result)
 
-    def deliver(self, text: str, then: str | None, result: bool = False) -> bool:
+    def watch(self) -> dict:
+        return {"seq": self.turn.base, "started": self.turn.started}
+
+    def deliver(self, text: str, changes: dict, result: str | None = None) -> bool:
+        """Send TEXT when the agent is free to take it. CHANGES are recorded, and RESULT is taken out of the
+        record, only when the agent was seen to start on it; otherwise the record still asks for the sending."""
         with self.turns.sending(self.root, self.name) as lock:
+            record = self.record()
+            if time.time() < record.get("retry_at", 0):
+                return False
             status = self.status()
             herdr = status.get("herdr") or {}
             agent = self.agent(herdr)
             if agent in (self.turns.GONE, self.turns.UNSHOWN):
-                self.to_main("gone" if agent == self.turns.GONE else "unsent", result)
-                return True
+                self.set(blocked=self.unreached(herdr, agent))
+                return False
             if agent not in self.turns.FREE:
                 return False
-            counted = self.record().get("escalations")
+            counted = record.get("escalations", 0)
             self.set(escalations=status.get("escalations", 0))
             sent = time.time()
             outcome, output = self.turns.send(self.root, self.name, herdr, text, lock)
-            if outcome == "unsent" and self.agent(herdr) == self.turns.GONE:
-                outcome = "gone"
-        if outcome == "held":
-            self.set(escalations=counted or 0)
-            return False
-        if outcome != "started":
-            print(f"item {self.id}: {output}", file=sys.stderr)
-            self.to_main(outcome, result)
-            return True
-        self.turn = self.turns.Turn(herdr, delivered=True)
-        self.set(since=sent, background=None)
-        if then:
-            self.set(state=then)
+            if outcome != "started":
+                self.set(escalations=counted)
+                if outcome != "held":
+                    print(f"item {self.id}: {output}", file=sys.stderr)
+                    self.not_sent(herdr, outcome, record.get("failures", 0) + 1)
+                return False
+            self.turn = self.turns.Turn(herdr, delivered=True)
+            self.set(result, since=sent, background=None, watch=self.watch(), stopped=None, silent=False,
+                     blocked=None, failures=0, retry_at=0, **changes)
         return True
 
-    def to_main(self, case: str, result: bool = False) -> None:
-        if case == "unsent" and self.turns.moved(self.status().get("herdr") or {}):
-            case = "moved"
-        self.set(state="main", case=case, undelivered_result=result, redeliver=False)
-        self.turn = None
-        S.hand_over(dict(kind="kept-main", repository=str(self.root), id=self.id))
+    def not_sent(self, herdr: dict, outcome: str, failures: int) -> None:
+        if outcome == "unsent":
+            if self.agent(herdr) == self.turns.GONE:
+                outcome = "gone"
+            elif self.turns.moved(herdr):
+                outcome = "moved"
+        wait = min(SEND_RETRY_SECONDS * 2 ** min(failures - 1, 10), SEND_RETRY_LIMIT_SECONDS)
+        self.set(blocked=outcome, failures=failures, retry_at=time.time() + wait)
 
     def agent(self, herdr: dict) -> str:
         known = herdr.get("ledger") or herdr.get("host_agent")
         return self.turns.observe(herdr)[0] if known else self.turns.GONE
+
+    def unreached(self, herdr: dict, agent: str) -> str:
+        if agent == self.turns.GONE:
+            return "gone"
+        return "moved" if self.turns.moved(herdr) else "unshown"
 
     def step(self) -> bool:
         data = kept.load(self.root, self.lane)
@@ -422,52 +454,67 @@ class Carrier:
         state = record.get("state")
         if state == "ended":
             return False
+        if state == "held":  # a record from before every turn an error ended was waited for in one way
+            self.set(state="delivered", stopped="error")
+            return True
         run = data.get("testing")
         if run and run.get("item") == self.id and not alive(run.get("pid")):
             with kept.locked(self.root, self.lane) as current:
                 if (current.get("testing") or {}).get("pid") == run.get("pid"):
                     current["testing"] = None
-                    current["items"].setdefault(self.id, {}).setdefault(
-                        "result", "The run of the lane tests ended without a result: its process is gone.")
+                    current["items"].setdefault(self.id, {}).setdefault("results", []).append(
+                        "The run of the lane tests ended without a result: its process is gone.")
             return True
         testing = bool(run and run.get("item") == self.id)
-        if record.get("result"):
-            return self.give_result(queued, state, record["result"])
-        if state == "main":
-            return True
         if state == "new":
-            self.deliver(kept.message(self.root, data, queued), "delivered")
+            self.deliver(kept.message(self.root, data, queued), dict(state="delivered", redelivered=False))
             return True
-        if record.get("redeliver"):
-            self.again(data, queued, record, testing)
-            return True
-        if self.turn is None:
-            self.turn = self.taken_over(record, state)
-        if state == "held" and time.time() >= (record.get("reset") or 0):
-            if self.deliver(kept.message(self.root, data, queued), "again"):
+        if state != "main":  # `main`: an item handed over before kept items stayed with the agent
+            if self.turn is None:
+                self.turn = self.taken_over(record, state)
+            if record.get("redeliver"):
+                self.again(data, queued, record, testing)
                 return True
-        found = self.turn.poll()
-        if found == self.turns.GONE:
-            self.to_main("gone")
-        elif found == "ended" and not self.left_running():
-            self.turn_ended(data, queued, state, testing)
+            found = self.turn.poll()
+            if record.get("watch") != self.watch():
+                self.set(watch=self.watch())
+            if found == "ended":
+                if not self.left_running():
+                    self.turn_ended(data, queued, state, testing)
+                return True
+            if self.turn.status in (self.turns.GONE, self.turns.UNSHOWN):
+                self.set(blocked=self.unreached(self.status().get("herdr") or {}, self.turn.status))
+                return True
+            if record.get("blocked") in ("gone", "moved", "unshown"):
+                self.set(blocked=None)
+            if self.turn.status not in self.turns.FREE:
+                return True
+        self.give_result(queued)
         return True
 
     def taken_over(self, record: dict, state: str):
         herdr = self.status().get("herdr") or {}
         waiting = record.get("background")
-        if not waiting:
-            return self.turns.Turn(herdr, delivered=state in ("delivered", "again"))
-        seq, now = waiting.get("seq"), self.turns.observe(herdr)[1]
-        restarted = isinstance(seq, int) and isinstance(now, int) and now < seq
-        return self.turns.Turn(herdr, delivered=restarted or bool(waiting.get("underway")), base=seq)
+        watch = record.get("watch")
+        if watch is None:  # a record from before the watch was kept in it
+            watch = ({"seq": waiting.get("seq"), "started": waiting.get("underway")} if waiting
+                     else {"seq": None, "started": state in ("delivered", "again")})
+        seq, started = watch.get("seq"), bool(watch.get("started"))
+        now = self.turns.observe(herdr)[1] if isinstance(seq, int) else None
+        if isinstance(now, int) and now < seq:  # the sequence of the agent started anew
+            seq, started = (seq, True) if waiting else (None, started)
+        turn = self.turns.Turn(herdr, delivered=True)
+        turn.started, turn.base = started, seq  # as the replaced step held them
+        return turn
 
     def left_running(self) -> bool:
         status = self.status()
         herdr = status.get("herdr") or {}
         running, reported = self.turns.background_work(herdr, self.record().get("since", 0))
         since = reported or time.time()
-        if not running:
+        # Only a turn that completed is passed over for background work: a later turn that an error ended or the
+        # owner stopped brings no Stop report, so the report read may be an earlier turn's.
+        if not running or self.turns.turn_failure(herdr, status.get("provider")):
             self.set(since=since, background=None)
             return False
         self.pass_over(status, since, seq=self.turn.seq)
@@ -475,7 +522,7 @@ class Carrier:
 
     def pass_over(self, status: dict, since: float, *, seq: int | None = None, underway: bool = False) -> None:
         self.turn = self.turns.Turn(status.get("herdr") or {}, delivered=underway, base=seq)
-        self.set(since=since, background={"seq": self.turn.base, "underway": underway},
+        self.set(since=since, background={"seq": self.turn.base, "underway": underway}, watch=self.watch(),
                  escalations=status.get("escalations", 0))
 
     def turn_ended(self, data: dict, queued: dict, state: str, testing: bool) -> None:
@@ -484,54 +531,83 @@ class Carrier:
         status = self.status()
         herdr = status.get("herdr") or {}
         counted = status.get("escalations", 0)
-        asked = counted > self.record().get("escalations", 0)
+        record = self.record()
+        asked = counted > record.get("escalations", 0)
         self.turn = self.turns.Turn(herdr, delivered=False)
-        self.set(escalations=counted)
+        failure = self.turns.turn_failure(herdr, status.get("provider"))
+        stopped = None if not failure else "interrupted" if failure == "interrupted" else "error"
+        judged = dict(escalations=counted, watch=self.watch(), stopped=stopped, blocked=None, silent=False,
+                      failures=0, retry_at=0)
         if asked:
-            self.set(state="asked")
+            judged.update(state="asked")
         elif testing:
             if state in ("delivered", "asked", "again"):
-                self.set(state="testing")
-        elif state in ("delivered", "asked"):
-            failure = self.turns.turn_failure(herdr, status.get("provider"))
-            if failure and failure[0] == "limit":
-                self.set(state="held", reset=failure[1])
-            elif not self.deliver(kept.message(self.root, data, queued), "again"):
-                self.set(redeliver=True, busy=self.turns.observe(herdr)[1])
+                judged.update(state="testing")
+        elif stopped is None and state in ("delivered", "asked", "again"):
+            if record.get("redelivered") or state == "again":
+                judged.update(silent=True)
             else:
-                self.set(redeliver=False)
-        elif state == "again":
-            self.to_main("silent")
+                judged.update(redeliver=True, busy=self.turns.observe(herdr)[1],
+                              stands=record.get("stopped") == "error")
+        self.set(**judged)
+        if not judged.get("redeliver"):
+            return
+        if results_of(record):
+            self.give_result(queued)
+        elif not self.send_again(data, queued):
+            self.set(busy=self.turns.observe(herdr)[1])
+
+    def send_again(self, data: dict, queued: dict) -> bool:
+        return self.deliver(kept.message(self.root, data, queued),
+                            dict(state="again", redeliver=False, stands=False, redelivered=True))
 
     def again(self, data: dict, queued: dict, record: dict, testing: bool) -> None:
+        """A delivery again is due and the agent was not free to take it."""
+        if time.time() < record.get("retry_at", 0):
+            return
         status = self.status()
         herdr = status.get("herdr") or {}
-        free = self.agent(herdr) in self.turns.FREE
+        agent = self.agent(herdr)
+        free = agent in self.turns.FREE
         running, reported = self.turns.background_work(herdr, record.get("since", 0), wait=free)
         if running and not free and self.turns.observe(herdr)[1] == record.get("busy"):
             return
-        if running:
+        # Read after the wait for a Stop report; the turn the agent was busy with is judged by how it ended.
+        failure = free and self.turns.turn_failure(herdr, status.get("provider"))
+        settled = dict(redeliver=False, stands=False)
+        if running and not failure:
             self.pass_over(status, reported or time.time(), underway=not free)
-            self.set(redeliver=False)
-        elif status.get("escalations", 0) > record.get("escalations", 0):
-            self.set(state="asked", redeliver=False, escalations=status.get("escalations", 0))
+            self.set(**settled)
+        elif free and status.get("escalations", 0) > record.get("escalations", 0):
+            # That turn is judged here, so the watch starts at the next one.
+            self.turn = self.turns.Turn(herdr, delivered=False)
+            self.set(state="asked", escalations=status.get("escalations", 0), watch=self.watch(), **settled)
         elif testing:
-            self.set(state="testing", redeliver=False)
-        elif self.deliver(kept.message(self.root, data, queued), "again"):
-            self.set(redeliver=False)
-
-    def give_result(self, queued: dict, state: str, result: str) -> bool:
-        if state == "main":
-            S.hand_over(dict(kind="notice", repository=str(self.root), session=queued.get("session"),
-                             runtime=queued.get("runtime"),
-                             text=f"For item {self.id}: {result}"))
+            self.set(state="testing", **settled)
+        elif not free:
+            if agent in (self.turns.GONE, self.turns.UNSHOWN):
+                self.set(blocked=self.unreached(herdr, agent))
+        elif failure:
+            # The turn the agent was busy with: nothing is sent for it, and the next is judged as any turn.
+            self.turn = self.turns.Turn(herdr, delivered=False)
+            self.set(stopped="interrupted" if failure == "interrupted" else "error", watch=self.watch(), **settled)
+        elif results_of(record):
+            self.give_result(queued)
         else:
-            hint = queued.get("decision", "")
-            if not self.deliver(f"[lane] {result}\n\nSort each failure before you answer the item.\n{hint}",
-                                "delivered" if state == "testing" else None, result=True):
-                return True
-            if self.record().get("state") == "main":
-                return True
-        with kept.locked(self.root, self.lane) as current:
-            current["items"].get(self.id, {}).pop("result", None)
-        return True
+            self.send_again(data, queued)
+
+    def give_result(self, queued: dict) -> None:
+        record = self.record()
+        results = results_of(record)
+        if not results or record.get("stopped") == "error":
+            return
+        state = record.get("state")
+        # After a wait for an error, the result alone stands for the delivery again that is due.
+        stands = bool(record.get("redeliver") and record.get("stands"))
+        if stands:
+            state = "again"
+        elif state in ("testing", "again"):
+            state = "delivered"
+        self.deliver(f"[lane] {results[0]}\n\nSort each failure before you answer the item.\n"
+                     f"{queued.get('decision', '')}",
+                     dict(state=state, redeliver=False, stands=False, redelivered=stands), result=results[0])

@@ -113,6 +113,50 @@ def stop_reason(engine, root, lane, record):
     return None
 
 
+BLOCKED = {
+    'gone': 'エージェントがいないため、届けられずに待っています',
+    'moved': 'エージェントの会話がバックグラウンドに移ったため、届けられずに待っています',
+    'unshown': 'エージェントの状態が読めないため、届けられずに待っています',
+    'unsent': '送信に失敗したため、送り直すのを待っています',
+    'unstarted': '送った内容への着手が確認できないため、送り直すのを待っています（タブで届いたか確認できます）',
+}
+
+
+def waiting_on(record):
+    """What an item kept with the investigate agent waits on."""
+    if record.get('stopped') == 'error':
+        return 'エラーで止まったエージェントを待っています。エージェントのタブにメッセージを送ると再開します'
+    if record.get('blocked') in BLOCKED:
+        return BLOCKED[record['blocked']]
+    if record.get('stopped') == 'interrupted':
+        return '中断されたエージェントの次のターンを待っています'
+    if record.get('state') == 'testing':
+        return 'レーンのテストの終了を待っています'
+    if record.get('state') == 'asked':
+        return 'エージェントのタブでのオーナーの回答を待っています'
+    if record.get('background'):
+        return 'エージェントのバックグラウンド作業の終了を待っています'
+    if record.get('silent'):
+        return 'エージェントは回答せずにターンを終えました。回答を待っています'
+    if record.get('state') == 'new':
+        return 'エージェントに届けるのを待っています'
+    return 'エージェントの回答を待っています'
+
+
+def waits(root, lane):
+    """One line for each item of the lane that is with its investigate agent."""
+    try:
+        sys.path.append(str(ROOT / 'harness/farm'))
+        import kept
+        data = kept.load(Path(root), lane)
+        if not data or data.get('closed'):
+            return []
+        return [waiting_on(record) for record in data['items'].values()
+                if record.get('state') not in ('ended', 'main')]
+    except Exception:
+        return []
+
+
 def lanes(engine, root, hosted):
     try:
         sys.path.append(str(ROOT / 'scripts'))
@@ -140,6 +184,7 @@ def lanes(engine, root, hosted):
                                vendor=(session or {}).get('runtime'), state=session_state(session)))
         rows.append(dict(lane=lane, row=opened_record.get('row'), round=record.get('round'), stage=record.get('stage'),
                          stop_state=record.get('stop_state'), reason=stop_reason(engine, root, lane, record),
+                         waits=waits(root, lane),
                          agents=sorted(agents, key=lambda a: (str(a.get('round')), str(a.get('role'))))))
     return rows
 

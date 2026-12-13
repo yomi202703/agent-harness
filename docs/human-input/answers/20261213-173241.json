@@ -1,0 +1,5 @@
+{
+  "input": "814cd1369068045e27d9",
+  "answer": "The lane tests are made: 7 tests in _dev/explore/kept-wait/lane-tests/tests.json, each quoting its Spec Test item as ground, every Test item checked by at least one (840 s in total). 6 of 7 pass. never-to-main fails on 2 of 400 seeds (142, 263), sorted as behaviour that contradicts its ground, so the test stays for the fixing reviewer: the lane-agent step sends a lane-test result while the agent waits after a turn an error ended. When two turns end between passes, the step takes the Stop report of an earlier turn that ended with background work as the latest turn's, so it misses that the latest turn ended on an error (no Stop report is written for that turn) and gives the result. The ground says nothing is sent after a turn that ended on an error until the agent starts a turn again. No test was miswritten and no failure needed the owner's word; the worktree was left clean.",
+  "closed_at": "2026-12-13T17:32:41.043197+09:00"
+}

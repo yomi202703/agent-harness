@@ -1,0 +1,11 @@
+{
+  "lane": "11dae930-1",
+  "worktree": "~/harness/investigate-kept-wait",
+  "contract": "contracts/11dae930-1.toml",
+  "contract_sha256": "3057d6842931376c69db5ba372d4ea29407473ca00c368d1e3ccc8fe175c1d19",
+  "base_commit": "050b845fae5f29045c6162d6536c3b2990126b2d",
+  "opened_at": "2026-12-12T12:33:20Z",
+  "row_id": "t-ah-11dae930b51c9c8302e42ab84e8cd29a",
+  "spec": "docs/specs/kept-wait.md",
+  "admitted": "4a8989aa2d0011589c11216ab1f4c10e522d5023"
+}

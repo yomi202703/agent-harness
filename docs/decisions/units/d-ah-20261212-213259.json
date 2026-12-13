@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261212-213259",
+  "question": "Which implementation specification was adopted?",
+  "choice": "Adopt docs/specs/kept-wait.md as the implementation authority; SHA-256 d86b85c180d7ba5df4ba8a5c4bb58be75cf1783f69c8bf48cd8fb736620674c0.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-12-12; actor=agent-harness; model=UNKNOWN; basis=investigation kept-wait, adopted on the owner's /inv adopt; note=kept-wait; kind=spec"
+}
