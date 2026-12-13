@@ -1,0 +1,10 @@
+{
+  "failures": [
+    "f-ah-20261130-170427",
+    "f-ah-20261201-190402",
+    "f-ah-20261203-004347",
+    "f-ah-20261203-042727"
+  ],
+  "reason": "Settled or one-off, proposed in investigation no-failure: a Spec quoting forbidden words now has a way out through lane_agent amend; farm-rebuild's lane, now ended; todo_v3.py idea in a main checkout on another branch, seen only in a disposable repository; parallel pytest runs racing on the shared temporary directory once, green on rerun.\nThe owner's answer: OK",
+  "date": "2026-12-13"
+}
