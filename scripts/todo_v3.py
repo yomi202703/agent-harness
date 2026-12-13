@@ -943,7 +943,34 @@ def admission_files(root: Path, commit: str) -> list[str]:
     return [p for p in listed.stdout.decode().split("\0") if p] if not listed.returncode else []
 
 
-def validate_lane(root: Path, lane: str, rows, specs):
+class LaneBranchRefused(V3Error):
+    """The lane branch carries a change its round refuses; `found` holds each path, in `lane_check`'s form."""
+
+    def __init__(self, found):
+        self.found = found
+        super().__init__("; ".join(
+            f"{item['issue']} (lane commits that touch it: {', '.join(item['commits']) or 'none found'})"
+            for item in found))
+
+
+def object_at(root: Path, head: str, name: str):
+    """The git object of `name` at `head`, or None when the path is absent there."""
+    done = git(root, "rev-parse", "--verify", "--quiet", f"{head}:{name}", check=False)
+    return done.stdout.decode().strip() if not done.returncode else None
+
+
+def touching_commits(root: Path, base: str, head: str, name: str) -> list[str]:
+    """The lane commits in base..head that touch `name`, also those on the far side of a merge."""
+    done = git(root, "--literal-pathspecs", "log", "--full-history", "--format=%H", f"{base}..{head}", "--", name)
+    return done.stdout.decode().split()
+
+
+def lane_check(root: Path, lane: str, rows, specs):
+    """What the lane branch carries that its round refuses: every failing path.
+
+    Each path is {path, issue, source, spec, object, commits}. `source` is the commit whose content a restore
+    takes: the base, or for the Spec the admitted or last amended commit.
+    """
     entries = {r["lane"]: r for r in lane_records(root)}
     entry = entries.get(lane)
     if entry is None:
@@ -984,16 +1011,36 @@ def validate_lane(root: Path, lane: str, rows, specs):
         own |= set(admission_files(root, commit)) - {spec.path}
     judged_at = amended[-1] if amended else admitted
     scope = farm_scope()
+    found = []
     for name in [p.decode() for p in paths.split(b"\0") if p and p.decode() not in own]:
         if name == spec.path:
             old = git(root, "show", f"{judged_at or base}:{name}", check=False)
             new = git(root, "show", f"{head}:{name}", check=False)
             if not old.returncode and not new.returncode and without_notes(old.stdout.decode()) == without_notes(new.stdout.decode()):
                 continue
-            raise V3Error(f"{name}: only Execution notes are implicitly owned")
+            found.append(dict(path=name, issue=f"{name}: only Execution notes are implicitly owned",
+                              source=judged_at or base, spec=True))
+            continue
         issues = scope.check_scope([name], current["contract"].get("forbidden_paths", []))
         if issues:
-            raise V3Error(", ".join(issues))
+            found.append(dict(path=name, issue=", ".join(issues), source=base, spec=False))
+    for item in found:
+        item["object"] = object_at(root, head, item["path"])
+        item["commits"] = touching_commits(root, base, head, item["path"])
+    return found
+
+
+def validate_lane(root: Path, lane: str, rows, specs, handed=()):
+    """Raise LaneBranchRefused naming every failing path that is not already handed.
+
+    `handed` holds the (path, object) of each finding handed on from an earlier round: a found path counts as
+    handed only when its object at head, or its absence, is the recorded one.
+    """
+    found = lane_check(root, lane, rows, specs)
+    handed = {(path, object_) for path, object_ in handed}
+    new = [item for item in found if (item["path"], item["object"]) not in handed]
+    if new:
+        raise LaneBranchRefused(new)
 
 
 def amendments(main: Path, lane: str) -> list[str]:

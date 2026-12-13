@@ -112,8 +112,10 @@ def items_of(record):
     return record["open_items"] if isinstance(record.get("open_items"), list) else record["findings"]
 
 
-ITEM_KEYS = ("source", "test", "output", "amendment")
-UNLOCATED = ("acceptance", "worktree", "verdict", "rejoin", "lane-test", "amendment", "publication-scan")
+ITEM_KEYS = ("source", "test", "output", "amendment", "path", "object")
+UNLOCATED = ("acceptance", "worktree", "verdict", "rejoin", "lane-test", "amendment", "publication-scan",
+             "lane-branch")
+BRANCH_REFUSED = "lane_branch_refused"
 
 
 def prior_findings(previous):
@@ -149,14 +151,40 @@ def main_status(worktree, identity, status):
     return next((row.get("status") for row in rows if row.get("id") == identity), status)
 
 
-def assignment(args):
+def handed_branch(args, previous=None):
+    """(path, object) of each lane-branch finding handed on from an earlier round and not closed."""
+    try:
+        rows = prior_findings(history(Path(args.round_dir).expanduser().resolve()) if previous is None
+                              else previous)
+    except (Refusal, OSError, KeyError, TypeError, ValueError):
+        return []
+    return [(row["path"], row.get("object")) for row in rows
+            if row.get("source") == "lane-branch" and isinstance(row.get("path"), str)]
+
+
+def branch_stop_text(found):
+    named = "\n".join(f"- {item['issue']}; the lane commits in base..head that touch it: "
+                      f"{', '.join(item['commits']) or 'none found'}" for item in found)
+    return ("The lane branch's content fails the check the round makes before any worker runs. It carries:\n"
+            f"{named}\n"
+            "No answer moves the lane until the branch no longer carries what was found. Find out why the branch "
+            "carries it and correct the branch. An answer given while the branch still carries it meets this stop "
+            "again, as a new item.")
+
+
+def assignment(args, previous=None):
     rows = queue_rows(args.worktree)
     matches = [row for row in rows if row.get("id") == args.row]
     if len(matches) != 1:
         refuse("round_row", "row id must identify exactly one TODO row")
     if main_status(args.worktree, args.row, matches[0].get("status")) != "open":
         refuse("round_row", "row status must be open")
-    S.V3.validate_lane(Path(args.worktree), args.lane, *S.V3.load(Path(args.worktree)))
+    try:
+        S.V3.validate_lane(Path(args.worktree), args.lane, *S.V3.load(Path(args.worktree)),
+                           handed=handed_branch(args, previous))
+    except S.V3.LaneBranchRefused as exc:
+        found = [{key: item[key] for key in ("path", "issue", "object", "commits")} for item in exc.found]
+        raise Refusal({"code": BRANCH_REFUSED, "message": branch_stop_text(exc.found), "found": found})
     return S.V3.worker_brief(Path(args.worktree), args.row)
 
 
@@ -185,7 +213,7 @@ def linked_specs(args):
 
 
 def task_text(args, previous, record, role):
-    text = assignment(args) + QUOTATION + linked_specs(args)
+    text = assignment(args, previous) + QUOTATION + linked_specs(args)
     findings = prior_findings(previous) if role == "writer" else []
     if findings:
         text += "\nUnclosed previous round findings (verify on the current branch):\n" + json.dumps(findings, ensure_ascii=False) + "\n"
@@ -287,6 +315,39 @@ def writer_scan_text(args, record):
         return ""
     return ("\nA finding of this round, from the publication scan of the writer's commits. Fix it on the current "
             "branch; the script scans again after your turn:\n" + json.dumps(found, ensure_ascii=False) + "\n")
+
+
+def restore_text(item):
+    path = shlex.quote(item["path"])
+    restore = f"git --literal-pathspecs restore --source={item['source']} --staged --worktree -- {path}"
+    if item["spec"]:
+        how = (f"restore the Spec's content outside its Execution notes to its content at {item['source']}, and keep "
+               f"the lane's Execution notes: save the Execution notes of `git show HEAD:{item['path']}`, run "
+               f"`{restore}`, then put the saved Execution notes back in place of the restored ones")
+    else:
+        how = f"run `{restore}`, which restores a path that exists at {item['source']} and removes a path the lane added"
+    return how + ", and commit the result as an ordinary commit on the current branch"
+
+
+def branch_items(args):
+    """The items for what the lane branch carries that its round refuses, as `validate_lane` finds it now."""
+    worktree = Path(args.worktree)
+    found = S.V3.lane_check(worktree, args.lane, *S.V3.load(worktree))
+    return [{"source": "lane-branch", "path": item["path"], "object": item["object"],
+             "finding": (f"the lane branch carries {item['issue']}; the lane commits that touch it: "
+                         f"{', '.join(item['commits']) or 'none found'}. To undo it, {restore_text(item)}. "
+                         "Do not revert the named commits: one of them can be a merge of main.")}
+            for item in found]
+
+
+def writer_branch_text(args):
+    found = branch_items(args)
+    if not found:
+        return ""
+    return ("\nA finding of this round, from the check of the lane branch after the writer's turn. The branch "
+            "carries what the round refuses; undo it yourself as the finding says, since the script checks again "
+            "after your turn and a round with such a finding does not pass:\n"
+            + json.dumps(found, ensure_ascii=False) + "\n")
 
 
 def tell(failed, text, *options):
@@ -523,7 +584,8 @@ def run(args, previous, record, save, resume=False):
             entry = record[role]
             options = ["--writer"] if role == "writer" else ["--reviewer", "--fixing", "--base",
                 judged_base(args.worktree, args.base), "--branch", args.branch]
-            scanned = writer_scan_text(args, record) if role == "reviewer" and "writer" in roles(record) else ""
+            after_writer = role == "reviewer" and "writer" in roles(record)
+            scanned = (writer_scan_text(args, record) + writer_branch_text(args)) if after_writer else ""
             task.write_text(briefs[role] + merge_brief(args) + scanned, encoding="utf-8")
             try:
                 call("deliver.py", "--target", entry["pane_id"], "--created-file", ledger,
@@ -551,7 +613,7 @@ def run(args, previous, record, save, resume=False):
         record["stage"] = "acceptance_run"
         save()
     if record["stage"] == "acceptance_run":
-        found = publication_findings(args, record, "reviewer")
+        found = branch_items(args) + publication_findings(args, record, "reviewer")
         if found:
             record["judged_commit"] = head_of(args.worktree)
             record["clean"] = worktree_clean(args.worktree)

@@ -29,7 +29,7 @@ def home_line():
     return f"cd {Path.home()}/somewhere\n"
 
 
-def lane_of(tmp_path, service="github"):
+def lane_of(tmp_path, service="github", forbidden=(), files=None):
     repo, worktree, checks = tmp_path / "repo", tmp_path / "lane", tmp_path / "checks"
     repo.mkdir(parents=True)
     git(repo, "init", "-qb", "main")
@@ -42,6 +42,8 @@ def lane_of(tmp_path, service="github"):
     write(repo, ".agent-harness-check", f"echo ran >> '{checks}'\n")
     write(repo, ".gitignore", "/_dev/farm/\n/_dev/explore/\n")
     write(repo, SPEC, "# demo\n\n## Scope\n\n1. Work.\n")
+    for path, content in (files or {}).items():
+        write(repo, path, content)
     write(repo, "docs/rows/20261212-100000.json",
           json.dumps(dict(id=ROW, spec=SPEC, status="open", depends_on=[], reason="")))
     base = commit(repo)
@@ -55,7 +57,7 @@ def lane_of(tmp_path, service="github"):
     git(repo, "worktree", "add", "-qb", f"lane/{LANE}", str(worktree))
     integrate = load_integrate()
     contract = f"contracts/{LANE}.toml"
-    written = (f'lane = "{LANE}"\nrow_id = "{ROW}"\nspec = "{SPEC}"\nforbidden_paths = []\n'
+    written = (f'lane = "{LANE}"\nrow_id = "{ROW}"\nspec = "{SPEC}"\nforbidden_paths = {json.dumps(list(forbidden))}\n'
                'on_deviation = "stop_and_report"\n[[acceptance]]\nname = "holds"\ncommand = ["true"]\n')
     write(worktree, contract, written)
     write(repo, f"{records.STORE}/{contract}", written)
