@@ -27,7 +27,7 @@ shell changes nothing in the text.
 | --- | --- | --- |
 | `new PATH --hosting local\|github\|bitbucket [--bitbucket WORKSPACE/REPO_SLUG]` | make a new repository, or one set up only in part, ready; `--bitbucket` names an existing Bitbucket repository PATH has no remote for | `scripts/setup_repo.py --root PATH` |
 | `idea TEXT` | record an idea row | `todo_v3.py idea` |
-| `sort` | propose what to merge, discard and drop, and carry out what the owner answers | yours: `todo_v3.py merge`, `discard`, `land`, `drop` |
+| `sort` | propose what to merge and drop, and carry out what the owner answers | yours: `todo_v3.py merge`, `land`, `drop` |
 | `ready` | tell the owner what is ready for work | yours to tell, from what `todo_v3.py ready` lists |
 | `inv NAME [WORDS]` | start an investigation | `investigate.py start` |
 | `tell NAME[,NAME...] TEXT` | send TEXT to the agent of each investigation named | `investigate.py tell` |
@@ -41,9 +41,8 @@ session is in.
 ## Sorting
 
 The note of `sort` names a file and the commands that change something. The
-file holds every idea row with its paragraphs whole, every failure no row has
-taken up, and, for a row with an investigation or a lane, `held_lines`: what
-that row holds.
+file holds every idea row with its paragraphs whole and, for a row with an
+investigation or a lane, `held_lines`: what that row holds.
 
 ### The proposal
 
@@ -52,15 +51,13 @@ one Read with `allow_large: true`, in Codex in as many reads as your tools need.
 A proposal made from part of it misses what the rest holds.
 
 Then show the owner one numbered proposal, in the language the owner writes in.
-The owner reads no ids, so name each row and failure by what it is about, with
-no row or failure id anywhere, keeping the names its own text gives, such as
+The owner reads no ids, so name each row by what it is about, with no row id
+anywhere, keeping the names its own text gives, such as
 the name of a machine, a page, a file or a command: they are how the owner
 tells it from another about the same thing. Each numbered item is one act, of
-three kinds:
+two kinds:
 
-- merge: rows, with failures or not, into one row, or failures added to one
-  row. Give the gist of the row that results.
-- discard: failures. Give why.
+- merge: rows into one row. Give the gist of the row that results.
 - drop: a row. Give why.
 
 For a drop of a row that has an investigation or a lane, also say, from its
@@ -69,7 +66,7 @@ that it is saved into `outputs/removed/`, in a folder of that row's own.
 `merge` refuses to join a row that has an investigation or a lane into one with
 another row, so propose no such merge.
 
-Count the rows and failures the proposal leaves alone, without listing them.
+Count the rows the proposal leaves alone, without listing them.
 Propose no split and no reopening. Then wait: change nothing before the owner
 answers.
 
@@ -79,16 +76,14 @@ The owner's next message answers the proposal: all of it, some of its numbers,
 or changes. Carry out what the answer names and nothing else, with the note's
 commands, each as the note gives it, with its `--root` and `--batch`:
 
-1. `merge`, for each merge named: a `--row` for each row and a `--failure` for
-   each failure. A row's own text carries over by itself, so `--summary` holds
-   only text to add.
-2. `discard`, for each discard named.
-3. `land`, once, when the answer named a merge or a discard: it lands all of
-   them on main as one records PR. One that its command refused is not in it;
-   run the others and `land` all the same.
-4. `drop`, for each drop named. A drop is no part of that PR.
+1. `merge`, for each merge named: a `--row` for each row. A row's own text
+   carries over by itself, so `--summary` holds only text to add.
+2. `land`, once, when the answer named a merge: it lands all of them on main as
+   one records PR. One that its command refused is not in it; run the others and
+   `land` all the same.
+3. `drop`, for each drop named. A drop is no part of that PR.
 
-The `--reason` of a discard or a drop holds the item's why and the owner's
+The `--reason` of a drop holds the item's why and the owner's
 answer as written. Pass it so that the shell changes nothing in it:
 
     --reason="$(cat <<'EOF'

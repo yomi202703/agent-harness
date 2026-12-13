@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261213-193546",
+  "question": "Does the failure record stay a governance kind of its own, and what does a session do with a contradicted premise?",
+  "choice": "The failure record is retired. No session files one, in any repository on this machine. A session whose relied-on premise is contradicted says so in its report to whoever it reports to, and adds an idea row with `todo_v3.py idea` only on the owner's word. The existing records stay where they are, unchanged, rows that name them keep naming them, and `todo_v3.py failures`, `merge --failure` and `discard` are removed.",
+  "rejected": [
+    "an idea row whenever the session has a way to observe the contradiction again - the owner chose that only the owner's word adds the row",
+    "an idea row for any contradiction, with no limit - the owner chose that only the owner's word adds the row"
+  ],
+  "unknown-then": "Whether a contradiction that recurs is noticed when its earlier occurrences were only said in reports.",
+  "retrigger": "The owner finds a contradiction that cost work again after sessions had reported it and no idea row was added.",
+  "confirmation": "`python3 scripts/check_doc_roles.py`",
+  "provenance": "date=2026-12-13; actor=owner; model=claude-sonnet-5-5; basis=docs/specs/no-failure.md; owner 2026-12-13 「a」 to the choice between the owner's word, a way to observe it again, and no limit, and 「a」 to settling the listed records and then removing the three commands; kind=rule"
+}

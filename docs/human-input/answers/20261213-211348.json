@@ -1,0 +1,5 @@
+{
+  "input": "905db10dce14cfd6b415",
+  "answer": "The owner approves (2026-12-13: 「ok」, after reading the diff of skills/main/SKILL.md against d326704bd): set reviewed_sha256 of skills/main/SKILL.md in skills/main/scripts/script_ownership.json to 809b41502a7a6767fa61470669aef3c7399e201d221321394d06b20575ca5ab9. The diff matches Scope 5 of docs/specs/no-failure.md.",
+  "closed_at": "2026-12-13T21:13:48.964105+09:00"
+}

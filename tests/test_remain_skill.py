@@ -1,5 +1,5 @@
 """Guards for docs/specs/remain-skill.md: `main sort` and `main ready`, which
-hand the agent a file to read, the one records PR of the merges and discards an
+hand the agent a file to read, the one records PR of the merges an
 answer names, and the WORD `inv`.
 
 Each test works on repositories it makes, on the machine `test_main_skill.machine`
@@ -19,7 +19,7 @@ import sys
 import pytest
 
 from git_fixtures import configure, reached_without_mark, unmarked
-from test_main_skill import (AGENT_WRITES, AWKWARD, FAILURE, FIRST, MAIN, ROOT, SECOND, THIRD, WORDS,
+from test_main_skill import (AGENT_WRITES, AWKWARD, FIRST, MAIN, ROOT, SECOND, THIRD, WORDS,
                              expansion, hook, investigation, listed_file, machine,  # noqa: F401
                              main, make_repo, script, status_of, submit, todo, typed, working)
 from test_pr_landing import commit, git, write
@@ -74,8 +74,7 @@ def assert_holds_what_todo_prints(content: dict, repo: Path):
     if identities:
         whole = printed(repo, "ideas", *(word for row in identities for word in ("--row", row)))
         assert [{k: v for k, v in row.items() if k not in ADDED} for row in content["idea_rows"]] == whole
-    assert content["failures"] == printed(repo, "failures")
-    assert set(content) == {"repository", "idea_rows", "failures"}
+    assert set(content) == {"repository", "idea_rows"}
 
 
 # ---------------------------------------------------------------- sort
@@ -84,7 +83,7 @@ def assert_holds_what_todo_prints(content: dict, repo: Path):
 def sortable(root: Path) -> Path:
     """Idea rows with paragraphs longer than the listing cuts at, one of them
     holding a failure, one an investigation with a draft Spec, and two failures
-    no row has taken up."""
+    no row holds."""
     repo = make_repo(root)
     long = "A long paragraph. " * 20 + AWKWARD
     record_row(repo, "20260102-000001", idea_row(FIRST, f"{long}\n\n{'長い段落。' * 80}\n\nShort.", failures=[TAKEN]))
@@ -95,7 +94,7 @@ def sortable(root: Path) -> Path:
     return repo
 
 
-def test_sort_writes_every_idea_row_and_loose_failure_whole_and_changes_nothing(tmp_path):
+def test_sort_writes_every_idea_row_whole_names_no_failure_to_act_on_and_changes_nothing(tmp_path):
     repo = sortable(tmp_path / "repo")
     before = everything_in(repo)
     done = typed("sort", repo)
@@ -106,7 +105,6 @@ def test_sort_writes_every_idea_row_and_loose_failure_whole_and_changes_nothing(
     rows = {row["id"]: row for row in content["idea_rows"]}
     assert max(len(part["text"]) for part in rows[FIRST]["paragraphs"]) > todo_v3.IDEA_CUT
     assert rows[FIRST]["failures"] == [TAKEN]
-    assert sorted(each["id"] for each in content["failures"]) == [FAILURE, LOOSE]
     assert rows[SECOND]["investigation"] == "topic"
     assert rows[SECOND]["held_lines"] == row_save.held_lines(repo, SECOND)
     assert any("_dev/explore/topic/topic.md" in line for line in rows[SECOND]["held_lines"])
@@ -114,8 +112,9 @@ def test_sort_writes_every_idea_row_and_loose_failure_whole_and_changes_nothing(
     assert all(not set(ADDED) & set(rows[each]) for each in (FIRST, THIRD))
     name, = [line for line in done.stdout.splitlines() if line.endswith(".json")]
     assert not Path(name).resolve().is_relative_to(repo)
-    for command in ("merge", "discard", "drop"):
+    for command in ("merge", "drop"):
         assert f"todo_v3.py {command} --root {repo} " in done.stdout, command
+    assert "--failure" not in done.stdout and "discard" not in done.stdout
     assert everything_in(repo) == before
     # Each run writes a file of its own, with a batch of its own.
     again = typed("sort", repo).stdout
@@ -230,8 +229,8 @@ def landing_of(done) -> dict:
 
 
 class Hosted:
-    """A repository of five idea rows and two failures, whose remote the test
-    makes, with the commands the note of its `sort` gives."""
+    """A repository of five idea rows, whose remote the test makes, with the
+    commands the note of its `sort` gives."""
 
     def __init__(self, tmp_path: Path, monkeypatch):
         reached_without_mark(monkeypatch)
@@ -244,7 +243,6 @@ class Hosted:
             service="github", repository="example/repo", remote="origin", main_branch="main")) + "\n")
         record_row(repo, "20260101-000005", idea_row(FOURTH, "The fourth matter."))
         record_row(repo, "20260101-000006", idea_row(FIFTH, "The fifth matter."))
-        failure(repo, LOOSE)
         commit(repo)
         self.bare.parent.mkdir(parents=True)
         git(tmp_path, "init", "-q", "--bare", "-b", "main", str(self.bare))
@@ -261,12 +259,12 @@ class Hosted:
         done = typed("sort", self.repo)
         assert done.returncode == AGENT_WRITES, done.stdout + done.stderr
         self.commands = {}
-        for found in re.finditer(r"python3 \S*todo_v3\.py (merge|discard|land|drop) .*", done.stdout):
+        for found in re.finditer(r"python3 \S*todo_v3\.py (merge|land|drop) .*", done.stdout):
             words = shlex.split(found[0])
-            filled = next((i for i, word in enumerate(words) if word in ("--row", "--failure", "--reason")),
+            filled = next((i for i, word in enumerate(words) if word in ("--row", "--reason")),
                           len(words))
             self.commands[found[1]] = [sys.executable, *words[1:filled]]
-        assert set(self.commands) == {"merge", "discard", "land", "drop"}, done.stdout
+        assert set(self.commands) == {"merge", "land", "drop"}, done.stdout
 
     def run(self, act, *args):
         return subprocess.run([*self.commands[act], *args], cwd=self.repo, capture_output=True, text=True,
@@ -298,15 +296,15 @@ class Hosted:
         return [each["status"] for each in self.on_main("docs/rows") if each["id"] == row][-1]
 
 
-def test_the_merges_and_discard_of_one_answer_land_as_one_records_pr(tmp_path, monkeypatch):
+def test_the_merges_of_one_answer_land_as_one_records_pr(tmp_path, monkeypatch):
     host = Hosted(tmp_path, monkeypatch)
     host.sort()
     base = host.head()
     host.done("merge", "--row", FIRST, "--row", SECOND)
     # A drop in the middle of the answer, so that a later act could pick it up.
     host.done("drop", "--row", FIFTH, f"--reason=Not wanted.\n{AWKWARD}")
-    host.done("merge", "--row", THIRD, "--failure", LOOSE)
-    host.done("discard", "--failure", FAILURE, f"--reason={AWKWARD}")
+    host.done("merge", "--row", THIRD, f"--summary={AWKWARD}")
+    host.done("merge", "--row", FOURTH, "--summary=More of the fourth.")
     assert host.prs() == [] and host.head() == base, "nothing lands before `land`"
     # What they hold is on one branch, the batch's, and on no branch of its own.
     held = git(host.repo, "for-each-ref", "--format=%(refname:short)", "refs/heads/records").split()
@@ -317,11 +315,9 @@ def test_the_merges_and_discard_of_one_answer_land_as_one_records_pr(tmp_path, m
     pr, = host.prs()
     third, second, first = host.listed(pr)  # the body lists the newest first
     assert first.startswith(f"Merge idea rows {FIRST}, {SECOND} into t-ah-")
-    assert second == f"Add to idea row {THIRD}"
-    assert third.startswith("Discard 1 failure on the owner's word")
+    assert second == f"Add to idea row {THIRD}" and third == f"Add to idea row {FOURTH}"
     assert host.state_on_main(FIRST) == host.state_on_main(SECOND) == "dropped"
-    assert [row.get("failures") for row in host.on_main("docs/rows") if row["id"] == THIRD][-1] == [LOOSE]
-    assert [each["failures"] for each in host.on_main("docs/failures/discarded")] == [[FAILURE]]
+    assert AWKWARD in [row["summary"] for row in host.on_main("docs/rows") if row["id"] == THIRD][-1]
     assert git(host.repo, "rev-parse", "main") == host.head()
     # The drop is in the main checkout's store, and in nothing the PR brought to main.
     assert status_of(host.repo, FIFTH) == "dropped" and host.state_on_main(FIFTH) == "idea"
@@ -336,25 +332,23 @@ def test_a_refused_merge_is_left_out_of_the_one_pr_and_the_rest_land(tmp_path, m
     host.done("merge", "--row", FIRST, "--row", SECOND)
     refused = host.run("merge", "--row", THIRD, "--row", FOURTH)
     assert refused.returncode == 1 and f"{THIRD} has investigation topic" in refused.stderr, refused.stderr
-    host.done("discard", "--failure", FAILURE, "--reason=Not one.")
+    host.done("merge", "--row", FIFTH, "--summary=More of the fifth.")
     assert host.land()["landed"]
     pr, = host.prs()
     assert len(host.listed(pr)) == 2 and THIRD not in pr["body"] and FOURTH not in pr["body"]
     assert host.state_on_main(FIRST) == "dropped" and host.state_on_main(THIRD) == host.state_on_main(FOURTH) == "idea"
     assert status_of(host.repo, THIRD) == status_of(host.repo, FOURTH) == "idea"
-    assert [each["failures"] for each in host.on_main("docs/failures/discarded")] == [[FAILURE]]
 
 
 def test_where_the_one_pr_does_not_land_carry_takes_the_merges_to_main(tmp_path, monkeypatch):
     host = Hosted(tmp_path, monkeypatch)
     host.sort()
-    assert host.land() == dict(landed=False, reason=f"no merge or discard is held on records/sort-"
+    assert host.land() == dict(landed=False, reason=f"no merge is held on records/sort-"
                                                     f"{host.commands['land'][-1]}")
     assert host.prs() == []
     host.state.with_name("refuse").touch()
     base = host.head()
     host.done("merge", "--row", FIRST, "--row", SECOND)
-    host.done("discard", "--failure", FAILURE, "--reason=Not one.")
     failed = host.done("land")
     assert landing_of(failed)["landed"] is False and host.head() == base
     assert "records.py carry" in failed.stderr, failed.stderr
@@ -363,10 +357,6 @@ def test_where_the_one_pr_does_not_land_carry_takes_the_merges_to_main(tmp_path,
     carried = script(ROOT / "scripts/records.py", "carry", "--root", host.repo, cwd=host.repo)
     assert carried.returncode == 0, carried.stderr
     assert host.state_on_main(FIRST) == host.state_on_main(SECOND) == "dropped"
-    # The discard is on the batch's branch alone, until that lands.
-    assert host.on_main("docs/failures/discarded") == []
-    assert host.land()["landed"]
-    assert [each["failures"] for each in host.on_main("docs/failures/discarded")] == [[FAILURE]]
 
 
 # ---------------------------------------------------------------- ready, inv
@@ -460,10 +450,6 @@ def generated(base: Path, seed: int) -> tuple[Path, set[str]]:
     failures = [f"f-ah-20260101-{number:06d}" for number in range(rng.randint(0, 7))]
     for identity in failures:
         failure(repo, identity, passage(rng), passage(rng))
-    if failures and rng.random() < 0.5:
-        write(repo, "docs/failures/discarded/20260101-000000.json",
-              json.dumps(dict(failures=[rng.choice(failures)], reason="No.", date="2026-01-01")))
-        holds.add("discarded")
     rows = []
     for number in range(rng.randint(1, 7)):
         identity = f"t-ah-20260101-{number:06d}"
@@ -523,6 +509,6 @@ def test_over_generated_repositories_the_files_hold_what_todo_prints_and_no_more
         assert [row["id"] for row in listed] == [row["id"] for row in printed(repo, "ready")], seed
         held |= {"ready"} if listed else set()
     # The seeds reach every kind of thing the files have to tell apart.
-    assert held >= {"long", "discarded", "failures of an idea row", "failures of a dropped row",
+    assert held >= {"long", "failures of an idea row", "failures of a dropped row",
                     "failures of a open row", "investigation on idea", "lane on idea", "lane on open",
                     "held lines", "ready"}, held

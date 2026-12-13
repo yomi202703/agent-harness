@@ -1,0 +1,11 @@
+{
+  "id": "t-ah-f2a75df1c9b4bad4c0be6c0a91bfe1f1",
+  "spec": "docs/specs/no-failure.md",
+  "status": "open",
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-12-13: Retire failure records as a kind of their own and keep ideas alone. The owner, 03:45 JST: 「failureという機能自体を廃止しようかなって思っている。これ意外とideaだけに統一できるかもって感じたからだ。再現しないような失敗をとりあえずfailureに追加する、みたいなagentの魂胆が見えてちょっとこれ使い続けるのあれだなって思ったので」 (thinking of retiring the failure feature itself, since it may fold into ideas alone; agents seem to add failures that will not recur just to have recorded something, which makes the owner reluctant to keep using it). Facts: failure records are a governance kind of their own (global CLAUDE.md, \"what went wrong\": docs/failures/records/, read through `todo_v3.py failures`, written by `new_decision.py failure`); most are later merged into idea rows (`todo_v3.py merge`). On 2026-12-12 and 2026-12-13 the main session filed about six failures, two of them on its own misreadings (f-ah-20261212-224739, f-ah-20261213-033325). The owner chose a separate idea from the large-refactoring row t-ah-e681d478c808167c5fb61062bab59a1c: 「別アイデア」.",
+  "summary_date": "2026-12-13",
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude"
+}

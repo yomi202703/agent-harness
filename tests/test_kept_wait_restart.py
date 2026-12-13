@@ -15,7 +15,8 @@ import time
 import pytest
 
 from git_fixtures import reached_without_mark
-from test_main_skill import MADE_CACHE, own_repository, running, stand_ins, tree_copy
+from run_guard import real_environment
+from test_main_skill import own_repository, running, stand_ins, tree_copy
 from test_pr_landing import commit, git, load_integrate, write
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,8 +44,8 @@ def waited(what, seconds=90):
 class Machine:
     def __init__(self, tmp_path, monkeypatch):
         key = environment.key(ROOT / "harness/requirements.txt")
-        made = MADE_CACHE / key
-        if not environment.starts(made):
+        made = real_environment()
+        if made is None:
             pytest.skip("the real environment of this tree is not made on this machine and the test makes none")
         self.home, self.state = tmp_path / "home", tmp_path / "state"
         cache = self.home / ".cache/agent-harness/venv"  # where a Supervisor started by a restart looks

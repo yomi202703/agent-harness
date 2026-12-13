@@ -129,8 +129,7 @@ def protocol(report: str) -> str:
 SCOPE_RULE = (
     "Do nothing beyond the task, its TODO row and its decision. If something outside them looks needed, "
     "report it as a question and do not do it. "
-    "You record no decision unit, relation or failure: state a premise you saw contradicted in your report, "
-    "for the session that delivered this brief to file. "
+    "You record no decision unit or relation. State a premise you saw contradicted in your report. "
     "Use disposable exploration for investigation; add a permanent test only as a guard tied to an "
     "owner-approved guarantee or an accepted real defect, with RED/GREEN evidence in EVIDENCE.jsonl. "
 )

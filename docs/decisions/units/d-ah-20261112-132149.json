@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261112-132149",
+  "relation": true,
   "question": "How does the always-loaded layer tell a session when to file a failure record?",
   "choice": "harness/global/CLAUDE.md carries a short Failures section: a failure is a relied-on premise that reality contradicted, including an unwritten expectation or the session's own report; file it as soon as the session or the owner sees it was wrong, and a guard or check that stopped the operation is protection working, not a failure to file.",
   "rejected": [

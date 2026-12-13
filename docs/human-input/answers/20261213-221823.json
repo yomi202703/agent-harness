@@ -1,0 +1,5 @@
+{
+  "input": "05f01a0e38c4ad0e617c",
+  "answer": "The lane tests are made in _dev/explore/no-failure/lane-tests/ (tests.json: end-to-end, property-docs-failures-closed, mutation-guards), one for each Test: item of the Spec's Verification, and all 3 passed on the runner's run. The mutation test printed two alterations no test noticed, both outside what lets a change under docs/failures/ reach main: rename detection left on in check_failure_records.py, and contracts/ dropped from RECORD_PREFIXES in land_records.py.",
+  "closed_at": "2026-12-13T22:18:23.131924+09:00"
+}

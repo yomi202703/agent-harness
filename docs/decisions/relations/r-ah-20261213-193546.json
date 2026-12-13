@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261213-193546",
+  "subject": "d-ah-20261213-193546",
+  "type": "supersedes",
+  "object": "d-ah-20261005-013713",
+  "description": "The failure record is no longer filed, merged or discarded as a role of its own, and the existing records are kept unchanged.",
+  "extent": "whole",
+  "provenance": "date=2026-12-13; actor=owner; model=claude-sonnet-5-5; basis=docs/specs/no-failure.md; owner 2026-12-13 「a」 to the choice between the owner's word, a way to observe it again, and no limit, and 「a」 to settling the listed records and then removing the three commands; kind=rule"
+}

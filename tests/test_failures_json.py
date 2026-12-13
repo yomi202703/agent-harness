@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import random
 import subprocess
 import sys
 
@@ -68,7 +69,7 @@ def validate(repo):
     return run(repo, sys.executable, str(ROOT / "scripts/check_failure_records.py"), "--root", str(repo))
 
 
-@pytest.mark.parametrize("field", ["premise", "source", "broke", "decision", "provenance", "id", "delete", "delete-directory"])
+@pytest.mark.parametrize("field", ["premise", "source", "broke", "decision", "provenance", "id", "delete", "delete-directory", "add"])
 def test_staged_change_keeps_original_fields_and_records(repo, field):
     r = record()
     if field == "delete-directory":
@@ -77,112 +78,95 @@ def test_staged_change_keeps_original_fields_and_records(repo, field):
         (repo / "docs").rmdir()
     elif field == "delete":
         write(repo)
+    elif field == "add":
+        (repo / "docs/failures/added.json").write_text("{}\n")
     else:
         r[field] = "f-ah-20261103-000002" if field == "id" else "changed"
         write(repo, r)
     git(repo, "add", "-A")
     p = validate(repo)
-    assert p.returncode != 0 and ("cannot be changed or removed" in p.stderr or
-                                "cannot be deleted" in p.stderr), p.stderr
+    assert p.returncode != 0 and "a change staged under docs/failures/ is refused" in p.stderr, p.stderr
 
 
-def body():
-    return """- premise: the operation is stopped
-- source: UNKNOWN
-- broke: the operation went through
-- decision: UNKNOWN
-- provenance: date=2026-11-03; actor=test; model=test
-"""
+CHANGES = ("added", "modified", "deleted", "retyped")
 
 
-def filer(repo, text=None):
-    return run(repo, sys.executable, str(ROOT / "scripts/new_decision.py"), "failure",
-               "--prefix", "f-ah-", input=body() if text is None else text)
+def closed_paths(rng):
+    def name():
+        return "".join(rng.choice("abcdefgh0123456789-") for _ in range(rng.randint(1, 8))) + "x"
+
+    places = ("discarded/", "status/", "events/", f"{name()}/", f"records/{name()}/")
+    return [f"docs/failures/records/f-ah-20261103-{rng.randint(100000, 999999)}.json",
+            *(f"docs/failures/{place}{name()}.json" for place in places),
+            "docs/failures/collected.jsonl", "docs/failures/failures.jsonl"]
 
 
-def prepare_filer(repo):
-    (repo / "docs/decisions/units").mkdir(parents=True)
-    (repo / "docs/decisions/relations").mkdir()
+def open_paths(rng):
+    def name():
+        return "".join(rng.choice("abcdefgh0123456789-") for _ in range(rng.randint(1, 8))) + "x"
+
+    places = ("", "docs/", "docs/rows/", "docs/failures-", "docs/failuresx/", f"{name()}/docs/failures/", "tests/")
+    return [f"{place}{name()}.json" for place in places]
 
 
-def records(tree):
-    return [json.loads(p.read_text()) for p in sorted((tree / RECORDS).glob("*.json"))]
+def apply(repo, paths, change):
+    for path in paths:
+        target = repo / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if change == "added":
+            target.write_text("added\n")
+        elif change == "modified":
+            target.write_text(target.read_text() + "\n")
+        else:
+            target.unlink()
+            if change == "retyped":
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.symlink_to("elsewhere")
+    commit(repo)
 
 
-def file_one(repo):
-    p = filer(repo)
-    assert p.returncode == 0, p.stderr
-    path, _, identity = p.stdout.strip().rpartition(" id ")
-    assert Path(path) == repo / RECORDS / f"{identity}.json"
-    return identity
-
-
-def test_defective_filing_costs_no_id_and_every_repository_gets_a_record_file(repo):
-    prepare_filer(repo)
-    before = git(repo, "status", "--porcelain")
-    assert filer(repo, "- premise: incomplete\n").returncode != 0
-    assert git(repo, "status", "--porcelain") == before
-    assert not (repo / ".git/decision-ids").exists()
-    shared = (repo / REL).read_bytes()
-    markdown = repo / "docs/failures/f-ah-20261103-000009.md"
-    markdown.write_text("markdown beside it\n")
-    beside = file_one(repo)
-    assert (repo / REL).read_bytes() == shared
+def test_a_committed_change_under_docs_failures_is_refused_and_no_other_is(repo, capsys):
+    rng = random.Random(20261213)
     (repo / REL).unlink()
-    markdown.unlink()
-    alone = file_one(repo)
-    assert [r["id"] for r in records(repo)] == [beside, alone]
-    assert all(set(r) == set(form.FIELDS) for r in records(repo))
+    (repo / RECORDS).mkdir()
+    (repo / RECORDS / f"{ID}.json").write_text(json.dumps(record()) + "\n")
+    base = commit(repo)
+    closed, outside = closed_paths(rng), open_paths(rng)
+    for change in CHANGES:
+        git(repo, "checkout", "-qf", "main")
+        git(repo, "reset", "-q", "--hard", base)
+        if change != "added":
+            for path in (*closed, *outside):
+                (repo / path).parent.mkdir(parents=True, exist_ok=True)
+                (repo / path).write_text(json.dumps(record(Path(path).stem)) + "\n")
+            commit(repo)
+        git(repo, "checkout", "-qB", "work")
+        apply(repo, outside, change)
+        code = form.main(["--root", str(repo)])
+        assert code == 0, (change, capsys.readouterr().err)
+        capsys.readouterr()
+        apply(repo, closed, change)
+        code = form.main(["--root", str(repo)])
+        said = capsys.readouterr().err.splitlines()
+        assert code == 1 and sorted(said) == sorted(
+            f"{repo.resolve() / path}: a change committed on this branch under docs/failures/ is refused, "
+            "so take it out of the branch" for path in closed), (change, said)
 
 
-def test_main_and_two_worktrees_allocate_distinct_ids(repo, tmp_path):
-    prepare_filer(repo)
-    trees = [repo]
-    for name in ("lane-one", "lane-two"):
-        tree = tmp_path / name
-        git(repo, "worktree", "add", "-qb", f"lane/{name}", str(tree))
-        prepare_filer(tree)
-        trees.append(tree)
-    jobs = [subprocess.Popen([sys.executable, str(ROOT / "scripts/new_decision.py"), "failure", "--prefix", "f-ah-"],
-                             cwd=tree, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-            for tree in trees]
-    for job in jobs:
-        job.stdin.write(body())
-        job.stdin.close()
-        job.stdin = None
-    for job in jobs:
-        out = job.communicate(timeout=30)
-        assert job.returncode == 0, out
-    ids = [r["id"] for tree in trees for r in records(tree)]
-    assert len(ids) == 3 and len(set(ids)) == 3
-    assert all(set(r) == set(form.FIELDS) for tree in trees for r in records(tree))
-
-
-def test_staged_markdown_deletion_beside_unchanged_json_needs_its_record(repo):
-    other = "f-ah-20261103-000002"
-    r = record(other)
-    md = repo / f"docs/failures/{other}.md"
-    md.write_text(f"# {other}\n\n" + "".join(f"- {k}: {r[k]}\n" for k in form.FIELDS))
+def test_what_main_gained_after_the_branch_left_it_is_not_the_branchs_change(repo):
+    git(repo, "checkout", "-qb", "work")
+    git(repo, "checkout", "-q", "main")
+    write(repo, record(), record("f-ah-20261103-000002"))
     commit(repo)
-    md.unlink()
-    git(repo, "add", "-A")
-    refused = validate(repo)
-    assert refused.returncode != 0 and "cannot be changed or removed" in refused.stdout + refused.stderr
-    git(repo, "reset", "-q", "--hard")
-    write(repo, record(), r)
-    commit(repo)
-    md.unlink()
-    git(repo, "add", "-A")
-    assert validate(repo).returncode == 0
+    git(repo, "checkout", "-q", "work")
+    passed = validate(repo)
+    assert passed.returncode == 0, passed.stderr
 
 
-def test_staged_repair_of_a_committed_reused_id_or_malformed_line_is_allowed(repo):
-    other = "f-ah-20261103-000002"
-    path = repo / REL
-    write(repo, record(), record(other), record(other))
-    path.write_text(path.read_text() + "{not json\n")
+def test_a_branch_that_touches_docs_failures_is_not_landed(repo):
+    git(repo, "checkout", "-qb", "work")
+    write(repo, record(), record("f-ah-20261103-000002"))
     commit(repo)
-    write(repo, record(), record(other))
-    git(repo, "add", "-A")
-    p = validate(repo)
-    assert p.returncode == 0, p.stdout + p.stderr
+    done = run(repo, sys.executable, str(ROOT / "scripts/land_records.py"), "--root", str(repo), env=unmarked())
+    result = json.loads(done.stdout.splitlines()[-1])
+    assert result["landed"] is False and result.get("paths") == [REL], result

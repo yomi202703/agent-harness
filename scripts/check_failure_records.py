@@ -10,6 +10,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parent))
+import repo_policy
 from one_line_parser import OneLineParser
 
 FIELDS = ("id", "premise", "source", "broke", "decision", "provenance")
@@ -21,7 +22,6 @@ ID_RE = re.compile(r"^f-[a-z][a-z0-9]*-\d{8}-\d{3,}$")
 UNIT_ID_RE = re.compile(r"^d-[a-z][a-z0-9]*-\d{8}-\d{3,}$")
 FIELD_LINE_RE = re.compile(r"^- ([^:]+):(.*)$")
 MARKDOWN_NAME_RE = re.compile(r"^f-[a-z][a-z0-9]*-\d{8}-\d{3,}\.md$")
-OBSERVED_RE = re.compile(r"(?:^|;)\s*observed=(\d{4}-\d{2}-\d{2})")
 
 UNKNOWN = "UNKNOWN"
 NONE = "NONE"
@@ -32,9 +32,7 @@ JSON_NAME = "failures.jsonl"
 SKIP_NAMES = frozenset({"README.md"})
 
 RECORDS_DIR = "records"
-STATUS_DIR = "status"
-EVENTS_DIR = "events"
-STORE_DIRS = (RECORDS_DIR, STATUS_DIR, EVENTS_DIR)
+CLOSED_DIR = "docs/failures"
 
 
 @dataclass(frozen=True)
@@ -113,8 +111,7 @@ def check_record(record: Record, namespace: re.Pattern[str] = ID_RE) -> list[Iss
             issues.append(Issue(
                 path,
                 f"field '{name}' cannot be {UNKNOWN}; a record whose premise or "
-                "contradiction cannot be stated is not a failure record, and that "
-                "refusal is the filing test",
+                "contradiction cannot be stated is not a failure record",
                 lines.get(name)))
 
     record_id = fields.get("id", "")
@@ -136,10 +133,8 @@ def check_record(record: Record, namespace: re.Pattern[str] = ID_RE) -> list[Iss
     if provenance:
         for key in PROVENANCE_KEYS:
             if key not in provenance:
-                how = ("captured by scripts/new_decision.py failure; write it by hand only "
-                       "with the value the tool would have taken" if key in ("observed=", "git=")
-                       else f"write {key}{UNKNOWN} when it cannot be recovered")
-                issues.append(Issue(path, f"provenance is missing '{key}'; {how}", lines["provenance"]))
+                issues.append(Issue(path, f"provenance is missing '{key}'; write {key}{UNKNOWN} when it "
+                                          "cannot be recovered", lines["provenance"]))
         for part in provenance.split(";"):
             part = part.strip()
             if part and "=" not in part:
@@ -287,127 +282,43 @@ def read_store(files) -> tuple[list[dict], list[Issue]]:
     return records, issues
 
 
-def write_store(directory: Path, sub: str, record: dict, name: str | None = None) -> Path:
-    import records as store
-    root = directory.parents[1]
-    rel = f"{directory.relative_to(root).as_posix()}/{sub}"
-    try:
-        if name is not None:
-            return store.write_named(root, rel, name, record)
-        return store.write(root, rel, record)
-    except store.RecordError as exc:
-        raise ValueError(str(exc)) from exc
-
-
-def immutable_changes(before: list[dict], after: list[dict]) -> list[str]:
-    variants: dict = {}
-    for r in before:
-        variants.setdefault(r.get("id"), []).append(tuple(r.get(k) for k in FIELDS))
-    current: dict = {}
-    for r in after:
-        if isinstance(r.get("id"), str):
-            current.setdefault(r["id"], []).append(tuple(r.get(k) for k in FIELDS))
-    return [f"{i}: committed original fields cannot be changed or removed"
-            for i, kept in variants.items()
-            if i not in current or any(c not in kept for c in current[i])]
-
-
 def check_json_records(records: list[dict], path: Path, *, store=False) -> list[Issue]:
     return [Issue(path, f"{record.get('id', '?') if isinstance(record, dict) else '?'}: {problem}",
                   None if store else number)
             for number, record in enumerate(records, 1) for problem in record_problems(record)]
 
 
-def staged_json(directory: Path, root: Path) -> list[Issue]:
-    path = directory / JSON_NAME
-    rel = path.relative_to(root).as_posix()
-    head = _git(root, "show", f"HEAD:{rel}")
-    index = _git(root, "show", f":{rel}")
-    if not index or index.returncode:
-        return [Issue(path, "committed failure records cannot be deleted")] if head and head.returncode == 0 else []
-    unchanged = bool(head and head.returncode == 0 and head.stdout == index.stdout)
-    after, issues = parse_json(index.stdout, path)
-    markdown = []
-    listing = _git(root, "ls-tree", "--name-only", "HEAD", "--", directory.relative_to(root).as_posix() + "/")
-    if listing and listing.returncode == 0:
-        for name in listing.stdout.splitlines():
-            if not MARKDOWN_NAME_RE.fullmatch(Path(name).name):
-                continue
-            staged = _git(root, "cat-file", "-e", ":" + name) if unchanged else None
-            if staged and staged.returncode == 0:
-                continue
-            blob = _git(root, "show", "HEAD:" + name)
-            if blob and blob.returncode == 0:
-                markdown.append(parse_record(Path(name), blob.stdout)[0].fields)
-    if unchanged:
-        return [Issue(path, message) for message in immutable_changes(markdown, after)]
-    issues.extend(check_json_records(after, path))
-    before = parse_json(head.stdout, path)[0] if head and head.returncode == 0 else []
-    before.extend(markdown)
-    issues.extend(Issue(path, message) for message in immutable_changes(before, after))
-    return issues
-
-
-def staged_store(directory: Path) -> list[Issue]:
-    root = _repo_root(directory)
-    if root is None:
-        return []
-    rel = directory.relative_to(root).as_posix()
-    result = _git(root, "diff", "--cached", "--name-status", "--no-renames", "-z", "--",
-                  *(f"{rel}/{sub}/" for sub in STORE_DIRS))
+def changed_paths(root: Path, *diff: str) -> list[str]:
+    result = _git(root, "diff", *diff, "--name-only", "--no-renames", "--ignore-submodules=none", "-z",
+                  "--", CLOSED_DIR)
     if result is None or result.returncode != 0:
+        raise ValueError(f"git diff {' '.join(diff)} failed in {root}")
+    return [name for name in result.stdout.split("\0") if name]
+
+
+def closed_changes(root: Path) -> list[Issue]:
+    top = _repo_root(root)
+    if top is None:
         return []
-    fields = result.stdout.split("\0")
-    issues: list[Issue] = []
-    for status, name in zip(fields[0::2], fields[1::2]):
-        if status and name and status[0] in ("M", "D", "T"):
-            issues.append(Issue(root / name, f"staged change {'deletes' if status[0] == 'D' else 'rewrites'} "
-                                             "a committed failure store file; records are never rewritten "
-                                             "or deleted, so write a new record instead"))
-    return issues
+    found = dict.fromkeys(changed_paths(root, "--cached"), "staged")
+    config = repo_policy.settings(root)
+    head = _git(root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+    if config is not None and head is not None and head.returncode == 0:
+        for name in changed_paths(root, f"{repo_policy.selected_main_ref(config)}...HEAD"):
+            found[name] = "committed on this branch"
+    return [Issue(top / name, f"a change {how} under {CLOSED_DIR}/ is refused, so take it out of the branch")
+            for name, how in found.items()]
 
 
-def staged_rewrites(directory: Path) -> list[Issue]:
-    start = directory
-    while not start.exists() and start != start.parent:
-        start = start.parent
-    root = _repo_root(start)
-    if root is None:
-        return []
-    result = _git(root, "diff", "--cached", "--name-status", "--no-renames", "-z")
-    if result is None or result.returncode != 0:
-        return []
-    fields = result.stdout.split("\0")
-    issues: list[Issue] = staged_json(directory.resolve(), root)
-    json_index = _git(root, "show", f":{directory.resolve().relative_to(root).as_posix()}/{JSON_NAME}")
-    for status, rel in zip(fields[0::2], fields[1::2]):
-        if not status or not rel:
-            continue
-        path = (root / rel).resolve()
-        if path.parent != directory.resolve():
-            continue
-        if path.suffix == ".md" and path.name not in SKIP_NAMES and status[0] in ("M", "D"):
-            if status[0] == "D" and ID_RE.fullmatch(path.stem) and json_index and json_index.returncode == 0:
-                continue
-            issues.append(Issue(
-                path,
-                f"staged change {'deletes' if status[0] == 'D' else 'rewrites'} a committed "
-                "failure record; the directory is append-only, so file another record "
-                "rather than editing this one"))
-    return issues
-
-
-def validate_dir(directory: Path, *, staged_only: bool = True) -> tuple[list[Issue], int]:
+def validate_dir(directory: Path) -> tuple[list[Issue], int]:
     if not directory.is_dir():
-        return staged_rewrites(directory.resolve()) if staged_only else [], 0
+        return [], 0
     directory = directory.resolve()
     if record_store(directory):
         records, issues = read_store(worktree_files(directory))
         issues.extend(check_json_records(records, directory / RECORDS_DIR, store=True))
         if not records:
             issues.append(Issue(directory / RECORDS_DIR, "the failure store holds no record"))
-        if staged_only:
-            issues.extend(staged_store(directory))
         return issues, len(records)
     json_path = directory / JSON_NAME
     if json_path.is_file():
@@ -417,8 +328,6 @@ def validate_dir(directory: Path, *, staged_only: bool = True) -> tuple[list[Iss
             issues.append(Issue(json_path, "failures file holds no record"))
         if any(directory.glob("f-*.md")):
             issues.append(Issue(directory, "JSON storage cannot also hold markdown failure records"))
-        if staged_only:
-            issues.extend(staged_rewrites(directory))
         return issues, len(records)
     records = sorted(p for p in directory.iterdir()
                      if p.is_file() and p.suffix == ".md" and p.name not in SKIP_NAMES)
@@ -436,8 +345,6 @@ def validate_dir(directory: Path, *, staged_only: bool = True) -> tuple[list[Iss
             if record_id in seen:
                 issues.append(Issue(path, f"id '{record_id}' is reused (also {seen[record_id]})", record.field_lines["id"]))
             seen[record_id] = path
-    if staged_only:
-        issues.extend(staged_rewrites(directory))
     return issues, len(records)
 
 
@@ -447,15 +354,6 @@ def find_dir(root: Path) -> Path | None:
         if candidate.is_dir():
             return candidate
     return None
-
-
-def observed_day(record: dict) -> str:
-    provenance = record.get("provenance", "")
-    match = OBSERVED_RE.search(provenance) if isinstance(provenance, str) else None
-    if match:
-        return match.group(1)
-    match = re.search(r"(?:^|;)\s*date=(\d{4}-\d{2}-\d{2})", provenance) if isinstance(provenance, str) else None
-    return match.group(1) if match else ""
 
 
 def committed_failures(root: Path, revision: str) -> list[dict]:
@@ -500,32 +398,30 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-staged-only", action="store_false", dest="staged_only")
     args = parser.parse_args(argv)
 
-    directory: Path
-    if args.dir is not None:
-        directory = args.dir
-    else:
+    directory: Path | None = args.dir
+    refused: list[Issue] = []
+    if directory is None:
         root = args.root if args.root is not None else Path(__file__).resolve().parents[1]
         if not root.is_dir():
             print(f"failure-records: {root}: not a directory", file=sys.stderr)
             return 2
-        found = find_dir(root)
-        if found is None:
-            if args.staged_only:
-                issues = [issue for relative in FAILURE_DIRS
-                          for issue in staged_rewrites((root / relative).resolve())]
-                for issue in issues:
-                    print(issue.format(), file=sys.stderr)
-                if issues:
-                    return 1
-            print("FAILURES-OK 0 (no failures directory)")
-            return 0
-        directory = found
-    issues, count = validate_dir(directory, staged_only=args.staged_only)
+        if args.staged_only:
+            try:
+                refused = closed_changes(root.resolve())
+            except ValueError as error:
+                print(f"failure-records: {error}", file=sys.stderr)
+                return 2
+        if refused:
+            for issue in refused:
+                print(issue.format(), file=sys.stderr)
+            return 1
+        directory = find_dir(root)
+    issues, count = validate_dir(directory) if directory is not None else ([], 0)
     for issue in issues:
         print(issue.format(), file=sys.stderr)
     if issues:
         return 1
-    print(f"FAILURES-OK {count}")
+    print("FAILURES-OK 0 (no failures directory)" if directory is None else f"FAILURES-OK {count}")
     return 0
 
 

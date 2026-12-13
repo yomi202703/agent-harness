@@ -187,8 +187,8 @@ def refusal(subcommand, worktree):
                                "scripts")
         text += (
             "A main session does not commit itself; a commit is made by the script that writes or carries "
-            f"what is committed. A decision or failure record, `python3 {scripts}/new_decision.py "
-            "unit|relation|failure`, which commits and lands it; the records left in the main checkout, "
+            f"what is committed. A decision record, `python3 {scripts}/new_decision.py "
+            "unit|relation`, which commits and lands it; the records left in the main checkout, "
             f"`python3 {scripts}/records.py carry`; an idea row, `python3 {scripts}/todo_v3.py idea "
             "--summary TEXT`. Other work is committed in a lane or investigation worktree by the session "
             f"started there. {OWNER}\n"

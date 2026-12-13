@@ -552,25 +552,6 @@ def known_failure_ids(root: Path) -> set[str]:
     return found
 
 
-def discarded_failures(root: Path) -> set[str]:
-    reference = main_ref(root)
-    parent, sub = records.FAILURE_DISCARDS.rsplit("/", 1)
-    found = set()
-    for path, text in failure_checker().git_files(root, reference, parent)(sub):
-        record = json.loads(text)
-        found |= set(record["failures"])
-    return found
-
-
-def unmerged_failures(root: Path) -> list[dict]:
-    held = {f for r in joined_rows(root) if r["status"] != "dropped" for f in r.get("failures", [])}
-    held |= discarded_failures(root)
-    checker = failure_checker()
-    found = [dict(id=r["id"], observed=checker.observed_day(r), premise=r["premise"], broke=r["broke"])
-             for r in main_failures(root) if r["id"] not in held]
-    return sorted(found, key=lambda r: (r["observed"], r["id"]))
-
-
 def valid_day(value) -> bool:
     if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
         return False
@@ -1539,7 +1520,7 @@ BATCH_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 
 
 def batch_branch(batch: str) -> str:
-    """The branch that holds the commits of the merges and discards run with
+    """The branch that holds the commits of the merges run with
     `--batch BATCH`, which `land --batch BATCH` lands as one records PR."""
     if not BATCH_NAME.match(batch):
         raise V3Error(f"--batch {batch!r} is not lowercase letters and digits joined by hyphens")
@@ -1686,15 +1667,6 @@ def rewrite(root: Path, identity: str, summary: str):
     return run_rows(root, "rewrite", decide)
 
 
-def check_on_main(root: Path, failures: list[str]):
-    if not failures:
-        return
-    on_main = {r["id"] for r in main_failures(root)}
-    absent = [f for f in failures if f not in on_main]
-    if absent:
-        raise V3Error(f"{', '.join(absent)}: not a failure record committed on main")
-
-
 def refuse_whole_text(summary: str, rows: list[dict]):
     for r in rows:
         held = without_prefixes(idea_text(r)[1])
@@ -1703,10 +1675,8 @@ def refuse_whole_text(summary: str, rows: list[dict]):
                           "takes by itself, so give only the addition")
 
 
-def add(root: Path, identity: str, summary: str | None = None, *, failures: list[str] = (), gone=(),
+def add(root: Path, identity: str, summary: str | None = None, *, gone=(),
         whole_refused: bool = True, batch: str | None = None):
-    given = list(dict.fromkeys(failures))
-
     def decide(rows, held):
         row = row_named(rows, identity)
         if row["status"] != IDEA:
@@ -1717,8 +1687,6 @@ def add(root: Path, identity: str, summary: str | None = None, *, failures: list
                           "the matter as an idea of its own with `todo_v3.py idea`")
         day, text = idea_text(row)
         new = summary if summary and summary.strip() and not holds_already(text, summary) else None
-        left = [f for f in given if f not in row.get("failures", [])]
-        check_on_main(root, left)
         if new is not None and whole_refused:
             refuse_whole_text(new, [row])
         changed = dict(row)
@@ -1727,9 +1695,7 @@ def add(root: Path, identity: str, summary: str | None = None, *, failures: list
             changed.pop("owner_words", None)
             changed.pop("owner_date", None)
             changed.update(summary="\n\n".join(pieces), summary_date=day)
-        if left:
-            changed["failures"] = [*row.get("failures", []), *left]
-        written = [changed] if new is not None or left else []
+        written = [changed] if new is not None else []
 
         def tell():
             import investigation_states
@@ -1754,19 +1720,16 @@ def new_idea(identity: str, text: str, day: str, failures: list[str], **fields) 
     return row
 
 
-def merge(root: Path, identities: list[str], summary: str | None = None, *, failures: list[str] = (),
-          batch: str | None = None):
+def merge(root: Path, identities: list[str], summary: str | None = None, *, batch: str | None = None):
     order = list(dict.fromkeys(identities))
-    given = list(dict.fromkeys(failures))
     if not order:
-        raise V3Error("merge needs at least one --row to gather the failures into")
+        raise V3Error("merge needs at least one --row")
     if summary is not None and not summary.strip():
         raise V3Error("--summary must be nonempty")
     if len(order) == 1:
-        if summary is None and not given:
-            raise V3Error("merging one row needs --summary or a --failure")
-        return add(root, order[0], summary, failures=given, batch=batch)
-    check_on_main(root, given)
+        if summary is None:
+            raise V3Error("merging one row needs --summary")
+        return add(root, order[0], summary, batch=batch)
 
     def decide(rows, held):
         by_id = {r["id"]: r for r in rows}
@@ -1784,17 +1747,14 @@ def merge(root: Path, identities: list[str], summary: str | None = None, *, fail
         pieces = sorted(pieces, key=lambda piece: piece[0])
         identity = new_row_id()
         row = new_idea(identity, "\n\n".join(text for _, text in pieces), pieces[0][0],
-                       list(dict.fromkeys([*given, *(f for r in merged for f in r.get("failures", []))])),
-                       merged_from=order)
+                       list(dict.fromkeys(f for r in merged for f in r.get("failures", []))), merged_from=order)
         ended = [dict(old, status="dropped", reason=f"Merged into {identity}") for old in merged]
         waiting = [dict(other, depends_on=list(dict.fromkeys(
                        identity if d in order else d for d in other["depends_on"])))
                    for other in rows if other["id"] not in order and other["status"] not in TERMINAL
                    and any(d in order for d in other["depends_on"])]
         changed = [row, *waiting, *ended]
-        return Change(f"Merge idea rows {', '.join(order)}"
-                      + (f" and failures {', '.join(given)}" if given else "") + f" into {identity}",
-                      changed, changed)
+        return Change(f"Merge idea rows {', '.join(order)} into {identity}", changed, changed)
 
     return run_rows(root, "idea", decide, batch)
 
@@ -2012,62 +1972,22 @@ def idea_listing(root: Path, only: list[str] = ()) -> list[dict]:
     return listed
 
 
-def discard(root: Path, failures: list[str], reason: str) -> dict:
-    if not failures:
-        raise V3Error("discard needs at least one --failure")
-    if not reason.strip():
-        raise V3Error("discard requires a nonempty --reason: the owner's words")
-    on_main = {r["id"] for r in main_failures(root)}
-    absent = [f for f in failures if f not in on_main]
-    if absent:
-        raise V3Error(f"{', '.join(absent)}: not a failure record committed on main")
-    record = dict(failures=list(failures), reason=reason, date=datetime.now().strftime("%Y-%m-%d"))
-    path = records.write(root, records.FAILURE_DISCARDS, record)
-    name = path.relative_to(root).as_posix()
-    try:
-        commit_paths(root, [name], f"Discard {len(failures)} failure{'s' if len(failures) != 1 else ''} "
-                                   f"on the owner's word ({path.stem})")
-    except BaseException:
-        path.unlink(missing_ok=True)
-        raise
-    return dict(record=name, **record)
-
-
-def discard_into(root: Path, failures: list[str], reason: str, batch: str) -> dict:
-    """`discard`, its commit held for `land_batch`."""
-    branch = batch_branch(batch)
-    main = records.main_checkout(Path(root))
-    with queue_lock(main):
-        tip = branch_tip(main, branch)
-        with own_worktree(main, tip) as tree:
-            record = discard(tree, failures, reason)
-            hold_on(tree, branch, tip)
-    return record
-
-
 def unlanded_hint(root: Path, batch: str) -> str:
-    """How what BATCH holds reaches main when its PR did not land: its merges
-    through `records.py carry`, its discards only by landing the branch."""
+    """How what BATCH holds reaches main when its PR did not land."""
     branch = batch_branch(batch)
     if branch_tip(root, branch) is None:
         return ""
     held = git(root, "diff", "--name-only", f"{main_ref(root)}...refs/heads/{branch}").stdout.decode().split()
-    said = []
-    if any(name.startswith(f"{records.ROWS}/") for name in held):
-        said.append(carry_hint(root))
-    if any(name.startswith(f"{records.FAILURE_DISCARDS}/") for name in held):
-        said.append(f"The discards are on {branch} only, and reach main when this command is run again and "
-                    "lands it.")
-    return " ".join(said)
+    return carry_hint(root) if any(name.startswith(f"{records.ROWS}/") for name in held) else ""
 
 
 def land_batch(root: Path, batch: str) -> dict:
-    """Land, as one records PR, the merges and discards held for BATCH."""
+    """Land, as one records PR, the merges held for BATCH."""
     import land_records
     branch = batch_branch(batch)
     main = records.main_checkout(Path(root))
     if branch_tip(main, branch) is None:
-        return dict(landed=False, reason=f"no merge or discard is held on {branch}")
+        return dict(landed=False, reason=f"no merge is held on {branch}")
     with own_worktree(main, branch=branch) as tree:
         return land_records.land_quietly(tree)
 
@@ -2324,7 +2244,7 @@ def main(argv=None):
     parser = OneLineParser(add_help=False)
     subs = parser.add_subparsers(dest="mode", required=True)
     for name in ("validate", "migrate", "ready", "ideas", "contract", "brief", "admit", "drop", "idea", "merge",
-                 "failures", "discard", "reconcile", "inputs", "acceptance", "reopen", "split", "rewrite", "land"):
+                 "reconcile", "inputs", "acceptance", "reopen", "split", "rewrite", "land"):
         sub = subs.add_parser(name, add_help=False)
         sub.add_argument("--root", type=Path, default=Path.cwd())
         if name == "validate":
@@ -2348,17 +2268,13 @@ def main(argv=None):
             sub.add_argument("--row", action="append", default=[], metavar="ID")
         if name == "merge":
             sub.add_argument("--row", action="append", required=True, metavar="ID")
-            sub.add_argument("--failure", action="append", default=[], metavar="ID")
             sub.add_argument("--summary", metavar="TEXT")
-        if name in {"merge", "discard", "land"}:
+        if name in {"merge", "land"}:
             sub.add_argument("--batch", metavar="NAME", required=name == "land")
         if name == "split":
             sub.add_argument("--parts", metavar="FILE")
             for flag in ("--merged", "--rest", "--leave"):
                 sub.add_argument(flag, action="store_true")
-        if name == "discard":
-            sub.add_argument("--failure", action="append", default=[], metavar="ID")
-            sub.add_argument("--reason", required=True, metavar="TEXT")
         if name == "reconcile":
             sub.add_argument("--outcome", choices=("DONE", "CONTINUE"), required=True)
             sub.add_argument("--commit", required=True)
@@ -2400,7 +2316,7 @@ def main(argv=None):
                 print(json.dumps(land_row(root, tree), ensure_ascii=False), file=sys.stderr)
         elif args.mode in ("merge", "split", "reopen", "rewrite"):
             if args.mode == "merge":
-                result = merge(root, args.row, args.summary, failures=args.failure, batch=args.batch)
+                result = merge(root, args.row, args.summary, batch=args.batch)
             elif args.mode == "rewrite":
                 result = rewrite(root, args.row, args.summary)
             elif args.mode == "reopen":
@@ -2412,25 +2328,14 @@ def main(argv=None):
             print_run(root, *result)
             if getattr(args, "batch", None):
                 print(held_hint(root, args.batch), file=sys.stderr)
-        elif args.mode == "discard" and args.batch:
-            print(json.dumps(discard_into(root, args.failure, args.reason, args.batch), ensure_ascii=False),
-                  flush=True)
-            print(held_hint(root, args.batch), file=sys.stderr)
         elif args.mode == "land":
             landing = land_batch(root, args.batch)
             print(json.dumps(landing, ensure_ascii=False))
             if not landing.get("landed") and (hint := unlanded_hint(root, args.batch)):
                 print(hint, file=sys.stderr)
-        elif args.mode == "discard":
-            with record_checkout(root) as tree:
-                print(json.dumps(discard(tree, args.failure, args.reason), ensure_ascii=False))
-                print(json.dumps(land_row(root, tree, "discard"), ensure_ascii=False), file=sys.stderr)
         elif args.mode == "ideas":
             for line in idea_listing(root, args.row):
                 print(json.dumps(line, ensure_ascii=False))
-        elif args.mode == "failures":
-            for failure in unmerged_failures(root):
-                print(json.dumps(failure, ensure_ascii=False))
         elif args.mode == "drop":
             print(json.dumps(drop(root, args.row, args.reason), ensure_ascii=False))
         elif args.mode == "reconcile":
