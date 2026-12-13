@@ -1,0 +1,11 @@
+{
+  "lane": "f2a75df1-1",
+  "worktree": "~/harness/investigate-no-failure",
+  "contract": "contracts/f2a75df1-1.toml",
+  "contract_sha256": "28375dcffd6658bf3ecc117fe805c55451231fedff80083a7287a7f31c8720e0",
+  "base_commit": "4f7bfb2ed71b943d3197fe6471378c723bcf7502",
+  "opened_at": "2026-12-13T10:29:49Z",
+  "row_id": "t-ah-f2a75df1c9b4bad4c0be6c0a91bfe1f1",
+  "spec": "docs/specs/no-failure.md",
+  "admitted": "91ee02d2011fc38dcee84e1d777bae427b07a24e"
+}

@@ -16,7 +16,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import check_decision_records as checker
-import check_failure_records as failure_checker
 from one_line_parser import OneLineParser
 
 class BodyRefused(SystemExit):
@@ -33,7 +32,6 @@ NOT_AGAIN = ('unless this run ends with a result that says "landed": true, run t
 KINDS = {
     "unit": ("units", "d", "relation"),
     "relation": ("relations", "r", "unit"),
-    "failure": ("../failures", "f", "unit"),
 }
 
 ID_RE = re.compile(r"^([a-z][a-z0-9]*-[a-z0-9]+-)\d{8}-\d{3,}$")
@@ -58,20 +56,6 @@ def find_root(start: Path, top: Path | None = None) -> Path | None:
 
 def infer_prefix(directory: Path, letter: str) -> str | None:
     counts: collections.Counter[str] = collections.Counter()
-    if failure_checker.record_store(directory):
-        for path in (directory / failure_checker.RECORDS_DIR).glob("*.json"):
-            match = ID_RE.match(path.stem)
-            if match:
-                counts[match.group(1)] += 1
-    elif (directory / failure_checker.JSON_NAME).is_file():
-        records, problems = failure_checker.parse_json(
-            (directory / failure_checker.JSON_NAME).read_text(encoding="utf-8"), directory / failure_checker.JSON_NAME)
-        if not problems:
-            for record in records:
-                identity = record.get("id")
-                match = ID_RE.match(identity) if isinstance(identity, str) else None
-                if match:
-                    counts[match.group(1)] += 1
     for path in (*directory.glob("*.md"), *directory.glob("*.json")):
         if path.name in SKIP_NAMES:
             continue
@@ -93,12 +77,6 @@ def compose(record_id: str, body: str) -> str:
 
 
 def validate(kind: str, record_id: str, text: str) -> list[str]:
-    if kind == "failure":
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / f"{record_id}.md"
-            path.write_text(text, encoding="utf-8")
-            issues, _ = failure_checker.validate_dir(Path(tmp), staged_only=False)
-        return [f"{record_id}: {issue.message}" for issue in issues]
     prefix = ID_RE.match(record_id).group(1)
     sibling = ("r-" + prefix[2:]) if kind == "unit" else ("d-" + prefix[2:])
     unit_prefix, relation_prefix = (
@@ -211,39 +189,6 @@ def allocate(directory: Path, prefix: str, body: str, kind: str, now: datetime) 
         f"no free id within {MAX_STEPS}s of {now:%Y-%m-%d %H:%M:%S}: "
         + ", ".join(last_error)
     )
-
-
-def allocate_store(directory: Path, prefix: str, body: str, now: datetime) -> tuple[Path, str]:
-    for step in range(MAX_STEPS):
-        stamp = now + timedelta(seconds=step)
-        record_id = f"{prefix}{stamp:%Y%m%d-%H%M%S}"
-        text = compose(record_id, body)
-        problems = validate("failure", record_id, text)
-        with tempfile.TemporaryDirectory(prefix="failure-body-") as tmp:
-            draft = Path(tmp) / f"{record_id}.md"
-            draft.write_text(text, encoding="utf-8")
-            parsed = failure_checker.parse_record(draft)[0].fields
-        problems.extend(failure_checker.record_problems(parsed))
-        if set(parsed) != set(failure_checker.FIELDS):
-            problems.append("failure body must hold only the five original fields without id")
-        if problems:
-            raise SystemExit("record is not valid and nothing was written, so correct the body and run again: "
-                             + ", ".join(problems))
-        if (directory / failure_checker.RECORDS_DIR / f"{record_id}.json").exists():
-            continue
-        claims = claim_dir(directory)
-        if claims is not None:
-            try:
-                os.close(os.open(claims / record_id, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644))
-            except FileExistsError:
-                continue
-        try:
-            path = failure_checker.write_store(directory, failure_checker.RECORDS_DIR,
-                                               {k: parsed[k] for k in failure_checker.FIELDS}, record_id)
-        except ValueError:
-            continue
-        return path, record_id
-    raise SystemExit(f"no free id within {MAX_STEPS}s")
 
 
 RelationLine = collections.namedtuple("RelationLine", "number type object extent description")
@@ -359,42 +304,6 @@ def write_records(kind: str, directory: Path, prefix: str, body: str) -> tuple[l
             unit.write_bytes(original)
         raise
     return created, list(marked)
-
-
-def git_locator(start: Path) -> str:
-    def git(*args: str) -> str | None:
-        try:
-            done = subprocess.run(("git", "-C", str(start), *args),
-                                  capture_output=True, text=True, check=False)
-        except OSError:
-            return None
-        return done.stdout.strip() if done.returncode == 0 else None
-
-    sha = git("rev-parse", "--short", "HEAD")
-    if sha is None:
-        return "UNKNOWN"
-    common = git("rev-parse", "--git-common-dir")
-    top = git("rev-parse", "--show-toplevel")
-    if common and top and Path(start, common).resolve().parent != Path(top).resolve():
-        return f"{sha}@{Path(top).name}"
-    return sha
-
-
-def with_captured(body: str, observed: str, locator: str, run: str | None) -> str:
-    lines = body.rstrip("\n").split("\n")
-    for index, line in enumerate(lines):
-        if line.startswith("- provenance:"):
-            extra = []
-            if "observed=" not in line:
-                extra.append(f"observed={observed}")
-            if "git=" not in line:
-                extra.append(f"git={locator}")
-            if run and "run=" not in line:
-                extra.append(f"run={run}")
-            if extra:
-                lines[index] = line.rstrip().rstrip(";") + "; " + "; ".join(extra)
-            return "\n".join(lines) + "\n"
-    return body
 
 
 def migrate(root: Path) -> list[Path]:
@@ -525,8 +434,6 @@ def main(argv: list[str] | None = None) -> int:
     parser = OneLineParser()
     parser.add_argument("kind", choices=sorted([*KINDS, "show", "check", "migrate"]))
     parser.add_argument("unit_id", nargs="?", default=None)
-    parser.add_argument("--observed", default=None)
-    parser.add_argument("--run", default=None)
     parser.add_argument(
         "--root",
         type=Path,
@@ -587,7 +494,7 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     checkout = toplevel(root)
-    advises = args.kind != "failure" and not (checkout is not None and lane_worktree(checkout))
+    advises = not (checkout is not None and lane_worktree(checkout))
     try:
         return file_record(args, root, directory, prefix, checkout, advises)
     except BodyRefused as refused:
@@ -603,12 +510,6 @@ def file_record(args, root: Path, directory: Path, prefix: str, checkout: Path |
     if "- id:" in body:
         raise BodyRefused("the body carries an 'id' field, which this command allocates, and nothing was written",
                           "write the body without it")
-    if args.kind == "failure":
-        observed = args.observed or f"{datetime.now():%Y-%m-%d}"
-        body = with_captured(body, observed, git_locator(Path.cwd()), args.run)
-    elif args.observed or args.run:
-        raise SystemExit("--observed and --run belong to the failure kind")
-
     if checkout is None:
         print("\n".join(write_record(args.kind, directory, prefix, body)[0]))
         return 0
@@ -735,9 +636,6 @@ def toplevel(root: Path) -> Path | None:
 
 
 def write_record(kind: str, directory: Path, prefix: str, body: str) -> tuple[list[str], list[Path], str]:
-    if kind == "failure":
-        path, record_id = allocate_store(directory, prefix, body, datetime.now())
-        return [f"{path} id {record_id}"], [path], record_id
     created, marked = write_records(kind, directory, prefix, body)
     return [str(path) for path in created], [*created, *marked], created[0].stem
 

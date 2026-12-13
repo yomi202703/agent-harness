@@ -24,7 +24,7 @@ import todo_v3 as V
 
 SCRIPT_SECONDS = 600
 CHECK_SECONDS = 3600
-FORBIDDEN = ("contracts/", "docs/specs/", *land_records.RECORD_PREFIXES)
+FORBIDDEN = ("contracts/", "docs/specs/", "docs/failures/", *land_records.RECORD_PREFIXES)
 GIT_UNSET = ("AGENT_HARNESS_GIT_GUARD", "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")
 
 

@@ -46,7 +46,7 @@ WORDS = (
     ("new", "new PATH --hosting local|github|bitbucket [--bitbucket WORKSPACE/REPO_SLUG]",
      "make a new repository at PATH, or finish setting one up"),
     ("idea", "idea TEXT", "record an idea row"),
-    ("sort", "sort", "have the agent propose what to merge, discard and drop, and carry out what you answer"),
+    ("sort", "sort", "have the agent propose what to merge and drop, and carry out what you answer"),
     ("ready", "ready", "have the agent tell you what is ready for work"),
     ("inv", "inv NAME [WORDS]", "start an investigation, whose understanding the agent writes"),
     ("tell", "tell NAME[,NAME...] TEXT", "send a message to the agent of each investigation named"),
@@ -228,8 +228,8 @@ def write_listing(word: str, content: dict) -> Path:
 
 
 def sort_listing(root: Path) -> dict:
-    """Every idea row with its paragraphs whole, every failure no row has taken
-    up, and what the removal of a row with an investigation or a lane saves."""
+    """Every idea row with its paragraphs whole, and what the removal of a row
+    with an investigation or a lane saves."""
     sys.path.insert(0, str(ROOT / "harness/farm"))
     import row_save
     import todo_v3
@@ -244,7 +244,7 @@ def sort_listing(root: Path) -> dict:
         except Exception as exc:  # The removal saves the work whether or not it was listed here.
             row["held_lines"] = [f"What the row holds could not be listed: {exc}"]
         row["drop_saves_into"] = f"{row_save.destination(root, row['id'])}/"
-    return dict(repository=str(root), idea_rows=ideas, failures=todo_v3.unmerged_failures(root))
+    return dict(repository=str(root), idea_rows=ideas)
 
 
 def word_sort(call: Call) -> int:
@@ -254,15 +254,13 @@ def word_sort(call: Call) -> int:
     todo_v3 = shlex.join(["python3", str(SCRIPTS / "todo_v3.py")])
     at = shlex.join(["--root", str(root)])
     batch = f"{datetime.now():%Y%m%d-%H%M%S}-{secrets.token_hex(3)}"
-    print(f"The owner's `main sort`: propose how to sort the idea rows and failures of {root}, "
+    print(f"The owner's `main sort`: propose how to sort the idea rows of {root}, "
           "as the skill main says under Sorting.\n"
           f"First read this file to its last line (in Claude Code, one Read with `allow_large: true`):\n\n{path}\n\n"
           "Then show the owner one numbered proposal, and change nothing before they answer it. "
           "Carry out only what the answer names, with these commands:\n\n"
-          f"merge:   {todo_v3} merge {at} --batch {batch} --row ID [--row ID ...] [--failure ID ...] "
-          "[--summary TEXT]\n"
-          f"discard: {todo_v3} discard {at} --batch {batch} --failure ID [--failure ID ...] --reason TEXT\n"
-          f"then, once, after the last merge and discard:\n"
+          f"merge:   {todo_v3} merge {at} --batch {batch} --row ID [--row ID ...] [--summary TEXT]\n"
+          f"then, once, after the last merge:\n"
           f"         {todo_v3} land {at} --batch {batch}\n"
           f"drop:    {todo_v3} drop {at} --row ID --reason TEXT")
     return AGENT_WRITES

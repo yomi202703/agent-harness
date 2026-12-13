@@ -112,7 +112,7 @@ def main() -> int:
     print(
         "main-commit-guard: blocked, as a main session does not commit itself, so commit nothing in a "
         "repository `.agent-harness.json` does not configure and, in one it configures, commit through the "
-        f"script that writes what is committed: `python3 {SCRIPTS}/new_decision.py unit|relation|failure` "
+        f"script that writes what is committed: `python3 {SCRIPTS}/new_decision.py unit|relation` "
         f"for a record, `python3 {SCRIPTS}/records.py carry` for the records left in the main checkout, "
         f"or `python3 {SCRIPTS}/todo_v3.py idea --summary TEXT` for an idea row",
         file=sys.stderr,

@@ -14,7 +14,7 @@ import records
 import repo_policy
 from one_line_parser import OneLineParser
 
-RECORD_PREFIXES = ("docs/rows/", "docs/decisions/", "docs/specs/", "docs/failures/", "docs/lanes/",
+RECORD_PREFIXES = ("docs/rows/", "docs/decisions/", "docs/specs/", "docs/lanes/",
                    "docs/human-input/", "contracts/")
 LANDED_BY_LANE = ("investigate/", "lane/")
 
@@ -37,8 +37,7 @@ def records_body(subjects: str, local: bool) -> str:
              else "`repo_policy.publication_scan` ran the leak scan on what was pushed.")
     return (f"## What\n\nRecords only ({', '.join(RECORD_PREFIXES)}), landed by `scripts/land_records.py` "
             "without the owner's merge. An idea row is the session's record of a topic. "
-            "Admission follows a review that finds nothing in the investigation's Spec. The script that writes or carries a record commits it. "
-            "The owner's word authorizes each discard of failures.\n\n"
+            "Admission follows a review that finds nothing in the investigation's Spec. The script that writes or carries a record commits it.\n\n"
             f"{subjects}\n\n"
             f"## Check\n\n{check}\n\n"
             "## Left out\n\nNothing is left out.\n")

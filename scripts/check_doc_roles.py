@@ -18,7 +18,6 @@ EXPECTED_ROLE_FILES = (
     "AGENTS.md",
     "docs/rows/",
     "docs/decisions/units",
-    "docs/failures",
 )
 RETIRED_ROLE_LINE_RE = re.compile(
     r"-\s+\S*(?:STATUS|(?<!_dev/)archive|owner-rulings|(?<!global/)reference)\S*\s*(?:=|──|--|:)"

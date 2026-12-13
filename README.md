@@ -297,10 +297,9 @@ What the owner has the main session do is the skill `main`: the owner types
 with no turn of the agent. `/main` alone lists the WORDs with their usage. Some
 lines go through to the agent instead:
 
-- `sort`: `scripts/main` writes the idea rows and the failures no row has taken
-  up into a file; the agent proposes, with no id, what to merge, discard and
-  drop, and carries out what the owner answers. The merges and discards of one
-  answer land as one records PR.
+- `sort`: `scripts/main` writes the idea rows into a file; the agent proposes,
+  with no id, what to merge and drop, and carries out what the owner answers.
+  The merges of one answer land as one records PR.
 - `ready`: `scripts/main` writes the rows ready for work into a file, and the
   agent tells the owner what is ready.
 - A line that needs a text only the agent can write (`inv`, or a WORD whose
