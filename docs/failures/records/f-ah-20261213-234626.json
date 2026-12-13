@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261213-234626",
+  "premise": "`codex debug models`, run by read_codex_list with CODEX_HOME set to a temporary home, writes a readable models_cache.json into that home.",
+  "source": "harness/workers/scripts/providers.py, read_codex_list",
+  "broke": "the Supervisor's Stop-hook notice \"Models and providers: codex_list: codex debug models left no readable models_cache.json in its home\", seen 2026-12-13 with codex-cli 0.177.4; ~/.codex/models_cache.json exists.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-13; actor=main session; model=claude-opus-5-5; kind=premise-contradicted; observed=2026-12-13; git=0146e3031; run=Supervisor models and providers check, 2026-12-13 ~23:30 JST"
+}
