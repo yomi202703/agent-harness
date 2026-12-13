@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261213-231703",
+  "question": "Which implementation specification was adopted?",
+  "choice": "Adopt docs/specs/resume-tab.md as the implementation authority; SHA-256 4e18afd4d25c90abbee518085f4b708627e42d5e8bfe4c1fd181e7c1a8ff1872.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-12-13; actor=agent-harness; model=UNKNOWN; basis=investigation resume-tab, adopted on the owner's /inv adopt; note=resume-tab; kind=spec"
+}

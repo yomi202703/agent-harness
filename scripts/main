@@ -45,6 +45,8 @@ WORDS = (
     ("ready", "ready", "have the agent tell you what is ready for work"),
     ("inv", "inv NAME [WORDS]", "start an investigation, whose understanding the agent writes"),
     ("tell", "tell NAME[,NAME...] TEXT", "send a message to the agent of each investigation named"),
+    ("resume", "resume [NAME...]",
+     "bring back investigate agents whose process ended, in their own panes: those named, or every one"),
     ("receive", "receive [--day YYYYMMDD] PATH...",
      "copy originals exchanged with people into data/received/DAY/"),
     ("install", "install [--replace] [--retire-legacy] [--dry-run]", "install the harness after a landing"),
@@ -279,6 +281,13 @@ def word_tell(call: Call) -> int:
     text = call.text("the message")
     args = [word for name in names for word in ("--name", name)]
     return run(SCRIPTS / "investigate.py", "tell", *args, f"--text={text}", cwd=call.root())
+
+
+def word_resume(call: Call) -> int:
+    """With no name it covers every listed repository, so it needs none of its own."""
+    names = call.fields()
+    return run(SCRIPTS / "investigate.py", "resume", *(f"--name={name}" for name in names),
+               cwd=call.root() if names else call.cwd)
 
 
 def word_install(call: Call) -> int:

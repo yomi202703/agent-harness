@@ -1,0 +1,10 @@
+lane = "f0cb01f0-1"
+row_id = "t-ah-f0cb01f0717b5203ea89ada38c951b1e"
+spec = "docs/specs/resume-tab.md"
+forbidden_paths = ["contracts/**", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "spec-acceptance"
+command = ["python3", "scripts/todo_v3.py", "acceptance", "--row", "t-ah-f0cb01f0717b5203ea89ada38c951b1e"]
+red_at_base = "This lane implements the Spec; its outcome check may fail before implementation."

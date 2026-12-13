@@ -38,7 +38,7 @@ FAILURE = "f-ah-20260101-000004"
 ROWS = {FIRST: "The first matter.", SECOND: "The second matter.", THIRD: "The third matter."}
 # Quotes, `$`, `;`, a backslash, double blanks and Japanese text, to arrive as typed.
 AWKWARD = """Don't expand $HOME; keep "quotes"  and `ticks` \\n 日本語の理由。"""
-WORDS = ("new", "idea", "sort", "ready", "inv", "tell", "receive", "install", "restart")
+WORDS = ("new", "idea", "sort", "ready", "inv", "tell", "resume", "receive", "install", "restart")
 
 
 @pytest.fixture(autouse=True)

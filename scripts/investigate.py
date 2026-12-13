@@ -664,6 +664,7 @@ def main(argv=None):
     p.add_argument("--name", action="append", required=True)
     p.add_argument("--text", required=True)
     command("discussing")
+    subs.add_parser("resume", add_help=False).add_argument("--name", action="append")
     p = command("amend")
     p.add_argument("--spec", type=Path, required=True)
     p.add_argument("--words", metavar="TEXT", required=True)
@@ -699,6 +700,9 @@ def main(argv=None):
         elif args.mode == "tell":
             result = tell(args, root)
             failed = isinstance(result, list) and not all(each["delivered"] for each in result)
+        elif args.mode == "resume":
+            import investigation_resume
+            return investigation_resume.run(args, root)
         elif args.mode == "bare":
             import investigation_bare
             result = investigation_bare.run(args, root)

@@ -1,0 +1,22 @@
+{
+  "id": "d4a50a68bb6f7427924a",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-f0cb01f0717b5203ea89ada38c951b1e"
+  ],
+  "lane": "f0cb01f0-1",
+  "decision": "needs-decision: [key=skill-review-record] Two lane tests fail on lane/f0cb01f0-1: tests/test_main_skill.py::test_the_skill_main_runs_only_on_the_owners_typed_line and tests/test_inv_toolkit.py::test_the_skill_runs_only_on_the_owners_word_in_both_runtimes, because skills/main/SKILL.md gained the resume row and reviewed_sha256 in skills/main/scripts/script_ownership.json still holds the old hash (scripts/non_grill_inventory.py: changed since the prose review). I reviewed the row: it only names a word and the script it runs, so the status stays reviewed-clear, and the fix is setting reviewed_sha256 to 098cafd621e620afe16b6829bc7252b442f18301b99d28362720ab26a01d388c. The session's permission check refused that write, for me as for the previous worker. May I write it, once the permission is granted in this pane, or will you record the prose review yourself? The rest of the diff (binding/resumed, pane_shows, investigation_resume.py, scripts/main, investigate.py) holds no defect or waste I found; tests/test_resume_tab.py passes 32/32.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id d4a50a68bb6f7427924a --text W`.",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/f0cb01f0-1/round-1.json",
+    "resume": 12,
+    "starts_round": true
+  },
+  "created_at": "2026-12-14T00:15:39.774185+09:00",
+  "origin_writer": true,
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude",
+  "kept": "resume-tab"
+}

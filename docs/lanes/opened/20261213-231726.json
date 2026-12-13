@@ -1,0 +1,11 @@
+{
+  "lane": "f0cb01f0-1",
+  "worktree": "~/harness/investigate-resume-tab",
+  "contract": "contracts/f0cb01f0-1.toml",
+  "contract_sha256": "0fffb40029988db31cdbc1d9cbb9f1288c0fd1a61b30f232d16f1eb7b5d4d47e",
+  "base_commit": "3db7a24acd5a34c387fe4d4ffdce291dc7147928",
+  "opened_at": "2026-12-13T14:17:26Z",
+  "row_id": "t-ah-f0cb01f0717b5203ea89ada38c951b1e",
+  "spec": "docs/specs/resume-tab.md",
+  "admitted": "86e74a0304a50f8cbe943c5c663abfec6bdf1bd2"
+}

@@ -170,6 +170,7 @@ def pane_shows(session, pane_id):
     if not claude_session(session, pane_id):
         return False
     try:
+        sys.path.append(str(ROOT))
         from harness.supervisor.supervisor import session_key
         sessions = registry_state().get("sessions") or {}
         process, found = pane_file(pane_id, sessions)
@@ -197,8 +198,17 @@ def binding(entry, agent):
         proc, answered = _start.launched_process(entry["pane_id"], entry["kind"], entry["launch_line"])
         if not answered:
             return None
-        return bool(proc and (not entry.get("start_pid") or proc["pid"] == entry["start_pid"]))
+        if proc and (not entry.get("start_pid") or proc["pid"] == entry["start_pid"]):
+            return True
+        return resumed(entry, agent)
     return agent.get("name") == entry.get("name")
+
+
+def resumed(entry, agent):
+    """The entry's own Claude session in its pane, in a process other than the one launched. `placed` has
+    matched the agent's kind with the entry's, and `pane_shows` holds for a Claude session alone."""
+    session = entry.get("agent_session")
+    return session_identity(agent) == session and pane_shows(session, entry.get("pane_id"))
 
 
 def matches_agent(entry, agent):
