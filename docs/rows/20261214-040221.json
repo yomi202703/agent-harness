@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-aa6f3ae2023fe6f4edf9ca7f7c3a9e62",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-12-14: Let the owner choose the provider, model and effort of an investigate agent when starting it with /main inv. Today harness/config/models.toml holds one choice per role (investigate, bare, writer, reviewer), read from the harness checkout's local main, so the investigate agent is always claude-opus-5-5 and changing it means a change landed on main that applies to every later investigation. The owner, 2026-12-14, wanting an investigation that analyses how to lower the machine's load to run on gpt-6.3-astra: 「ちょっと、負荷を下げるための工夫を分析するideaを立てようかな gpt6.3astraで」, then on hearing it cannot be chosen: 「あらま。それはまあ困るわね。model選べないんかい！」, and 「はい」 to recording this.",
+  "summary_date": "2026-12-14"
+}
