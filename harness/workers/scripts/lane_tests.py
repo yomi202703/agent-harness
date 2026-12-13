@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[3]
 GUARD = Path("harness/git-guard")
 sys.path.append(str(ROOT / "scripts"))
 import cpu_limit
+import run_marks
 
 
 def directory(main: Path, name: str) -> Path:
@@ -132,6 +133,16 @@ def place(source: Path, target: Path) -> None:
         shutil.copytree(source, target, symlinks=True)
 
 
+def main_session(main: Path, name: str) -> dict | None:
+    """The session that started the investigation whose lane this is."""
+    try:
+        import investigation_states
+        status = json.loads((Path(main) / "_dev/explore" / name / "status.json").read_text(encoding="utf-8"))
+        return investigation_states.origin(Path(main), status)
+    except (OSError, ValueError, ImportError):
+        return None
+
+
 def place_references(main: Path, name: str, worktree: Path) -> None:
     place(Path(main) / "_dev/explore" / name / "references", Path(worktree) / REFERENCES)
 
@@ -148,8 +159,10 @@ def end_group(process: subprocess.Popen) -> None:
             continue
 
 
-def run_one(test: dict, worktree: Path, env: dict) -> dict:
+def run_one(test: dict, worktree: Path, env: dict, repository: Path | None = None,
+            session: dict | None = None) -> dict:
     result = {k: test[k] for k in ("id", "ground", "expected", "command")}
+    env = run_marks.mark_command(env)
     with tempfile.TemporaryFile() as output:
         process = subprocess.Popen(test["command"], shell=True, cwd=worktree, stdin=subprocess.DEVNULL,
                                    stdout=output, stderr=subprocess.STDOUT, start_new_session=True,
@@ -157,7 +170,8 @@ def run_one(test: dict, worktree: Path, env: dict) -> dict:
         try:
             ended = cpu_limit.wait(process, test["limit_seconds"])
         finally:
-            end_group(process)
+            run_marks.end_command(env, process, lambda: end_group(process), repository=repository or worktree,
+                                  runner="lane test runner", cwd=worktree, session=session)
         code, why = ended.code, ""
         if ended.passed:
             why = (f"it passed {ended.passed} and was stopped, {ended.wall_seconds:.0f} seconds after it "
@@ -184,9 +198,11 @@ def run(main: Path, name: str, worktree: Path) -> list[dict]:
     place(directory(main, name), worktree / COPY)
     place_references(main, name, worktree)
     results = []
+    session = main_session(main, name)
     for test in tests:
         try:
-            results.append(run_one(test, worktree, environment() if earlier else session_environment(worktree)))
+            results.append(run_one(test, worktree, environment() if earlier else session_environment(worktree),
+                                   main, session))
         finally:
             restore(worktree)
     return results

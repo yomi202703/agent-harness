@@ -1,0 +1,5 @@
+{
+  "input": "a87f7314d0bc9b5ae26b",
+  "answer": "Lane tests made as the owner asked, 8 in tests.json over the Spec's 6 Test: items (after the owner's amendments 994971c, which drops the mutation item, and cdca8c9, which makes the stand-in and real-machine items one whole check.py run shared among three lane tests); 8 of 8 passed. Tests 4-6 run inside a macOS signal sandbox and refuse to run outside it (f-ah-20261213-175326); test 3 runs outside it by the owner's choice, since its Supervisor runs the setuid /bin/ps. CPU limits add up to 1790.",
+  "closed_at": "2026-12-13T18:50:21.523154+09:00"
+}

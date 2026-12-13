@@ -11,7 +11,8 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from agent_host_fixtures import ROOT, eventually, serving
 
-pytestmark = pytest.mark.skipif(os.environ.get('AGENT_HARNESS_LIVE') != '1', reason='live: AGENT_HARNESS_LIVE=1 makes real model calls')
+pytestmark = [pytest.mark.skipif(os.environ.get('AGENT_HARNESS_LIVE') != '1', reason='live: AGENT_HARNESS_LIVE=1 makes real model calls'),
+              pytest.mark.owner_login]
 DOWN = 60
 COMMAND = 'sleep 65; echo LIVE-DONE-$((6*7)) | tee live-out.txt'
 MODE = 'default'

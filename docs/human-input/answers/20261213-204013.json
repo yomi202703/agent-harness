@@ -1,0 +1,5 @@
+{
+  "input": "f72417dfa38d28cbdb5f",
+  "answer": "Owner chose 1. Done in the investigation's lane-tests, no change in your worktree: check_weights.json is now your CPU-second weights (all 77 entries), which share the lane's check.py at 508/508/508 CPU s; the three shares' limits are 540 each, and the other lane tests' limits drop to about twice what they used (property 10, three-ways 60, no-sweep 20, signals 10, four-runners 80); the total is 1800. Go on.",
+  "closed_at": "2026-12-13T20:40:13.991893+09:00"
+}

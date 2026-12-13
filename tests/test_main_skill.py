@@ -22,10 +22,10 @@ import time
 from types import SimpleNamespace
 
 import pytest
-import site
 import yaml
 
 from git_fixtures import configure, reached_without_mark, unmarked
+from run_guard import real_environment
 from test_pr_landing import commit, git, write
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -40,32 +40,15 @@ FAILURE = "f-ah-20260101-000004"
 ROWS = {FIRST: "The first matter.", SECOND: "The second matter.", THIRD: "The third matter."}
 # Quotes, `$`, `;`, a backslash, double blanks and Japanese text, to arrive as typed.
 AWKWARD = """Don't expand $HOME; keep "quotes"  and `ticks` \\n 日本語の理由。"""
-# Found from the machine before any test moves HOME: the interpreter's own
-# packages, and the made environment the restart test links to, read only.
-USER_BASE = site.getuserbase()
-MADE_CACHE = Path(os.environ.get("AGENT_HARNESS_CACHE", "~/.cache/agent-harness")).expanduser() / "venv"
 WORDS = ("new", "idea", "sort", "ready", "inv", "tell", "receive", "install", "restart")
 
 
 @pytest.fixture(autouse=True)
-def machine(tmp_path, monkeypatch):
-    """Every place the harness finds from the machine is the test's own
-    (docs/specs/main-skill.md item 9): with HOME, the list of served
-    repositories under ~/harness/agent-harness and the live Supervisor's state."""
-    for variable, name in (("HOME", "home"), ("AGENT_SUPERVISOR_STATE_DIR", "supervisor"),
-                           ("CLAUDE_CONFIG_DIR", "claude"), ("CLAUDE_CODE_TMPDIR", "claude-tmp"),
-                           ("HERDR_OPS_RUNS_ROOT", "herdr-runs"), ("AGENT_HARNESS_INFRA_STATE_DIR", "infrastructure"),
-                           ("AGENT_HARNESS_STATE", "harness-state"), ("AGENT_HARNESS_CACHE", "cache"),
-                           ("CODEX_HOME", "codex"), ("CODEX_OPS_STATE", "codex-ops"),
-                           ("XDG_CONFIG_HOME", "config")):
-        monkeypatch.setenv(variable, str(tmp_path / "machine" / name))
+def machine(tmp_path, private_machine, monkeypatch):
+    """Every place the harness finds from the machine is the test's own (run_guard; docs/specs/main-skill.md
+    item 9): with HOME, the list of served repositories under ~/harness/agent-harness and the live
+    Supervisor's state."""
     (tmp_path / "machine/claude/projects").mkdir(parents=True)
-    (tmp_path / "machine/home").mkdir()
-    monkeypatch.setenv("PYTHONUSERBASE", USER_BASE)
-    for variable in ("HERDR_SOCKET_PATH", "HERDR_BIN_PATH", "HERDR_SESSION", "HERDR_ENV", "HERDR_TAB_ID",
-                     "HERDR_PANE_ID", "HERDR_WORKSPACE_ID",
-                     "CLAUDE_CODE_SESSION_ID", "CLAUDE_PROJECT_DIR", "AGENT_SUPERVISOR_LAUNCH_TOKEN"):
-        monkeypatch.delenv(variable, raising=False)
     for variable in ("GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"):
         monkeypatch.setenv(variable, "Main Skill Test")
     for variable in ("GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"):
@@ -382,16 +365,9 @@ def test_restart_stops_the_running_supervisor_and_starts_another(tmp_path, monke
     own, with stand-ins first on the PATH they are started with (item 9): one
     run from this tree would serve the farm of its main checkout."""
     sys.path.insert(0, str(ROOT))
-    from harness.agent_host import environment
     from harness.supervisor import store
-    key = environment.key(ROOT / "harness/requirements.txt")
-    made = MADE_CACHE / key
-    if not environment.starts(made):
+    if real_environment() is None:
         pytest.skip("the real environment of this tree is not made on this machine and the test makes none")
-    cache = Path(os.environ["AGENT_HARNESS_CACHE"]) / "venv"
-    cache.mkdir(parents=True)
-    (cache / key).symlink_to(made)
-    (cache / (key + ".lock")).write_text("")
     stand_ins(Path(os.environ["HOME"]) / ".local/bin")  # first on the PATH a Supervisor is started with
     reached_without_mark(monkeypatch)
     copy = own_repository(tree_copy(tmp_path / "tree"))

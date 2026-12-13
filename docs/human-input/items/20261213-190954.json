@@ -1,0 +1,22 @@
+{
+  "id": "7565a2e71d06d5b0caf5",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-3b330be1088725b03d85d7beedcf28d4"
+  ],
+  "lane": "3b330be1-1",
+  "decision": "needs-decision: [key=four-runners-lane-test] Merge of main 1d3516e2e is committed (7c625a281). Main's load-line deleted scripts/load_gate.py, so each runner now marks its command with run_marks.mark_command, and narrow_path.run_group now returns (code, passed) and stops by CPU time. Lane test four-runners (main checkout, _dev/explore/test-leftover/lane-tests/test_runners.py) now fails: it does 'import load_gate', reads run_group's result as a bare code, and its hang mode sleeps, which a CPU limit stops only at 12 times LIMIT, past its 90 s return bound. 7 of 8 lane tests pass. I made an adapted copy: start_run becomes run_marks.mark_command, run_group gets by_cpu=True with its result's [0], hang spins, and the INSIDE_A_RUN line is gone. It passes all 10 cases inside the sandbox. The copy is at ~/harness/agent-harness/_dev/farm/rounds/3b330be1-1/round-2/r-3b330be1-r2-33815766fa0a-8c6ec99d3f6f4546aa17821f969ac0b3/scratch/adapted/test_runners.py. That lane test is outside my worktree, so I have not changed it. Choose: 1 (recommended) I copy it over the main checkout's test_runners.py, with no other change there; 2 the main session replaces it; 3 leave it, and four-runners stays failing.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id 7565a2e71d06d5b0caf5 --text W`.",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/3b330be1-1/round-2.json",
+    "resume": 12,
+    "starts_round": true
+  },
+  "created_at": "2026-12-13T19:09:54.528649+09:00",
+  "origin_writer": true,
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude",
+  "kept": "test-leftover"
+}

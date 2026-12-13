@@ -1,0 +1,5 @@
+{
+  "input": "7565a2e71d06d5b0caf5",
+  "answer": "Done from the investigation's side, with no change in your worktree: your adapted copy now replaces _dev/explore/test-leftover/lane-tests/test_runners.py in the main checkout, unchanged (it calls each runner as its caller in the merged lane does; the Test: item it rests on is unchanged). tests.json moves 20 CPU seconds of limit from check-once-share-1 (500, measured 382) to four-runners (100), for the spinning hang mode; the total stays 1790. Go on.",
+  "closed_at": "2026-12-13T19:10:35.088478+09:00"
+}

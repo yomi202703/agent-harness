@@ -19,6 +19,7 @@ import investigation_states as S
 import land_records
 import records
 import repo_policy
+import run_marks
 import todo_v3 as V
 
 SCRIPT_SECONDS = 600
@@ -61,10 +62,11 @@ def git(cwd: Path, *args: str, env=None, input: str | None = None) -> str:
 
 
 def run_group(argv, *, cwd: Path, env: dict, seconds: int, log: Path, shell: bool = False,
-              by_cpu: bool = False) -> tuple[int | None, str]:
+              by_cpu: bool = False, marked: dict | None = None) -> tuple[int | None, str]:
     with log.open("wb") as out:
         process = subprocess.Popen(argv, cwd=cwd, env=env, shell=shell, stdin=subprocess.DEVNULL,
                                    stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+        code = None
         try:
             if by_cpu:
                 ended = cpu_limit.wait(process, seconds)
@@ -73,10 +75,12 @@ def run_group(argv, *, cwd: Path, env: dict, seconds: int, log: Path, shell: boo
                 code, passed = process.wait(timeout=seconds), ""
         except subprocess.TimeoutExpired:
             code, passed = None, f"its time limit of {seconds} seconds"
-        except BaseException:
-            V.end_group(process, V.KILL_GRACE_S)
-            raise
-        V.end_group(process, V.KILL_GRACE_S)
+        finally:
+            if marked is None:
+                V.end_group(process, V.KILL_GRACE_S)
+            else:
+                run_marks.end_command(env, process, lambda: V.end_group(process, V.KILL_GRACE_S),
+                                      cwd=cwd, **marked)
     return code, passed
 
 
@@ -342,8 +346,10 @@ def run_landing(root, name, status, config, items, branch, base, integrate, left
     head = git(tree, "rev-parse", "HEAD").strip()
     command = V.main_check_command(root, main)
     log = base / "check.log"
-    code, passed = run_group(command, cwd=tree, env=env, seconds=CHECK_SECONDS, log=log, shell=True,
-                             by_cpu=True)
+    code, passed = run_group(command, cwd=tree, env=run_marks.mark_command(env), seconds=CHECK_SECONDS,
+                             log=log, shell=True, by_cpu=True,
+                             marked=dict(repository=records.main_checkout(root), runner="narrow-path check",
+                                         session=S.origin(root, status)))
     if code is None:
         raise Refused(f"the common check `{command}` passed {passed} and was stopped")
     if code:

@@ -1,0 +1,22 @@
+{
+  "id": "f72417dfa38d28cbdb5f",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-3b330be1088725b03d85d7beedcf28d4"
+  ],
+  "lane": "3b330be1-1",
+  "decision": "needs-decision: [key=check-once-cpu-budget] Items 2:1 and 2:2 (check-once-share-2 and -3 over their 520 CPU-second limit) come from the lane test's shares, not from the lane's code, and fixing them needs files in the investigation's _dev/explore/test-leftover/lane-tests, which I may not change. Measured on the lane by wait4, each scripts/check.py entry run 8 at a time under the stand-in HOME at load 15 to 24: share 1 376 and 406 CPU s, share 2 546 and 517, share 3 559 and 557. check_weights.json gives wall seconds and has no weight for 4 files main added since it was made, so each counts as the median (21): tests/test_remain_skill.py (147 CPU s, in share 3), tests/test_leak_early.py (90, in share 2), test_lane_limit.py and test_cpu_limit.py. The same heavy files cost the same on main at 4f7bfb2ed (remain_skill 145, leak_early 84, row_rewrite 107). I cut the guard's cost per pytest run in commit 8a062a3bd (2 process listings instead of 3, psutil oneshot, the environment key computed once; system CPU per small run about 0.45 s down to 0.3, main 0.09). The whole check is now 1480 to 1525 CPU s against the 1540 the three shares have: CPU-balanced shares come to 493 to 508 each, with share 1's limit at 500. CPU weights for all 77 entries are in scratch/check_weights_cpu.json beside this report, and the raw runs in scratch/lane*.txt and after*.txt. Please choose: (1) replace check_weights.json with these CPU weights and give the three shares more of the total limit (for example by taking it from other lane tests, or by raising the total); (2) only replace the weights and keep 500/520/520, which leaves 0 to 27 s of headroom per share on a loaded machine; (3) another way.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id f72417dfa38d28cbdb5f --text W`.",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/3b330be1-1/round-3.json",
+    "resume": 12,
+    "starts_round": true
+  },
+  "created_at": "2026-12-13T20:29:16.259227+09:00",
+  "origin_writer": true,
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude",
+  "kept": "test-leftover"
+}

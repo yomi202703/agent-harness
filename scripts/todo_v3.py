@@ -26,6 +26,7 @@ import tomllib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import records
+import run_marks
 from one_line_parser import OneLineParser
 
 INSTALL_ROOT = Path(__file__).resolve().parents[1]
@@ -1037,7 +1038,7 @@ def end_group(process: subprocess.Popen, grace: float) -> None:
     process.wait()
 
 
-def run_in_group(command: str, *, cwd: Path, env: dict | None = None):
+def run_in_group(command: str, *, cwd: Path, env: dict, marked: dict):
     nested = os.environ.get("HARNESS_VERIFY_NESTED")
     receipt = None
     argv = command
@@ -1047,16 +1048,20 @@ def run_in_group(command: str, *, cwd: Path, env: dict | None = None):
         argv = ["bash", str(INSTALL_ROOT / "harness" / "verify" / "run.sh"), "--out",
                 receipt, "--", "/bin/sh", "-c", command]
     try:
-        process = subprocess.Popen(
-            argv, shell=receipt is None, cwd=cwd, stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE, text=True, start_new_session=True, env=env)
-        try:
-            stdout, stderr = process.communicate()
-        except BaseException:
-            end_group(process, KILL_GRACE_S)
-            process.stdout.close()
-            process.stderr.close()
-            raise
+        # The output goes to files, so that a process left holding it cannot keep the runner waiting.
+        with tempfile.TemporaryFile("w+") as out, tempfile.TemporaryFile("w+") as err:
+            process = subprocess.Popen(
+                argv, shell=receipt is None, cwd=cwd, stdout=out, stderr=err, start_new_session=True, env=env)
+            try:
+                process.wait()
+            except BaseException:
+                end_group(process, KILL_GRACE_S)
+                raise
+            finally:
+                run_marks.after_command(env, cwd=cwd, group=process.pid, **marked)
+            out.seek(0)
+            err.seek(0)
+            stdout, stderr = out.read(), err.read()
     finally:
         if receipt is not None:
             Path(receipt).unlink(missing_ok=True)
@@ -1065,7 +1070,9 @@ def run_in_group(command: str, *, cwd: Path, env: dict | None = None):
 
 def run_acceptance(root: Path, row: dict):
     command = acceptance_command(root, row)
-    completed = run_in_group(command, cwd=root)
+    completed = run_in_group(command, cwd=root, env=run_marks.mark_command(dict(os.environ)), marked=dict(
+        repository=records.main_checkout(root), runner="acceptance run",
+        session=dict(session=row.get("session"), runtime=row.get("runtime") or row.get("provider"))))
     detail = (completed.stdout + completed.stderr).strip()
     if completed.returncode:
         return completed.returncode, f"{row['id']}: acceptance failed\n{detail}"
