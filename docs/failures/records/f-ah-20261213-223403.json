@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261213-223403",
+  "premise": "After the measurement that brought LINE WORKS to the front, `aerospace workspace 1` would put the owner's view back on workspace 1 with WezTerm focused, as the view was before.",
+  "source": "The investigate agent of window-focus, in its own measurement script activate.py, which ends by running `aerospace workspace` with the workspace read at its start.",
+  "broke": "On 2026-12-13, 0.3 s after `aerospace workspace 1` returned, AeroSpace reported workspace 2 focused with the LINE WORKS window (on workspace 3) as the focused window; a read moments later showed workspace 2 with Chrome focused and frontmost. Whether the owner moved the view in between is not known.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-13; actor=claude:investigation-window-focus; model=claude-opus-5-5; kind=premise-contradicted; observed=2026-12-13; git=fa29964e0; run=python3 activate.py in the scratchpad of investigation window-focus, 2026-12-13"
+}
