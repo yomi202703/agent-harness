@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-5971545788c451e564af8109a74c0b99",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-03acf84210acebacdd8f58350d79a5c8",
+  "summary": "scripts/main word_investigate reads the first stdout line of `todo_v3.py idea --summary` as the new row's JSON (json.loads(done.stdout.splitlines()[0])), but in a repository whose landing runs the leak gate, the gate's lines ([SCAN-SET], [DENY-INSTRUMENT], [DENY-SCOPE], GATE: pass) come first, so /main records and lands the row and then refuses with \"Expecting value: line 1 column 1 (char 0)\" and starts no investigation (kotodane, 2026-12-12; line 296 unchanged on 2026-12-13). /main with a summary starts the investigation in such a repository. Owner, 2026-12-13, in investigation no-failure: 「15くらいかな」.",
+  "summary_date": "2026-12-13",
+  "failures": [
+    "f-ah-20261212-211941"
+  ]
+}

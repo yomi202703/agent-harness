@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-4a531783ef76d6cbf8bdb8203e888784",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-03acf84210acebacdd8f58350d79a5c8",
+  "summary": "An investigation starts, and its lane later opens, in the repository where the main session ran `/main inv`; nothing at start or at adoption checks that this is the repository the Spec changes. Seen 2026-12-13 twice: ui-tune was started in kotodane, but its Spec changes agent-harness's chat page (`harness/page/static/`, `harness/supervisor/page_view.py`), which kotodane only opens; its lane 80f38550-1 opened on kotodane and the writer could implement nothing. window-focus was started in agent-harness, but the fix is in `~/dotfiles/aerospace/`, which is outside the harness (d-ah-20261213-222247) and not in `_dev/farm/repositories`; its review found the lane would not open where the fix is. The owner's words: 「こっちも同じ問題が起きていた。」 and 「はい」 to recording this.",
+  "summary_date": "2026-12-13",
+  "failures": [
+    "f-ah-20261213-231606"
+  ]
+}

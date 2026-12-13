@@ -1,0 +1,17 @@
+{
+  "id": "t-ah-03acf84210acebacdd8f58350d79a5c8",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-12-13: scripts/main word_investigate reads the first stdout line of `todo_v3.py idea --summary` as the new row's JSON (json.loads(done.stdout.splitlines()[0])), but in a repository whose landing runs the leak gate, the gate's lines ([SCAN-SET], [DENY-INSTRUMENT], [DENY-SCOPE], GATE: pass) come first, so /main records and lands the row and then refuses with \"Expecting value: line 1 column 1 (char 0)\" and starts no investigation (kotodane, 2026-12-12; line 296 unchanged on 2026-12-13). /main with a summary starts the investigation in such a repository. Owner, 2026-12-13, in investigation no-failure: 「15くらいかな」.\n\n2026-12-13: An investigation starts, and its lane later opens, in the repository where the main session ran `/main inv`; nothing at start or at adoption checks that this is the repository the Spec changes. Seen 2026-12-13 twice: ui-tune was started in kotodane, but its Spec changes agent-harness's chat page (`harness/page/static/`, `harness/supervisor/page_view.py`), which kotodane only opens; its lane 80f38550-1 opened on kotodane and the writer could implement nothing. window-focus was started in agent-harness, but the fix is in `~/dotfiles/aerospace/`, which is outside the harness (d-ah-20261213-222247) and not in `_dev/farm/repositories`; its review found the lane would not open where the fix is. The owner's words: 「こっちも同じ問題が起きていた。」 and 「はい」 to recording this.\n\n2026-12-14: Where /main inv starts an investigation: the first-line JSON read that refuses after the row is recorded (seen again on 2026-12-13 for issue-board in SHAREBOARD and ui-tune in agent-harness; scripts/main line 310 unchanged), and the repository the investigation and its lane open in, which nothing checks against the one the Spec changes. The owner, 2026-12-14: 「ok」.",
+  "summary_date": "2026-12-13",
+  "merged_from": [
+    "t-ah-5971545788c451e564af8109a74c0b99",
+    "t-ah-4a531783ef76d6cbf8bdb8203e888784"
+  ],
+  "failures": [
+    "f-ah-20261212-211941",
+    "f-ah-20261213-231606"
+  ]
+}
