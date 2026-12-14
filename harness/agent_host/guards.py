@@ -15,6 +15,7 @@ HERDR_TEMPLATE = 'herdr-hooks.json'
 MARK = 'AGENT_HARNESS_HOOK='
 HERDR_SCRIPTS = ('harness/hooks/human_input_stale.py', 'harness/hooks/supervisor_signal.py',
                  'harness/hooks/supervisor_waiter.py')
+INVESTIGATE_GUARD_TIMEOUT = 30
 PLACEHOLDER = re.compile(r'\{python\}|\{root\}([^\s"\']*)')
 
 
@@ -139,6 +140,8 @@ def codex_hooks(python, root, *, investigation=None, checkout=None):
     if investigation:
         for hook in write_guards(hooks):
             hook['command'] += investigation_words(investigation, checkout)
+            hook['onFailure'] = 'block'
+            hook['timeout'] = INVESTIGATE_GUARD_TIMEOUT
     return hooks
 
 

@@ -527,14 +527,17 @@ def named_agent(argv: list[str]) -> tuple[Path, str] | None:
 
 
 def main() -> int:
-    try:
-        payload = json.load(sys.stdin)
-    except Exception:
-        return 0
-    if not isinstance(payload, dict):
-        return 0
     given = sys.argv[1:]
     codex = given[:1] == ["--codex"]
+    try:
+        payload = json.load(sys.stdin)
+        if not isinstance(payload, dict):
+            raise ValueError("it is not a JSON object")
+    except Exception as why:
+        if codex and named_agent(given[1:]):
+            print(f"spec-guard: blocked, as its input cannot be read ({why}), so repeat the call", file=sys.stderr)
+            return 2
+        return 0
     agent = named_agent(given[1:] if codex else given) or investigate_agent(payload)
     if agent:
         tree, name = agent

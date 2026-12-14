@@ -168,6 +168,15 @@ understanding:
 When no row holds it, the first line is `summary: ` and your summary in one
 line, which is recorded as a new idea row.
 
+`inv` runs the investigate agent on the model in `harness/config/models.toml`.
+Add `--model MODEL` after NAME only when the owner named a model for this
+investigation in the conversation, and `--effort EFFORT` only when they named an
+effort; never on your own judgment. Write the model's id as
+`python3 ~/harness/agent-harness/harness/workers/scripts/providers.py` prints it
+from the Supervisor's lists. When the owner's words match no id or more than
+one, ask them which. Each is given once; a model or effort the lists do not
+offer is refused before anything is made.
+
 The understanding holds the owner's words on this topic and the facts they lean
 on, and names no other row or topic and no proposal of yours. It is all the
 investigate agent is given: the owner moves to that agent's tab and talks to it

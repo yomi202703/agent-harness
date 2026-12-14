@@ -256,7 +256,7 @@ def test_spin_off_merge_and_send_are_refused_without_the_owners_line(repo, monke
     root = repo.root
     investigation(root, "alpha", FIRST)
     investigation(root, "beta", SECOND, session="two")
-    monkeypatch.setattr(I, "starting_checks", lambda root: {"provider": "claude", "model": "m", "effort": "high"})
+    monkeypatch.setattr(I, "starting_checks", lambda root, *a, **k: {"provider": "claude", "model": "m", "effort": "high"})
     monkeypatch.setattr(I, "free_name", lambda root, name: None)
     monkeypatch.setattr(I, "idea_of", lambda root, row: ({}, "state"))
     launched = []

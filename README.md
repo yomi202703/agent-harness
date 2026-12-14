@@ -316,6 +316,12 @@ words, or with `spin-off` on the
 owner's word in an investigate agent's tab; the main session is told of both
 alike. What the main session does for a start is in the skill `main`.
 
+The agent runs on the `[investigate]` table of `harness/config/models.toml`
+unless the owner named a model for this investigation: `start` and `/main inv`
+take `--model MODEL` and `--effort EFFORT`, each once, and a spin-off runs on
+the provider, model and effort its parent's `status.json` holds
+(docs/specs/inv-model.md).
+
 `scripts/investigate.py start` makes no branch and no worktree. It prepares the
 draft Spec `_dev/explore/NAME/NAME.md` of the main checkout and starts one
 investigate agent in its own herdr tab, working in the main checkout, and passes

@@ -125,7 +125,8 @@ def test_start_refuses_a_choice_not_offered_before_it_makes_anything(tmp_path, m
 
     def refuse(*args, **kwargs):
         raise providers.ChoiceRefused("not offered")
-    monkeypatch.setattr(providers, "require_offered", refuse)
+    monkeypatch.setattr(providers, "supervisor_lists", lambda: {})
+    monkeypatch.setattr(providers, "check_offered", refuse)
 
     def call(script, argv, cwd):
         raise investigate.Refused("spawn.py refused: not offered")
