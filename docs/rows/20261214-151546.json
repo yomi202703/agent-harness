@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-2f736ce9f24bfa226643ec0028d3cd56",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "An investigation start failed because the Supervisor did not answer in time. On 2026-12-14 (started 2026-12-13T18:21Z), `main inv strip-comments-ivy` in ~/Projects/ivy ended with status \"failed\": \"spawn.py exited 2: {'code': 'supervisor_unanswered', 'message': 'the Supervisor did not answer the request for what the providers offer: timed out'}\". No agent started; the name strip-comments-ivy was then taken by the failed record, and the owner had to start it again under a new name (strip-ivy), which worked. The owner, 2026-12-14: 「deをideaにして」.",
+  "summary_date": "2026-12-14"
+}
