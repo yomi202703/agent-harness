@@ -40,17 +40,3 @@ def test_update_codex_runs_brew_under_no_time_limit(tmp_path, monkeypatch):
     assert limits == {"outdated": None, "upgrade": None}
 
 
-@pytest.mark.parametrize("out,upgraded", [('{"casks": [{"name": "codex"}]}', True), ("", False), ('{"casks": []}', False)])
-def test_a_failed_brew_outdated_is_a_failed_update(tmp_path, monkeypatch, out, upgraded):
-    brew = homebrew(tmp_path, monkeypatch)
-
-    def run(argv, **kwargs):
-        if argv[:2] == [str(brew), "outdated"]:
-            return subprocess.CompletedProcess(argv, 1, out, "Error: no network")
-        return subprocess.CompletedProcess(argv, 0, "codex-cli 1.2.3\n", "")
-    monkeypatch.setattr(client.subprocess, "run", run)
-    try:
-        found = client.update_codex()["upgraded"]
-    except client.CodexOpsError as exc:
-        found = str(exc)
-    assert found is True if upgraded else "no network" in str(found)

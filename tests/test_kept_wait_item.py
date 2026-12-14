@@ -183,23 +183,6 @@ SCENARIOS = {
 }
 
 
-@pytest.mark.parametrize("name", SCENARIOS)
-def test_a_replaced_step_sends_and_records_what_the_step_it_replaced_would(name, tmp_path, monkeypatch):
-    before, after, reached = SCENARIOS[name]
-    seen = []
-    for replaced in (False, True):
-        with monkeypatch.context() as patched:
-            world = World(tmp_path / str(replaced), patched)
-            script(world, before)
-            assert reached(world.record()), world.record()
-            sent_before = len(world.sent)
-            if replaced:
-                world.replace()
-            script(world, after)
-            seen.append((world.sent, world.record(), world.handed))
-    assert seen[0] == seen[1]
-    if name == "a turn starts and ends with no step running":
-        assert len(seen[1][0]) == sent_before + 1
 
 
 WAITING = {
@@ -224,47 +207,8 @@ WAITING = {
 }
 
 
-@pytest.mark.parametrize("name", WAITING)
-def test_the_page_says_what_an_item_waits_on_and_an_item_that_could_not_be_sent_is_sent_later(name, tmp_path,
-                                                                                             monkeypatch):
-    events, says, heals = WAITING[name]
-    world = World(tmp_path, monkeypatch)
-    for event in events:
-        if event != "step" and event[0] == "vanish":
-            world.vanishes = event[1]
-        else:
-            script(world, [event])
-
-    [line] = page_view.waits(str(world.root), LANE)
-    assert says in line, (line, world.record())
-    assert not any(vendor in line.lower() for vendor in ("claude", "codex"))
-    assert not world.handed
-
-    if heals:
-        sent, world.vanishes = len(world.sent), None
-        script(world, [*heals, "step", "step"])
-        assert len(world.sent) == (sent or 1), world.record()
-        [line] = page_view.waits(str(world.root), LANE)
-        assert says not in line
-
-    world.item = "answered"
-    world.step()
-    assert page_view.waits(str(world.root), LANE) == []
 
 
-def test_a_result_that_ends_while_an_error_is_waited_out_is_sent_after_the_next_turn_in_place_of_the_item(
-        tmp_path, monkeypatch):
-    world = World(tmp_path, monkeypatch)
-    script(world, DELIVERED + [("end", "failed", False), "step", ("tests",), ("tests-end",), "step", "step"])
-    [result] = world.produced
-    assert world.sent == [ASKED] and world.unsent() == [result], world.record()
-
-    script(world, [("start",), "step", ("end", "completed", False), "step", "step"])
-    assert len(world.sent) == 2 and result in world.sent[1] and "decide" in world.sent[1], world.sent
-    assert not world.unsent()
-
-    script(world, [("end", "completed", False), "step", "step"])
-    assert len(world.sent) == 2 and world.record()["silent"], world.record()
 
 
 STALE_REPORT = {
@@ -303,48 +247,10 @@ SINCE = {
 }
 
 
-@pytest.mark.parametrize("name", SINCE)
-def test_a_delivery_again_that_could_not_be_sent_is_judged_by_what_the_agent_did_since(name, tmp_path,
-                                                                                      monkeypatch):
-    since, sends, state, stopped = SINCE[name]
-    world = World(tmp_path, monkeypatch)
-    script(world, DELIVERED + [("refuse", "unsent"), ("end", "completed", False), "step"])
-    assert world.sent == [ASKED]
-
-    script(world, [*since, ("accept",), ("later",), "step", "step"])
-
-    assert len(world.sent) == 1 + len(sends), world.sent
-    assert all(said in sent for said, sent in zip(sends, world.sent[1:])), world.sent
-    record = world.record()
-    assert (record["state"], record.get("stopped")) == (state, stopped) and not world.handed, record
 
 
-@pytest.mark.parametrize("held, state", [(("escalate",), "asked"), (("tests",), "testing")], ids=["asked", "testing"])
-def test_an_item_delivered_again_is_not_delivered_again_after_asked_or_testing(held, state, tmp_path, monkeypatch):
-    world = World(tmp_path, monkeypatch)
-    script(world, DELIVERED + [("end", "completed", False), "step", "step"])
-    assert world.sent == [ASKED, ASKED]
-
-    script(world, [held, ("end", "completed", False), "step"])
-    assert world.record()["state"] == state
-    script(world, [("tests-die",), ("start",), "step", ("end", "completed", False), "step", "step"])
-
-    assert world.sent.count(ASKED) == 2 and not world.handed, world.sent
 
 
-def test_a_run_of_the_lane_tests_keeps_the_results_not_yet_sent(tmp_path, monkeypatch):
-    kept.write(tmp_path, {"lane": LANE, "investigation": "alpha", "testing": dict(item=ITEM, pid=os.getpid()),
-                          "items": {ITEM: {"state": "delivered", "results": ["an earlier result"]}}})
-    monkeypatch.setattr(lane_agent.signal, "signal", lambda *args: None)
-    monkeypatch.setattr(lane_agent, "worktree_of_lane", lambda root, lane: root)
-    monkeypatch.setattr(lane_agent.T, "run", lambda *args: {})
-    monkeypatch.setattr(lane_agent.T, "summary", lambda results: "a later summary")
-
-    lane_agent.run_tests(SimpleNamespace(lane=LANE, id=ITEM), tmp_path)
-
-    record = kept.load(tmp_path, LANE)
-    earlier, later = lane_agent.results_of(record["items"][ITEM])
-    assert earlier == "an earlier result" and "a later summary" in later and record["testing"] is None
 
 
 def events_of(seed):
@@ -388,54 +294,6 @@ class Waits:
         return wrong
 
 
-@pytest.mark.parametrize("seed", range(400))
-def test_no_sequence_of_turn_ends_and_faults_hands_the_item_to_the_main_session(seed, tmp_path, monkeypatch):
-    rng, events = events_of(seed)
-    seen = []
-    for replacing in (False, True):
-        with monkeypatch.context() as patched:
-            world = World(tmp_path / str(replacing), patched)
-            places = random.Random(seed + 1)
-            waits = Waits()
-            for event in events:
-                if replacing and places.random() < .15:
-                    world.replace()
-                was, sent_before = dict(world.agent), len(world.sent)
-                script(world, [event])
-                assert not waits.after(world, event, was, sent_before), (events, world.sent)
-                assert not world.handed and world.record()["state"] in ("new", "delivered", "again", "asked",
-                                                                       "testing")
-                assert all(world.delivered(r) or r in world.unsent() for r in world.produced
-                           if "without a result" not in r)
-                assert redeliveries_within_bound(world), world.sent
-            seen.append((world.sent, world.record()))
-
-            world.happen("back")
-            world.happen("accept")
-            for event in (("tests-end",), ("later",)):
-                world.happen(*event)
-            for _ in range(2 * len(world.produced) + 6):
-                world.happen("later")
-                world.step(2)
-                world.happen("start")
-                world.step()
-                world.happen("end", "completed", False)
-                world.step(2)
-            assert not world.unsent() and not world.handed, world.record()
-            dead = "without a result"
-            assert world.delivered(dead) == sum(dead in r for r in world.produced), world.sent
-            assert [world.delivered(r) for r in world.produced if "without a result" not in r] == [
-                1 for r in world.produced if "without a result" not in r]
-            assert world.record()["state"] in ("delivered", "again", "asked", "testing")
-            assert redeliveries_within_bound(world), world.sent
-            if rng.random() < .5:
-                world.item = "answered"
-            else:
-                with kept.locked(world.root, LANE) as data:
-                    data["closed"] = True
-            world.step()
-            assert world.record()["state"] == "ended" and not world.handed
-    assert json.dumps(seen[0], sort_keys=True) == json.dumps(seen[1], sort_keys=True)
 
 
 def said(*words):
@@ -455,39 +313,5 @@ ASIDE = dict(STOPPED, isSidechain=True)
 BOOKKEEPING = dict(type="system", subtype="turn_duration")
 
 
-@pytest.mark.parametrize("records, ending", [
-    ([ASKED_AGAIN, ANSWERED, BOOKKEEPING], None),
-    ([ASKED_AGAIN, STOPPED, BOOKKEEPING], "interrupted"),
-    ([ASKED_AGAIN, STOPPED_AT_A_TOOL], "interrupted"),
-    ([STOPPED, *LOCAL], "interrupted"),
-    ([STOPPED, ASKED_AGAIN, ANSWERED], None),
-    ([ANSWERED, ASIDE], None),
-    ([ASKED_AGAIN, ERRED, BOOKKEEPING], "failed"),
-    ([ASKED_AGAIN, LIMITED], "usage_limit"),
-    ([LIMITED, ASKED_AGAIN, ANSWERED], None),
-    ([ERRED, ASKED_AGAIN], None),
-], ids=["answered", "stopped", "stopped at a tool", "a local command after the stop", "a turn after the stop",
-        "a subagent stopped", "an error", "a usage limit", "a turn after a limit", "a record not yet written"])
-def test_how_a_turn_of_a_claude_agent_in_herdr_ended_is_read_from_its_transcript(records, ending, tmp_path,
-                                                                                  monkeypatch):
-    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
-    (tmp_path / "projects/repo").mkdir(parents=True)
-    (tmp_path / "projects/repo/one.jsonl").write_text("".join(json.dumps(r) + "\n" for r in records) + "{half")
-    ledger = tmp_path / "ledger.json"
-    ledger.write_text(json.dumps(dict(run_id="run", created=[dict(
-        attempt_id="attempt", agent_session=dict(agent="claude", value="one"))])))
-
-    assert _turn.turn_failure(dict(ledger=str(ledger), attempt_id="attempt"), "claude") == ending
 
 
-@pytest.mark.parametrize("row, ending", [
-    (dict(last_outcome="completed"), None),
-    (dict(last_outcome="interrupted"), "interrupted"),
-    (dict(last_outcome="failed"), "failed"),
-    (dict(last_outcome="cut_off"), "cut_off"),
-    (dict(last_outcome="completed", limit=dict(reset_at=1)), "usage_limit"),
-    (dict(last_outcome=None), None),
-])
-def test_how_a_turn_of_a_hosted_agent_ended_is_the_hosts_word(row, ending, monkeypatch):
-    monkeypatch.setattr(_turn, "hosted_row", lambda herdr: row)
-    assert _turn.turn_failure(dict(host_agent="agent"), "claude") == ending

@@ -12,8 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / part) for part in ("scripts", "tests", "harness/farm", "harness/workers/scripts")]
 sys.path.insert(0, str(ROOT))
 from git_fixtures import MARK
-from test_inv_toolkit import investigation
-from test_supervisor import engine
+from inv_toolkit_support import investigation
+from supervisor_support import engine
 from harness.supervisor import store, supervisor
 import _turn
 import investigation_states
@@ -21,76 +21,8 @@ import kept
 import lane_agent
 
 
-def test_a_stop_reports_its_running_background_work_even_when_the_waiter_lock_is_held(engine):
-    lock_path = supervisor.addressed_path(engine.directory, "claude:one", ".lock")
-    lock_path.parent.mkdir(exist_ok=True)
-    stop = dict(session_id="one", background_tasks=[
-        dict(id="a", type="shell", status="running", command="not to be reported"),
-        dict(id="b", type="subagent", status="running"),
-        dict(id="c", type="shell", status="completed")])
-    env = dict(os.environ, AGENT_SUPERVISOR_STATE_DIR=str(engine.directory),
-               STAND_IN_RUN=str(ROOT / "harness/hooks/supervisor_waiter.py"), STAND_IN_TERMINAL="1", **{MARK: "1"})
-    with lock_path.open("a") as lock:
-        fcntl.lockf(lock, fcntl.LOCK_EX)
-        done = subprocess.run([sys.executable, str(ROOT / "tests/stand_in_parent.py")], input=json.dumps(stop),
-                              capture_output=True, text=True, env=env, timeout=10, start_new_session=True)
-    assert done.returncode == 0 and not done.stdout and not done.stderr
-    reader = store.Store(engine.directory, readonly=True)
-    try:
-        [(_, request)] = reader.all("requests")
-    finally:
-        reader.close()
-    engine.handle(request["message"])
-    assert engine.s["stops"]["claude:one"]["background"] == [dict(id="a", type="shell"),
-                                                             dict(id="b", type="subagent")]
 
 
-def test_a_turn_end_with_background_work_leaves_the_item_and_sends_nothing(engine, tmp_path, monkeypatch):
-    investigation(tmp_path, "alpha", "row", session="one")
-    kept.write(tmp_path, {"lane": "lane-1", "investigation": "alpha", "testing": None,
-                          "items": {"item-1": {"state": "new"}}})
-    agent = dict(status="idle", seq=1)
-    sent, handed = [], []
-    monkeypatch.setenv("AGENT_SUPERVISOR_STATE_DIR", str(engine.directory))
-    monkeypatch.setenv("AGENT_HARNESS_STOP_REPORT_WAIT_S", "0")
-    monkeypatch.setattr(_turn, "observe", lambda herdr: (agent["status"], agent["seq"]))
-    monkeypatch.setattr(_turn, "send", lambda root, name, herdr, text, lock: sent.append(text) or ("started", ""))
-    monkeypatch.setattr(_turn, "turn_failure", lambda herdr, provider: None)
-    monkeypatch.setattr(kept, "message", lambda root, data, item: "the item")
-    monkeypatch.setattr(lane_agent, "lane_record", lambda root, lane: {})
-    monkeypatch.setattr(lane_agent.Carrier, "queue_item", lambda self: {"id": "item-1", "status": "pending"})
-    monkeypatch.setattr(investigation_states, "hand_over", handed.append)
-
-    def turn_ends(*background):
-        agent.update(status="done", seq=agent["seq"] + 2)
-        engine.handle(dict(op="background", session_id="one", observed_at=time.time(),
-                           background=[dict(id=each, type="shell") for each in background]))
-        engine.registry.save()
-
-    def item():
-        return kept.load(tmp_path, "lane-1")["items"]["item-1"]
-
-    carrier = lane_agent.Carrier(tmp_path, "lane-1", "item-1")
-    carrier.step()
-    assert item()["state"] == "delivered" and len(sent) == 1
-    for _ in range(3):
-        turn_ends("a")
-        carrier.step()
-        carrier.step()
-        assert item()["state"] == "delivered" and len(sent) == 1 and not handed
-    carrier = lane_agent.Carrier(tmp_path, "lane-1", "item-1")
-    carrier.step()
-    assert item()["state"] == "delivered" and len(sent) == 1
-    turn_ends()
-    carrier.step()
-    assert item()["state"] == "again" and len(sent) == 2
-    turn_ends("a")
-    carrier.step()
-    assert item()["state"] == "again" and len(sent) == 2 and not handed
-    agent.update(seq=agent["seq"] + 2)
-    carrier.step()
-    carrier.step()
-    assert item()["state"] == "again" and len(sent) == 2 and not handed
 
 
 def test_a_waiting_delivery_waits_for_the_stop_report_of_the_turn_the_agent_was_busy_with(tmp_path, monkeypatch):

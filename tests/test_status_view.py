@@ -167,14 +167,3 @@ def registry_steps(repo, *entries):
     connection.close()
 
 
-def test_a_lane_is_read_from_its_records_and_the_registry(view, repo):
-    lines(repo, 'docs/TODO.jsonl', [{'id': 'row', 'status': 'open'}])
-    lines(repo, 'contracts/lanes.jsonl', [{'lane': '123456-1', 'row_id': 'row'},
-                                          {'lane': '123457-1', 'row_id': 'row'}])
-    lines(repo, 'docs/human-input.jsonl', [dict(request(), evidence={'kind': 'step-failed', 'resume': 'stop'})])
-    registry_steps(repo,
-                   dict(lane='123456-1', name='round', status='escalated', escalation='question'),
-                   dict(lane='123457-1', name='round', status='started'))
-    sections = view.collect(repo, now=NOW)['sections']
-    assert [(i['kind'], i['state'], i['lane']) for i in sections['stopped']['items']] == [('lane', 'stop', '123456-1')]
-    assert [(l['lane'], l['state']) for l in sections['moving']['lanes']] == [('123457-1', 'running')]

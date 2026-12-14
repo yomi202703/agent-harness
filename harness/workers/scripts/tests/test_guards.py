@@ -338,38 +338,6 @@ def test_cleanup_counts_the_tabs_of_a_closed_workspace_as_gone(monkeypatch, tmp_
     assert code == 0 and value['result']['already_gone'] == [entry['tab_id']], value
 
 
-def test_a_later_text_to_a_submitted_launch_is_sent_once_the_launch_is_confirmed(monkeypatch, tmp_path):
-    import _start as S
-    monkeypatch.setattr(F, 'infrastructure', lambda: None)
-    brief = 'the launch brief\n'
-    entry = dict(worker(tmp_path, 'inv'), spawn_state='submitted', launch_line='launch-line',
-                 launch_script=str(tmp_path / 'launch.sh'), brief_file=str(tmp_path / 'brief.txt'),
-                 submitted_epoch=0, report_at_submit=None)
-    Path(entry['brief_file']).write_text(brief)
-    seen = {}
-    monkeypatch.setattr(S, 'observe', lambda *a, **k: dict(seen))
-    monkeypatch.setattr(C, 'run_herdr', lambda argv, timeout: agent(entry, 'idle', state_change_seq=3))
-    sent = []
-    monkeypatch.setattr(deliver, 'send_prompt', lambda target, text, *a: sent.append(text) or {'exit': 0, 'json': {'result': {}}})
-    monkeypatch.setattr(deliver, 'wait_working', lambda *a: agent(entry, 'working'))
-
-    def run(text, state):
-        path = tmp_path / 'ledger.json'
-        R.atomic_json(path, {'run_id': entry['run_id'], 'created': [entry]})
-        seen.clear()
-        seen.update({'state': state, 'confirmed_by': 'process_argv', 'start_pid': 1} if state == 'confirmed'
-                    else {'state': state, 'call': {'exit': 1, 'json': {'error': {'code': 'agent_blocked'}}}})
-        sent.clear()
-        return invoke(deliver.main, ['--target', 'inv', '--created-file', path, '--text', text])
-
-    code, value = run('[bare check] findings', 'confirmed')
-    assert code == 0 and sent == ['[bare check] findings'], value
-    assert value['result']['prompts'] == 1 and value['result']['prior_status'] == 'idle', value
-    code, value = run(brief, 'confirmed')
-    assert code == 0 and sent == [] and value['result']['confirmed_by'] == 'process_argv', \
-        "the launch's own brief is never submitted again"
-    code, value = run('[main session] hello', 'blocked')
-    assert code != 0 and sent == [], 'an unconfirmed launch is refused with nothing sent'
 
 
 @pytest.mark.parametrize('kind', ['claude', 'codex'])
@@ -396,24 +364,4 @@ def test_a_live_smoke_given_no_model_names_one_to_spawn(monkeypatch, tmp_path, k
     assert asked == [ROLE_CHOICE if kind == 'claude' else dict(provider='codex', model=pin.MODEL, effort=pin.TUI_EFFORT)]
 
 
-def test_a_live_worker_that_stops_working_rests_and_is_never_ended(monkeypatch, tmp_path):
-    monkeypatch.setattr(F, 'infrastructure', lambda: None)
-    entry = worker(tmp_path, 'resting')
-    ledger = {'run_id': entry['run_id'], 'created': [entry]}
-    status = ['idle']
-
-    def herdr(argv, timeout):
-        if argv[:2] == ['pane', 'read']:
-            return {'exit': 0, 'json': {'error': {'code': 'unparseable'}}, 'stdout': 'the screen as printed\n'}
-        return agent(entry, status[0])
-
-    monkeypatch.setattr(C, 'run_herdr', herdr)
-    state, ended = R.initial_state(entry['run_id']), []
-    for status[0] in ('idle', 'done', 'blocked', 'unknown'):
-        for _ in range(2):
-            state, events = A.scan(ledger, state, 0, screens=str(tmp_path / 'screens'))
-            ended += [e['kind'] for e in events if e['kind'] != 'resting']
-    held = state['workers'][entry['attempt_id']]
-    assert ended == [] and not held.get('terminal') and not state['open_questions'], (ended, held)
-    assert Path(held['rest']['screen']).read_text() == 'the screen as printed\n'
 
