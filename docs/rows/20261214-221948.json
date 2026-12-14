@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-0ce2b1ebe0072d44d67e03a8ef30df5d",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "An answer to a lane's escalation cannot be corrected afterwards. On 2026-12-14, TDF lane ba619185-1's escalation d83959a6f21bf7d14ef7 (a flaky Playwright test) was answered \"rerun once after the load comes down, stop if it fails again\"; the owner then chose \"rerun the acceptance until it passes once and report that run with the earlier failing runs\". supervisor.py answer refuses a second answer to an item no longer pending, main tell reaches only investigate agents, and supervisor.py agent send does not list lane workers, so the correction could not reach the lane's worker. The owner chose to wait and answer the next escalation instead.",
+  "summary_date": "2026-12-14"
+}
