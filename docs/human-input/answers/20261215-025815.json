@@ -1,0 +1,5 @@
+{
+  "input": "e6016a86553ebe7e6c00",
+  "answer": "The lane tests are made: 9 in _dev/explore/test-prune/lane-tests/tests.json, each quoting a Test: item of the Spec's Verification as its ground, every one of the 8 items checked by at least one. The second run through the runner passed 9 of 9 on aed32d6dfaf2. The first run failed 6 of them with no output at all (one only printed pytest's pass mark); the same 9 then passed on the same commit run by lane_tests.run itself, every exit 0 and within its limits, and again through the runner, so those 6 were not the lane's behaviour nor a miswritten test but the commands being cut off from outside, and none goes to the fixing reviewer. What the tests leave out: lanes made from the commit before N1 are judged by the landing command with its pytest step left out (the pre-N1 suite takes about 70 minutes); item 7 breaks three of the M10 checks (render_harness, check_always_loaded, non_grill_inventory); item 5 leaves out names that are pytest fixtures.",
+  "closed_at": "2026-12-15T02:58:15.983708+09:00"
+}

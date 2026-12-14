@@ -126,12 +126,24 @@ def protocol(report: str) -> str:
     return PROTOCOL_TEMPLATE.format(report=report, scratch=os.path.join(os.path.dirname(report), "scratch"))
 
 
+RECORD_EVIDENCE = Path(__file__).resolve().parents[3] / "scripts" / "record_evidence.py"
+
+
+TEST_RULE = (
+    "Add a permanent test only as the reproduction of a defect you found, with RED/GREEN evidence "
+    f"in EVIDENCE.jsonl (`python3 {RECORD_EVIDENCE} --root .`, ground `finding`). "
+    "A Spec's item is no ground for a permanent test. "
+    "A test failing because what a Spec asks for is not yet built is no finding. "
+    "A test deleted as Spec-grounded is not brought back under a `finding` line, "
+    "including while resolving a merge conflict with the change that deleted it. "
+)
+
+
 SCOPE_RULE = (
     "Do nothing beyond the task, its TODO row and its decision. If something outside them looks needed, "
     "report it as a question and do not do it. "
     "You record no decision unit or relation. State a premise you saw contradicted in your report. "
-    "Use disposable exploration for investigation; add a permanent test only as a guard tied to an "
-    "owner-approved guarantee or an accepted real defect, with RED/GREEN evidence in EVIDENCE.jsonl. "
+    "Use disposable exploration for investigation. " + TEST_RULE
 )
 REVIEW_RULE = (
     "Identify concrete defects only: give a reachable trigger and execution path, expected behavior "
@@ -154,9 +166,7 @@ SPEC_SCOPE_RULE = (
     "Work only on the supplied Spec and its Execution notes. "
     "The controller writes TODO; record no decision of your own. "
     "Only the contract's forbidden paths limit edits. Choose unspecified "
-    "technical details yourself. Use disposable exploration; add a permanent test only as a guard "
-    "tied to an owner-approved guarantee or an accepted real defect, with RED/GREEN evidence in "
-    "EVIDENCE.jsonl. "
+    "technical details yourself. Use disposable exploration. " + TEST_RULE
 )
 SPEC_REVIEW_RULE = REVIEW_RULE.replace(
     "Separate undecided specifications as questions. Check every change against "

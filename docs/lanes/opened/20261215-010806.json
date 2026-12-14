@@ -1,0 +1,11 @@
+{
+  "lane": "0f603424-1",
+  "worktree": "~/harness/investigate-test-prune",
+  "contract": "contracts/0f603424-1.toml",
+  "contract_sha256": "2f701faaf57da8432d0b55d296267356b0d7075743eb0f7522657d184e9051ed",
+  "base_commit": "e5ad1211a4f7d0f679e568cc434658678fd25162",
+  "opened_at": "2026-12-14T16:08:06Z",
+  "row_id": "t-ah-0f6034242ce455eaf6f683350cb030ad",
+  "spec": "docs/specs/test-prune.md",
+  "admitted": "cf2962ca80a1fef77f24e3f2b276516923a3762c"
+}

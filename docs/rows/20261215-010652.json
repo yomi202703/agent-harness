@@ -1,0 +1,11 @@
+{
+  "id": "t-ah-0f6034242ce455eaf6f683350cb030ad",
+  "spec": "docs/specs/test-prune.md",
+  "status": "open",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Tests grounded on a Spec keep landing in tests/ on main although the decisions say they are not kept there; stop it, and delete the ones already there.",
+  "summary_date": "2026-12-14",
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude"
+}
