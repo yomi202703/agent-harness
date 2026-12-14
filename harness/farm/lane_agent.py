@@ -243,6 +243,14 @@ def alive(pid) -> bool:
     return I.alive(pid)
 
 
+def tests_made(root: Path, lane: str) -> dict:
+    with kept.locked(root, lane) as current:
+        if current["tests"] != "none":
+            return {"state": current["tests"], "note": "the state of the lane tests is not `none`, so it stays"}
+        current["tests"], current["early"] = "made", True
+    return {"state": "made", "early": True, "note": "the round runs the lane tests once it is ready"}
+
+
 def lane_tests(args, root: Path) -> dict:
     name = I.component(args.name)
     data = lane_of(root, name)
@@ -250,6 +258,8 @@ def lane_tests(args, root: Path) -> dict:
     _, _, problems = T.load(root, name)
     if problems:
         raise I.Refused("tests.json breaks the form: " + ", ".join(problems))
+    if args.made:
+        return tests_made(root, lane)
     with V.queue_lock(root):
         running = kept.load(root, lane).get("testing")
         if running and alive(running.get("pid")):
@@ -327,7 +337,7 @@ def opened(args, root: Path) -> dict:
                     "lane's kept agent: your tab stays until the lane closes. Change nothing in that worktree but "
                     f"the Spec, through `{ROOT / 'scripts/inv'} {name} amend --spec FILE --words TEXT`, and what running the work to show it writes there. The lane's items for you "
                     "arrive as messages that begin with `[lane] ` and say what to do. The owner can go on talking to "
-                    "you here. This message needs no answer.")
+                    "you here.\n\n" + kept.tests_now(root, data, kept.is_earlier(worktree, name)))
             if difference:
                 text += (f"\n\nThe draft {directory / (name + '.md')} changed after the adoption copied it, so it "
                          "is kept. Bring the difference into the Spec with `amend` when the lane stops:\n"

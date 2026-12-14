@@ -1,0 +1,5 @@
+{
+  "input": "c1d57701eb0fb69dbaee",
+  "answer": "The lane tests are made: five tests in _dev/explore/land-wait/lane-tests/tests.json, one per Test: item of the Spec's Verification, each quoting its item as its ground; all five pass (880 CPU seconds of limits in all). Three tests first compared check lines written out by hand and were corrected to compare with todo_v3's line, since main's comment-gate merge appends the comment gate to both check_command and main_check_command; the work compares with main_check_command and is right.",
+  "closed_at": "2026-12-15T03:14:05.326691+09:00"
+}

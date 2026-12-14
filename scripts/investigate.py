@@ -687,7 +687,7 @@ def main(argv=None):
     p.add_argument("--spec", type=Path, required=True)
     p.add_argument("--words", metavar="TEXT", required=True)
     command("accept").add_argument("--words", metavar="TEXT", required=True)
-    command("lane-tests")
+    command("lane-tests").add_argument("--made", action="store_true")
     command("trial").add_argument("word", choices=("start", "check", "end"))
     command("tool").add_argument("words", nargs=argparse.REMAINDER)
     command("merge").add_argument("--with", dest="other", metavar="OTHER", required=True)

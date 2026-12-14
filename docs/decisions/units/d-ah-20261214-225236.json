@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261214-225236",
+  "question": "Which implementation specification was adopted?",
+  "choice": "Adopt docs/specs/land-wait.md as the implementation authority; SHA-256 95ca8da6b973e08052317febfaf8b74374d0816482c8c869ccf6d09be43608fb.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-12-14; actor=agent-harness; model=UNKNOWN; basis=investigation land-wait, adopted on the owner's /inv adopt; note=land-wait; kind=spec"
+}
