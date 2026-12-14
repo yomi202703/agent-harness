@@ -1,0 +1,5 @@
+{
+  "input": "e0506eaaaeed74814596",
+  "answer": "Lane tests made in _dev/explore/busy-test/lane-tests/ (tests.json, stress.py), one per Test: item of the amended Spec (f8f6f7120), each quoting its item as ground; both passed in the lane test run. The runner keeps no output of a passing test, so stress.py was run again in the lane worktree to read its report (exit 0, worktree clean, 120 CPU seconds over 941 s): at 1-minute load 78 to 141, all 20 cases at the lane's commit passed (15.3 to 15.8 s each); every one of the 10 base runs failed on assert pidfile.exists() (15 of 20 cases); the whole of tests/test_model_choice.py took 14.2 s at the base and 37.9 s after the change. No failure to sort.",
+  "closed_at": "2026-12-14T13:00:21.163863+09:00"
+}

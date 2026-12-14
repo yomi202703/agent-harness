@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-c7accf9845cf2262364087f3edca317b",
+  "spec": "docs/specs/busy-test.md",
+  "status": "done",
+  "depends_on": [],
+  "reason": "Reconciliation a76beb160ded9f617c0bcaccbb72f87a37acee0f t-ah-c7accf9845cf2262364087f3edca317b DONE: Landed lane c7accf98-1 at judged head a76beb160ded9f617c0bcaccbb72f87a37acee0f (lane c7accf98-1)",
+  "summary": "tests/test_model_choice.py::test_a_codex_command_stopped_at_its_limit_keeps_the_login_it_refreshed fails on a busy machine: within its 3-second limit two Python processes must start (providers.py and the stub codex) before the stub writes its pid file, and when they are slow the stub is stopped first and the test fails on the missing pid file. It failed the acceptance of lane 11dae930-1 at b9effa010, which does not touch it, and failed once in three runs alone (the cold first run). Raise the limit the test gives the command to about 15 seconds, keeping every assertion; the owner chose this over making the test wait for the stub to be ready.",
+  "summary_date": "2026-12-13",
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude",
+  "note": "Reconciliation a76beb160ded9f617c0bcaccbb72f87a37acee0f t-ah-c7accf9845cf2262364087f3edca317b DONE: Landed lane c7accf98-1 at judged head a76beb160ded9f617c0bcaccbb72f87a37acee0f (lane c7accf98-1)"
+}

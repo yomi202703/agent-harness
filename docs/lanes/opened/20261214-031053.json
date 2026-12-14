@@ -1,0 +1,11 @@
+{
+  "lane": "c7accf98-1",
+  "worktree": "~/harness/investigate-busy-test",
+  "contract": "contracts/c7accf98-1.toml",
+  "contract_sha256": "03fac49963dda48f6be17d62be978893d6746d1b3c41ac6b4380fd46729cfe82",
+  "base_commit": "7778c1d4b95ebb82400ea0fa4de68e351f3d67b5",
+  "opened_at": "2026-12-13T18:10:53Z",
+  "row_id": "t-ah-c7accf9845cf2262364087f3edca317b",
+  "spec": "docs/specs/busy-test.md",
+  "admitted": "be6436bc614d459b769b9a92fa6ce3be668de713"
+}
