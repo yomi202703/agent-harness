@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-8b3c3733af9d9cc6f3e32dfe44e6443c",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Make split the way to the narrow path: split is used only for narrow fixes, and a narrow fix comes from a split.",
+  "summary_date": "2026-12-14"
+}
