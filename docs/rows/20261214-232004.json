@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-9c26c4c8250f2a0d7a1f44331a94936b",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-12-13: A large refactoring of agent-harness. The owner, 03:40 JST, after a night in which the parts of the harness ran into each other (the load gate's line holding every agent twice, a lane's full test suite running again at its landing, the publication scan found only at landing, a design guard firing on a Markdown Spec, settings.json reinstalled at every landing): 「次やるべきは大規模リファクタリングかもなぁ。いつやるべきか、がまだ定まっていないけど」 (the next thing may be a large refactoring; when to do it is not yet settled). What to refactor and when are not yet decided. On being asked whether to record it: 「はい」.\n\n2026-12-14: Refactor the texts the harness prints and gives, across the whole harness. The owner, 2026-12-14, on the refusal of `/inv adopt` in investigation forbidden-stop: 「シンプルにadoptの文章長すぎ問題がある。文章リファクタを全体でやるideaも追加しておいて」. Seen: `scripts/inv forbidden-stop tool adopt` refused because the Spec broke the form in three places (a `## Findings` heading at line 100, and two template lines of `## Verification` left in at lines 150 and 153). For each of the three it printed the whole form rule again (the heading order, which headings may be left out, and the Narrow path item's id and its fields change, reason and script), so the same paragraph of about ten lines stood three times, and the closing line \"Nothing of this `/inv adopt` is kept. Once the cause is gone, tell the owner; the owner's `/inv adopt` in this tab starts the adoption.\" twice.\n\n2026-12-14: A refactoring of the whole harness, the texts it prints and gives among it. Merged on the owner's 「ok」 to the sort proposal.",
+  "summary_date": "2026-12-13",
+  "merged_from": [
+    "t-ah-e681d478c808167c5fb61062bab59a1c",
+    "t-ah-c0d6f3e35c08ffebe51cd98b15345071"
+  ]
+}

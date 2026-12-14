@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-7b16a4925f175c8e53a0f4aefaddc1e5",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-647e5575f974ad8f9aac5b5c0f8b84d4",
+  "summary": "Merge the investigate agent's `send` and `link` into one command. The owner's words (2026-12-14): 「あとinv sendとlinkを同じ機能に統合して良い気がしたわ。めんどくせえ」",
+  "summary_date": "2026-12-14"
+}
