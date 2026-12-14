@@ -512,15 +512,6 @@ machine. `model_job` names the argv of each command it may run: `claude_version`
 in; `model_job_limits` may shorten the seconds allowed for `update`, `version`,
 `list` and `try`.
 
-Acceptance uses temporary stores and stand-ins:
-
-```sh
-python3 -m pytest -q tests/test_supervisor.py tests/test_supervisor_integration.py
-python3 -m pytest -q tests/test_supervisor_whoami.py
-```
-
-These checks do not claim a real idle AI session woke, or a logout/login test.
-
 ### Moving from the launchd-run Supervisor
 
 The main session follows this on the owner's word, reading it before the merge of

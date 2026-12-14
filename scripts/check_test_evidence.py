@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parent))
 from one_line_parser import OneLineParser
+import repo_policy
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -115,7 +116,76 @@ def nonempty(value: object) -> bool:
     return isinstance(value, str) and bool(value.strip())
 
 
-def line_problem(record: object, directory: str) -> str | None:
+def merge_base(root: Path) -> str | None:
+    try:
+        ref = repo_policy.selected_main_ref(repo_policy.settings(root, required=True))
+    except (repo_policy.PolicyError, KeyError, OSError, ValueError):
+        return None
+    base = git(root, "merge-base", "HEAD", ref)
+    if base.returncode or not base.stdout.strip():
+        return None
+    return base.stdout.strip()
+
+
+def inherited_contract(root: Path, directory: str, base: str | None) -> frozenset[str]:
+    if base is None:
+        return frozenset()
+    shown = git(root, "show", f"{base}:{directory}/{EVIDENCE}")
+    if shown.returncode:
+        return frozenset()
+    found = set()
+    for line in shown.stdout.splitlines():
+        try:
+            record = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(record, dict) and record.get("ground") == "contract":
+            found.add(record.get("guard"))
+    return frozenset(found)
+
+
+def test_module_imports(source: str) -> list[tuple[int, str, str]]:
+    found = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            pairs = [(alias.name.split(".")[0], alias.name) for alias in node.names]
+        elif isinstance(node, ast.ImportFrom) and not node.level and node.module:
+            pairs = [(node.module.split(".")[0], alias.name) for alias in node.names]
+        else:
+            continue
+        found.extend((node.lineno, module, name) for module, name in pairs
+                     if is_test_file(f"{module}.py"))
+    return found
+
+
+def test_import_problems(root: Path, directory: str, base: str | None) -> list[str]:
+    out: list[str] = []
+    for path in sorted((root / directory).rglob("*.py")):
+        if "__pycache__" in path.parts:
+            continue
+        relative = path.relative_to(root).as_posix()
+        try:
+            found = test_module_imports(path.read_text(encoding="utf-8"))
+        except (SyntaxError, UnicodeDecodeError):
+            continue
+        if not found:
+            continue
+        held: set[tuple[str, str]] = set()
+        shown = git(root, "show", f"{base}:{relative}") if base else None
+        if shown is not None and not shown.returncode:
+            try:
+                held = {(module, name) for _, module, name in test_module_imports(shown.stdout)}
+            except SyntaxError:
+                held = set()
+        for number, module, name in found:
+            if (module, name) not in held:
+                out.append(f"{root}: {relative}:{number}: imports {name} from the test module "
+                           f"{module}: what a test uses from another file is kept in a module "
+                           "that is not a test module, so import it from there")
+    return out
+
+
+def line_problem(record: object, directory: str, inherited: frozenset[str] = frozenset()) -> str | None:
     if not isinstance(record, dict):
         return "not a JSON object"
     guard = record.get("guard")
@@ -124,6 +194,9 @@ def line_problem(record: object, directory: str) -> str | None:
     if not guard.startswith(f"{directory}/"):
         return f"guard {guard!r} is not under {directory}/"
     ground = record.get("ground")
+    if ground == "contract" and guard not in inherited:
+        return ("ground is contract: a test whose ground is a Spec or other written "
+                "contract is not kept on main, so delete it or name the defect it reproduces")
     if ground not in GROUNDS:
         return f"ground is not one of {', '.join(GROUNDS)}"
     if not nonempty(record.get(ground)):
@@ -171,9 +244,12 @@ def check_directory(root: Path, directory: str, reset: bool = False) -> list[str
                    "grandfathered from it")
         return out
 
+    judged_base = merge_base(root)
+    inherited = inherited_contract(root, directory, judged_base)
+    out.extend(test_import_problems(root, directory, judged_base))
     named: dict[str, int] = {}
     for number, record in records[1:]:
-        problem = line_problem(record, directory)
+        problem = line_problem(record, directory, inherited)
         if problem or not isinstance(record, dict):
             out.append(f"{root}: {shown}:{number}: malformed line, {problem}")
             continue

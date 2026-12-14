@@ -9,7 +9,7 @@ import pytest
 ROOT = next(path for path in Path(__file__).resolve().parents if (path / "AGENTS.md").is_file())
 sys.path.insert(0, str(ROOT / "tests"))
 from git_fixtures import isolate_git, reached_without_mark
-from test_pr_landing import commit, git, load_integrate, write
+from pr_landing_support import commit, git, load_integrate, write
 
 import open_pr
 

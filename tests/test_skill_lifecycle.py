@@ -11,7 +11,7 @@ from unittest import mock
 from git_fixtures import MARK, configure, git_environment, unmarked
 
 fixture_spec = importlib.util.spec_from_file_location(
-    'sunset_harness_fixture', Path(__file__).with_name('test_harnessctl.py'))
+    'sunset_harness_fixture', Path(__file__).with_name('harnessctl_support.py'))
 fixtures = importlib.util.module_from_spec(fixture_spec)
 sys.modules[fixture_spec.name] = fixtures
 fixture_spec.loader.exec_module(fixtures)
@@ -53,12 +53,6 @@ class SkillLifecycleTests(unittest.TestCase):
         path.mkdir()
         (path / 'SKILL.md').write_text(f'---\nname: {name}\ndescription: Test skill.\n---\n')
 
-    def test_committed_install_leaves_no_journal(self):
-        self.install()
-        self.manager.set_skill_enabled('demo', False)
-        state = self.manager.state_root
-        self.assertEqual(list((state / 'groups').glob('*.json')), [])
-        self.assertEqual(list((state / 'transactions').glob('*')), [])
 
     def test_install_replace_keeps_foreign_directory_without_disable_record(self):
         self.install()

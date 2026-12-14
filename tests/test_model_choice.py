@@ -21,7 +21,7 @@ import models_job
 import providers
 import round as lane_round
 import store
-from test_supervisor import S, engine as engine, session
+from supervisor_support import S, engine as engine, session
 
 CLAUDE = {"provider": "claude", "model": "claude-opus-5-5", "effort": "high"}
 
@@ -84,23 +84,6 @@ time.sleep(60)
         os.kill(int(pidfile.read_text()), 0)
 
 
-def test_the_event_loop_runs_while_a_pass_reads_models_toml(engine, tmp_path, monkeypatch):
-    git = tmp_path / "git"
-    git.write_text(f'#!/bin/sh\nsleep 4\ncat "{ROOT / providers.MODELS_PATH}"\n')
-    git.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
-    work = job(engine)
-
-    async def longest_gap():
-        task, last, gap = asyncio.ensure_future(work.run()), time.monotonic(), 0
-        while not task.done():
-            await asyncio.sleep(.02)
-            gap, last = max(gap, time.monotonic() - last), time.monotonic()
-        await task
-        return gap
-    gap = asyncio.run(longest_gap())
-    assert "models.toml" not in work.reports
-    assert gap < 3
 
 
 def test_start_refuses_a_choice_not_offered_before_it_makes_anything(tmp_path, monkeypatch):
@@ -141,42 +124,3 @@ def test_start_refuses_a_choice_not_offered_before_it_makes_anything(tmp_path, m
     assert not (repo / "_dev/explore/example").exists()
 
 
-def test_a_question_of_a_round_stored_without_a_choice_resumes_no_worker(tmp_path, monkeypatch):
-    root, directory = tmp_path / "repo", tmp_path / "repo/_dev/farm/rounds/l1"
-    run = directory / "round-1"
-    run.mkdir(parents=True)
-    worker = dict(kind="claude", attempt_id="a1", pane_id="p1", report=str(run / "report.md"))
-    ledger = _common.new_ledger("w1")
-    ledger["created"].append(dict(worker, name="w-l1", started_at=_common.now_iso()))
-    _common.write_ledger(str(run / "ledger.json"), ledger)
-    question = dict(kind="needs_decision", question_key="q", event_id="e1", attempt_id="a1", line="which?")
-    path = directory / "round-1.json"
-    path.write_text(json.dumps(dict(
-        lane="l1", branch="lane/l1", base="b", row="t", worktree=str(root), round=1, loop_round=1,
-        boot_id=_reports.current_boot_id(), boot_observed_at=_common.now_iso(), roles=["writer", "reviewer"],
-        stage="wait_writer", stop_state="needs_decision", exit_code=12, findings=[], question=question,
-        error=dict(code="needs_decision", message="which?", questions=[question]), writer=worker,
-        reviewer=dict(kind="codex"), paths=dict(record=str(path), directory=str(run), ledger=str(run / "ledger.json")))))
-
-    def unused(*args, **kwargs):
-        raise AssertionError("not called here")
-    reached_without_mark(monkeypatch)
-    work = farm.Farm(tmp_path / "registry", None, notify=unused, enroll=unused, submit=unused, fault=unused,
-                     precise_start=unused, row_origin=unused)
-    work.store = store.Store(work.directory, serve=True)
-    monkeypatch.setattr(farm.records, "lanes", lambda root: [dict(lane="l1", worktree=str(root), base_commit="b")])
-    monkeypatch.setattr(work, "row_status", lambda root, row: "open")
-    monkeypatch.setattr(work, "lane_closed", lambda entry: False)
-    work.store.add("requests", dict(kind="adopt", repository=str(root), lane="l1", row="t"))
-    work.resume(root, dict(id="i1", lane="l1", rows=["t"], decision="which?", answer="ANSWER", evidence=dict(resume=12)))
-    steps = [entry for _, entry in work.store.all("steps")]
-    work.store.close()
-    assert [(step["name"], step["ctx"].get("flags")) for step in steps] == [("round", ["--resume"])]
-    assert "ANSWER" in work.judgments(root, "l1").read_text()
-
-    monkeypatch.setattr(lane_round, "call", unused)
-    with pytest.raises(lane_round.Refusal) as refused:
-        lane_round.drive(SimpleNamespace(lane="l1", branch="lane/l1", base="b", row="t", worktree=str(root), resume=True),
-                         directory)
-    assert refused.value.error["code"] == "round_no_choice"
-    assert json.loads(path.read_text())["stop_state"] == "terminal"

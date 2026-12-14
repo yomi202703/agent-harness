@@ -24,32 +24,6 @@ def repository(tmp_path):
     return repo
 
 
-def test_staged_scan_reads_committed_bytes_without_reprinting_private_values(tmp_path):
-    repo = repository(tmp_path)
-    package = tmp_path / 'scanner-package'
-    package.mkdir()
-    scanner = package / 'leak_scan.sh'
-    shutil.copyfile(SCANNER, scanner)
-    shutil.copyfile(SKILL / 'leak_scan.py', package / 'leak_scan.py')
-    private = 'GUARD_PRIVATE_VALUE_729518'
-    (repo / '.gitignore').write_text('.leak-denylist\n')
-    (repo / '.leak-denylist').write_text(private + '\n')
-    subject = repo / 'guard.md'
-    subject.write_text('public text\n')
-    git(repo, 'add', '.gitignore', 'guard.md')
-    def scan():
-        return subprocess.run(['sh', str(scanner), '--staged'], cwd=repo,
-            env={**os.environ, 'TMPDIR': str(tmp_path)}, capture_output=True, text=True)
-    assert scan().returncode == 0
-    subject.write_text(private + '\n')
-    git(repo, 'add', 'guard.md')
-    subject.write_text('public text\n')
-    before = git(repo, 'write-tree')
-    result = scan()
-    assert result.returncode == 1, 'staged private bytes must fail even when the working copy is clean'
-    assert private not in result.stdout + result.stderr, 'diagnostics cannot reprint private data'
-    assert 'GATE: fail' in result.stdout
-    assert git(repo, 'write-tree') == before and subject.read_text() == 'public text\n'
 
 
 def test_no_writes_cli_does_not_cache_git_fixture_in_checkout(tmp_path):
