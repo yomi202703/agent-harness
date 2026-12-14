@@ -1,0 +1,11 @@
+{
+  "lane": "cdd8555a-1",
+  "worktree": "~/harness/investigate-pr-close",
+  "contract": "contracts/cdd8555a-1.toml",
+  "contract_sha256": "615e51ef9bf88040a2d3e0befc95c9f77ccc4a3492794428b63f6b58df818352",
+  "base_commit": "d81d0cce8d8bee611a4cc8d7b4266e78e21706a5",
+  "opened_at": "2026-12-14T10:43:10Z",
+  "row_id": "t-ah-cdd8555abdb6e2a08a7a13fd7a911c7e",
+  "spec": "docs/specs/pr-close.md",
+  "admitted": "67cf0897511d88686ece51addc7d64eadb2975cc"
+}
