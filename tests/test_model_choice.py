@@ -75,7 +75,7 @@ time.sleep(60)
     base = [sys.executable, str(ROOT / "harness/workers/scripts/providers.py"), command, "codex"]
     argv = base + (["--version", "1.2.3"] if command == "read-list" else ["m", "low"])
     with pytest.raises(models_job.CommandFailed, match="did not end"):
-        asyncio.run(job(engine, {"x": argv}).command("x", 3))
+        asyncio.run(job(engine, {"x": argv}).command("x", 15))
     assert pidfile.exists()
     assert (home / "auth.json").read_text() == "REFRESHED"
     assert not list(temp.iterdir()), "the command's directories are left"
