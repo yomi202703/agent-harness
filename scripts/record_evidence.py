@@ -90,10 +90,10 @@ def red_run(root: Path, revision: str, test_file: str, guard: str) -> subprocess
         shutil.rmtree(holder, ignore_errors=True)
 
 
-def record(root: Path, guard: str, red: str, contract: str,
+def record(root: Path, guard: str, red: str, finding: str,
            sources: list[str]) -> dict:
-    if not contract.strip():
-        raise Refused("an empty --contract was passed, so give the contract the kept test guards")
+    if not finding.strip():
+        raise Refused("an empty --finding was passed, so name the defect the kept test reproduces")
     if "::" not in guard:
         raise Refused(f"{guard} is not a node id (<file>::<test>)")
     test_file = guard.split("::", 1)[0]
@@ -121,8 +121,8 @@ def record(root: Path, guard: str, red: str, contract: str,
     dirty = git(root, "status", "--porcelain", "--", test_file, *sources)
     line = {
         "guard": guard,
-        "ground": "contract",
-        "contract": contract,
+        "ground": "finding",
+        "finding": finding,
         "red": {"rev": f"{red_rev} with the guard applied",
                 "assertion": failure_line(red_done.stdout + red_done.stderr)},
         "green": {"rev": f"working tree based on {head}" if dirty else head,
@@ -147,13 +147,13 @@ def main(argv: list[str] | None = None) -> int:
     parser = OneLineParser()
     parser.add_argument("guard")
     parser.add_argument("--red", required=True)
-    parser.add_argument("--contract", required=True)
+    parser.add_argument("--finding", required=True)
     parser.add_argument("--source", action="append", default=[])
     parser.add_argument("--root", default=None)
     args = parser.parse_args(argv)
     root = (Path(args.root).expanduser() if args.root else ROOT).resolve()
     try:
-        line = record(root, args.guard, args.red, args.contract, args.source)
+        line = record(root, args.guard, args.red, args.finding, args.source)
     except Refused as exc:
         print(f"record-evidence: {exc}, and nothing was written", file=sys.stderr)
         return 1

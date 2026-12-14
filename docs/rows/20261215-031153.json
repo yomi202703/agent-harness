@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-0f6034242ce455eaf6f683350cb030ad",
+  "spec": "docs/specs/test-prune.md",
+  "status": "done",
+  "depends_on": [],
+  "reason": "Reconciliation aed32d6dfaf2548f5e951198f0bbabec7fad91c4 t-ah-0f6034242ce455eaf6f683350cb030ad DONE: Landed lane 0f603424-1 at judged head aed32d6dfaf2548f5e951198f0bbabec7fad91c4 (lane 0f603424-1)",
+  "summary": "Tests grounded on a Spec keep landing in tests/ on main although the decisions say they are not kept there; stop it, and delete the ones already there.",
+  "summary_date": "2026-12-14",
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude",
+  "note": "Reconciliation aed32d6dfaf2548f5e951198f0bbabec7fad91c4 t-ah-0f6034242ce455eaf6f683350cb030ad DONE: Landed lane 0f603424-1 at judged head aed32d6dfaf2548f5e951198f0bbabec7fad91c4 (lane 0f603424-1)"
+}
