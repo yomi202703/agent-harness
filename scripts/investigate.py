@@ -288,7 +288,20 @@ def starting_session():
         return {}
 
 
-def starting_checks(root):
+def given_once(values, flag):
+    """The one value of FLAG, None when it was not given; given twice or with an empty value it is refused."""
+    if values is None:
+        return None
+    if len(values) > 1:
+        raise Refused(f"{flag} is given {len(values)} times, and a start takes it once")
+    if not values[0].strip() or values[0].startswith("--"):
+        raise Refused(f"{flag} is given with no value")
+    return values[0]
+
+
+def starting_checks(root, model=None, effort=None, parent=None):
+    """What a start checks first, and its choice: the `[investigate]` table's with MODEL and EFFORT as the owner named
+    them, or, for a spin-off from PARENT, the provider, model and effort PARENT's status.json holds."""
     import repo_policy
     config = root / repo_policy.CONFIG
     if not config.exists() and not config.is_symlink():
@@ -298,8 +311,14 @@ def starting_checks(root):
         raise Refused("start must run inside a herdr pane (HERDR_ENV=1), as the harness/workers scripts do")
     herdr_modules()
     try:
-        choice = providers.committed_choice("investigate", ROOT)
-        providers.require_offered("investigate", choice)
+        if parent is None:
+            choice = providers.start_choice(model, effort, ROOT)
+        else:
+            try:
+                held = read_json(run_path(root, parent) / "status.json")
+            except FileNotFoundError:
+                raise Refused(f"investigation {parent!r} does not exist or has ended")
+            choice = providers.inherited_choice(held, parent, providers.supervisor_lists())
     except providers.ChoiceRefused as exc:
         raise Refused(str(exc))
     import todo_v3
@@ -346,7 +365,8 @@ def free_name(root, name):
 
 def start(args, root):
     import investigation_links
-    choice = starting_checks(root)
+    choice = starting_checks(root, given_once(getattr(args, "model", None), "--model"),
+                             given_once(getattr(args, "effort", None), "--effort"))
     words = args.args.split()
     name = new_name(root, words[0] if words else "")
     understanding = args.understanding.read_text(encoding="utf-8")
@@ -425,7 +445,7 @@ def spin_off(args, root):
     words = args.words.strip()
     if not words:
         raise Refused("spin-off needs --words TEXT, the owner's words")
-    choice = starting_checks(root)
+    choice = starting_checks(root, parent=parent)
     name = new_name(root, args.new)
     understanding = args.understanding.read_text(encoding="utf-8")
     investigation_links.read(root)
@@ -634,6 +654,8 @@ def main(argv=None):
     p.add_argument("--understanding", type=Path, required=True)
     p.add_argument("--args", metavar="TEXT", required=True)
     p.add_argument("--idea-row", metavar="ID", required=True)
+    p.add_argument("--model", metavar="MODEL", action="append")
+    p.add_argument("--effort", metavar="EFFORT", action="append")
 
     def command(name):
         added = subs.add_parser(name, add_help=False)

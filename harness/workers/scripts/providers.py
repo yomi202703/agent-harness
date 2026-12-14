@@ -138,6 +138,11 @@ def offered_efforts(models: list, model: str) -> tuple[list | None, dict | None]
     return None, None
 
 
+def offered_models(held: dict) -> list:
+    """The models the held list HELD offers as a choice: listed with an effort and with no upgrade."""
+    return sorted(m["model"] for m in held.get("models") or [] if m.get("efforts") and not m.get("upgrade"))
+
+
 def check_offered(role: str, choice: dict, lists: dict) -> None:
     entry = provider_entry(role, choice.get("provider"))
     held = lists.get(entry.name)
@@ -149,7 +154,7 @@ def check_offered(role: str, choice: dict, lists: dict) -> None:
                             "list_unreadable")
     efforts, upgrade = offered_efforts(held.get("models") or [], choice["model"])
     if efforts is None:
-        offered = ", ".join(sorted(m["model"] for m in held["models"] if m.get("efforts") and not m.get("upgrade")))
+        offered = ", ".join(offered_models(held))
         raise ChoiceRefused(f"{head}: {entry.name} does not offer the model {choice['model']} "
                             f"(it offers: {offered or 'nothing'})", "model_not_offered")
     if upgrade:
@@ -167,6 +172,66 @@ def check_offered(role: str, choice: dict, lists: dict) -> None:
 
 def require_offered(role: str, choice: dict) -> None:
     check_offered(role, choice, supervisor_lists())
+
+
+def offering_providers(lists: dict, model: str) -> list:
+    """The providers whose held list offers MODEL as a choice."""
+    found = []
+    for name in PROVIDERS:
+        held = lists.get(name)
+        if not isinstance(held, dict) or not held.get("ok"):
+            continue
+        if model in offered_models(held):
+            found.append(name)
+    return found
+
+
+def lists_text(lists: dict) -> str:
+    parts = []
+    for name in PROVIDERS:
+        held = lists.get(name)
+        if not isinstance(held, dict) or not held.get("ok"):
+            parts.append(f"{name}: unreadable")
+            continue
+        parts.append(f"{name}: {', '.join(offered_models(held)) or 'nothing'}")
+    return "; ".join(parts)
+
+
+def investigate_start_choice(base: dict, model: str | None, effort: str | None, lists: dict) -> dict:
+    """The choice an investigation's start makes: BASE, the `[investigate]` table's, with the effort EFFORT when
+    given, and with MODEL on the one provider whose list offers it when given. Refused as the table's own choice is
+    when the lists do not offer it (docs/specs/inv-model.md item 1)."""
+    choice = dict(base)
+    if model is not None:
+        offering = offering_providers(lists, model)
+        if len(offering) != 1:
+            raise ChoiceRefused(
+                "role investigate is refused: "
+                + (f"{' and '.join(offering)} both offer" if offering else "no provider offers")
+                + f" the model {model} (the lists: {lists_text(lists)})", "model_not_offered")
+        choice.update(provider=offering[0], model=model)
+    if effort is not None:
+        choice["effort"] = effort
+    check_offered("investigate", choice, lists)
+    return choice
+
+
+def inherited_choice(status: object, parent: str, lists: dict) -> dict:
+    """The choice a spin-off takes from the status.json STATUS of its parent, checked against LISTS."""
+    held = status if isinstance(status, dict) else {}
+    lacking = [key for key in KEYS if not isinstance(held.get(key), str) or not held[key].strip()]
+    if lacking:
+        raise ChoiceRefused(f"the status.json of investigation {parent} holds no {', '.join(lacking)}, so a "
+                            "spin-off has no choice to take from it", "choice_missing")
+    choice = {key: held[key] for key in KEYS}
+    provider_entry("investigate", choice["provider"])
+    check_offered("investigate", choice, lists)
+    return choice
+
+
+def start_choice(model: str | None, effort: str | None, root: Path | None = None) -> dict:
+    """The investigation start's choice, checked against the Supervisor's lists."""
+    return investigate_start_choice(committed_choice("investigate", root), model, effort, supervisor_lists())
 
 
 def require_choice(role: str, choice: object) -> dict:

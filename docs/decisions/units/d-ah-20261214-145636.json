@@ -1,0 +1,15 @@
+{
+  "id": "d-ah-20261214-145636",
+  "question": "May the owner name the model and effort an investigate agent runs on when starting that one investigation, and on what does its spin-off run?",
+  "choice": "Yes, for the investigate role only. `scripts/investigate.py start` and `scripts/main inv` take `--model MODEL` and `--effort EFFORT`, each optional and given at most once; the main session passes them only with a model or effort the owner named for that investigation. A named model runs on the one provider whose list the Supervisor holds offers it, and is refused, naming the lists, when no list or more than one offers it; the effort is the named one or the `[investigate]` table's; the choice is checked by `providers.check_offered`, and `main inv` checks it before it records a `summary:` idea row. With neither the choice is the `[investigate]` table's as before, and it stays the only choice of every other role and of an investigate agent started through the Supervisor. A spin-off runs on the provider, model and effort its parent's `status.json` holds, checked the same way, and is refused when that holds no complete choice. A Codex investigate agent's `spec-guard` hook carries `onFailure` `block` and a 30 s timeout, and `spec_guard.py --codex` with an investigation blocks on input it cannot read. The owner, 2026-12-14: 「ちょっと、負荷を下げるための工夫を分析するideaを立てようかな gpt6.3astraで」, then 「あらま。それはまあ困るわね。model選べないんかい！」, then 「全部おすすめでOK」 and 「ok」 to the Spec's items.",
+  "rejected": [
+    "require the effort at every start - the owner took the table's effort as the default",
+    "run a spin-off on the `[investigate]` table's choice - it would leave the model the owner named for its parent",
+    "have the Supervisor's hourly pass also try the combinations of running investigations - the owner took the recommendation to leave it to the choices `models.toml` names",
+    "run a Codex investigate agent in Codex's workspace-write sandbox - the owner kept it without a sandbox, closing only a failing hook"
+  ],
+  "unknown-then": "Whether a Codex investigate agent that the owner resumes by hand, which carries none of the start's hooks or model, writes outside its own directory; and whether a provider fails on a model or effort only an investigation's start named, which the hourly pass does not try.",
+  "retrigger": "The owner asks to name a model for another role, for a running investigation or for an agent started through the Supervisor; or a model is offered by both providers' lists.",
+  "confirmation": "`python3 -m pytest -q -p no:cacheprovider tests/test_inv_model.py`",
+  "provenance": "date=2026-12-14; actor=owner; model=claude-opus-5-5; basis=docs/specs/inv-model.md items 1 to 7 and the owner's words quoted there; kind=spec"
+}

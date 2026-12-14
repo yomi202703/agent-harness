@@ -241,13 +241,48 @@ def word_ready(call: Call) -> int:
 # --------------------------------------------------------------- the other WORDs
 
 
+def model_words(words: list[str]) -> tuple[list[str], dict[str, str]]:
+    """(WORDS without `--model` and `--effort` and their values, those two as found). Each is given once, with a
+    value that is not empty and not another option, or the line is refused; no other word is read."""
+    rest, found, index = [], {}, 0
+    while index < len(words):
+        word = words[index]
+        index += 1
+        flag, equals, value = word.partition("=")
+        if flag not in ("--model", "--effort"):
+            rest.append(word)
+            continue
+        if not equals:
+            value = words[index] if index < len(words) else ""
+            index += 1 if index < len(words) else 0
+        if flag in found:
+            raise Refused(f"{flag} is given twice, and a start takes it once")
+        if not value.strip() or value.startswith("--"):
+            raise Refused(f"{flag} is given with no value")
+        found[flag] = value
+    return rest, found
+
+
+def check_model_choice(found: dict[str, str]) -> None:
+    """The choice --model and --effort make, checked as `investigate.py start` checks it."""
+    sys.path.insert(0, str(ROOT / "harness/workers/scripts"))
+    import providers
+    try:
+        providers.start_choice(found.get("--model"), found.get("--effort"), ROOT)
+    except providers.ChoiceRefused as exc:
+        raise Refused(str(exc))
+
+
 def word_inv(call: Call) -> int:
-    """`investigate.py start`. The words after `inv` are its --args; the
-    agent writes on standard input a first line naming the idea row, and then
+    """`investigate.py start`. The words after `inv` are its --args, except `--model` and `--effort` with their
+    values, which it takes as its own; the agent writes on standard input a first line naming the idea row, and then
     the understanding."""
     if call.args.peek() is None:
         raise call.usage()
-    words = " ".join(call.fields())
+    rest, found = model_words(call.fields())
+    words = " ".join(rest)
+    if found:
+        check_model_choice(found)
     given = input_text()
     if not given.strip():
         raise NeedsText("the idea row and your understanding of the topic")
@@ -271,7 +306,7 @@ def word_inv(call: Call) -> int:
         path = Path(temporary) / "understanding.md"
         path.write_text(understanding.strip() + "\n", encoding="utf-8")
         return run(SCRIPTS / "investigate.py", "start", "--understanding", str(path), f"--args={words}",
-                   "--idea-row", value, cwd=root)
+                   "--idea-row", value, *(f"{flag}={given}" for flag, given in found.items()), cwd=root)
 
 
 def word_tell(call: Call) -> int:

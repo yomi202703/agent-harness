@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261214-145637",
+  "subject": "d-ah-20261214-145636",
+  "type": "supersedes",
+  "object": "d-ah-20261203-003916",
+  "description": "An investigation's start takes a model and effort the owner names for it, where that unit rejected a command-line option; every other role keeps models.toml's choice alone.",
+  "extent": "partial",
+  "provenance": "date=2026-12-14; actor=owner; model=claude-opus-5-5; basis=docs/specs/inv-model.md items 1 to 7 and the owner's words quoted there; kind=spec"
+}

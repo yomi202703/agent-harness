@@ -1,0 +1,5 @@
+{
+  "input": "c64ccdc826630ab9ee9a",
+  "answer": "The lane tests are made in _dev/explore/inv-model/lane-tests/: 10 tests, each grounded on a Test: item of the Spec, every Test: item checked by at least one; the herdr pane is replaced by a recorder, as the owner chose on 2026-12-14 (「起動の手前まで本物、paneだけ差し替えでOK」). The run on a0175536d3b0 passed 10 of 10.",
+  "closed_at": "2026-12-14T16:02:53.870548+09:00"
+}

@@ -1,0 +1,11 @@
+{
+  "lane": "aa6f3ae2-1",
+  "worktree": "~/harness/investigate-inv-model",
+  "contract": "contracts/aa6f3ae2-1.toml",
+  "contract_sha256": "da8f0524498b706be00b666d0bc6eb02b6b6478846ba75a432618244cacceffc",
+  "base_commit": "b2f794a077ec771f36b3f85203b21f10e0b47082",
+  "opened_at": "2026-12-14T04:17:42Z",
+  "row_id": "t-ah-aa6f3ae2023fe6f4edf9ca7f7c3a9e62",
+  "spec": "docs/specs/inv-model.md",
+  "admitted": "61723b93b7e54a0997de38127fb68a48cc73ec4a"
+}
