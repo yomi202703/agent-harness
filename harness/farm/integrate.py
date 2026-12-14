@@ -33,9 +33,9 @@ def _load(name: str):
     return mod
 
 
-def git(repo: Path, *args: str) -> str:
+def git(repo: Path, *args: str, given: str | None = None) -> str:
     result = subprocess.run(("git", "-C", str(repo)) + args,
-                            capture_output=True, text=True)
+                            input=given, capture_output=True, text=True)
     if result.returncode != 0:
         raise SystemExit(
             f"integrate: git {' '.join(args)} failed in {repo}: "
@@ -750,6 +750,23 @@ def tracked_main(repo, config):
                             f'{policy.selected_main_ref(config)}^{{commit}}')
     except policy.PolicyError as exc:
         raise FetchFailed(f'integrate: cannot read selected main: {exc}') from exc
+
+
+def remote_held_heads(repo, config, base, head):
+    listed = git(repo, 'ls-remote', '--heads', config['remote'])
+    tips = sorted({line.split()[0] for line in listed.splitlines() if line.strip()})
+    held = [seen[0] for seen in (line.split() for line in git(
+                repo, 'cat-file', '--batch-check', given=''.join(f'{tip}\n' for tip in tips)).splitlines())
+            if len(seen) == 3 and seen[1] == 'commit']
+    parents = {}
+    for line in git(repo, 'rev-list', '--parents', head, '--not', base).splitlines():
+        commit, *above = line.split()
+        parents[commit] = above
+    reached = set(git(repo, 'rev-list', '--stdin',
+                      given=''.join(f'{tip}\n' for tip in held) + f'^{base}\n').splitlines())
+    found = {commit for commit in parents if commit in reached}
+    below = {parent for commit in found for parent in parents[commit]}
+    return sorted(found - below)
 
 
 def pr_journal(repo, lane):
@@ -1583,7 +1600,9 @@ def _publish_ready(repo, lane, record, fetch=True):
         return None
     body = pr_body(repo, lane, entry, contract, record, head, config, base)
     title = pr_title(lane, contract)
-    pr_head = git(repo, 'commit-tree', combined[0], '-p', base, '-m', f'{title}\n\n{body}').strip()
+    held = [] if config['service'] == 'local' else remote_held_heads(repo, config, base, head)
+    pr_head = git(repo, 'commit-tree', combined[0], '-p', base, *(arg for each in held for arg in ('-p', each)),
+                  '-m', f'{title}\n\n{body}').strip()
     host = hosting(repo, config)
     if config['service'] == 'local':
         candidate = build_candidate(repo, lane, base, pr_head)

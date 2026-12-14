@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261128-201833",
+  "relation": true,
   "question": "Which implementation specification did the owner adopt?",
   "choice": "Adopt docs/specs/git-hooks.md as the implementation authority; SHA-256 df4652a98feb3da9eb4d4a4ef23a6c2fb1ecdfd206c7330415486d38db08772b.",
   "rejected": [

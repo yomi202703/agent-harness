@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-cdd8555abdb6e2a08a7a13fd7a911c7e",
+  "spec": "docs/specs/pr-close.md",
+  "status": "done",
+  "depends_on": [],
+  "reason": "Reconciliation dd60c958f963fd01073f938cbea003d82e1a2d3e t-ah-cdd8555abdb6e2a08a7a13fd7a911c7e DONE: Landed lane cdd8555a-1 at judged head dd60c958f963fd01073f938cbea003d82e1a2d3e (lane cdd8555a-1)",
+  "summary": "A lane that brings other people's Bitbucket PRs onto main did not close them. In TDF, the lane tgroup-land ported 市谷颯梧's PRs #163 and #164 (Jira TDF-3, R02) onto main, squashed into 8403772 (author yomi202703), merged as 6c00bf5. Its Spec expected the PRs to close on their own, but they stayed open, because their commits are not on main; on 2026-12-14 the owner had to comment on and decline both by hand. The owner, 2026-12-14: 「deをideaにして」.",
+  "summary_date": "2026-12-14",
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude",
+  "note": "Reconciliation dd60c958f963fd01073f938cbea003d82e1a2d3e t-ah-cdd8555abdb6e2a08a7a13fd7a911c7e DONE: Landed lane cdd8555a-1 at judged head dd60c958f963fd01073f938cbea003d82e1a2d3e (lane cdd8555a-1)"
+}

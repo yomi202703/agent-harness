@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261214-201201",
+  "subject": "d-ah-20261214-201200",
+  "type": "supersedes",
+  "object": "d-ah-20261128-201833",
+  "description": "the commit a lane publishes may also have, as parents after BASE, the remote-held heads it merged",
+  "extent": "partial",
+  "provenance": "date=2026-12-14; actor=claude-sonnet-5-5; model=claude-sonnet-5-5; basis=docs/specs/pr-close.md items 1 to 5 and the owner's choices of 2026-12-14 recorded there; kind=spec"
+}

@@ -227,7 +227,7 @@ def publication_scan(root, refs):
     with tempfile.TemporaryDirectory(prefix='publication-scan-') as temporary:
         temp = Path(temporary)
         pairs = set()
-        raw = git(root, 'log', '-m', '--root', '--raw', '-z', '--no-renames',
+        raw = git(root, 'log', '--diff-merges=first-parent', '--root', '--raw', '-z', '--no-renames',
                   '--no-abbrev', '--format=', *unpublished).stdout.split(b'\0')
         for index, field in enumerate(raw[:-1]):
             if field.lstrip(b'\n').startswith(b':'):

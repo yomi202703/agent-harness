@@ -1,0 +1,15 @@
+{
+  "id": "d-ah-20261214-201200",
+  "question": "Which parents does the commit a lane publishes carry, so that the hosting service marks the pull request of a merged colleague's head as merged?",
+  "choice": "The commit `_publish_ready` builds has BASE as its first parent and, after it, each maximal commit that the judged head reaches and BASE does not, that a branch tip reported by `git ls-remote --heads` at that moment also reaches, and that the lane's repository holds; its tree and message are unchanged, the local service adds none, and `publication_scan` reads a merge commit's blobs against its first parent only (`--diff-merges=first-parent`) for every caller.",
+  "rejected": [
+    "the lane's own commits as parents - the lane's merge and everything under it would reach main, which docs/specs/git-hooks.md item 2 keeps out",
+    "remote-tracking refs as the source of tips - a branch deleted on the remote since the lane fetched it would carry its commits past the publication scan, which takes the remote-tracking refs as published",
+    "a fetch of every branch but main - a round's PR publish fetches nothing, by the owner's choice in docs/specs/farm-rebuild.md (Round 19)",
+    "`-m` in the publication scan with the added parents - each added parent would bring in every change main took after it branched off, which this machine did not publish and the lane cannot fix"
+  ],
+  "unknown-then": "Whether Bitbucket marks the colleague's pull request MERGED for a lane PR whose head has the colleague's head as a second parent; the trial observed no real pull request turning MERGED, and TDF's #92 and #88 are the evidence of the behaviour.",
+  "retrigger": "A lane lands in a repository on Bitbucket after merging a head a pull request has as its source, and that pull request stays open; or the lane's publish is refused by the publication scan on content main took after a parent's fork.",
+  "confirmation": "`python3 -m pytest tests/test_pr_close.py`",
+  "provenance": "date=2026-12-14; actor=claude-sonnet-5-5; model=claude-sonnet-5-5; basis=docs/specs/pr-close.md items 1 to 5 and the owner's choices of 2026-12-14 recorded there; kind=spec"
+}

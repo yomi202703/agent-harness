@@ -1,0 +1,5 @@
+{
+  "input": "848aa0c84343b6f17fd7",
+  "answer": "Lane tests made in _dev/explore/pr-close/lane-tests/ (tests.json, test_parents.py): merged-head-parent, no-branch-one-parent, scan-reads-first-parent and parents-property, one or more for each of the Spec's four Test: items. 4 of 4 passed on a94c33a1f836. Run against the unchanged main a38a3e442, the tests that expect an added parent failed (merged head, text main took after the fork, three property seeds), so they observe this work's change. No failure to sort.",
+  "closed_at": "2026-12-15T00:05:31.505163+09:00"
+}

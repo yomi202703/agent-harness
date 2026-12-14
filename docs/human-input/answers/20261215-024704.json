@@ -1,0 +1,5 @@
+{
+  "input": "f047d2118094ca04688d",
+  "answer": "Sorted: all four failures were miswritten tests, not code defects. The lane's merge of main c897331e9 brought test-prune's removal of tests/test_leak_early.py and tests/test_test_kinds.py, which the lane tests imported, so every test failed at collection. The lane tests now build their repository, lane and stand-in host in _dev/explore/lane-tests/common.py from the harness code alone (scripts/records.py, harness/farm/integrate.py) and import nothing under tests/. The property's limit was raised to 600 CPU seconds over 8 seeds (20261214 to 20261221), and scan-reads-first-parent's to 240, as the reviewer measured them over the limits under load; merged-head-parent and no-branch-one-parent are at 120 each, 1080 in all. Rerun on dd60c958f963: 4 of 4 passed.",
+  "closed_at": "2026-12-15T02:47:04.978100+09:00"
+}
