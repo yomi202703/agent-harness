@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""Which processes a test run or a runner left behind, and ending them
-(docs/specs/test-leftover.md Scope 1 and 4).
-
-An owner is a pytest run or a runner. It puts into the environment of what it starts one variable, MARK,
-whose values name the owners as `pid:start:identifier`. A process belongs to an owner only when its
-environment holds that owner's value among them; a command line, a working directory or a path never
-ends a process and only helps name one in a report."""
 from __future__ import annotations
 
 import contextlib
@@ -68,8 +61,6 @@ def owner_of(value: str) -> tuple[int, float] | None:
 
 
 def over(value: str, read) -> bool:
-    """No process has the owner's pid with the owner's start time. A value that names no owner, and an
-    owner whose pid is held by a process whose start cannot be read, are not over."""
     owner = owner_of(value)
     if owner is None:
         return False
@@ -90,7 +81,6 @@ def of_owners_over(process, read) -> bool:
 
 
 def ancestry(pid: int, read) -> set[int]:
-    """PID and the processes above it, which no sweep ends."""
     found = set()
     while pid and pid > 1 and pid not in found:
         found.add(pid)
@@ -106,8 +96,6 @@ def choose(listed, select, read, own: int) -> list:
 
 @contextlib.contextmanager
 def one_sweep_at_a_time(seconds: float = LOCK_SECONDS):
-    """A lock that writes nothing: on the directory of the user's account, which every run shares whatever
-    HOME it is given. A sweep that cannot take it in time goes on, since it confirms before each signal."""
     directory = os.open(pwd.getpwuid(os.getuid()).pw_dir, os.O_RDONLY)
     try:
         until = time.monotonic() + seconds
@@ -131,7 +119,6 @@ def reap(process) -> None:
 
 
 def still_there(process, reader):
-    """The process as it is now when it is still the same one, or None."""
     now = reader.read(process.pid)
     return now if now is not None and now.start == process.start else None
 
@@ -149,8 +136,6 @@ def wait_gone(targets, reader, seconds: float) -> None:
 
 def sweep(select, reader=None, *, own: int | None = None, send=os.kill, term_seconds: float = TERM_SECONDS,
           kill_seconds: float = KILL_SECONDS, lock=one_sweep_at_a_time, listed=None) -> Outcome:
-    """End every process SELECT chooses: confirm, SIGTERM, wait, list and confirm again, SIGKILL what is
-    left, confirm it is gone. LISTED is the processes as the caller has just listed them, when it has."""
     reader = reader or processes()
     own = os.getpid() if own is None else own
     listed = reader.all() if listed is None else listed
@@ -165,7 +150,6 @@ def sweep(select, reader=None, *, own: int | None = None, send=os.kill, term_sec
             if now is None or now.zombie or not select(now, reader.read):
                 continue
             seen[(process.pid, process.start)] = now
-            # A process that cannot be signalled is found still there below and reported.
             with contextlib.suppress(ProcessLookupError, PermissionError):
                 send(process.pid, number)
 
@@ -191,9 +175,6 @@ def sweep(select, reader=None, *, own: int | None = None, send=os.kill, term_sec
 
 
 def left_unread(unread, *, since: float, under=(), group: int | None = None) -> list:
-    """Of the processes whose environment was not read, the ones a report names: started since SINCE and
-    either in the command's process group or left without their starter in a directory of the run. This
-    chooses what is named, never what is ended."""
     roots = [Path(path).resolve() for path in under]
 
     def inside(cwd):
@@ -220,7 +201,6 @@ def report_lines(outcome: Outcome, unread_named) -> list[str]:
 
 
 def mark_command(env: dict) -> dict:
-    """ENV with this process added as the owner of what one command starts."""
     try:
         return {**env, MARK: added(env.get(MARK), new_value())}
     except Exception as error:
@@ -237,7 +217,6 @@ def caller_session() -> dict | None:
 
 
 def tell_main(repository: str, text: str, session: dict | None) -> None:
-    """Hand TEXT to the Supervisor for the main session; what cannot be handed over stays in this log."""
     who = session if session and session.get("session") else caller_session()
     if not who:
         print("leftover processes: no main session is known, so the above is kept in this log only",
@@ -256,9 +235,6 @@ def tell_main(repository: str, text: str, session: dict | None) -> None:
 
 
 def end_command(env: dict, process, end_group, **told) -> None:
-    """A runner that runs its command in a process group of its own, once the command has ended or is to be
-    stopped. A command that ended has what it left swept and named first, and its group ended after, for
-    what no mark reaches; one still running is stopped by its group first."""
     stopped = process.poll() is None
     if stopped:
         end_group()
@@ -270,8 +246,6 @@ def end_command(env: dict, process, end_group, **told) -> None:
 
 
 def after_command(env: dict, *, repository, runner: str, cwd, session=None, group: int | None = None) -> Outcome | None:
-    """What every runner does once its command has ended: end what carries the mark `mark_command` gave
-    it, and name each in the output and to the main session. The check's result is not changed."""
     own = values((env or {}).get(MARK))
     owner = owner_of(own[-1]) if own else None
     if owner is None or owner[0] != os.getpid():

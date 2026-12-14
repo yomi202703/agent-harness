@@ -134,7 +134,6 @@ def place(source: Path, target: Path) -> None:
 
 
 def main_session(main: Path, name: str) -> dict | None:
-    """The session that started the investigation whose lane this is."""
     try:
         import investigation_states
         status = json.loads((Path(main) / "_dev/explore" / name / "status.json").read_text(encoding="utf-8"))

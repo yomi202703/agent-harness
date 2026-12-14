@@ -1,9 +1,3 @@
-"""Guards for docs/specs/resume-tab.md: the ownership of an agent resumed in its own pane, `pane_shows`
-from a fresh process, and `scripts/main resume`.
-
-Each test makes the herdr answers, the process table, the registry state and the
-`sessions/PID.json` files it judges.
-"""
 from __future__ import annotations
 
 import json
@@ -30,13 +24,10 @@ import investigate as I
 import investigation_links
 
 LINE = "Read the launch brief."
-# What the Spec names against confirming: the file, the registry's identity and process, herdr's session
-# and a second claude process in the pane.
 REFUSING = tuple(how for how in BROKEN if how != "process-info fails")
 
 
 def launched_entry(pane, **changes):
-    """A ledger entry whose launched process, pid 999, is not the one in the pane."""
     entry = dict(name="w", kind="claude", pane_id="pane-alpha", tab_id="tab-w", launch_line=LINE, start_pid=999,
                  agent_session=seen("one"))
     entry.update(changes)
@@ -44,7 +35,6 @@ def launched_entry(pane, **changes):
 
 
 def answer(pane):
-    """What herdr answers for the entry's pane now."""
     import _common
     return _common.run_herdr(["agent", "get", "pane-alpha"], 5)["json"]["result"]["agent"]
 
@@ -80,7 +70,6 @@ def test_a_resumed_agent_is_not_taken_as_the_entrys_when_any_condition_fails(sho
 def test_a_session_the_registry_holds_on_another_process_is_refused_when_the_file_is_still_read(
         shown, monkeypatch):
     from harness.supervisor import claude_sessions
-    # With the default configuration directory the pane process's file is read whatever process is recorded.
     monkeypatch.setattr(claude_sessions, "DEFAULT_DIRECTORY", str(shown.config))
     entry = launched_entry(shown)
     assert _reports.binding(entry, answer(shown)) is True
@@ -141,13 +130,11 @@ def test_over_generated_states_a_resumed_agent_is_confirmed_only_when_every_cond
                 entry["kind"] == "claude" and entry["agent_session"] == seen(herdr_names) and herdr_names == "one"
                 and file_names == "one" and not parked and identity == "confirmed" and bound_pid == "own"
                 and not second))
-        # A nested session the registry does not hold never satisfies pane_shows.
         assert _reports.binding(entry, agent) is bool(expected), (seed, step)
 
 
 def test_pane_shows_answers_from_a_process_that_has_only_the_scripts_directory_on_its_path(tmp_path, engine):
     from harness.supervisor import supervisor as S
-    # A real process that `ps` shows as `claude`.
     stand_in = tmp_path / "claude"
     stand_in.symlink_to("/bin/sleep")
     process = subprocess.Popen([str(stand_in), "120"])
@@ -181,7 +168,6 @@ def test_pane_shows_answers_from_a_process_that_has_only_the_scripts_directory_o
         process.wait()
 
 
-# --- items 3 and 4: the command that brings an ended agent back ---
 
 SETTINGS = '{"env": {"A": "it\'s one"}, "hooks": {}}'
 ROW = FIRST
@@ -194,7 +180,6 @@ def shell_pane(name):
 
 
 def add_investigation(root, name, **changes):
-    """An investigation whose agent's process has ended: its ledger entry, launch script and pane."""
     directory = investigation(root, name, ROW, session=f"session-{name}")
     ledger = directory / "herdr/ledger.json"
     saved = json.loads(ledger.read_text())
@@ -212,7 +197,6 @@ def add_investigation(root, name, **changes):
     return directory
 
 
-# What the delivery, a process of its own, is answered by.
 HERDR = """#!{python}
 import json, os, sys
 argv = sys.argv[1:]
@@ -231,8 +215,6 @@ print(json.dumps(dict(result=dict(agent=agent))))
 
 @pytest.fixture
 def farm(engine, repo, tmp_path, monkeypatch):
-    """Panes herdr lists, a real process `ps` shows as `claude`, and a Supervisor registry. A resume line
-    run in a pane puts that process in it, running the session the line resumes."""
     import _start
     from harness.supervisor import supervisor as S
     stand_in = tmp_path / "claude"
@@ -303,7 +285,6 @@ def farm(engine, repo, tmp_path, monkeypatch):
 
 
 def five(farm):
-    """One investigation per case; the pane of `gone` is not listed."""
     add_investigation(farm.root, "idle")
     add_investigation(farm.root, "busy")
     add_investigation(farm.root, "gone")
@@ -368,7 +349,6 @@ def test_the_resume_line_is_the_launch_command_with_the_session_resumed_in_place
     assert directory == f"cd {shlex.quote(str(farm.root))} || exit 1" and rest == [""]
     assert shlex.split(command) == ["exec", "claude", "--settings", SETTINGS, "--model", "m",
                                     "--resume", "session-idle"]
-    # The agent ends again, and the next run takes its pane as before.
     farm.processes[0].kill()
     farm.processes[0].wait()
     del farm.engine.test_table[farm.processes[0].pid]
@@ -462,7 +442,6 @@ def alone(farm, name="idle", **changes):
 @pytest.mark.parametrize("how, why", [
     (dict(registers=False), "did not show the session in the pane"),
     (dict(status="blocked"), "herdr shows the agent blocked"),
-    # The launch's own process back in the pane confirms the entry, while herdr names another session.
     (dict(names="another", argv=["claude", "Read the brief of idle, now."]), "did not name session session-idle"),
     (dict(fails=("pane run",)), "herdr did not run the resume line"),
     (dict(fails=("pane get",)), "herdr did not say what pane pane-idle holds"),
@@ -495,7 +474,6 @@ def test_an_entry_whose_pane_or_script_is_not_its_own_is_refused_and_nothing_is_
     assert "does not hold the launch command with its prompt" in printed["other-script"]
     assert printed["unrecorded"] == "refused: its ledger records no agent"
     assert "agent host" in printed["hosted"]
-    # With no name, what has no pane of its own here is passed over and fails nothing.
     for name in ("rebooted", "nopane", "other-script"):
         (farm.root / "_dev/explore" / name / "status.json").unlink()
     code, printed = resume(farm, capsys)

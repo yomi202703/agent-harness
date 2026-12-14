@@ -30,8 +30,12 @@ CONTRIBUTING = """# Contributing
 4. No secrets and no real data are committed.
 """
 FOURTH_RULE = "4. No secrets and no real data are committed.\n"
+OLD_CHECK_RULE = ("5. `.agent-harness-check` is the one entry point of the checks that judge this "
+                  "repository's lanes: a new check is added to that command, not run by a route of its own.\n")
 CHECK_RULE = ("5. `.agent-harness-check` is the one entry point of the checks that judge this "
-              "repository's lanes: a new check is added to that command, not run by a route of its own.\n")
+              "repository's lanes, and a new check is added to that command, not run by a route of its own; "
+              "the one check added to it from outside the repository is the comment gate, which agent-harness "
+              "runs after that command in every repository.\n")
 DECISION_PREFIX = "d-ah-"
 RECORD_FORM_DIRS = ("docs/failures/records/",)
 CLAUDE_JSON = Path("~/.claude.json")
@@ -289,7 +293,9 @@ def check_file(root: Path) -> None:
     contributing = root / "CONTRIBUTING.md"
     text = contributing.read_text(encoding="utf-8")
     if CHECK_RULE not in text:
-        if FOURTH_RULE in text:
+        if OLD_CHECK_RULE in text:
+            text = text.replace(OLD_CHECK_RULE, CHECK_RULE, 1)
+        elif FOURTH_RULE in text:
             text = text.replace(FOURTH_RULE, FOURTH_RULE + CHECK_RULE, 1)
         else:
             text += ("" if text.endswith("\n") else "\n") + CHECK_RULE

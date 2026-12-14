@@ -316,7 +316,6 @@ class CodexAdapter(Adapter):
             if info == 'usageLimitExceeded' and not params.get('willRetry'):
                 state['limit'] = dict(reset_at=self.reset_of(state.get('rate')))
         elif method == 'hook/completed':
-            # A prompt a hook blocks gets no answer of the model's: what the hook says is kept for the turn's end.
             run = params.get('run') or {}
             if run.get('eventName') == 'userPromptSubmit' and run.get('status') == 'blocked':
                 state['blocked'] = '\n'.join(each.get('text') or '' for each in run.get('entries') or []
@@ -332,7 +331,6 @@ class CodexAdapter(Adapter):
                 ended['input_uuid'] = state['turn_inputs'].pop(turn['id'])
             blocked = state.pop('blocked', None)
             if outcome == 'completed' and blocked:
-                # As the result of Claude Code holds it (docs/specs/main-skill.md item 3).
                 ended['text'] = blocked
             if outcome == 'failed' and (turn.get('error') or {}).get('message'):
                 ended['text'] = turn['error']['message']

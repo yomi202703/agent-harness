@@ -32,7 +32,6 @@ def test_a_stop_reports_its_running_background_work_even_when_the_waiter_lock_is
                STAND_IN_RUN=str(ROOT / "harness/hooks/supervisor_waiter.py"), STAND_IN_TERMINAL="1", **{MARK: "1"})
     with lock_path.open("a") as lock:
         fcntl.lockf(lock, fcntl.LOCK_EX)
-        # As under an interactive `claude`: a parent with a controlling terminal of its own.
         done = subprocess.run([sys.executable, str(ROOT / "tests/stand_in_parent.py")], input=json.dumps(stop),
                               capture_output=True, text=True, env=env, timeout=10, start_new_session=True)
     assert done.returncode == 0 and not done.stdout and not done.stderr

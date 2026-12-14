@@ -1,11 +1,3 @@
-"""Bring an investigate agent whose process ended back in its own pane (docs/specs/resume-tab.md items 3 and 4).
-
-    investigate.py resume [--name NAME]...
-
-With names, the investigations of those names in the repository it is run in;
-with none, every ended one of every repository the farm lists. Only Claude Code
-agents in herdr panes are brought back, and no ledger is changed.
-"""
 from __future__ import annotations
 
 import os
@@ -44,7 +36,6 @@ def ledger_entry(herdr: dict) -> dict | None:
 
 
 def unavailable(entry: dict) -> str | None:
-    """Why herdr does not list the entry's pane with no agent process in it."""
     C, _, F = I.herdr_modules()
     import _start as S
     pane = entry.get("pane_id")
@@ -83,7 +74,6 @@ def lacking(entry: dict) -> str | None:
 
 
 def resume_script(entry: dict) -> str:
-    """Write the launch script's command, its prompt dropped and the session resumed, beside that script."""
     import _start as S
     launch = Path(entry["launch_script"])
     text = launch.read_text(encoding="utf-8")
@@ -100,8 +90,6 @@ def resume_script(entry: dict) -> str:
 
 
 def confirm(entry: dict) -> str | None:
-    """Wait for herdr to name the entry's session for its pane and for the ledger entry to be confirmed by
-    it; why neither was seen in time."""
     C, P, _ = I.herdr_modules()
     import _start as S
     pane, session = entry["pane_id"], entry["agent_session"]
@@ -127,7 +115,6 @@ def confirm(entry: dict) -> str | None:
 
 
 def bring_back(root: Path, name: str, entry: dict) -> str | None:
-    """Run the resume line in the entry's pane and confirm it; why it was not brought back."""
     I.herdr_modules()
     import _start as S
     import _turn
@@ -144,8 +131,6 @@ def bring_back(root: Path, name: str, entry: dict) -> str | None:
 
 
 def resume_one(root: Path, name: str, named: bool) -> tuple[str, str, bool]:
-    """(what became of investigation NAME, why, whether something failed). One that is named is refused
-    where one found without a name is passed over."""
     directory = I.run_path(root, name)
     if not (directory / "status.json").is_file():
         return REFUSED, f"there is no investigation {name} in this repository", True
@@ -171,7 +156,6 @@ def resume_one(root: Path, name: str, named: bool) -> tuple[str, str, bool]:
 
 
 def listed_investigations():
-    """(repository, name) of every investigation not over or failed of every repository the farm lists."""
     seen = set()
     for line in investigation_links.served_lines():
         root = Path(os.path.expanduser(line)).resolve()
@@ -193,7 +177,7 @@ def run(args, root: Path) -> int:
                 if over_reason(repository, name, status):
                     continue
             outcome, reason, bad = resume_one(repository, name, bool(names))
-        except Exception as exc:  # One investigation that cannot be read stops none of the others.
+        except Exception as exc:
             outcome, reason, bad = REFUSED, str(exc) or type(exc).__name__, True
         reason = " ".join(reason.split())
         print(f"{repository} {name}: {outcome}" + (f": {reason}" if reason else ""), flush=True)

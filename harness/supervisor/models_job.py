@@ -203,8 +203,6 @@ class Job:
             self.clear(name)
 
     async def check_forms(self, version: str | None):
-        """A new Claude Code version may have changed how its Bash commands look to
-        the command watch (docs/specs/stuck-cmd.md item 4); one `claude -p` shows it."""
         if sys.platform != "darwin" or not version or not self.commands.get("claude_forms"):
             return
         held = self.engine.s.get("command_forms")

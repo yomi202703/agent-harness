@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""Stop the Supervisor that started this and start one on the code its checkout holds now, from a process the stop
-does not end. When the new one does not serve, the failure and the end of serve.err are written where the Stop
-waiter of each session named reads.
-
-Standard library only and nothing of the harness is imported: what landed may not import."""
 import fcntl
 import os
 import signal
@@ -13,7 +8,6 @@ import time
 from pathlib import Path
 
 STOP_SECONDS = 120
-# `start` bounds its own wait for the serving line; this only ends a `start` that hangs before it.
 START_SECONDS = 600
 TAIL_LINES = 20
 
@@ -41,8 +35,6 @@ def report(notices, text):
 
 
 def restart(directory, pid):
-    """None when a Supervisor serves again, or why none does."""
-    # A parent that is no longer this one has ended, and its number may be another process's by now.
     if os.getppid() == pid:
         os.kill(pid, signal.SIGTERM)
     deadline = time.monotonic() + STOP_SECONDS
@@ -67,8 +59,6 @@ def restart(directory, pid):
 
 
 def main(argv=None):
-    """Arguments: the state directory, the Supervisor's process number, then each notice file to write a failure
-    to. The Supervisor also hands down the lock of one restart at a time, which this holds until it ends."""
     directory, pid, *notices = sys.argv[1:] if argv is None else argv
     directory = Path(directory)
     try:

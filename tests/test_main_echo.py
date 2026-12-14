@@ -1,10 +1,3 @@
-"""Guards for docs/specs/main-echo.md: the skill `main` is one the agent uses
-itself, no hook runs the owner's line, and `scripts/main` run by the agent says
-in its own output what it did or what it needs.
-
-Each test works on repositories it makes, on the machine `test_main_skill.machine`
-gives it.
-"""
 from __future__ import annotations
 
 import hashlib
@@ -18,11 +11,10 @@ import sys
 import yaml
 
 from git_fixtures import reached_without_mark
-from test_main_skill import (FIRST, MAIN, ROOT, WORDS, everything_recorded, load_main, machine,  # noqa: F401
+from test_main_skill import (FIRST, MAIN, ROOT, WORDS, everything_recorded, load_main, machine,
                              main, make_repo, script, text_of, tree_copy)
 
 TEMPLATES = ("harness/config/claude-settings.json", "harness/config/codex-hooks.json")
-# The hook an earlier install wrote into ~/.claude/settings.json, from this template entry.
 EARLIER_HOOK = dict(type="command", timeout=1800,
                     command="AGENT_HARNESS_HOOK=main-command {python} {root}/harness/hooks/main_command.py")
 
@@ -51,7 +43,6 @@ def test_the_skill_main_is_the_agents_to_use_and_no_hook_runs_its_line():
 
 
 def marked(settings: dict) -> dict[str, list[str]]:
-    """Each event's commands of the settings that the harness marks as its own."""
     found = {}
     for event, groups in settings.get("hooks", {}).items():
         commands = [hook["command"] for group in groups for hook in group["hooks"]
@@ -62,7 +53,7 @@ def marked(settings: dict) -> dict[str, list[str]]:
 
 
 def test_an_install_takes_out_the_hook_an_earlier_install_wrote(tmp_path, monkeypatch):
-    reached_without_mark(monkeypatch)  # the owner's install is not an agent's git
+    reached_without_mark(monkeypatch)
     tree, home = tree_copy(tmp_path / "tree"), tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
@@ -73,7 +64,7 @@ def test_an_install_takes_out_the_hook_an_earlier_install_wrote(tmp_path, monkey
     earlier = json.loads(now)
     earlier["hooks"]["UserPromptExpansion"] = [dict(matcher="main|agent-harness:main", hooks=[EARLIER_HOOK])]
     template.write_text(json.dumps(earlier))
-    stub = tree / "harness/hooks/main_command.py"  # the install refuses a hook whose script is missing
+    stub = tree / "harness/hooks/main_command.py"
     made = not stub.exists()
     if made:
         stub.write_text("")
@@ -103,7 +94,6 @@ def test_no_word_exits_as_a_line_the_hook_handed_on(tmp_path, monkeypatch, capfd
     module = load_main()
     words = [word for word, _, _ in module.WORDS]
     assert words == list(WORDS)
-    # What acts on the machine or starts an agent is recorded and not run.
     ran = []
     real = module.run
     monkeypatch.setattr(module, "run", lambda path, *args, cwd: (
@@ -126,7 +116,6 @@ def test_no_word_exits_as_a_line_the_hook_handed_on(tmp_path, monkeypatch, capfd
     assert list(calls) == words
     given = tmp_path / "given"
     for word, argv in calls.items():
-        # A file, since scripts/main reads standard input only from a pipe or a file.
         given.write_text(f"idea-row: {FIRST}\nAn understanding.\n" if word == "inv" else "")
         stdin = given.open()
         monkeypatch.setattr(sys, "stdin", stdin)
@@ -166,7 +155,6 @@ CHARACTERS = ["a", "b", " ", "  ", "'", '"', "$", "$HOME", "$(id)", ";", "\\", "
 
 def typed_text(rng: random.Random) -> str:
     text = "".join(rng.choice(CHARACTERS) for _ in range(rng.randint(1, 80))).strip()
-    # A line that is the delimiter alone would end the here-document.
     return "\n".join(line + "." if line == "EOF" else line for line in text.split("\n")) or "x"
 
 
@@ -184,5 +172,4 @@ def test_idea_records_a_text_given_through_a_quoted_here_document_as_given(tmp_p
 
 
 def script_shell(line: str, cwd: Path):
-    """LINE as the agent's Bash tool gives it to a shell."""
     return subprocess.run(["bash", "-c", line], cwd=cwd, capture_output=True, text=True, timeout=300)

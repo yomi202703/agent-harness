@@ -1,7 +1,3 @@
-"""docs/specs/stuck-cmd.md item 4 with real Claude Code agents, a test Supervisor
-and a stand-in herdr: one lane worker and one investigate agent, with the two
-spans set to 60 s and 30 s, about 4 minutes. A failed run prints what it saw, and keeps it in
-AGENT_HARNESS_LIVE_REPORT when that names a file."""
 import fcntl
 import glob
 import json
@@ -100,8 +96,6 @@ class Machine:
                               text=True, check=False).stdout
 
     def claude(self, name, prompt, env):
-        """A real interactive `claude` with the harness's session and waiter hooks
-        of this tree, and no settings of the owner's."""
         session = str(uuid.uuid4())
 
         def hook(script, **fields):
@@ -144,7 +138,6 @@ class Machine:
         return W.read(W.System(), {key: (found['pid'], found['start'])})
 
     def seen(self):
-        """What a failed run is read by."""
         found = [traceback.format_exc()]
         for name in ('w-live', 'inv-live'):
             found.append(f'--- {name}\n' + self.tmux('capture-pane', '-p', '-S', '-200', '-t', name))
@@ -188,7 +181,6 @@ def test_a_lane_workers_idle_command_is_told_and_stopped_and_an_investigate_agen
     main = lock = None
     try:
         machine.serve.start()
-        # The main session: a process named claude, whose waiter the test stands in for.
         main = subprocess.Popen(['claude', '7200'], executable='/bin/sleep')
         machine.show('p-main', 'main', 'main-1', main.pid)
         eventually(lambda: machine.registry()['sessions'].get('claude:main-1', {}).get('pane'), 30, 1)

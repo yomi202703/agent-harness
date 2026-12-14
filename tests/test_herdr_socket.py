@@ -1,5 +1,3 @@
-"""`supervisor.py start` gives `serve` herdr's socket path (docs/specs/herdr-socket.md).
-No test here starts a Supervisor against the owner's herdr."""
 import json
 import os
 from pathlib import Path
@@ -21,13 +19,11 @@ from test_main_skill import own_repository, running, stand_ins, tree_copy
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from harness.agent_host import environment  # noqa: E402
-from harness.supervisor import supervisor as S  # noqa: E402
+from harness.agent_host import environment
+from harness.supervisor import supervisor as S
 
 
 def herdr_stand_in(path: Path, answer: str | None):
-    """A herdr that logs each call, answers `status server --json` with ANSWER, or exits 3 when there
-    is none, and refuses every other call. Returns its path and a reader of the calls it got."""
     log = path.with_name(path.name + ".calls")
     reply = "echo refused >&2; exit 3" if answer is None else f"printf '%s\\n' {shlex.quote(answer)}; exit 0"
     path.write_text("#!/bin/sh\n"
@@ -40,10 +36,6 @@ def herdr_stand_in(path: Path, answer: str | None):
 
 @pytest.fixture
 def started(tmp_path, monkeypatch):
-    """Runs `supervisor.py start` for real with the given variables added to a calling environment that
-    holds no HERDR_ name, and returns its output and the environment `ps eww` shows the started `serve`
-    to hold. The Supervisor runs from a copy of the tree made a repository of its own, since one run
-    from this tree would serve the farm of its main checkout."""
     if real_environment() is None:
         pytest.skip("the real environment of this tree is not made on this machine and the test makes none")
     marked_environment(tmp_path / "cache")
@@ -73,7 +65,6 @@ def started(tmp_path, monkeypatch):
     try:
         yield start
     finally:
-        # The Python processes run from the copy: its Supervisor and what that started.
         ours = {int(line.split()[0]) for line in subprocess.run(
             ["ps", "-axo", "pid=,command="], capture_output=True, text=True).stdout.splitlines()
             if f" {copy}/" in line}
@@ -121,13 +112,10 @@ def test_start_still_starts_and_says_why_when_herdr_exits_non_zero(tmp_path, sta
 
 
 def test_the_installed_herdr_names_its_socket_in_its_json_status(tmp_path):
-    """Reads herdr only. Red when an update of herdr changes the answer `start` relies on, which
-    herdr's documentation does not describe."""
     command = shutil.which("herdr", path=S.START_PATH.format(home=os.environ["HOME"]))
     if command is None:
         pytest.skip("herdr is not installed on this machine")
     asking = {name: value for name, value in os.environ.items() if name != "HERDR_SOCKET_PATH"}
-    # herdr derives a socket from HOME and refuses a path too long for one, so HOME is named relatively.
     asking.update(HOME=".", XDG_CONFIG_HOME=".")
 
     done = subprocess.run([command, "status", "server", "--json"], cwd=tmp_path, env=asking, capture_output=True,
@@ -137,13 +125,11 @@ def test_the_installed_herdr_names_its_socket_in_its_json_status(tmp_path):
     assert isinstance(json.loads(done.stdout).get("socket"), str), done.stdout
 
 
-# What `start` kept of its caller's environment, and the PATH it set, before it asked herdr.
 KEPT = ("HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "SSH_AUTH_SOCK", "__CF_USER_TEXT_ENCODING",
         "AGENT_SUPERVISOR_STATE_DIR")
 PATH_SET = ("/opt/homebrew/opt/python@3.14/libexec/bin:/opt/homebrew/opt/python@3.14/bin:{home}/.local/bin:"
             "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin")
 NOT_KEPT = ("PATH", "HERDR_SESSION", "HERDR_ENV", "HERDR_PANE_ID", "XDG_CONFIG_HOME", "AGENT_HARNESS_CACHE", "LANG")
-# Each kind of herdr answer, with what the output says of one that names no socket.
 ANSWERS = {"running": None, "not running": None, "non-zero exit": "exited", "not JSON": "not JSON",
            "no socket string": "no socket string", "no command": "could not be run",
            "no answer": "no answer within 10 seconds"}
@@ -174,7 +160,7 @@ def test_the_environment_start_builds_for_serve_holds_the_callers_socket_else_he
                 return subprocess.CompletedProcess(argv, chance.choice((1, 2, 127)), named, "refused\n")
             if kind == "not JSON":
                 named = chance.choice(("", "status: running", named[:-1], "socket: " + socket_path, None))
-                if named is None:  # bytes that are no text
+                if named is None:
                     raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
             if kind == "no socket string":
                 named = json.dumps(chance.choice(({}, dict(running=True), dict(socket=None), dict(socket=7),
@@ -194,8 +180,6 @@ def test_the_environment_start_builds_for_serve_holds_the_callers_socket_else_he
         else:
             [(argv, options)] = asked
             assert argv == [caller.get("HERDR_BIN_PATH", "herdr"), "status", "server", "--json"], seed
-            # The caller's own variables reach herdr, as its resolution reads them; herdr itself is
-            # looked for where `serve` will look, from the directory `serve` runs in.
             assert options["env"] == {**caller, "PATH": search}, seed
             assert options["cwd"] == "/" and options["timeout"] == 10, seed
             if ANSWERS[kind] is None:

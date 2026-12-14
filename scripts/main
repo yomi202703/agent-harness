@@ -1,18 +1,4 @@
 #!/usr/bin/env python3
-"""What the owner has the main session do, each run to its end by one command
-(docs/specs/main-skill.md, docs/specs/remain-skill.md, docs/specs/main-echo.md).
-
-    scripts/main WORD ARGS          run by the agent of the session, in its directory
-
-The skill `main` has the agent run this itself, so what it printed is in the
-agent's own turn. WORD and the fields its usage names are arguments; a text not
-given as arguments is read from standard input when that is a pipe or a file;
-a socket or a device is no text. Given none there either, a WORD
-that needs a text prints what text it needs and the command to run with it.
-`sort` and `ready` change nothing: they write what they list into a new file for
-the agent to read and say what it is to do with it. A command on a repository
-gets the main checkout of the repository of the directory as its root.
-"""
 from __future__ import annotations
 
 from datetime import datetime
@@ -36,7 +22,6 @@ SCRIPTS = ROOT / "scripts"
 SUPERVISOR = ROOT / "harness/supervisor/supervisor.py"
 STOP_WAIT_S = 60.0
 
-# WORD, its usage, what it does. `/main` with no WORD prints this.
 WORDS = (
     ("new", "new PATH --hosting local|github|bitbucket [--bitbucket WORKSPACE/REPO_SLUG]",
      "make a new repository at PATH, or finish setting one up"),
@@ -60,7 +45,6 @@ class Refused(Exception):
 
 
 class NeedsText(Exception):
-    """The command needs a text the arguments do not hold."""
 
     def __init__(self, what: str):
         super().__init__(what)
@@ -72,12 +56,9 @@ def listing() -> str:
                       *(f"  {usage}\n      {what}" for _, usage, what in WORDS)])
 
 
-# --------------------------------------------------------------- the arguments
 
 
 def input_holds_text() -> bool:
-    """Whether standard input is a pipe or a regular file. A socket or a device
-    may never end, so it is not read."""
     try:
         mode = os.fstat(sys.stdin.fileno()).st_mode
     except (AttributeError, OSError, ValueError):
@@ -90,8 +71,6 @@ def input_text() -> str:
 
 
 class Args:
-    """The arguments after `main`, read from their front; a text not among them
-    is on standard input."""
 
     def __init__(self, words: list[str]):
         self.words = list(words)
@@ -143,7 +122,6 @@ class Call:
         return path if path.is_absolute() else self.cwd / path
 
     def root(self) -> Path:
-        """The main checkout of the repository of the directory."""
         sys.path.insert(0, str(SCRIPTS))
         import records
         if records.common_dir(self.cwd) is None:
@@ -161,7 +139,6 @@ def todo(call: Call, mode: str, *args: str) -> int:
     return run(SCRIPTS / "todo_v3.py", mode, "--root", str(call.root()), *args, cwd=call.cwd)
 
 
-# --------------------------------------------------------------- the WORDs
 
 
 def word_new(call: Call) -> int:
@@ -175,11 +152,9 @@ def word_idea(call: Call) -> int:
     return todo(call, "idea", f"--summary={summary}")
 
 
-# --------------------------------------------------------------- sort, ready
 
 
 def write_listing(word: str, content: dict) -> Path:
-    """CONTENT whole, in a new file outside the repository."""
     handle, name = tempfile.mkstemp(prefix=f"main-{word}-", suffix=".json")
     with os.fdopen(handle, "w", encoding="utf-8") as stream:
         json.dump(content, stream, ensure_ascii=False, indent=1)
@@ -188,20 +163,17 @@ def write_listing(word: str, content: dict) -> Path:
 
 
 def sort_listing(root: Path) -> dict:
-    """Every idea row with its paragraphs whole, and what the removal of a row
-    with an investigation or a lane saves."""
     sys.path.insert(0, str(ROOT / "harness/farm"))
     import row_save
     import todo_v3
     listed = [row["id"] for row in todo_v3.idea_listing(root)]
-    # Named, the rows come with their paragraphs whole; with no idea row, both lists are empty.
     ideas = todo_v3.idea_listing(root, listed)
     for row in ideas:
         if not (row["investigation"] or row["lane"]):
             continue
         try:
             row["held_lines"] = row_save.held_lines(root, row["id"])
-        except Exception as exc:  # The removal saves the work whether or not it was listed here.
+        except Exception as exc:
             row["held_lines"] = [f"What the row holds could not be listed: {exc}"]
         row["drop_saves_into"] = f"{row_save.destination(root, row['id'])}/"
     return dict(repository=str(root), idea_rows=ideas)
@@ -238,12 +210,9 @@ def word_ready(call: Call) -> int:
     return 0
 
 
-# --------------------------------------------------------------- the other WORDs
 
 
 def model_words(words: list[str]) -> tuple[list[str], dict[str, str]]:
-    """(WORDS without `--model` and `--effort` and their values, those two as found). Each is given once, with a
-    value that is not empty and not another option, or the line is refused; no other word is read."""
     rest, found, index = [], {}, 0
     while index < len(words):
         word = words[index]
@@ -264,7 +233,6 @@ def model_words(words: list[str]) -> tuple[list[str], dict[str, str]]:
 
 
 def check_model_choice(found: dict[str, str]) -> None:
-    """The choice --model and --effort make, checked as `investigate.py start` checks it."""
     sys.path.insert(0, str(ROOT / "harness/workers/scripts"))
     import providers
     try:
@@ -274,9 +242,6 @@ def check_model_choice(found: dict[str, str]) -> None:
 
 
 def word_inv(call: Call) -> int:
-    """`investigate.py start`. The words after `inv` are its --args, except `--model` and `--effort` with their
-    values, which it takes as its own; the agent writes on standard input a first line naming the idea row, and then
-    the understanding."""
     if call.args.peek() is None:
         raise call.usage()
     rest, found = model_words(call.fields())
@@ -319,7 +284,6 @@ def word_tell(call: Call) -> int:
 
 
 def word_resume(call: Call) -> int:
-    """With no name it covers every listed repository, so it needs none of its own."""
     names = call.fields()
     return run(SCRIPTS / "investigate.py", "resume", *(f"--name={name}" for name in names),
                cwd=call.root() if names else call.cwd)
@@ -330,7 +294,6 @@ def word_install(call: Call) -> int:
 
 
 def word_restart(call: Call) -> int:
-    """`supervisor.py stop`, then `start` once the stopped one has let go of its lock."""
     call.end()
     sys.path.insert(0, str(ROOT))
     from harness.supervisor import store
@@ -353,11 +316,8 @@ def word_restart(call: Call) -> int:
         return run(SUPERVISOR, "start", cwd=ROOT)
 
 
-# --------------------------------------------------------------- receive
 
 
-# What the data check says of a misplaced entry, and where it says such an
-# entry belongs: under a day of received/ or processed/.
 MISPLACED = (
     (re.compile(r": data/(?P<entry>[^/]+) is not drawn in data/, which "),
      lambda found, day: (f"data/{found['entry']}", f"data/received/{day}/{found['entry']}")),
@@ -375,7 +335,6 @@ def same_content(one: Path, other: Path) -> bool:
 
 
 def check_data(root: Path) -> tuple[bool, str]:
-    """(whether the check ran, what it printed)."""
     try:
         done = subprocess.run([sys.executable, str(SCRIPTS / "check_repo_shape.py"), "--data", "--root", str(root)],
                               capture_output=True, text=True, errors="replace", stdin=subprocess.DEVNULL,
@@ -387,8 +346,6 @@ def check_data(root: Path) -> tuple[bool, str]:
 
 
 def move_placed(root: Path, printed: str, placed: set[str], day: str):
-    """Move each entry the check's PRINTED findings name, among those PLACED
-    by this run, to where the check says it belongs; nothing else."""
     for line in printed.splitlines():
         for pattern, places in MISPLACED:
             if not (found := pattern.search(line)):
@@ -421,8 +378,6 @@ def word_receive(call: Call) -> int:
         raise Refused(f"--day {day} is not eight digits, YYYYMMDD")
     root = call.root()
     directory = root / "data/received" / day
-    # Everything is looked at before anything is copied; an original already
-    # there under the same name is never written over.
     copies: dict[str, Path] = {}
     for text in given:
         source = Path(os.path.abspath(call.path(text)))
@@ -460,14 +415,12 @@ def word_receive(call: Call) -> int:
         print(f"The data check could not run: {printed}")
         return 1
     print(f"The data check of {root} says:\n{printed}")
-    return 0  # The originals are placed and checked: what the check names is for the agent to tell.
+    return 0
 
 
-# --------------------------------------------------------------- the call
 
 
 def needs_text(argv: list[str], what: str) -> str:
-    """What the agent is to write, and the command that records it."""
     command = shlex.join([str(SELF), *(each for each in argv if each)])
     form = ("idea-row: ID          (or `summary: TEXT`, to record a new idea row)\n<your understanding>"
             if argv[0] == "inv" else "<the text>")

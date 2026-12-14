@@ -1,6 +1,3 @@
-"""Guards for docs/specs/agent-review.md: the removed give-up path, the `trial` mode of `scripts/inv`, the
-removal of a trial worktree a dropped row's investigation left, the Codex investigate agent's write in its
-trial worktree, and the check line that lists failed tests."""
 from __future__ import annotations
 
 import json
@@ -13,7 +10,7 @@ import sys
 import pytest
 
 from git_fixtures import unmarked
-from run_guard import private_machine  # noqa: F401
+from run_guard import private_machine
 from test_main_skill import FIRST, investigation, make_repo, remove, todo
 from test_pr_landing import commit, git, write
 

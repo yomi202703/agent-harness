@@ -1,6 +1,3 @@
-"""The trial of an investigation: a disposable worktree of the investigated repository in which the agent
-reproduces the state a Spec's Scope sets out and runs the repository's check (docs/specs/agent-review.md
-Scope 2). `start` makes it, `check` runs the check in it, `end` removes it."""
 from __future__ import annotations
 
 import os
@@ -13,7 +10,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.append(str(Path(__file__).resolve().parents[1] / "harness/workers/scripts"))
 sys.path.append(str(Path(__file__).resolve().parents[1] / "harness/farm"))
-from narrow_path import registered, step_env  # noqa: E402
+from narrow_path import registered, step_env
 
 TREE = "trial"
 BASE = "trial-base.txt"
@@ -36,8 +33,6 @@ def present(tree: Path) -> bool:
 
 
 def remove_worktree(root: Path, tree: Path) -> str | None:
-    """Remove the trial worktree TREE as the narrow path removes its worktree: `git worktree remove --force
-    --force`, then `git worktree prune`. Returns why it is still there, or None."""
     if registered(root, tree):
         git(root, "worktree", "remove", "--force", "--force", str(tree))
     if present(tree):

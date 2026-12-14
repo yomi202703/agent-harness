@@ -1,11 +1,3 @@
-"""Guards for docs/specs/main-skill.md: `scripts/main`, `investigate.py tell` to
-several investigations, and the saving of a row's work before its material is
-removed. docs/specs/main-echo.md supersedes its item 3, whose guards
-tests/test_main_echo.py replaces.
-
-Each test works on repositories it makes, with a home, a Supervisor state
-directory and Claude Code and herdr run directories of its own.
-"""
 from __future__ import annotations
 
 import datetime
@@ -30,22 +22,18 @@ from test_pr_landing import commit, git, write
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / part) for part in ("scripts", "harness/farm")]
-import investigate as I  # noqa: E402
+import investigate as I
 
 MAIN = ROOT / "scripts/main"
 FIRST, SECOND, THIRD = "t-ah-20260101-000001", "t-ah-20260101-000002", "t-ah-20260101-000003"
 FAILURE = "f-ah-20260101-000004"
 ROWS = {FIRST: "The first matter.", SECOND: "The second matter.", THIRD: "The third matter."}
-# Quotes, `$`, `;`, a backslash, double blanks and Japanese text, to arrive as typed.
 AWKWARD = """Don't expand $HOME; keep "quotes"  and `ticks` \\n 日本語の理由。"""
 WORDS = ("new", "idea", "sort", "ready", "inv", "tell", "resume", "receive", "install", "restart")
 
 
 @pytest.fixture(autouse=True)
 def machine(tmp_path, private_machine, monkeypatch):
-    """Every place the harness finds from the machine is the test's own (run_guard; docs/specs/main-skill.md
-    item 9): with HOME, the list of served repositories under ~/harness/agent-harness and the live
-    Supervisor's state."""
     (tmp_path / "machine/claude/projects").mkdir(parents=True)
     for variable in ("GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"):
         monkeypatch.setenv(variable, "Main Skill Test")
@@ -54,7 +42,6 @@ def machine(tmp_path, private_machine, monkeypatch):
 
 
 def make_repo(root: Path) -> Path:
-    """A local repository with three idea rows, one failure and an empty data/."""
     root.mkdir(parents=True)
     git(root, "init", "-qb", "main")
     git(root, "config", "user.name", "Main Skill Test")
@@ -102,7 +89,6 @@ def status_of(root, identity):
 
 
 def text_of(root, identity):
-    """The idea row's text as its latest record holds it."""
     import records
     return records.row_states(root)[identity][-1][1]["summary"]
 
@@ -116,7 +102,6 @@ def everything_recorded(root: Path) -> str:
 
 
 def listed_file(printed: str) -> dict:
-    """What `sort` or `ready` wrote, from the file its note names on a line of its own."""
     name, = [line for line in printed.splitlines() if re.fullmatch(r"/.*/main-(sort|ready)-[^/]*\.json", line)]
     return json.loads(Path(name).read_text(encoding="utf-8"))
 
@@ -125,7 +110,6 @@ def listing_of(root: Path, *tops) -> list[str]:
     return sorted(str(p.relative_to(root)) for top in tops for p in (root / top).rglob("*"))
 
 
-# ---------------------------------------------------------------- scripts/main
 
 
 def test_main_with_no_word_lists_every_word_and_an_unknown_word_is_refused(tmp_path):
@@ -141,7 +125,6 @@ def test_main_with_no_word_lists_every_word_and_an_unknown_word_is_refused(tmp_p
 
 
 def normal(text: str, root: Path) -> str:
-    """TEXT without what differs between two runs: the repository's path, new ids, times and commits."""
     text = text.replace(str(root), "REPO")
     kept = {*ROWS, FAILURE}
     text = re.sub(r"\b[tf]-ah-[0-9a-f-]{15,}", lambda m: m[0] if m[0] in kept else "ID", text)
@@ -250,11 +233,9 @@ def test_investigate_starts_with_the_typed_words_and_the_agents_understanding(tm
                     "## What the owner asked\n\nTheir words.\n", repo)]
 
 
-# ---------------------------------------------------------------- install, restart
 
 
 def tree_copy(target: Path) -> Path:
-    """This tree as the install reads it."""
     names = subprocess.run(["git", "ls-files", "-z", "-co", "--exclude-standard"], cwd=ROOT, env=unmarked(),
                            capture_output=True, check=True).stdout.decode().split("\0")
     for name in names:
@@ -267,7 +248,7 @@ def tree_copy(target: Path) -> Path:
 
 
 def test_install_takes_out_the_links_of_the_retired_skill(tmp_path, monkeypatch):
-    reached_without_mark(monkeypatch)  # the owner's install is not an agent's git
+    reached_without_mark(monkeypatch)
     tree, home = tree_copy(tmp_path / "tree"), tmp_path / "home"
     home.mkdir()
     registry = (tree / "registry.toml").read_text()
@@ -287,7 +268,6 @@ def test_install_takes_out_the_links_of_the_retired_skill(tmp_path, monkeypatch)
 
     shutil.rmtree(old)
     (tree / "registry.toml").write_text(registry)
-    # `main install` of that tree: its own scripts/main runs its own harnessctl.py.
     done = script(tree / "scripts/main", "install", cwd=tmp_path)
     assert done.returncode == 0, done.stdout[-2000:] + done.stderr[-2000:]
     assert not any(os.path.lexists(link) for link in links)
@@ -296,13 +276,10 @@ def test_install_takes_out_the_links_of_the_retired_skill(tmp_path, monkeypatch)
     assert "main_command.py" not in json.dumps(settings) + (home / ".codex/hooks.json").read_text()
 
 
-# What a Supervisor calls on the machine: herdr, the agents, gh, brew, npm,
-# launchctl and the notifiers.
 STAND_INS = ("herdr", "claude", "codex", "gh", "brew", "npm", "launchctl", "osascript", "terminal-notifier")
 
 
 def stand_ins(directory: Path):
-    """Executables that log each call and refuse it."""
     directory.mkdir(parents=True, exist_ok=True)
     for name in STAND_INS:
         path = directory / name
@@ -311,8 +288,6 @@ def stand_ins(directory: Path):
 
 
 def own_repository(tree: Path) -> Path:
-    """TREE made a repository of its own, so that a Supervisor run from it
-    serves that copy and no repository of the machine."""
     git(tree, "init", "-qb", "main")
     (tree / ".agent-harness.json").write_text(json.dumps(dict(service="local", main_branch="main",
                                                               landing_mode="pr")) + "\n")
@@ -325,14 +300,11 @@ def running(pid: int) -> bool:
 
 
 def test_restart_stops_the_running_supervisor_and_starts_another(tmp_path, monkeypatch):
-    """The Supervisors run from a copy of the tree, made a repository of its
-    own, with stand-ins first on the PATH they are started with (item 9): one
-    run from this tree would serve the farm of its main checkout."""
     sys.path.insert(0, str(ROOT))
     from harness.supervisor import store
     if real_environment() is None:
         pytest.skip("the real environment of this tree is not made on this machine and the test makes none")
-    stand_ins(Path(os.environ["HOME"]) / ".local/bin")  # first on the PATH a Supervisor is started with
+    stand_ins(Path(os.environ["HOME"]) / ".local/bin")
     reached_without_mark(monkeypatch)
     copy = own_repository(tree_copy(tmp_path / "tree"))
     supervisor, state = copy / "harness/supervisor/supervisor.py", Path(os.environ["AGENT_SUPERVISOR_STATE_DIR"])
@@ -344,7 +316,6 @@ def test_restart_stops_the_running_supervisor_and_starts_another(tmp_path, monke
         return started[-1]
 
     def recorded_start(pid):
-        """Wait until the Supervisor PID has recorded its start, which `stop` reads."""
         probe = ("import json, sys; from harness.supervisor.supervisor import Registry; "
                  "r = Registry(sys.argv[1], readonly=True); print(json.dumps((r.state.get('starts') or [{}])[-1]))")
         until = time.monotonic() + 30
@@ -363,7 +334,6 @@ def test_restart_stops_the_running_supervisor_and_starts_another(tmp_path, monke
         assert f"Sent SIGTERM to the Supervisor, process {first}" in done.stdout
         assert second != first and not running(first) and running(second) and store.lock_held(state)
     finally:
-        # The Python processes run from the copy: its Supervisors and what they started.
         ours = {int(line.split()[0]) for line in subprocess.run(
             ["ps", "-axo", "pid=,command="], capture_output=True, text=True).stdout.splitlines()
             if f" {copy}/" in line}
@@ -375,7 +345,6 @@ def test_restart_stops_the_running_supervisor_and_starts_another(tmp_path, monke
             time.sleep(0.2)
 
 
-# ---------------------------------------------------------------- tell
 
 
 def hosted_by_herdr(root, name):
@@ -437,13 +406,11 @@ def test_tell_says_which_investigation_was_not_reached(tmp_path, monkeypatch):
     assert "no pane" in result[0]["reason"] and len(sent) == 2
 
 
-# ---------------------------------------------------------------- the retired skill and the global layer
 
 
 def test_the_skill_investigate_is_gone_and_no_file_names_it():
     assert not (ROOT / "skills" / "investigate").exists()
     assert "[skills.investigate]" not in (ROOT / "registry.toml").read_text()
-    # contracts/ holds the frozen path lists of past lanes, which no lane may edit.
     named = re.compile(r"/investigate(?![\w.\-/])|skills/" + "investigate")
     names = subprocess.run(["git", "ls-files", "-z", "-co", "--exclude-standard"], cwd=ROOT, env=unmarked(),
                            capture_output=True, check=True).stdout.decode().split("\0")
@@ -481,7 +448,6 @@ def test_a_read_pointer_that_does_not_resolve_is_still_refused(tmp_path):
     assert check_doc_pointers.check_docs((Path("doc.md"),), tmp_path).returncode == 0
 
 
-# ---------------------------------------------------------------- receive
 
 
 def test_receive_places_byte_identical_copies_under_the_day(tmp_path, monkeypatch, capsys):
@@ -505,7 +471,6 @@ def test_receive_places_byte_identical_copies_under_the_day(tmp_path, monkeypatc
     today = repo / "data/received/20310203"
     assert (today / "one file.txt").read_bytes() == (outside / "one file.txt").read_bytes()
     assert (today / "a folder/inner/two.bin").read_bytes() == b"\0\r\n\xff"
-    # The second run's findings are printed, and what this run did not place stays.
     assert code == 0 and "data/stray is not drawn in data/" in printed
     assert (repo / "data/stray").is_file()
 
@@ -549,11 +514,9 @@ def test_receive_says_when_the_data_check_cannot_run(tmp_path):
     assert (repo / "data/received/20260704/original").read_text() == "x"
 
 
-# ---------------------------------------------------------------- the saving of a row's work
 
 
 def working(tmp_path, repo, name, branch):
-    """A worktree holding an uncommitted change, an untracked file and a commit not on main."""
     tree = tmp_path / name
     git(repo, "worktree", "add", "-q", "-b", branch, str(tree), "main")
     write(tree, "committed.txt", "only on the branch\n")

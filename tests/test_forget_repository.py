@@ -1,5 +1,3 @@
-"""The running Supervisor removes a repository that is no longer on disk (docs/specs/test-leftover.md
-Scope 5; f-ah-20261211-033501)."""
 import json
 from pathlib import Path
 import shutil

@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261214-130335",
+  "question": "Where is the comment gate run, and how does a repository's CONTRIBUTING.md say that its `.agent-harness-check` is the one entry point of its checks when agent-harness adds a check from outside?",
+  "choice": "`scripts/todo_v3.py` gives, as the check command of a repository (`check_command` and `main_check_command`), the repository's own `.agent-harness-check` line followed by `scripts/comment_gate.py --root .` run on the tree the check runs in, from agent-harness's main checkout, and in agent-harness from the tree itself with `--skip skills/xlsx-router/converter`. Every route that runs a repository's check, the lane acceptance, the farm's common check at landing, the narrow-path check and the local session PR merge, reads that command, so the gate has no route of its own. The fifth rule `scripts/setup_repo.py` writes into CONTRIBUTING.md (CHECK_RULE) adds that agent-harness runs the comment gate after that command in every repository, the one check added to it from outside the repository, and replaces the old fifth rule where a CONTRIBUTING.md holds it.",
+  "rejected": [
+    "The gate written into each repository's `.agent-harness-check` - a repository would hold a copy of the gate that agent-harness cannot change for all of them, and a repository's own line could drop it.",
+    "The gate run by a route of its own beside the check - the owner chose one entry point for the checks that judge a repository's lanes.",
+    "Rule text about comments in the global layer - the gate alone enforces it."
+  ],
+  "unknown-then": "Whether a repository's own line that does not end its command cleanly (a trailing `&` or an unquoted `;` list) keeps the gate from running after it.",
+  "retrigger": "A repository's check command the gate cannot be appended to, or the owner asks for a check run from outside the repository other than this one.",
+  "confirmation": "`python3 -m pytest -q -p no:cacheprovider tests/test_comment_gate.py`",
+  "provenance": "date=2026-12-14; actor=owner; model=claude-sonnet-5-5; basis=docs/specs/comment-gate.md item 3, the owner's choice of 2026-12-14 in investigation comment-gate and the owner's choice of \"one entry point\" of 2026-11-17 in docs/specs/setup.md; kind=owner-choice"
+}

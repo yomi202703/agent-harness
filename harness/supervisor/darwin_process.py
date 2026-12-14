@@ -1,5 +1,3 @@
-"""What macOS tells of one process from outside (libproc and sysctl). Every
-function answers None when the process cannot be read."""
 from __future__ import annotations
 
 import ctypes
@@ -64,8 +62,6 @@ def pid_info(pid, flavor, structure):
 
 
 def bsd_info(pid):
-    """`start` is what supervisor.precise_start answers; `terminal` is
-    None for a process with no controlling terminal."""
     found = pid_info(pid, PIDTBSDINFO, BSDInfo)
     if found is None:
         return None
@@ -74,7 +70,6 @@ def bsd_info(pid):
 
 
 def processor_time(pid):
-    """User plus system time in nanoseconds."""
     found = pid_info(pid, PIDTASKINFO, TaskInfo)
     if found is None:
         return None
@@ -83,7 +78,6 @@ def processor_time(pid):
 
 
 def arguments(pid):
-    """The argument vector as the kernel holds it."""
     system = system_library()
     maximum, size = ctypes.c_int(0), ctypes.c_size_t(ctypes.sizeof(ctypes.c_int))
     name = (ctypes.c_int * 2)(CTL_KERN, KERN_ARGMAX)
@@ -108,8 +102,6 @@ def arguments(pid):
 
 
 def file_of(pid, descriptor):
-    """(path, mode) of a descriptor that is a file in the file system; None for
-    any other kind of descriptor, and when it cannot be read."""
     buffer = ctypes.create_string_buffer(1200)
     if library().proc_pidfdinfo(pid, descriptor, FDVNODEPATHINFO, buffer, len(buffer)) != len(buffer):
         return None
@@ -119,6 +111,5 @@ def file_of(pid, descriptor):
 
 
 def standard_output(pid):
-    """The path of the regular file the process holds as standard output."""
     found = file_of(pid, 1)
     return found[0] if found and stat.S_ISREG(found[1]) else None

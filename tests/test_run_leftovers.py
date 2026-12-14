@@ -1,5 +1,3 @@
-"""A test run and the four runners leave nothing running, however the command ends
-(docs/specs/test-leftover.md Scope 1 to 4; f-ah-20261211-023547, f-ah-20261211-033501)."""
 import os
 from pathlib import Path
 import shlex
@@ -23,7 +21,6 @@ from harness.supervisor import store
 from run_guard import marked_environment, registry_names
 
 TESTS = ROOT / 'tests'
-# Every Python process a test below starts records its own pid and start time here, whatever starts it.
 RECORDING = '''
 import os
 if os.environ.get('TEST_PROCESS_RECORD'):
@@ -52,7 +49,6 @@ def eventually(condition, seconds=60):
 
 
 def scenario(tmp_path, body):
-    """A test run of its own, guarded as the harness's test directories are."""
     directory = tmp_path / 'scenario'
     directory.mkdir(parents=True, exist_ok=True)
     (directory / 'conftest.py').write_text(
@@ -174,7 +170,6 @@ def test_looking_at_the_live_registry_adds_nothing_to_it_and_reads_what_a_superv
     assert registry_names(state, tmp_path / 'run') == named and files() == before, 'when no one holds it'
 
 
-# The check command of a repository: it leaves a process of its own that keeps its output open.
 LEAVES = '''
 import subprocess, sys, time
 subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(300)', 'left-by-the-check'],
@@ -195,11 +190,11 @@ def a_repository(tmp_path, command):
     (repository / '.agent-harness-check').write_text(command + '\n')
     subprocess.run(['git', '-C', str(repository), 'add', '-A'], check=True)
     subprocess.run(['git', '-C', str(repository), 'commit', '-qm', 'check'], check=True)
+    (repository / '.agent-harness.json').write_text('{"service": "local", "main_branch": "main"}\n')
     return repository
 
 
 def run_by(runner, repository, command, monkeypatch, tmp_path, limit):
-    """The check's result as the runner gives it."""
     if runner == 'common check':
         try:
             integrate.run_common_check(repository, 'main', repository, 'HEAD')
@@ -250,7 +245,6 @@ def test_each_runner_returns_and_ends_and_names_what_its_command_left(tmp_path, 
     argument = {'passes': '0', 'fails': '1', 'stopped at the limit': 'hang'}[ending]
     command = shlex.join([sys.executable, str(tmp_path / 'leaves.py'), argument])
     repository = a_repository(tmp_path, command)
-    # Another runner's command is still going at the same time.
     another = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(300)'],
                                env=run_marks.mark_command(dict(os.environ)), start_new_session=True)
     try:

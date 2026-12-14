@@ -1,5 +1,3 @@
-"""docs/specs/stuck-cmd.md item 3: an agent host takes its input through a socket,
-so that no entry of its directory holds a command that reads it."""
 import os
 from pathlib import Path
 import signal
@@ -27,7 +25,6 @@ time.sleep(600)
 
 
 def read_every_entry(agent):
-    """`head` on each entry ends, with an error at most."""
     for entry in sorted(agent.path.iterdir()):
         subprocess.run(['head', '-c', '1', str(entry)], capture_output=True, timeout=10)
 

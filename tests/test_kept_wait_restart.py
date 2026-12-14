@@ -1,8 +1,3 @@
-"""Guards for docs/specs/kept-wait.md item 1, "The Supervisor runs the code that landed".
-
-Each test starts a Supervisor from a copy of the tree made a repository of its own, with a home and a state
-directory of the test and stand-ins for everything it would call on the machine, and has its farm land a
-lane into that repository by the landing step."""
 import json
 import os
 from pathlib import Path
@@ -21,10 +16,10 @@ from test_pr_landing import commit, git, load_integrate, write
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "harness/supervisor")]
-from harness.agent_host import environment  # noqa: E402
-from harness.supervisor import farm as F  # noqa: E402
-from harness.supervisor import store  # noqa: E402
-from harness.supervisor.supervisor import Registry, precise_start  # noqa: E402
+from harness.agent_host import environment
+from harness.supervisor import farm as F
+from harness.supervisor import store
+from harness.supervisor.supervisor import Registry, precise_start
 
 ROW = "t-ah-20261212-100000"
 LANE = "landed-1"
@@ -48,7 +43,7 @@ class Machine:
         if made is None:
             pytest.skip("the real environment of this tree is not made on this machine and the test makes none")
         self.home, self.state = tmp_path / "home", tmp_path / "state"
-        cache = self.home / ".cache/agent-harness/venv"  # where a Supervisor started by a restart looks
+        cache = self.home / ".cache/agent-harness/venv"
         cache.mkdir(parents=True)
         (cache / key).symlink_to(made)
         (cache / (key + ".lock")).write_text("")
@@ -71,7 +66,6 @@ class Machine:
         self.pids = []
 
     def ready_lane(self, edits):
-        """A lane whose local PR is open and judged, so that a landing step merges it into main."""
         integrate = load_integrate()
         branch, worktree = f"lane/{LANE}", self.tmp / LANE
         write(self.copy, "docs/lanes/opened/20261212-100001.json", json.dumps(dict(
@@ -114,7 +108,6 @@ class Machine:
         assert done.returncode == 0 and "Supervisor started" in done.stdout, done.stdout + done.stderr
         first = waited(self.starts)[-1]
         self.pids.append(first["pid"])
-        # The farm has read the commit it started at once its thread has served the copy.
         assert waited(lambda: (self.state / "farm-serves").exists() or self.farm_is_up())
         return first
 
@@ -126,7 +119,6 @@ class Machine:
             database.close()
 
     def land(self):
-        """Give the farm the landing step of the lane, as its own passes do."""
         database = store.Store(self.state)
         try:
             key = database.add("steps", dict(
@@ -148,7 +140,6 @@ class Machine:
         return entry is None or entry.get("exit") is not None
 
     def ours(self):
-        """The processes run from the copy: its Supervisors and what they started."""
         listed = subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True, text=True).stdout
         return {int(line.split()[0]) for line in listed.splitlines() if f" {self.copy}/" in line} - {os.getpid()}
 
@@ -202,7 +193,7 @@ def test_a_landing_that_changes_the_code_is_followed_by_a_supervisor_serving_it(
     marker = machine.state / "landed-code"
     assert waited(lambda: marker.exists() and marker.read_text() == str(starts[-1]["pid"]))
     assert waited(lambda: not running(first["pid"])) and running(starts[-1]["pid"])
-    time.sleep(5)  # one change restarts it once
+    time.sleep(5)
     assert len(machine.starts()) == len(starts) == 2, (machine.state / "serve.err").read_text()
 
 
@@ -234,8 +225,6 @@ def test_a_restart_that_fails_is_told_to_the_main_session_by_its_stop_waiter(mac
 
     machine.land()
 
-    # The waiter runs under a stand-in for an interactive `claude`, as a test has no controlling terminal and the
-    # waiter of a print-mode session returns at once (docs/specs/stuck-cmd.md item 1).
     stand_in = dict(os.environ, STAND_IN_TERMINAL="1",
                     STAND_IN_RUN=str(machine.copy / "harness/hooks/supervisor_waiter.py"))
     waiter = subprocess.run([sys.executable, str(ROOT / "tests/stand_in_parent.py")],
@@ -248,8 +237,6 @@ def test_a_restart_that_fails_is_told_to_the_main_session_by_its_stop_waiter(mac
     assert waited(lambda: not machine.serving() and not store.lock_held(machine.state))
 
 
-# What the command of a step does when it is asked to end while something it started still runs: it lets that
-# finish, writes how it ended and exits.
 COMMAND = """
 import pathlib, signal, subprocess, sys, time
 flag, asked = pathlib.Path(sys.argv[1]), []

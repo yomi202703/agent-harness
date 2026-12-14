@@ -152,7 +152,6 @@ def main_status(worktree, identity, status):
 
 
 def handed_branch(args, previous=None):
-    """(path, object) of each lane-branch finding handed on from an earlier round and not closed."""
     try:
         rows = prior_findings(history(Path(args.round_dir).expanduser().resolve()) if previous is None
                               else previous)
@@ -269,7 +268,6 @@ def publication_scan(worktree, commit):
 
 
 def publication_findings(args, record, after):
-    """Scan what the landing would publish of the lane at its head; return the items for what it finds."""
     import repo_policy
     worktree = Path(args.worktree)
     config = repo_policy.settings(worktree)
@@ -330,7 +328,6 @@ def restore_text(item):
 
 
 def branch_items(args):
-    """The items for what the lane branch carries that its round refuses, as `validate_lane` finds it now."""
     worktree = Path(args.worktree)
     found = S.V3.lane_check(worktree, args.lane, *S.V3.load(worktree))
     return [{"source": "lane-branch", "path": item["path"], "object": item["object"],

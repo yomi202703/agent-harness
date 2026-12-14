@@ -1111,7 +1111,6 @@ def tell_linked(repo, old, new, lanes, unserved):
 
 
 def home_word(path):
-    """A shell word for `path` that holds no home path: an unquoted `~` for the home folder."""
     home = Path.home()
     if not Path(path).is_relative_to(home):
         return shlex.quote(str(path))
@@ -1397,7 +1396,6 @@ def lane_input_files(home, lane):
 
 
 def row_session(repo, lane) -> dict | None:
-    """The session that handed over the row of LANE."""
     try:
         registry = _load("registry")
         row = registry.find(registry.registry_path(repo), lane).row_id
@@ -1408,7 +1406,6 @@ def row_session(repo, lane) -> dict | None:
 
 
 def publication_commit(repo, tree, parent, inputs):
-    """A commit of `tree`, with each input record it lacks added, on `parent`, for a scan; no ref moves."""
     records = _records()
     home = records.main_checkout(repo)
     with tempfile.TemporaryDirectory(prefix="publication-commit-") as scratch:
@@ -1433,7 +1430,6 @@ def run_common_check(repo, main, tree, commit, lane=None):
     command = _todo_v3().main_check_command(repo, main)
     import run_marks
     env = run_marks.mark_command(dict(os.environ))
-    # The output goes to a file, so that a process left holding it cannot keep the runner waiting.
     with tempfile.TemporaryFile() as output:
         checked = subprocess.Popen(command, shell=True, cwd=tree, stdout=output, stderr=subprocess.STDOUT, env=env)
         try:

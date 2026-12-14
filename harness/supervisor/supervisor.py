@@ -164,8 +164,6 @@ def row_origin(row):
 
 
 def holdings_of(repository, queues, faults, steps, requests):
-    """What the registry holds of the repository REPOSITORY: whether it is in `queues`, the key of its
-    `queue` fault, and the keys of the steps and requests whose repository it is."""
     fault = json.dumps([repository, 'queue'])
     return dict(
         queue=repository in queues,
@@ -245,7 +243,6 @@ def addressed_path(directory, key, suffix):
 
 
 def restart_lock(directory):
-    """The open lock that one restart of the Supervisor holds at a time; BlockingIOError while another holds it."""
     stream = (private_directory(directory) / 'restart.lock').open('a')
     try:
         fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -256,16 +253,12 @@ def restart_lock(directory):
 
 
 def start_restarter(directory, origins):
-    """The process that stops this Supervisor and starts one on the code now landed, or None while another restart
-    runs. `origins` are the sessions that are told when no new one serves."""
     try:
         lock = restart_lock(directory)
     except BlockingIOError:
         return None
-    # Only a Claude Code session in herdr runs the Stop waiter that reads these; a file for another is left unread.
     notices = [str(addressed_path(directory, key, '.notice')) for key in origins if key.startswith('claude:')]
     with lock, open(Path(directory) / 'serve.err', 'ab') as log:
-        # -I: what landed beside it cannot stand in for a module of the standard library.
         return subprocess.Popen([sys.executable, '-I', str(ROOT / 'harness/supervisor/restarter.py'), str(directory),
                                  str(os.getpid()), *notices], cwd='/', stdin=subprocess.DEVNULL, stdout=log,
                                 stderr=log, start_new_session=True, pass_fds=(lock.fileno(),))
@@ -1483,8 +1476,6 @@ class Supervisor:
                                              for t in message.get('background') or []])
 
     def forget_repository(self, repository):
-        """Remove a repository that is no longer on disk from the registry (docs/specs/test-leftover.md
-        Scope 5): its queue and `queue` fault, and its steps and requests with their files."""
         root = str(Path(repository).resolve())
         if Path(root).exists():
             raise ValueError(f'{root} is still on disk, so nothing was removed')
@@ -1976,7 +1967,6 @@ class Resident:
             return dict(runtime=found['runtime'], native=found['native']) if found else None
 
         checkout = self.farm_checkout()
-        # Only a landing into the checkout this code runs from changes what a restart would load.
         restart = functools.partial(start_restarter, directory) if checkout == ROOT.resolve() else None
         self.farm = farm_module.Farm(directory, checkout, notify=on_loop(notice), enroll=on_loop(enroll),
                                      submit=on_loop(submit_message), fault=on_loop(fault),
@@ -1995,8 +1985,6 @@ class Resident:
         self.farm_thread.start()
 
     async def send_one(self, session, work, text, while_working=False):
-        """`while_working` sends to an agent in a turn too, as a message the owner
-        types does."""
         try:
             if session.get('hosted') and self.hosted is not None:
                 await self.hosted.send_once(session['hosted'], text, while_working)
@@ -2008,7 +1996,6 @@ class Resident:
         return True
 
     def start_command_watch(self):
-        """`command_watch` in a config turns it on."""
         spec = self.scheduled('command_watch', {})
         if spec is None or sys.platform != 'darwin':
             return
@@ -3118,7 +3105,7 @@ def main(argv=None):
     show = commands.add_parser('show')
     show.add_argument('key')
     commands.add_parser('page')
-    forget = commands.add_parser('forget', help='remove repositories that are no longer on disk from the registry')
+    forget = commands.add_parser('forget')
     forget.add_argument('--repository', action='append', required=True)
     from harness.agent_host import cli as agent_cli
     agent_cli.add_parser(commands)

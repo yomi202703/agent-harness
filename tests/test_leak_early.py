@@ -1,4 +1,3 @@
-"""A private home path in a lane is found when it enters the lane's commits or records (leak-early)."""
 import json
 import os
 from pathlib import Path
@@ -81,7 +80,6 @@ def work(lane, path, content):
 
 
 def held_answer(lane):
-    """An input answer of the lane that holds the home path, as one stored before the check on writing."""
     for directory, record in ((records.INPUT_ITEMS, dict(id="held", lane=LANE, rows=[ROW])),
                               (records.INPUT_ANSWERS, dict(input="held", answer=home_line()))):
         write(lane.repo, f"{records.STORE}/{directory}/20261212-110000.json", json.dumps(record))
@@ -89,7 +87,6 @@ def held_answer(lane):
 
 @pytest.fixture
 def rounds(monkeypatch):
-    """Drive round.py itself; only the worker processes and the lane tests are stood in for."""
     reached_without_mark(monkeypatch)
     lane_tests_run = []
     kept = dict(investigation="demo", amendments=[], stop=None, tests="made", restore=False,

@@ -49,7 +49,6 @@ def bindings(engine):
 
 
 def nested(machine):
-    """The agent's session on process 10 and a nested session on process 40, each by its own hook."""
     process_file(machine.config, 10, "agent", kind="interactive")
     register(machine, "agent", 12, claude_pid=10)
     process_file(machine.config, 40, "nested", kind="interactive")
@@ -162,7 +161,6 @@ def test_what_the_pane_process_agrees_with_is_used_as_before_beside_a_report_it_
     assert claude_sessions.counted(100, str(STARTED + 100), held) is None
 
 
-# --- item 2: a pane's process shown as the agent's session, and delivery ---
 
 def ok(result):
     return {"exit": 0, "json": {"result": result}}
@@ -174,7 +172,6 @@ def seen(value, runtime="claude"):
 
 @pytest.fixture
 def pane(engine, tmp_path, monkeypatch):
-    """A pane whose process runs session one by its file, while herdr names another session."""
     pid, start, config = os.getpid(), S.precise_start(os.getpid()), tmp_path / "claude-config"
     engine.test_table[pid] = dict(pid=pid, parent=1, start=start, name="claude")
     engine.register(dict(runtime="claude", session_id="one", config_dir=str(config), claude_pid=str(pid)), pid)
@@ -331,7 +328,6 @@ def test_the_pane_is_taken_as_showing_the_ledgers_session_only_when_every_condit
         pane.reset()
 
 
-# --- item 3: a ledger entry is not rebound to a pane another conversation took ---
 
 @pytest.fixture
 def rebinding(pane, repo):
@@ -367,7 +363,6 @@ def test_an_entry_is_rebound_to_the_one_other_pane_only_when_its_process_file_na
     assert placed_in(rebinding) == "pane-new"
 
 
-# --- the property over generated sequences ---
 
 HOOKS = {10: 12, 40: 41, 50: 53}
 PANES = {pid: f"pane-{pid}" for pid in HOOKS}

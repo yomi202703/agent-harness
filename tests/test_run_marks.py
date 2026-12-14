@@ -1,7 +1,3 @@
-"""Which processes a sweep ends, and how (docs/specs/test-leftover.md Scope 1; f-ah-20261211-023547).
-
-The sweeps over real processes here read a variable of their own, so that no other run on the machine,
-which sweeps what runs that are over left, takes part."""
 import contextlib
 import os
 from pathlib import Path
@@ -24,7 +20,6 @@ NOBODY = 10 ** 7
 
 
 class Machine:
-    """A stand-in for the interface that reads processes; a signal it is sent ends the process."""
 
     def __init__(self, processes):
         self.held = {process.pid: process for process in processes}
@@ -44,8 +39,6 @@ class Machine:
 
 
 def a_world(seed):
-    """Processes, and the pids of those a sweep of owners that are over is to end, known from how each
-    was made."""
     chance = random.Random(seed)
     pids = iter(chance.sample(range(100, 100_000), 200))
     processes, owners = [], []
@@ -65,7 +58,6 @@ def a_world(seed):
         mark = run_marks.SEPARATOR.join(value for value, _ in named) or None
         command = ('python3', '-c', mark or '') if chance.random() < 0.5 else ('python3',)
         if chance.random() < 0.25:
-            # The mark's text in the command line only, and in the environment nothing that names an owner.
             mark, command = chance.choice((None, 'junk', 'a:b:c', '12:1.0', '12:1.0:')), ('echo', mark or '')
             named = []
         processes.append(process_reader.Process(pid, float(chance.randint(1, 1000)), mark, readable,
@@ -118,7 +110,6 @@ def test_a_sweep_leaves_itself_and_the_processes_above_it():
 
 @pytest.fixture
 def real():
-    """Real processes marked in a variable only this test's sweeps read, ended again after it."""
     variable = f'TEST_RUN_OWNERS_{uuid.uuid4().hex}'
     reader = process_reader.Processes(variable)
     started = []
@@ -253,7 +244,6 @@ def test_what_is_named_of_the_unread_is_left_by_the_run_and_never_chooses_what_e
 
 
 class Command:
-    """A stand-in for the process of a runner's command."""
 
     def __init__(self, ended):
         self.pid, self.ended = 77, ended
@@ -349,7 +339,6 @@ def test_a_sweep_that_fails_does_not_reach_the_check_and_is_said(monkeypatch, ca
 
 def test_a_process_is_given_its_time_to_end_before_it_is_killed():
     class Slow(Machine):
-        """A process that is gone only some looks after it was told to end."""
         looks = None
 
         def send(self, pid, number):
