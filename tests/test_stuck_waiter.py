@@ -1,5 +1,3 @@
-"""docs/specs/stuck-cmd.md item 1: the Stop waiter returns at once under a
-`claude` in print mode, which a waiter still running keeps from ending."""
 import importlib.util
 import json
 import os
@@ -19,8 +17,6 @@ STAND_IN = ROOT / 'tests/stand_in_parent.py'
 
 
 def under_claude(tmp_path, arguments, terminal):
-    """Runs the waiter under a stand-in `claude` with these arguments, a notice
-    already waiting for its session."""
     state = tmp_path / 'state'
     notice = S.addressed_path(state, S.session_key('claude', 'one'), '.notice')
     notice.parent.mkdir(parents=True, mode=0o700)
@@ -56,7 +52,6 @@ def waiter_module():
 
 
 def vector(seed):
-    """Arguments built from parts whose meaning is known, and whether they ask for print mode."""
     choose = random.Random(seed)
     plain = ''.join(choose.sample('chv', choose.randint(0, 2)))
     prompt = choose.choice(['run mkdir -p x', 'what does --print do', 'ls --print=0', 'a -p b'])

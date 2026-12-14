@@ -314,7 +314,6 @@ def texts_of(record: dict) -> list[str]:
 
 
 def transcript_ending(herdr: dict) -> str | None:
-    """How the last turn of a Claude Code agent ended, by the last record of its main conversation."""
     entry = entry_of(herdr) or {}
     session = (entry.get("agent_session") or {}).get("value")
     if not session or "/" in session:
@@ -343,7 +342,6 @@ def transcript_ending(herdr: dict) -> str | None:
 
 
 def turn_failure(herdr: dict, provider: str | None) -> str | None:
-    """The agent host's word for how the last turn ended when it did not complete."""
     if herdr.get("host_agent"):
         try:
             row = hosted_row(herdr) or {}

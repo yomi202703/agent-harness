@@ -638,7 +638,6 @@ def test_waiter_consumes_only_its_address_and_duplicate_waiter_exits(engine, tmp
     lock_path.parent.mkdir(exist_ok=True)
     env = dict(os.environ, AGENT_SUPERVISOR_STATE_DIR=str(engine.directory),
                STAND_IN_RUN=str(ROOT / 'harness/hooks/supervisor_waiter.py'), STAND_IN_TERMINAL='1', **{MARK: '1'})
-    # As under an interactive `claude`: a parent with a controlling terminal of its own.
     command = [sys.executable, str(ROOT / 'tests/stand_in_parent.py')]
     with lock_path.open('a') as lock:
         fcntl.lockf(lock, fcntl.LOCK_EX)

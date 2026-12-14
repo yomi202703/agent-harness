@@ -42,6 +42,8 @@ TERMINAL = {"done", "dropped"}
 HEADINGS = ("Scope",)
 COMMON_CHECK = "python3 scripts/check.py"
 CHECK_FILE = ".agent-harness-check"
+COMMENT_GATE = "scripts/comment_gate.py"
+GATE_SKIP = "skills/xlsx-router/converter"
 ID_RE = re.compile(r"t-ah-(?:(\d{8}-\d{6})|[0-9a-f]{32})\Z")
 IDEA_PAIRS = (("summary", "summary_date"), ("owner_words", "owner_date"))
 
@@ -175,7 +177,6 @@ REPOSITORY_STEP = ("write there the path of the main checkout of the repository 
 
 
 def repository_break(held: list[str], number: int) -> str | None:
-    """What is wrong with the lines of `## Repository`, or None when they hold a path."""
     lines = [line for line in held if line.strip()]
     if not lines:
         what = "is empty"
@@ -421,14 +422,23 @@ def read_spec(root: Path, path: str, texts: dict[str, str] | None = None) -> Spe
     return Spec(path, text, shlex.split(check_command(root)))
 
 
+def gate_command(root: Path) -> str:
+    if str(INSTALL_ROOT) not in sys.path:
+        sys.path.insert(0, str(INSTALL_ROOT))
+    from harness.farm import home
+    if records.main_checkout(Path(root)).resolve() == home.home_checkout():
+        return f"python3 {COMMENT_GATE} --root . --skip {GATE_SKIP}"
+    return f'python3 "$HOME/{home.HOME_CHECKOUT}/{COMMENT_GATE}" --root .'
+
+
 def check_command(root: Path) -> str:
     try:
         text = read_utf8(Path(root) / CHECK_FILE)
     except FileNotFoundError:
-        return COMMON_CHECK
+        return f"{COMMON_CHECK} && {gate_command(root)}"
     except (OSError, UnicodeError) as error:
         raise V3Error(f"{CHECK_FILE}: cannot read: {error}") from error
-    return check_line(text)
+    return f"{check_line(text)} && {gate_command(root)}"
 
 
 def main_check_command(root: Path, main: str) -> str:
@@ -436,12 +446,12 @@ def main_check_command(root: Path, main: str) -> str:
     if listed.returncode:
         raise V3Error(f"{CHECK_FILE}: cannot read main {main}: {listed.stderr.decode().strip()}")
     if not listed.stdout.strip():
-        return COMMON_CHECK
+        return f"{COMMON_CHECK} && {gate_command(root)}"
     try:
         text = git(root, "show", f"{main}:{CHECK_FILE}").stdout.decode("utf-8")
     except UnicodeError as error:
         raise V3Error(f"{CHECK_FILE}: cannot read: {error}") from error
-    return check_line(text)
+    return f"{check_line(text)} && {gate_command(root)}"
 
 
 def check_line(text: str) -> str:
@@ -944,7 +954,6 @@ def admission_files(root: Path, commit: str) -> list[str]:
 
 
 class LaneBranchRefused(V3Error):
-    """The lane branch carries a change its round refuses; `found` holds each path, in `lane_check`'s form."""
 
     def __init__(self, found):
         self.found = found
@@ -954,23 +963,16 @@ class LaneBranchRefused(V3Error):
 
 
 def object_at(root: Path, head: str, name: str):
-    """The git object of `name` at `head`, or None when the path is absent there."""
     done = git(root, "rev-parse", "--verify", "--quiet", f"{head}:{name}", check=False)
     return done.stdout.decode().strip() if not done.returncode else None
 
 
 def touching_commits(root: Path, base: str, head: str, name: str) -> list[str]:
-    """The lane commits in base..head that touch `name`, also those on the far side of a merge."""
     done = git(root, "--literal-pathspecs", "log", "--full-history", "--format=%H", f"{base}..{head}", "--", name)
     return done.stdout.decode().split()
 
 
 def lane_check(root: Path, lane: str, rows, specs):
-    """What the lane branch carries that its round refuses: every failing path.
-
-    Each path is {path, issue, source, spec, object, commits}. `source` is the commit whose content a restore
-    takes: the base, or for the Spec the admitted or last amended commit.
-    """
     entries = {r["lane"]: r for r in lane_records(root)}
     entry = entries.get(lane)
     if entry is None:
@@ -1031,11 +1033,6 @@ def lane_check(root: Path, lane: str, rows, specs):
 
 
 def validate_lane(root: Path, lane: str, rows, specs, handed=()):
-    """Raise LaneBranchRefused naming every failing path that is not already handed.
-
-    `handed` holds the (path, object) of each finding handed on from an earlier round: a found path counts as
-    handed only when its object at head, or its absence, is the recorded one.
-    """
     found = lane_check(root, lane, rows, specs)
     handed = {(path, object_) for path, object_ in handed}
     new = [item for item in found if (item["path"], item["object"]) not in handed]
@@ -1113,7 +1110,6 @@ def run_in_group(command: str, *, cwd: Path, env: dict, marked: dict):
         argv = ["bash", str(INSTALL_ROOT / "harness" / "verify" / "run.sh"), "--out",
                 receipt, "--", "/bin/sh", "-c", command]
     try:
-        # The output goes to files, so that a process left holding it cannot keep the runner waiting.
         with tempfile.TemporaryFile("w+") as out, tempfile.TemporaryFile("w+") as err:
             process = subprocess.Popen(
                 argv, shell=receipt is None, cwd=cwd, stdout=out, stderr=err, start_new_session=True, env=env)
@@ -1587,8 +1583,6 @@ BATCH_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 
 
 def batch_branch(batch: str) -> str:
-    """The branch that holds the commits of the merges run with
-    `--batch BATCH`, which `land --batch BATCH` lands as one records PR."""
     if not BATCH_NAME.match(batch):
         raise V3Error(f"--batch {batch!r} is not lowercase letters and digits joined by hyphens")
     return f"records/sort-{batch}"
@@ -1600,14 +1594,10 @@ def branch_tip(root: Path, branch: str) -> str | None:
 
 
 def hold_on(tree: Path, branch: str, tip: str | None):
-    """Move BRANCH from TIP, None where it is not yet made, to the commit of TREE."""
     git(tree, "update-ref", f"refs/heads/{branch}", "HEAD", tip or "")
 
 
 def store_rows(main: Path, root: Path, tree: Path, kind: str, change: Change, batch: tuple | None = None):
-    """Commit CHANGE in TREE and store its records in the main checkout. The
-    commit goes on a branch of its own, or, with BATCH, a (branch, its tip),
-    onto that branch once the records are stored."""
     brought, _ = bring_records(tree, root, change.rows)
     held = [row for row in record_rows(tree) if "spec" in row]
     written = commit_rows(tree, held, change, brought)
@@ -1627,8 +1617,6 @@ def store_rows(main: Path, root: Path, tree: Path, kind: str, change: Change, ba
 
 
 def run_rows(root: Path, kind: str, decide, batch: str | None = None) -> tuple[list[dict], dict | None]:
-    """Write and land what DECIDE changes. With BATCH, its commit is held for
-    `land_batch` and nothing lands now."""
     root = Path(root)
     branch = None if batch is None else batch_branch(batch)
     if not configured(root):
@@ -2035,7 +2023,6 @@ def idea_listing(root: Path, only: list[str] = ()) -> list[dict]:
 
 
 def unlanded_hint(root: Path, batch: str) -> str:
-    """How what BATCH holds reaches main when its PR did not land."""
     branch = batch_branch(batch)
     if branch_tip(root, branch) is None:
         return ""
@@ -2044,7 +2031,6 @@ def unlanded_hint(root: Path, batch: str) -> str:
 
 
 def land_batch(root: Path, batch: str) -> dict:
-    """Land, as one records PR, the merges held for BATCH."""
     import land_records
     branch = batch_branch(batch)
     main = records.main_checkout(Path(root))
@@ -2068,8 +2054,6 @@ def record_checkout(root: Path):
 
 @contextmanager
 def own_worktree(root: Path, start: str | None = None, *, branch: str | None = None):
-    """A temporary worktree of ROOT: on BRANCH, or detached at START, which is
-    ROOT's HEAD unless given."""
     with tempfile.TemporaryDirectory(prefix="records-") as temporary:
         tree = Path(temporary) / "tree"
         checkout = ([str(tree), branch] if branch else

@@ -1,4 +1,3 @@
-"""docs/specs/inv-model.md: an investigation's start takes the model and effort the owner names."""
 import importlib.machinery
 import importlib.util
 from pathlib import Path
@@ -9,8 +8,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "scripts"), str(ROOT / "harness/workers/scripts")]
-import providers  # noqa: E402
-from harness.agent_host import guards  # noqa: E402
+import providers
+from harness.agent_host import guards
 
 TABLE = {"provider": "claude", "model": "claude-opus-5-5", "effort": "high"}
 
@@ -97,7 +96,7 @@ def test_an_investigations_codex_write_guard_blocks_when_it_fails_and_other_hook
     for hook in guards.write_guards(own):
         assert hook["onFailure"] == "block" and hook["timeout"] == 30
     assert all("onFailure" not in hook for hook in guards.write_guards(plain))
-    rest = lambda hooks: [h for g in hooks["PreToolUse"] for h in g["hooks"] if "spec-guard" not in h["command"]]  # noqa: E731
+    rest = lambda hooks: [h for g in hooks["PreToolUse"] for h in g["hooks"] if "spec-guard" not in h["command"]]
     assert rest(own) == rest(plain)
     assert [h["timeout"] for h in guards.write_guards(plain)] == [5]
 

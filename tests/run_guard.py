@@ -1,9 +1,3 @@
-"""What keeps a test run from leaving anything behind (docs/specs/test-leftover.md Scope 1 to 3).
-
-The conftest of each test directory imports the two hooks and the fixture below. A run marks what it
-starts, sweeps what runs that are over left, points every place the harness finds from the machine into
-temporary directories, and at its end fails on a process it left or on a registry entry of the live
-Supervisor that names its temporary root."""
 from functools import lru_cache
 import json
 import os
@@ -50,9 +44,6 @@ def environment_key() -> str | None:
 
 
 def marked_environment(cache: Path) -> None:
-    """Put under CACHE the harness's environment as already made, so that nothing a test starts installs
-    it from the network, and so that its Python gets this run's mark even where its environment was
-    rebuilt, as `supervisor.py start` rebuilds the Supervisor's."""
     made = _run.get('made')
     key = environment_key()
     if made is None or key is None:
@@ -73,7 +64,6 @@ def marked_environment(cache: Path) -> None:
 
 
 def real_environment() -> Path | None:
-    """The harness's environment on this machine, when it was made before this run began."""
     return _run.get('made')
 
 
@@ -95,11 +85,14 @@ def redirect(setenv, delenv, base: Path, *, keep_login: bool = False) -> None:
             setenv(variable, str(base / name))
     setenv('PYTHONUSERBASE', _run['user_base'])
     marked_environment(base / 'cache')
+    if not keep_login:
+        tools = base / 'home/harness/agent-harness/scripts'
+        if not tools.exists() and not tools.is_symlink():
+            tools.parent.mkdir(parents=True, exist_ok=True)
+            tools.symlink_to(ROOT / 'scripts')
 
 
 def registry_names(state: Path, root: Path) -> list[str]:
-    """The queues, steps and requests of the registry under STATE whose repository lies under ROOT, read
-    in one short read through a connection that cannot create the database."""
     database = Path(state) / store.REGISTRY
     if not database.exists():
         return []
@@ -108,8 +101,6 @@ def registry_names(state: Path, root: Path) -> list[str]:
     def inside(repository) -> bool:
         return isinstance(repository, str) and Path(repository).resolve().is_relative_to(root)
 
-    # With no write-ahead log there is no writer, and a plain read-only open would still add the log's
-    # files beside the database.
     how = 'mode=ro' if database.with_name(database.name + '-wal').exists() else 'mode=ro&immutable=1'
     connection = sqlite3.connect(f'{database.as_uri()}?{how}', uri=True, isolation_level=None, timeout=10)
     try:
@@ -161,12 +152,10 @@ def pytest_configure(config):
     config.stash[RUN] = _run
     os.environ[run_marks.MARK] = run_marks.added(os.environ.get(run_marks.MARK), value)
     left = run_marks.sweep(run_marks.of_owners_over, reader)
-    # What runs that are over left is named and does not fail this run.
     orphaned = run_marks.left_unread(left.unread, since=0, under=[_run['root'].parent])
     lines = run_marks.report_lines(left, orphaned)
     if lines:
         _say(config, ['processes left by runs that are over:', *lines])
-    # Constants read from the machine while modules are imported get temporary places too.
     redirect(os.environ.__setitem__, lambda name: os.environ.pop(name, None), _run['root'] / 'machine')
     tempfile.tempdir = None
 
@@ -188,7 +177,6 @@ def pytest_sessionfinish(session, exitstatus):
     chosen = run_marks.of_owner(run['value'])
     until = time.monotonic() + EXIT_GRACE_S
     listed = reader.all()
-    # A process that was told to end just before may still be on its way out.
     while run_marks.choose(listed, chosen, reader.read, os.getpid()) and time.monotonic() < until:
         time.sleep(0.1)
         listed = reader.all()

@@ -9,7 +9,6 @@ import time
 from . import agentdir
 
 QUEUE_LIMIT = 256 << 20
-# The bytes written in one turn of the loop, and the socket's send buffer.
 TURN_LIMIT = 1 << 18
 
 
@@ -79,8 +78,6 @@ class Writer:
         self.open()
 
     def take_answer(self):
-        """Whether the host has recorded taking this connection, after which
-        lines are sent on it."""
         if not self.taken:
             try:
                 answer = self.sock.recv(1)
@@ -116,7 +113,6 @@ class Writer:
             raise OSError(f'{self.agent.id}: more than {QUEUE_LIMIT} bytes wait for the vendor')
         self.queue.append(memoryview(data))
         self.queued += len(data)
-        # While the loop watches the socket, it alone writes: one bounded amount per turn.
         if not self.registered:
             self.flush()
 

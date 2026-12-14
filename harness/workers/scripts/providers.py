@@ -139,7 +139,6 @@ def offered_efforts(models: list, model: str) -> tuple[list | None, dict | None]
 
 
 def offered_models(held: dict) -> list:
-    """The models the held list HELD offers as a choice: listed with an effort and with no upgrade."""
     return sorted(m["model"] for m in held.get("models") or [] if m.get("efforts") and not m.get("upgrade"))
 
 
@@ -175,7 +174,6 @@ def require_offered(role: str, choice: dict) -> None:
 
 
 def offering_providers(lists: dict, model: str) -> list:
-    """The providers whose held list offers MODEL as a choice."""
     found = []
     for name in PROVIDERS:
         held = lists.get(name)
@@ -198,9 +196,6 @@ def lists_text(lists: dict) -> str:
 
 
 def investigate_start_choice(base: dict, model: str | None, effort: str | None, lists: dict) -> dict:
-    """The choice an investigation's start makes: BASE, the `[investigate]` table's, with the effort EFFORT when
-    given, and with MODEL on the one provider whose list offers it when given. Refused as the table's own choice is
-    when the lists do not offer it (docs/specs/inv-model.md item 1)."""
     choice = dict(base)
     if model is not None:
         offering = offering_providers(lists, model)
@@ -217,7 +212,6 @@ def investigate_start_choice(base: dict, model: str | None, effort: str | None, 
 
 
 def inherited_choice(status: object, parent: str, lists: dict) -> dict:
-    """The choice a spin-off takes from the status.json STATUS of its parent, checked against LISTS."""
     held = status if isinstance(status, dict) else {}
     lacking = [key for key in KEYS if not isinstance(held.get(key), str) or not held[key].strip()]
     if lacking:
@@ -230,7 +224,6 @@ def inherited_choice(status: object, parent: str, lists: dict) -> dict:
 
 
 def start_choice(model: str | None, effort: str | None, root: Path | None = None) -> dict:
-    """The investigation start's choice, checked against the Supervisor's lists."""
     return investigate_start_choice(committed_choice("investigate", root), model, effort, supervisor_lists())
 
 

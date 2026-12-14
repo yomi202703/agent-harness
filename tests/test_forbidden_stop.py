@@ -1,4 +1,3 @@
-"""Guards for docs/specs/forbidden-stop.md: a change a round refuses is caught and undone within the round."""
 import contextlib
 import io
 import json
@@ -31,7 +30,6 @@ def lane(tmp_path):
 
 
 def restore(lane_, path, source=None):
-    """What a reviewer does as the finding says: restore the path from the base and commit the result."""
     git(lane_.worktree, "--literal-pathspecs", "restore", f"--source={source or lane_.base}", "--staged",
         "--worktree", "--", path)
     return commit(lane_.worktree, f"Restore {path}")
@@ -39,7 +37,6 @@ def restore(lane_, path, source=None):
 
 @pytest.fixture
 def rounds(monkeypatch, tmp_path):
-    """Drive round.py through `main`; only the worker processes and the lane tests are stood in for."""
     reached_without_mark(monkeypatch)
     monkeypatch.setenv("HERDR_ENV", "1")
     monkeypatch.setenv("HERDR_OPS_TRACE", str(tmp_path / "trace.jsonl"))
@@ -53,7 +50,6 @@ def rounds(monkeypatch, tmp_path):
     state = SimpleNamespace(briefs=[], writer=lambda: None, reviewer=lambda: None, asks=False, accepted=[])
 
     def acceptance(args, record, save):
-        """The row's own acceptance is the gate's business; the round only has to run it or not."""
         commit_ = record["judged_commit"] = lane_round.head_of(args.worktree)
         state.accepted.append(commit_)
         record["clean_before_check"] = True
@@ -309,7 +305,6 @@ def test_a_round_stopped_at_a_question_is_refused_on_resume_until_the_branch_is_
 
 
 class Item:
-    """The Supervisor's item for a refusal, as its farm builds it."""
 
     def __init__(self, tmp_path, monkeypatch):
         def unused(*args, **kwargs):
@@ -328,7 +323,6 @@ class Item:
         self.farm.store.add("requests", dict(kind="adopt", repository=str(self.root), lane="l1", row="t"))
 
     def refused(self, error, flags):
-        """Armed only now: the lane the round ran on is the farm's own `records.lanes` until then."""
         self.monkeypatch.setattr(farm.records, "lanes",
                                  lambda root: [dict(lane="l1", worktree=str(root), base_commit="b")])
         entry = dict(repository=str(self.root), row="t", lane="l1", ctx=dict(flags=flags))

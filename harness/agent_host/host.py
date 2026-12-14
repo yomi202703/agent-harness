@@ -34,8 +34,6 @@ def set_nonblocking(fd):
 
 
 def listen(directory):
-    """The socket the Supervisor's lines come in through. The caller holds
-    host.pid, so a socket already there is an earlier host's."""
     listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     with socket_directory(directory):
         Path(SOCKET).unlink(missing_ok=True)
@@ -57,7 +55,6 @@ class Host:
         self.listener = None
         self.connection = None
         self.taken = 0
-        # Another connection waits, so the one in hand is read to its end however much the vendor still has to read.
         self.draining = False
         self.stdin_fd = None
         self.pending = bytearray()
@@ -106,8 +103,6 @@ class Host:
             self.pending += line + b'\n'
 
     def take_connection(self):
-        """A new connection is taken only after the one before it was read to its
-        end, so that its lines come after all of those."""
         if self.connection is not None:
             self.draining = True
             self.read_connection()
@@ -142,7 +137,6 @@ class Host:
             self.take_lines(data)
 
     def end_connection(self):
-        """The end of a connection is not the end of the vendor's input."""
         if self.reading:
             self.selector.unregister(self.connection)
             self.reading = False

@@ -124,7 +124,6 @@ BLOCKED = {
 
 
 def waiting_on(record):
-    """What an item kept with the investigate agent waits on."""
     if record.get('stopped') == 'error':
         return 'エラーで止まったエージェントを待っています。エージェントのタブにメッセージを送ると再開します'
     if record.get('blocked') in BLOCKED:
@@ -145,7 +144,6 @@ def waiting_on(record):
 
 
 def waits(root, lane):
-    """One line for each item of the lane that is with its investigate agent."""
     try:
         sys.path.append(str(ROOT / 'harness/farm'))
         import kept
@@ -192,7 +190,6 @@ def lanes(engine, root, hosted):
 
 
 def idle_commands(engine):
-    """The commands found idle (command_watch.py), by the session of their agent."""
     now, found = engine.clock(), {}
     for entry in engine.s.get('idle_commands', {}).values():
         found.setdefault(entry['session'], []).append(dict(
@@ -203,8 +200,6 @@ def idle_commands(engine):
 
 
 def place_commands(engine, shown, hosted):
-    """Puts each idle command on its agent's row; an agent the page has no row for,
-    as a main session in herdr, gets one under its repository."""
     found = idle_commands(engine)
     if not found:
         return

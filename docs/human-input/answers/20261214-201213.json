@@ -1,0 +1,5 @@
+{
+  "input": "6128043f088084048b86",
+  "answer": "The two failures (tests/test_run_leftovers.py::test_a_run_with_a_supervisor_and_an_agent_host_leaves_none_of_them, 'nothing was left to sweep') look like load flakiness, not this lane's change: lane 38a37069-1 failed the same assertion at the same line, and this lane's only change to that test file adds a .agent-harness.json to a_repository. Run the landing check again.",
+  "closed_at": "2026-12-14T20:12:13.407690+09:00"
+}

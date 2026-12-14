@@ -18,7 +18,6 @@ START = 'start.json'
 RECORD = 'record.jsonl'
 RECORD_GZ = 'record.jsonl.gz'
 SOCKET = 'in.sock'
-# The named pipe an earlier host took its input through; only its removal is left.
 OLD_PIPE = 'in.fifo'
 PID_FILE = 'host.pid'
 WRITER_LOCK = 'writer.lock'
@@ -29,8 +28,6 @@ _CWD_LOCK = threading.Lock()
 
 @contextmanager
 def socket_directory(path):
-    """Inside `path`, so that a unix socket there is bound or connected by its
-    short name, whatever the path's length. The caller awaits nothing meanwhile."""
     with _CWD_LOCK:
         previous = os.open('.', os.O_RDONLY)
         try:
@@ -120,12 +117,9 @@ class AgentDir:
             os.close(descriptor)
 
     def takes_only_a_pipe(self):
-        """A live host started before the input was a socket."""
         return self.file(OLD_PIPE).exists() and not self.file(SOCKET).exists() and self.host_alive()
 
     def drop_old_pipe(self):
-        """Removes the pipe of a host that is not alive, and nothing else, holding
-        the lock a host of this directory holds."""
         pipe = self.file(OLD_PIPE)
         try:
             if not stat.S_ISFIFO(os.lstat(pipe).st_mode):

@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""The one interface through which another process's start time and environment are read
-(docs/specs/test-leftover.md Scope 1). What depends on the operating system is psutil's."""
 from __future__ import annotations
 
 import glob
@@ -25,8 +23,6 @@ class Process(NamedTuple):
 
 
 def _psutil():
-    """psutil, from the harness's environment when the running Python does not hold it: its wheel is
-    built against the stable ABI, so one build serves every CPython of this machine."""
     try:
         import psutil
     except ImportError:
@@ -46,7 +42,6 @@ class Processes:
         self.library = _psutil()
 
     def read(self, pid: int) -> Process | None:
-        """The process with PID now, or None when there is none."""
         library = self.library
         unreadable = (library.Error, OSError, SystemError)
 
@@ -62,11 +57,9 @@ class Processes:
             return None
         except unreadable:
             return Process(pid, None, None, False)
-        # One look at what the start, the state and the parent are read from, for all three.
         with process.oneshot():
             start = ask(process.create_time, None)
             zombie = ask(process.status, None) == library.STATUS_ZOMBIE
-            # A system that hides an environment may answer with an empty one instead of refusing.
             environment = {} if zombie else ask(process.environ, {})
             return Process(pid, start, environment.get(self.variable), bool(environment), zombie,
                            tuple(ask(process.cmdline, ())), ask(process.cwd, "") or "",

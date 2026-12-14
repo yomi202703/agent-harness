@@ -262,8 +262,6 @@ class Removal:
         self.removed: list[str] = []
         self.kept: list[dict] = []
         self.saved: list[str] = []
-        # A removal of a row saves its investigation's directory, lane tests
-        # included, so they are not deleted while the lane is being stopped.
         self.keep_lane_tests = False
         self.common = records.common_dir(self.main)
         self.table = process_table()
@@ -636,8 +634,6 @@ class Removal:
             yield identity
 
     def trial_material(self, directory: Path) -> bool:
-        """Remove the trial worktree an investigation left, before its directory is saved and removed;
-        True when it is not left."""
         import investigation_trial
         tree = directory / investigation_trial.TREE
         existed = investigation_trial.present(tree)
@@ -805,8 +801,6 @@ class Removal:
             bare_running, orphaned_codex = self.stop_investigation(directory, status, table)
             if not bare_running and self.trial_material(directory):
                 stopped[directory] = (expected, tab_cleanup, orphaned_codex)
-        # Every process is stopped and nothing but a trial worktree is removed
-        # yet. What cannot be saved is left in place.
         active, stopped = self.save_work(active, lanes, stopped)
         closed = set()
         for entry in active:
@@ -824,19 +818,15 @@ class Removal:
                                                 orphaned_codex=orphaned_codex)
 
     def save_work(self, active: list[dict], lanes: list[dict], stopped: dict):
-        """Save the work of the lanes and investigations about to be removed
-        into `outputs/removed/ROW/` (docs/specs/main-skill.md item 8), and
-        return those of them whose work is saved."""
         directories = []
         for directory, (expected, _, _) in stopped.items():
             with self.lock_investigation(directory, expected=expected) as identity:
                 if identity is not None:
                     directories.append(directory)
-        # One that cannot be locked now is not saved, and so not removed.
         stopped = {directory: stopped[directory] for directory in directories}
         try:
             saved, failed = row_save.save(self.main, self.row, active, lanes, directories)
-        except Exception as exc:  # Whatever stops the save, nothing unsaved is removed.
+        except Exception as exc:
             self.keep(self.main, f"nothing of row {self.row} removed, as its work was not saved: {exc}")
             return [], {}
         self.saved += saved

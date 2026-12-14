@@ -205,8 +205,6 @@ def binding(entry, agent):
 
 
 def resumed(entry, agent):
-    """The entry's own Claude session in its pane, in a process other than the one launched. `placed` has
-    matched the agent's kind with the entry's, and `pane_shows` holds for a Claude session alone."""
     session = entry.get("agent_session")
     return session_identity(agent) == session and pane_shows(session, entry.get("pane_id"))
 

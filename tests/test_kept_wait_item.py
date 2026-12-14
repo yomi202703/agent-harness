@@ -1,7 +1,3 @@
-"""Guards for docs/specs/kept-wait.md item 2, "A kept item never goes to the main session".
-
-The lane-agent step is the real one. The agent it carries to, the clock and the runs of the lane tests are
-simulated: each event is something the agent, the owner or the machine does between two passes of the step."""
 from __future__ import annotations
 
 import contextlib
@@ -17,11 +13,11 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / part) for part in ("scripts", "harness/farm", "harness/workers/scripts")]
 sys.path.insert(0, str(ROOT))
-import _turn  # noqa: E402
-import investigation_states  # noqa: E402
-import kept  # noqa: E402
-import lane_agent  # noqa: E402
-from harness.supervisor import page_view  # noqa: E402
+import _turn
+import investigation_states
+import kept
+import lane_agent
+from harness.supervisor import page_view
 
 LANE, ITEM, ASKED = "lane-1", "item-1", "the item"
 ENDINGS = ("completed", "interrupted", "failed", "usage_limit")
@@ -32,7 +28,7 @@ class World:
         self.root = root
         self.now = 1000.0
         self.agent = dict(status="idle", seq=1, ending=None, ended_at=0.0, background=False)
-        self.report = None  # the Stop report of the last turn that completed: (background running, at)
+        self.report = None
         self.gone = self.unshown = self.moved = False
         self.refusal = self.vanishes = None
         self.escalations = 0
@@ -58,7 +54,6 @@ class World:
               lambda carrier: dict(id=ITEM, status=self.item, decision="decide"))
         patch(investigation_states, "hand_over", self.handed.append)
 
-    # The agent.
 
     def observe(self, herdr):
         if self.gone:
@@ -71,7 +66,6 @@ class World:
         return None if self.agent["ending"] in (None, "completed") else self.agent["ending"]
 
     def background_work(self, herdr, since, wait=True):
-        # A turn an error ended or the owner stopped brings no Stop report: the last one stays the Supervisor's.
         if self.report and self.report[1] > since:
             return self.report
         return False, None
@@ -89,7 +83,6 @@ class World:
     def begin(self):
         self.agent.update(status="working", seq=self.agent["seq"] + 1, ending=None, background=False)
 
-    # What happens between two passes.
 
     def happen(self, event, *args):
         self.now += 1
@@ -137,7 +130,6 @@ class World:
                 self.runs.remove(run["pid"])
                 self.produced.append("The run of the lane tests ended without a result")
 
-    # The step.
 
     def replace(self):
         self.carrier = None
@@ -161,8 +153,6 @@ class World:
 
 
 def script(world, events):
-    """Run EVENTS: a tuple is something that happens, `step` a pass of the step, `replace` another step in its
-    place."""
     for event in events:
         if event == "replace":
             world.replace()
@@ -209,7 +199,7 @@ def test_a_replaced_step_sends_and_records_what_the_step_it_replaced_would(name,
             seen.append((world.sent, world.record(), world.handed))
     assert seen[0] == seen[1]
     if name == "a turn starts and ends with no step running":
-        assert len(seen[1][0]) == sent_before + 1  # the turn was judged: delivered once again
+        assert len(seen[1][0]) == sent_before + 1
 
 
 WAITING = {
@@ -253,7 +243,6 @@ def test_the_page_says_what_an_item_waits_on_and_an_item_that_could_not_be_sent_
     if heals:
         sent, world.vanishes = len(world.sent), None
         script(world, [*heals, "step", "step"])
-        # What never reached the agent reaches it now; what had reached it is not sent again.
         assert len(world.sent) == (sent or 1), world.record()
         [line] = page_view.waits(str(world.root), LANE)
         assert says not in line
@@ -274,15 +263,10 @@ def test_a_result_that_ends_while_an_error_is_waited_out_is_sent_after_the_next_
     assert len(world.sent) == 2 and result in world.sent[1] and "decide" in world.sent[1], world.sent
     assert not world.unsent()
 
-    # The result stood for the item's delivery again, so a turn without an answer brings nothing more.
     script(world, [("end", "completed", False), "step", "step"])
     assert len(world.sent) == 2 and world.record()["silent"], world.record()
 
 
-# Two turns end between two passes of the step: one that completed leaving background work running, then one
-# that the agent started and an error ended or the owner stopped. The Stop report is the first turn's, and the
-# last turn is judged by how it ended: after an error nothing is sent, a result of the lane tests included, and
-# after a stop not the item.
 STALE_REPORT = {
     "an error": ([("end", "completed", True), ("start",), ("end", "failed", False), ("tests",), ("tests-end",)],
                  "error"),
@@ -306,8 +290,6 @@ def test_a_turn_that_did_not_complete_is_judged_by_how_it_ended_not_by_an_earlie
     assert (record["state"], record.get("stopped")) == ("delivered", stopped), record
 
 
-# What the agent did between a delivery again that could not be sent and the first pass at which it can be, what
-# is sent then, and the item's state.
 SINCE = {
     "nothing": ([], [ASKED], "again", None),
     "a turn an error ended": ([("start",), ("end", "failed", False)], [], "delivered", "error"),
@@ -379,8 +361,6 @@ def events_of(seed):
 
 
 def redeliveries_within_bound(world):
-    """The item is delivered again at most once for each message the lane sends the agent: the item, and each
-    result after it."""
     lane = [i for i, text in enumerate(world.sent) if text != ASKED]
     bounds = [-1, *lane, len(world.sent)]
     return all(sum(text == ASKED for text in world.sent[low + 1:high]) <= (2 if low == -1 else 1)
@@ -388,8 +368,6 @@ def redeliveries_within_bound(world):
 
 
 class Waits:
-    """What the agent's last turn since the item reached it leaves the step to wait for: after a turn an error
-    ended nothing is sent, and after one the owner stopped not the item, until the agent starts a turn again."""
 
     def __init__(self):
         self.error = self.stop = False
@@ -406,7 +384,7 @@ class Waits:
         if new and self.stop and ASKED in new:
             wrong.append("sent the item after a turn the owner stopped, before the agent started one")
         if new:
-            self.error = self.stop = False  # the sending started a turn
+            self.error = self.stop = False
         return wrong
 
 
@@ -427,14 +405,11 @@ def test_no_sequence_of_turn_ends_and_faults_hands_the_item_to_the_main_session(
                 assert not waits.after(world, event, was, sent_before), (events, world.sent)
                 assert not world.handed and world.record()["state"] in ("new", "delivered", "again", "asked",
                                                                        "testing")
-                # A result leaves the record only once it has been sent.
                 assert all(world.delivered(r) or r in world.unsent() for r in world.produced
                            if "without a result" not in r)
                 assert redeliveries_within_bound(world), world.sent
             seen.append((world.sent, world.record()))
 
-            # The agent is reachable again and takes each turn to its end: what is unsent reaches it, and the
-            # item still waits with it.
             world.happen("back")
             world.happen("accept")
             for event in (("tests-end",), ("later",)):

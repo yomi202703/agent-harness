@@ -1,0 +1,11 @@
+{
+  "lane": "0984d373-1",
+  "worktree": "~/harness/investigate-comment-gate",
+  "contract": "contracts/0984d373-1.toml",
+  "contract_sha256": "347df7bc55f0100e74d7613d2adfba19401037bee33d840cd05cd64589abe30d",
+  "base_commit": "b2f794a077ec771f36b3f85203b21f10e0b47082",
+  "opened_at": "2026-12-14T03:29:22Z",
+  "row_id": "t-ah-0984d3739be22607408b16ecdc383b12",
+  "spec": "docs/specs/comment-gate.md",
+  "admitted": "fd736b9f783b6ead967294f4f9bacf14aa3546ee"
+}

@@ -1,8 +1,3 @@
-"""A command of a Claude Code agent that waits idle is noticed
-(docs/specs/stuck-cmd.md item 4). macOS alone.
-
-`read` takes one reading of the commands, `Watch` judges the readings and stops
-a lane worker's command, and `System` is all either sees of the machine."""
 from __future__ import annotations
 
 import asyncio
@@ -25,12 +20,9 @@ KILL_AFTER_SECONDS = 5
 SURVIVE_SECONDS = 1
 LINE_LIMIT = 400
 FORMS_SECONDS = 8
-# Tests alone set these, to shorten the 10 and the 5 minutes.
 IDLE_VARIABLE = 'AGENT_HARNESS_IDLE_SECONDS'
 STOP_VARIABLE = 'AGENT_HARNESS_STOP_SECONDS'
 
-# The two forms a command is read by are Claude Code's own and undocumented; a
-# version check holds them (models_job.py).
 SNAPSHOT = re.compile(r'(?:^|[;&|\n]\s*)(?:source|\.)\s[^;&|\n]*shell-snapshots/')
 
 
@@ -55,8 +47,6 @@ def output_file(path):
 
 class System:
     def table(self):
-        """{pid: (parent, process group, zombie, name)} of every process. `ps`
-        sees those of every user, so none is missing from a command's tree."""
         done = subprocess.run(['ps', '-axo', 'pid=,ppid=,pgid=,stat=,ucomm='], capture_output=True, text=True,
                               errors='replace', timeout=10, check=True)
         table = {}
@@ -133,8 +123,6 @@ def read_command(system, table, children, agent, shell, argv):
 
 
 def read(system, agents):
-    """One reading of the commands of `agents`, {session key: (pid, start)}: each
-    child of an agent's `claude` that is a shell of its Bash tool, with all below it."""
     table = system.table()
     children = children_of(table)
     readings = []
@@ -153,20 +141,16 @@ def read(system, agents):
 
 
 def forms_command(marker):
-    """The command the version check has Claude Code run; perl, as some versions
-    refuse a bare `sleep`."""
     return f"perl -e 'sleep {FORMS_SECONDS}' {marker}"
 
 
 def look_for_forms(system, claude, marker):
-    """(passed, what is wrong) for the command holding `marker`, as it runs below `claude`."""
     table = system.table()
     children = children_of(table)
     own = system.arguments(claude)
     wrong = None
     for pid in below(children, [claude]):
         argv = system.arguments(pid)
-        # A child not yet running its own program still shows its parent's arguments.
         if not argv or argv == own or not any(marker in word for word in argv):
             continue
         if pid in children.get(claude, ()) and is_command_shell(argv):
@@ -178,7 +162,6 @@ def look_for_forms(system, claude, marker):
 
 
 def span(environ, name, default):
-    """A span in seconds from the Supervisor's environment, else `default`."""
     value = environ.get(name)
     if value is None:
         return default
@@ -189,8 +172,6 @@ def span(environ, name, default):
 
 
 class Watch:
-    """Judges readings. `entries` holds, in the registry, the commands found idle;
-    the 10 minutes before that are held here alone, so a restart starts them again."""
 
     def __init__(self, system, entries, lane_of, *, clock=time.time, monotonic=None, environ=None):
         self.system = system
@@ -200,13 +181,10 @@ class Watch:
         self.entries = entries
         self.lane_of = lane_of
         self.clock = clock
-        # The monotonic clock that goes on while the machine sleeps, so that a sleep is a gap.
         self.monotonic = monotonic or (lambda: time.clock_gettime(time.CLOCK_MONOTONIC))
         self.windows = {}
 
     def judge(self, key, reading, now):
-        """(idle, seen at work): whether the 10 minutes up to this reading were
-        idle, and whether this reading shows the command not to be."""
         window = self.windows.get(key)
         if not reading['readable'] or reading['size'] is None:
             self.windows.pop(key, None)
@@ -232,7 +210,6 @@ class Watch:
 
     @staticmethod
     def moved(entry, reading):
-        """Work done since the command was last judged idle, also across a gap."""
         if not reading['readable'] or reading['size'] is None:
             return False
         return (sorted((p, s) for p, s, _ in reading['processes']) != sorted((p, s) for p, s, _ in entry['processes'])
@@ -251,7 +228,6 @@ class Watch:
                 for pid, start, _ in reading['processes']:
                     if [pid, start] not in entry['seen']:
                         entry['seen'].append([pid, start])
-                # A lane worker's command stays noticed until it ends, whatever it does.
                 if entry['lane'] is None and (working or self.moved(entry, reading)):
                     del self.entries[key]
                     entry = None
@@ -281,13 +257,11 @@ class Watch:
                     del self.entries[key]
 
     def disable(self):
-        """Judges none and stops none; what is already being stopped is finished."""
         self.windows.clear()
         for key in [k for k, e in self.entries.items() if e['stop'] is None]:
             del self.entries[key]
 
     def check(self, table, pid, start):
-        """Whether the process is still that one and alive; None when it cannot be read."""
         if pid not in table or table[pid][2]:
             return False
         found = self.system.start(pid)
@@ -300,8 +274,6 @@ class Watch:
             pass
 
     def act(self, survivors=False):
-        """Stops each lane worker's command whose time is up, and returns whether any
-        is due. A process that outlived SIGKILL is looked at only with `survivors`."""
         now = self.clock()
         due = [key for key, entry in self.entries.items()
                if (entry['stop'] is not None and (survivors or not entry['survivors']))
@@ -319,7 +291,6 @@ class Watch:
         return True
 
     def living(self, table, children, known):
-        """Of the processes known and all now below them, those alive and checked."""
         alive = [[pid, start] for pid, start in known
                  if pid > 1 and pid != os.getpid() and self.check(table, pid, start)]
         for pid in below(children, [pid for pid, _ in alive]):
@@ -352,7 +323,6 @@ class Watch:
     def finish(self, key, entry, table, children, now):
         stop = entry['stop']
         alive = self.living(table, children, [list(each) for each in stop['processes']])
-        # A group keeps its id while any of it lives, so what joined it since is of this command.
         if stop['group'] is not None and any(table[pid][1] == stop['group'] for pid, _ in alive):
             for pid, (_, group, zombie, _) in table.items():
                 if group == stop['group'] and not zombie and pid not in [p for p, _ in alive]:
@@ -362,7 +332,6 @@ class Watch:
         unread = [[pid, start] for pid, start in stop['processes'] if self.check(table, pid, start) is None]
         if not alive and not unread:
             del self.entries[key]
-            # A reading taken before the stop must not find it idle again.
             self.windows.pop(key, None)
             return
         stop['processes'] = alive + unread
@@ -376,7 +345,6 @@ class Watch:
 
 
 class Driver:
-    """The watch as the Supervisor runs it: `step` once a pass of its loop."""
 
     def __init__(self, resident, system, *, route, waiter_ready, home):
         self.resident = resident
@@ -429,7 +397,6 @@ class Driver:
         return (runtime.agent.start.get('harness') or {}) if runtime else {}
 
     def lane_of(self, key):
-        """What names the lane worker this session is, or None for any other agent."""
         session = self.engine.s['sessions'].get(key) or {}
         work = self.engine.s['work'].get(session.get('worker'))
         if work and (work.get('role') in ('writer', 'reviewer') or work.get('lane')):
@@ -447,8 +414,6 @@ class Driver:
                     and (not session.get('hosted') or self.hosted_harness(session).get('role') in (None, 'main')))
 
     def mains(self, lane):
-        """The main session to tell of a lane worker's command: the one that started
-        the lane, or the one it went on as; else the latest of the lane's repository."""
         origin = lane.get('origin') or next(
             (w.get('origin') for w in self.engine.s['work'].values()
              if w.get('kind') == 'lane' and w.get('lane') == lane.get('lane') and w.get('origin')), None)
@@ -480,14 +445,12 @@ class Driver:
         session = self.engine.s['sessions'].get(key)
         if not session or session.get('liveness') == 'closed':
             return False
-        # A notice written over one the waiter has not taken would lose it.
         if self.route(session) == 'waiter' and not self.waiter_ready(key):
             return False
         work = self.engine.s['work'].get(session.get('worker'), {})
         return await self.resident.send_one(dict(session, key=key), dict(work), text, while_working=True)
 
     async def tell(self):
-        """Once per idle span; tried again at each reading until it is sent."""
         for key, entry in list(self.watch.entries.items()):
             if entry['told'] or entry['stop'] is not None:
                 continue

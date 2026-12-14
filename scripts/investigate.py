@@ -289,7 +289,6 @@ def starting_session():
 
 
 def given_once(values, flag):
-    """The one value of FLAG, None when it was not given; given twice or with an empty value it is refused."""
     if values is None:
         return None
     if len(values) > 1:
@@ -300,8 +299,6 @@ def given_once(values, flag):
 
 
 def starting_checks(root, model=None, effort=None, parent=None):
-    """What a start checks first, and its choice: the `[investigate]` table's with MODEL and EFFORT as the owner named
-    them, or, for a spin-off from PARENT, the provider, model and effort PARENT's status.json holds."""
     import repo_policy
     config = root / repo_policy.CONFIG
     if not config.exists() and not config.is_symlink():
@@ -379,8 +376,6 @@ def start(args, root):
 
 
 def spec_draft(root, name):
-    """The Spec template for NAME, with `{repository}` filled by the main checkout of ROOT, written from `~`
-    under the home directory."""
     from todo_v3 import relativize_own_home
     main = records.main_checkout(Path(root))
     text = SPEC_TEMPLATE.read_text(encoding="utf-8")

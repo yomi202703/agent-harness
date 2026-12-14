@@ -69,12 +69,19 @@ def covered_files(root: Path) -> dict[str, str]:
         if path.startswith("_dev/") or full.is_symlink() or not full.is_file():
             continue
         with full.open("rb") as stream:
-            named = interpreter(stream.readline(512))
-        if path.endswith(".py") or named == "python":
-            found[path] = "python"
-        elif path.endswith(".sh") or named:
-            found[path] = DIALECTS.get(named, "bash")
+            kind = covered_kind(path, stream.readline(512))
+        if kind:
+            found[path] = kind
     return found
+
+
+def covered_kind(path: str, first_line: bytes) -> str | None:
+    named = interpreter(first_line)
+    if path.endswith(".py") or named == "python":
+        return "python"
+    if path.endswith(".sh") or named:
+        return DIALECTS.get(named, "bash")
+    return None
 
 
 def line_starts(data: bytes) -> list[int]:
@@ -440,24 +447,31 @@ def python_tokens(source: Source) -> list[tuple]:
     return tokens
 
 
+def python_comments(source: Source, tokens: list[tuple]):
+    for token in tokens:
+        kind, string, start, _, row, _ = token
+        if kind == tokenize.COMMENT and not (row == 1 and start == source.skipped and string.startswith("#!")):
+            yield token
+
+
 def comment_edits(source: Source, tokens: list[tuple]) -> list[Edit]:
     edits = []
-    for kind, string, start, _, row, in_field in tokens:
-        if kind != tokenize.COMMENT or (row == 1 and start == source.skipped and string.startswith("#!")):
-            continue
+    for _, string, start, _, _, in_field in python_comments(source, tokens):
         end = start + len(string.rstrip("\r\n").encode("utf-8"))
         refuse_mark(source.data, start, source.data[start:end])
         edits.append(Edit(start, end, in_field=in_field))
     return edits
 
 
+def docstring_nodes(tree: ast.Module):
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, *FUNCTIONS)) and node.body and is_string(node.body[0]):
+            yield node
+
+
 def docstring_edits(source: Source, tokens: list[tuple]) -> list[Edit]:
     edits = []
-    for node in ast.walk(source.tree):
-        if not isinstance(node, (ast.Module, ast.ClassDef, *FUNCTIONS)) or not node.body:
-            continue
-        if not is_string(node.body[0]):
-            continue
+    for node in docstring_nodes(source.tree):
         start, end = source.start_of(node.body[0]), source.end_of(node.body[0])
         alone = len(node.body) == 1 and not isinstance(node, ast.Module)
         if alone or (len(node.body) > 1 and is_string(node.body[1])):
@@ -553,14 +567,19 @@ def shell_comments(node: object):
             yield from shell_comments(value)
 
 
-def rewrite_shell(data: bytes, dialect: str) -> bytes:
-    edits = []
-    for start, end in sorted(set(shell_comments(check_shell(data, dialect)))):
+def shell_comment_texts(data: bytes, tree: dict):
+    for start, end in sorted(set(shell_comments(tree))):
         if start == 0 and data.startswith(b"#!"):
             continue
         comment = data[start:end].rstrip(b"\r\n")
         if not comment.startswith(b"#"):
             raise Refused("holds a comment shfmt places where no `#` stands", len(data[:start].splitlines()) + 1)
+        yield start, comment
+
+
+def rewrite_shell(data: bytes, dialect: str) -> bytes:
+    edits = []
+    for start, comment in shell_comment_texts(data, check_shell(data, dialect)):
         refuse_mark(data, start, comment)
         edits.append(Edit(start, start + len(comment)))
     if not edits:

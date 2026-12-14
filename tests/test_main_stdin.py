@@ -1,16 +1,10 @@
-"""docs/specs/stuck-cmd.md item 2: `scripts/main` reads standard input only when
-it is a pipe or a file. A socket that stays open ends no read.
-
-The words of main's remain-skill: `idea` takes its text through `Args.rest`,
-and `inv` (the former `investigate`) its understanding; no word with an optional
-text and no `split` is left."""
 import socket
 import subprocess
 import sys
 
 import pytest
 
-from test_main_skill import MAIN, THIRD, machine, make_repo, todo  # noqa: F401 (machine is autouse)
+from test_main_skill import MAIN, THIRD, machine, make_repo, todo
 
 
 def with_socket(cwd, *args):
@@ -41,7 +35,6 @@ def test_a_socket_is_no_text_and_holds_no_understanding(tmp_path):
     repo = make_repo(tmp_path / 'repo')
     before = ideas(repo)
     idea, unread = with_socket(repo, 'idea')
-    # docs/specs/main-echo.md item 5: a WORD given no text prints the note and exits 0.
     assert idea.returncode == 0 and "the idea row's summary" in idea.stdout, idea.stderr
     assert unread == b'A text that is never read.\n'
     assert ideas(repo) == before
@@ -58,6 +51,5 @@ def test_text_on_a_pipe_or_in_a_file_is_read_and_on_a_socket_is_not(tmp_path, ki
     recorded = with_text(kind, tmp_path, repo, 'A matter given on standard input.', 'idea')
     assert recorded.returncode == 0, recorded.stderr
     assert 'A matter given on standard input.' in ideas(repo)
-    # Outside a herdr pane investigate.py itself refuses, which it is reached for only with the text read.
     started = with_text(kind, tmp_path, repo, f'idea-row: {THIRD}\n\nAn understanding.\n', 'inv', 'topic')
     assert 'investigation refused' in started.stderr, started.stderr

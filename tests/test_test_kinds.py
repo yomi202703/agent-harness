@@ -109,7 +109,7 @@ def test_the_gate_runs_the_command_main_holds_and_not_the_one_the_lane_wrote(tmp
             _, candidate = I.build_candidate(lane.repo, LANE, lane.base, lane.head)
             I.check_merge_candidate(lane.repo, candidate, lane.base)
 
-    assert f"the check `{failing}` fails at" in str(stopped.value)
+    assert f"the check `{failing} && " in str(stopped.value) and "` fails at" in str(stopped.value)
 
 
 def copy_of_this_tree(target):

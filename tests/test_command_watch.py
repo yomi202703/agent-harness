@@ -1,5 +1,3 @@
-"""docs/specs/stuck-cmd.md item 4: which Bash command of a Claude Code agent is
-judged idle, who is told, and which one is stopped."""
 import asyncio
 from pathlib import Path
 import random
@@ -24,8 +22,6 @@ SECOND = 1_000_000_000
 
 
 class Machine:
-    """One agent's `claude` with one Bash command three processes deep; the
-    grandchild leads a process group of its own."""
 
     def __init__(self):
         self.processes = {}
@@ -278,7 +274,6 @@ def test_a_pid_taken_by_another_process_gets_no_signal():
 
 
 def expected_stop(steps, lane):
-    """The reading at which the command is stopped, told from the readings alone."""
     taken, deadline = [], None
     for index, step in enumerate(steps):
         if step['ended']:
@@ -288,7 +283,6 @@ def expected_stop(steps, lane):
         if deadline is not None and step['time'] >= deadline:
             return index
         taken.append(step)
-        # The latest reading 10 minutes or more back opens the 10 minutes.
         opening = [n for n, each in enumerate(taken) if each['time'] <= step['time'] - 600]
         if not opening or deadline is not None:
             continue
@@ -342,7 +336,6 @@ def test_over_generated_readings_exactly_the_lane_commands_idle_10_then_alive_5_
             machine.written = step['size']
         if step['restart']:
             world.restart()
-        # The deadline is met by a pass of the loop, before the reading of that time.
         world.watch.act()
         if machine.signals and stopped is None:
             stopped = index

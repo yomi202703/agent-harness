@@ -1,26 +1,3 @@
-"""What of a row's work its removal would lose, and the saving of it
-(docs/specs/main-skill.md item 8).
-
-A row's work is, for each worktree of its lanes and of its investigation, the
-uncommitted changes, the untracked files and the commits not on main; and each
-investigation's whole `_dev/explore/NAME/` directory, with a Spec the removal
-would take from the checkout. It is saved into `outputs/removed/ROW/` of the
-main checkout:
-
-    worktrees/lane-LANE/ or worktrees/investigate-NAME/
-        uncommitted.patch   the worktree against its HEAD, binary files included
-        staged.patch        the index against HEAD, where it holds something else
-        untracked/PATH      each untracked file, at its path in the worktree
-        commits.bundle      the commits not on main, for `git fetch`
-    _dev/explore/NAME/      the investigation's directory
-    docs/specs/NAME.md      its untracked Spec in the main checkout, if any
-
-`held_lines` names what is there now, for `scripts/main sort`; `save` copies
-it. A later save of the same row replaces the earlier one. While a removal is
-not complete, a run again adds to its save instead, so that what an earlier run
-saved and removed stays; a file it would write differently is kept beside the
-new one as NAME.earlier.
-"""
 from __future__ import annotations
 
 from contextlib import contextmanager
@@ -37,11 +14,10 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 sys.path.append(str(HERE.parents[1] / "scripts"))
-import records  # noqa: E402
+import records
 
 REMOVED = Path("outputs/removed")
 EXPLORE = Path("_dev/explore")
-# Marks the save of a removal that has not ended.
 INCOMPLETE = ".incomplete"
 FAILURES = (OSError, ValueError, shutil.Error, subprocess.SubprocessError)
 
@@ -84,22 +60,20 @@ def names(raw: bytes) -> list[str]:
     return [os.fsdecode(each) for each in raw.split(b"\0") if each]
 
 
-# --------------------------------------------------------------- what is held
 
 
 @dataclass
 class Tree:
-    """A worktree of the row, or a branch of it whose worktree is gone."""
-    key: str                      # its directory under worktrees/
+    key: str
     worktree: Path | None
     branch: str | None
     lane: str | None = None
     investigation: Path | None = None
     changed: list[str] = field(default_factory=list)
     untracked: list[str] = field(default_factory=list)
-    commits: list[str] = field(default_factory=list)    # `SHA subject`
-    refs: list[str] = field(default_factory=list)       # the refs that reach them
-    problem: str | None = None    # why it could not be read
+    commits: list[str] = field(default_factory=list)
+    refs: list[str] = field(default_factory=list)
+    problem: str | None = None
 
     @property
     def label(self) -> str:
@@ -111,7 +85,6 @@ class Tree:
 
 
 def read_tree(main: Path, tree: Tree, base: str) -> Tree:
-    """Fill TREE with what it holds that main does not."""
     try:
         where = tree.worktree or main
         refs = []
@@ -151,7 +124,6 @@ def read_status(directory: Path) -> dict:
 
 
 def worktrees_of(main: Path) -> set[Path] | None:
-    """The worktrees git lists for the repository, or None when it cannot say."""
     try:
         listed = git(main, "worktree", "list", "--porcelain", "-z")
     except FAILURES + (SaveFailed,):
@@ -161,9 +133,6 @@ def worktrees_of(main: Path) -> set[Path] | None:
 
 
 def trees(main: Path, lanes: list[dict], all_lanes: list[dict], directories: list[Path]) -> list[Tree]:
-    """The worktrees and branches that the removal of LANES and of the
-    investigations in DIRECTORIES takes. A worktree an investigation's adoption
-    made its lane's, one that ALL_LANES records, is its lane's."""
     main = Path(main).resolve()
     base = main_branch(main)
     registered = worktrees_of(main)
@@ -172,8 +141,6 @@ def trees(main: Path, lanes: list[dict], all_lanes: list[dict], directories: lis
         path = Path(os.path.expanduser(text)) if isinstance(text, str) and text else None
         if not path or not path.is_dir() or path.resolve() == main:
             return None
-        # A directory git does not list as a worktree of the repository is one
-        # the removal cannot take (`git worktree remove` refuses it).
         return path if registered is None or path.resolve() in registered else None
 
     def branch_of(name):
@@ -202,8 +169,6 @@ def trees(main: Path, lanes: list[dict], all_lanes: list[dict], directories: lis
 
 
 def untracked_spec(main: Path, directory: Path) -> str | None:
-    """The Spec in the main checkout that removing the investigation takes: an
-    untracked one at docs/specs/, of an investigation with no draft."""
     status = read_status(directory)
     spec = None if status.get("draft") else status.get("spec")
     if not isinstance(spec, str) or not spec.startswith("docs/specs/") or not (main / spec).is_file():
@@ -221,7 +186,6 @@ def row_investigations(main: Path, row: str) -> list[Path]:
 
 
 def held_lines(main: Path, row: str) -> list[str]:
-    """What the row holds now that its removal would save, one line each."""
     main = Path(main).resolve()
     every = [e for e in records.lanes(main) if e.get("row_id") == row and isinstance(e.get("lane"), str)]
     directories = row_investigations(main, row)
@@ -243,12 +207,9 @@ def held_lines(main: Path, row: str) -> list[str]:
     return lines
 
 
-# --------------------------------------------------------------- the save
 
 
 def copy_entry(source: Path, target: Path):
-    """A file, link or directory tree copied as it is. A socket or FIFO holds
-    nothing to keep and is left out."""
     mode = source.lstat().st_mode
     target.parent.mkdir(parents=True, exist_ok=True)
     if stat.S_ISLNK(mode):
@@ -294,7 +255,6 @@ def save_tree(main: Path, tree: Tree, out: Path) -> list[str]:
 
 @contextmanager
 def locked(main: Path, row: str):
-    """One save of a row at a time, and none while its mark is cleared."""
     path = Path(main) / "_dev/farm/controller/save-locks" / f"{row}.lock"
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a") as stream:
@@ -303,7 +263,6 @@ def locked(main: Path, row: str):
 
 
 def merge_into(source: Path, target: Path):
-    """Move what SOURCE holds into TARGET, setting aside a file that differs."""
     if source.is_dir() and not source.is_symlink() and target.is_dir() and not target.is_symlink():
         for child in sorted(os.listdir(source)):
             merge_into(source / child, target / child)
@@ -342,10 +301,6 @@ def publish(staging: Path, target: Path):
 
 
 def save(main: Path, row: str, lanes: list[dict], all_lanes: list[dict], directories: list[Path]):
-    """Save the work of LANES and DIRECTORIES into `outputs/removed/ROW/`.
-
-    Returns (saved, failed): a line for each thing saved, and a
-    (Tree or directory, reason) for each that could not be."""
     main = Path(main).resolve()
     target = destination(main, row)
     saved: list[str] = []
@@ -396,7 +351,6 @@ def save(main: Path, row: str, lanes: list[dict], all_lanes: list[dict], directo
 
 
 def complete(main: Path, row: str):
-    """The removal ended with nothing kept: a later save replaces this one."""
     mark = destination(Path(main).resolve(), row) / INCOMPLETE
     if mark.is_file():
         with locked(main, row):

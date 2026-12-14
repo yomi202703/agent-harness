@@ -1,5 +1,3 @@
-"""docs/specs/inv-repo.md: `todo_v3.py idea` prints the row before its landing runs a child, and the Spec
-holds `## Repository`, which the template fills and the form check checks by rule."""
 from __future__ import annotations
 
 import json
@@ -15,9 +13,9 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / part) for part in ("scripts", "tests", "harness/farm")]
 sys.path.insert(0, str(ROOT))
-from test_inv_toolkit import FIRST, repo, spec_text  # noqa: F401 (repo is a fixture)
-from test_main_skill import load_main, make_repo  # noqa: F401 (machine is autouse)
-from test_main_skill import machine  # noqa: F401
+from test_inv_toolkit import FIRST, repo, spec_text
+from test_main_skill import load_main, make_repo
+from test_main_skill import machine
 import investigate as I
 import records
 import todo_v3
@@ -41,8 +39,6 @@ if sys.argv and sys.argv[0].endswith("todo_v3.py"):
 
 
 def chatty_landing(tmp_path, monkeypatch):
-    """Every `todo_v3.py` run lands through a child that writes a line to the standard output it inherits, as
-    the leak scan does in a repository hosted on GitHub or Bitbucket."""
     site = tmp_path / "chatty"
     site.mkdir()
     (site / "sitecustomize.py").write_text(SITE, encoding="utf-8")
@@ -113,7 +109,6 @@ def test_the_agent_hosts_draft_names_its_repository_from_the_home(repo, monkeypa
 
 
 def repository_passes(draft, name):
-    """The form check has nothing to say of the draft's `## Repository`, as of its other sections it has."""
     return not any(each.startswith("## Repository") for each in todo_v3.spec_form_breaks(draft, name))
 
 

@@ -1,10 +1,3 @@
-"""Guards for docs/specs/remain-skill.md: `main sort` and `main ready`, which
-hand the agent a file to read, the one records PR of the merges an
-answer names, and the WORD `inv`.
-
-Each test works on repositories it makes, on the machine `test_main_skill.machine`
-gives it. The hosting service is a bare repository and a stand-in `gh`.
-"""
 from __future__ import annotations
 
 import json
@@ -18,17 +11,16 @@ import sys
 
 from git_fixtures import configure, reached_without_mark, unmarked
 from test_main_skill import (AWKWARD, FIRST, MAIN, ROOT, SECOND, THIRD, WORDS, investigation,
-                             listed_file, machine,  # noqa: F401
+                             listed_file, machine,
                              main, make_repo, script, status_of, todo, working)
 from test_pr_landing import commit, git, write
 
-import row_save  # test_main_skill put harness/farm on the path
+import row_save
 import todo_v3
 
 FOURTH, FIFTH = "t-ah-20260101-000005", "t-ah-20260101-000006"
 TAKEN, LOOSE = "f-ah-20260101-000007", "f-ah-20260101-000008"
 REPLACED = ("ideas", "failures", "merge", "discard", "drop", "split", "reopen")
-# What `sort` adds to what `todo_v3.py ideas --row` prints of a row.
 ADDED = ("held_lines", "drop_saves_into")
 
 
@@ -60,7 +52,6 @@ def printed(repo, mode, *args) -> list[dict]:
 
 
 def everything_in(repo: Path):
-    """Every file of the checkout with its bytes, its HEAD and its refs."""
     files = {str(path.relative_to(repo)): path.read_bytes() for path in repo.rglob("*")
              if path.is_file() and ".git" not in path.relative_to(repo).parts}
     return files, git(repo, "rev-parse", "HEAD"), git(repo, "for-each-ref")
@@ -75,13 +66,9 @@ def assert_holds_what_todo_prints(content: dict, repo: Path):
     assert set(content) == {"repository", "idea_rows"}
 
 
-# ---------------------------------------------------------------- sort
 
 
 def sortable(root: Path) -> Path:
-    """Idea rows with paragraphs longer than the listing cuts at, one of them
-    holding a failure, one an investigation with a draft Spec, and two failures
-    no row holds."""
     repo = make_repo(root)
     long = "A long paragraph. " * 20 + AWKWARD
     record_row(repo, "20260102-000001", idea_row(FIRST, f"{long}\n\n{'長い段落。' * 80}\n\nShort.", failures=[TAKEN]))
@@ -114,7 +101,6 @@ def test_sort_writes_every_idea_row_whole_names_no_failure_to_act_on_and_changes
         assert f"todo_v3.py {command} --root {repo} " in done.stdout, command
     assert "--failure" not in done.stdout and "discard" not in done.stdout
     assert everything_in(repo) == before
-    # Each run writes a file of its own, with a batch of its own.
     again = main("sort", cwd=repo).stdout
     assert name not in again and re.findall(r"--batch (\S+)", again)[0] != re.findall(r"--batch (\S+)", done.stdout)[0]
 
@@ -149,12 +135,8 @@ def test_main_lists_sort_and_refuses_the_seven_words_it_replaced(tmp_path):
     assert everything_in(repo) == before
 
 
-# ---------------------------------------------------------------- one answer's acts
 
 
-# `gh api` as the landing of records calls it, over the bare repository: a PR
-# is opened, read, listed and merged. While `refuse` stands beside the state,
-# the service refuses a merge.
 GH = '''#!@PYTHON@
 import json, subprocess, sys
 from pathlib import Path
@@ -207,17 +189,13 @@ print(json.dumps(out))
 
 
 def landing_of(done) -> dict:
-    """The result `land` prints, after what the publication scan printed."""
     return json.loads(done.stdout.splitlines()[-1])
 
 
 class Hosted:
-    """A repository of five idea rows, whose remote the test makes, with the
-    commands the note of its `sort` gives."""
 
     def __init__(self, tmp_path: Path, monkeypatch):
         reached_without_mark(monkeypatch)
-        # The stand-in's path names the hosted repository, as its remote URL has to.
         self.bare = tmp_path / "github.com/example/repo.git"
         self.state = tmp_path / "service/prs.json"
         self.state.parent.mkdir()
@@ -265,7 +243,6 @@ class Hosted:
         return json.loads(self.state.read_text()) if self.state.exists() else []
 
     def listed(self, pr) -> list[str]:
-        """The acts a records PR's body lists."""
         return [line[2:] for line in pr["body"].splitlines() if line.startswith("- ")]
 
     def head(self) -> str:
@@ -284,25 +261,22 @@ def test_the_merges_of_one_answer_land_as_one_records_pr(tmp_path, monkeypatch):
     host.sort()
     base = host.head()
     host.done("merge", "--row", FIRST, "--row", SECOND)
-    # A drop in the middle of the answer, so that a later act could pick it up.
     host.done("drop", "--row", FIFTH, f"--reason=Not wanted.\n{AWKWARD}")
     host.done("merge", "--row", THIRD, f"--summary={AWKWARD}")
     host.done("merge", "--row", FOURTH, "--summary=More of the fourth.")
     assert host.prs() == [] and host.head() == base, "nothing lands before `land`"
-    # What they hold is on one branch, the batch's, and on no branch of its own.
     held = git(host.repo, "for-each-ref", "--format=%(refname:short)", "refs/heads/records").split()
     assert len(held) == 1 and held[0].startswith("records/sort-"), held
 
     landing = host.land()
     assert landing["landed"], landing
     pr, = host.prs()
-    third, second, first = host.listed(pr)  # the body lists the newest first
+    third, second, first = host.listed(pr)
     assert first.startswith(f"Merge idea rows {FIRST}, {SECOND} into t-ah-")
     assert second == f"Add to idea row {THIRD}" and third == f"Add to idea row {FOURTH}"
     assert host.state_on_main(FIRST) == host.state_on_main(SECOND) == "dropped"
     assert AWKWARD in [row["summary"] for row in host.on_main("docs/rows") if row["id"] == THIRD][-1]
     assert git(host.repo, "rev-parse", "main") == host.head()
-    # The drop is in the main checkout's store, and in nothing the PR brought to main.
     assert status_of(host.repo, FIFTH) == "dropped" and host.state_on_main(FIFTH) == "idea"
     stored = [json.loads(p.read_text()) for p in (host.repo / "_dev/farm/records/docs/rows").glob("*.json")]
     assert [s["reason"] for s in stored if s["id"] == FIFTH] == [f"Not wanted.\n{AWKWARD}"]
@@ -342,7 +316,6 @@ def test_where_the_one_pr_does_not_land_carry_takes_the_merges_to_main(tmp_path,
     assert host.state_on_main(FIRST) == host.state_on_main(SECOND) == "dropped"
 
 
-# ---------------------------------------------------------------- ready, inv
 
 
 def test_ready_writes_the_rows_todo_ready_lists_with_their_specs_titles(tmp_path):
@@ -369,7 +342,6 @@ def test_inv_is_the_word_that_starts_an_investigation(tmp_path):
     done = main("inv", "topic", "split", "from", "other", cwd=repo)
     assert done.returncode == 0, done.stdout + done.stderr
     assert f"{MAIN} inv topic split from other <<'EOF'\nidea-row: ID" in done.stdout
-    # Run as the note says, it reaches the start's reading of standard input.
     refused = main("inv", "topic", cwd=repo, stdin="no first line\n")
     assert refused.returncode == 2 and "standard input holds a first line `idea-row: ID`" in refused.stderr
     old = main("investigate", "topic", cwd=repo)
@@ -403,7 +375,6 @@ def test_the_skills_table_has_sort_and_it_says_where_a_drops_material_goes():
     assert not [sentence for sentence in re.split(r"(?<=\.)\s+", flat) if kept.search(sentence)]
 
 
-# ---------------------------------------------------------------- over generated repositories
 
 
 CHARACTERS = ["a", "b", " ", "  ", "'", '"', "`", "\\", "$", "{", "}", ":", "…", "\n", "\t", "日", "本", "語", "。",
@@ -411,14 +382,12 @@ CHARACTERS = ["a", "b", " ", "  ", "'", '"', "`", "\\", "$", "{", "}", ":", "…
 
 
 def passage(rng: random.Random) -> str:
-    """A paragraph, some shorter and some longer than the listing cuts at."""
     length = rng.choice([1, 3, 40, 149, 150, 151, 400, 1500])
     text = "".join(rng.choice(CHARACTERS) for _ in range(length))
     return re.sub(r"\n\s*\n", "\n", text).strip() or "x"
 
 
 def generated(base: Path, seed: int) -> tuple[Path, set[str]]:
-    """A repository drawn from SEED, and which kinds of thing it holds."""
     rng = random.Random(seed)
     repo = base / f"seed-{seed}"
     repo.mkdir(parents=True)
@@ -489,7 +458,6 @@ def test_over_generated_repositories_the_files_hold_what_todo_prints_and_no_more
         listed = listed_file(ready.stdout)["ready"]
         assert [row["id"] for row in listed] == [row["id"] for row in printed(repo, "ready")], seed
         held |= {"ready"} if listed else set()
-    # The seeds reach every kind of thing the files have to tell apart.
     assert held >= {"long", "failures of an idea row", "failures of a dropped row",
                     "failures of a open row", "investigation on idea", "lane on idea", "lane on open",
                     "held lines", "ready"}, held

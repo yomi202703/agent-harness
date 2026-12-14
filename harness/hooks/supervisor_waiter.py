@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-# What reads a notice file and hands it on imports nothing of the harness: the process that reports a failed restart
-# writes to that file, and the code that failed to start must not silence it.
 import fcntl
 import hashlib
 import json
@@ -11,7 +9,6 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-# The short flags of `claude --help` that take a value: what follows one of them in a cluster is its value.
 VALUE_FLAGS = frozenset('dnrw')
 
 
@@ -31,8 +28,6 @@ def print_arguments(argv):
 
 
 def print_session(claude):
-    """Whether the `claude` process was started in print mode, where a waiter still
-    running keeps it from ending. Known on macOS alone."""
     if sys.platform != 'darwin':
         return False
     from harness.supervisor import darwin_process
@@ -93,7 +88,6 @@ def main():
     try:
         print_mode = print_session(parent)
     except Exception:
-        # Deciding imports the harness; a landing that breaks it leaves it waiting as in a session not in print mode.
         print_mode = False
     if print_mode:
         return 0

@@ -545,8 +545,6 @@ class Farm:
 
 
     def replace_step(self, key, entry):
-        """End a step an earlier Supervisor started, which runs that one's code, and start it again when it
-        has ended."""
         self.store.update('steps', key, lambda e: e.update(replaced=True))
         pid = entry.get('pid')
         if pid and entry.get('exit') is None and self.precise_start(pid) == entry.get('start'):
@@ -569,7 +567,6 @@ class Farm:
         return self.piece('commit of the checkout', lambda: self.git('rev-parse', '--verify', 'HEAD').strip())
 
     def code_source(self, entry):
-        """The row and the request of a step whose end may have moved the checkout this Supervisor runs."""
         if (entry['name'] not in CODE_STEPS or self.checkout is None
                 or Path(entry['repository']).resolve() != self.checkout):
             return None
@@ -600,7 +597,6 @@ class Farm:
             self.restart_ended()
 
     def restart_ended(self):
-        """The process of the restart ended and this Supervisor still serves."""
         process, self.restarting = self.restarting, None
         if process:
             self.err(f'farm: the restart onto the landed code exited {process.wait()} without stopping this '
