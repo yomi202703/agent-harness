@@ -65,7 +65,8 @@ def create(main: Path, lane: str, name: str, row: str) -> dict:
     data = load(main, lane)
     if data is None:
         data = dict(lane=lane, investigation=name, row=row, created_at=now(), tests="none", stop="none",
-                    hold=None, returned={}, accepted=[], amendments=[], restore=False, testing=None, items={})
+                    hold=None, returned={}, accepted=[], amendments=[], restore=False, testing=None, items={},
+                    early=False)
         write(main, data)
     return data
 
@@ -124,13 +125,40 @@ INTO_LINE = (
     "bring the lane tests into line: when the lane has a `tests.json` (an empty list included), or the item is the "
     "request for lane tests, every `Test:` item the amendment adds or changes is checked by a lane test before "
     "the item is answered, a lane test is corrected when the amendment changes its `Test:` item, and removed when "
-    "the amendment removes that item; otherwise no lane test is made before the request for lane tests comes")
+    "the amendment removes that item; while the lane tests are not yet made, make them to the amended Spec")
+
+
+def tests_form(main: Path, data: dict, earlier: bool) -> str:
+    tests = investigation(main, data["investigation"]) / "lane-tests"
+    ground = ("each resting on a quoted ground (what the Spec leaves to the owner's eye is no ground)" if earlier
+              else "each resting on a `Test:` item as its ground")
+    return (f"Tests are property-based or end-to-end tests of what "
+            f"the owner's words and the Spec ask for, {ground}, in {tests}/, listed in "
+            "its tests.json as {\"tests\": [{\"id\", \"ground\", \"expected\", \"command\", "
+            "\"limit_seconds\"}], \"reason\"}; commands run in the lane worktree, which holds a copy of that "
+            "directory at _dev/explore/lane-tests/, and pass with exit status 0; a limit is the CPU seconds, "
+            "user and system, that the test's processes may use, summed over all of them and every core, so a "
+            "test that runs work in parallel needs a limit of the CPU time it uses in all; a test is also "
+            "stopped at 12 times its limit in wall-clock time; a limit is at most 600 seconds "
+            "and all together at most 1800; an empty list needs a reason. A test gives the same result each run "
+            "on one commit, leaves the worktree clean, and does nothing that cannot be undone.")
+
+
+def tests_now(main: Path, data: dict, earlier: bool) -> str:
+    do = f"{ROOT / 'scripts/inv'} {data['investigation']}"
+    return (f"Make the lane tests now, from the Spec's `## Verification`, without waiting for the request for them. "
+            f"{tests_form(main, data, earlier)} " + ("" if earlier else TESTS_ASK + " ")
+            + f"When tests.json holds them all, run `{do} lane-tests --made`; it checks tests.json and marks the "
+            "tests as made, and it runs none of them. Until then you write them while the lane runs; after it you "
+            "change them only while the lane is stopped at an item. The round runs them once it is ready. When they "
+            "fail on that first run, the lane stops for you with the request for lane tests and the results: sort "
+            "each failure, correcting a test that assumed the work wrongly and leaving a real bug to the fixing "
+            "reviewer. If the lane stops at an item before you have run `--made`, answer it as it says.")
 
 
 def what_to_do(main: Path, data: dict, evidence: dict) -> str:
     name = data["investigation"]
     do = f"{ROOT / 'scripts/inv'} {name}"
-    tests = investigation(main, name) / "lane-tests"
     common = ("\nDecide whether the owner's words and the Spec settle the matter; otherwise ask the owner in your "
               f"tab before you answer, and set `{do} discussing` in every turn "
               "that ends with a question about this item open to the owner. The lane stays stopped until the item "
@@ -150,18 +178,7 @@ def what_to_do(main: Path, data: dict, evidence: dict) -> str:
                 "--words TEXT` again, "
                 + ("bring the lane tests into line, then answer." if earlier else INTO_LINE + ", then answer."))
     elif kind == TESTS:
-        ground = ("each resting on a quoted ground (what the Spec leaves to the owner's eye is no ground)" if earlier
-                  else "each resting on a `Test:` item as its ground")
-        text = (f"Make the lane tests, or sort their failures. Tests are property-based or end-to-end tests of what "
-                f"the owner's words and the Spec ask for, {ground}, in {tests}/, listed in "
-                "its tests.json as {\"tests\": [{\"id\", \"ground\", \"expected\", \"command\", "
-                "\"limit_seconds\"}], \"reason\"}; commands run in the lane worktree, which holds a copy of that "
-                "directory at _dev/explore/lane-tests/, and pass with exit status 0; a limit is the CPU seconds, "
-                "user and system, that the test's processes may use, summed over all of them and every core, so a "
-                "test that runs work in parallel needs a limit of the CPU time it uses in all; a test is also "
-                "stopped at 12 times its limit in wall-clock time; a limit is at most 600 seconds "
-                "and all together at most 1800; an empty list needs a reason. A test gives the same result each run "
-                "on one commit, leaves the worktree clean, and does nothing that cannot be undone. Run them with "
+        text = (f"Make the lane tests, or sort their failures. {tests_form(main, data, earlier)} Run them with "
                 f"`{do} lane-tests`, whose results reach you as a message, and sort each "
                 "failure before you answer: a test whose ground does not ask for what it checks, or that is "
                 "miswritten, you correct or remove; behaviour that contradicts the ground is a real bug, so the test "

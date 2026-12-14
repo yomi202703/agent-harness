@@ -1474,7 +1474,13 @@ def check_merge_candidate(repo, candidate, main):
             git(repo, "worktree", "remove", "--force", str(tree))
 
 
-def record_commit(repo, lane, entry, contract, head, main, outcome):
+def accepted_line(record):
+    acceptance = record.get('acceptance') or {}
+    line = acceptance.get('check_line')
+    return line if acceptance.get('fresh') is True and isinstance(line, str) and line else None
+
+
+def record_commit(repo, lane, entry, contract, head, main, outcome, accepted):
     records = _records()
     spec = _load("spec")
     registry = _load("registry")
@@ -1519,7 +1525,8 @@ def record_commit(repo, lane, entry, contract, head, main, outcome):
         for path, shown in kept_out.items():
             (tree / path).parent.mkdir(parents=True, exist_ok=True)
             (tree / path).write_bytes(shown)
-        run_common_check(repo, main, tree, commit, lane)
+        if accepted is None or accepted != _todo_v3().main_check_command(repo, main):
+            run_common_check(repo, main, tree, commit, lane)
         return commit
     finally:
         subprocess.run(("git", "-C", str(repo), "worktree", "remove", "--force", str(tree)),
@@ -1592,7 +1599,7 @@ def _publish_ready(repo, lane, record, fetch=True):
         if not isinstance(merged, str):
             inputs = lane_input_files(_records().main_checkout(repo), lane)
             policy.publication_scan(repo, [publication_commit(repo, merged[0], base, inputs)])
-    record_head = record_commit(repo, lane, entry, contract, head, base, outcome)
+    record_head = record_commit(repo, lane, entry, contract, head, base, outcome, accepted_line(record))
     combined = build_candidate(repo, lane, base, record_head)
     if isinstance(combined, str):
         save_pr_journal(path, {**old, 'lane': lane, 'trial': dict(judged=head, commit=record_head)})

@@ -8,8 +8,10 @@ import os
 from pathlib import Path
 import re
 import shlex
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 
@@ -801,21 +803,82 @@ def judge_rejoin(args, record, items):
     items.append({"source": "rejoin", "finding": finding})
 
 
+ACCEPTANCE_PREFIX = "farm-acceptance-"
+ACCEPTANCE_TREE = "acceptance-tree"
+
+
+def listed_worktrees(worktree):
+    out = W.git(worktree, "worktree", "list", "--porcelain").stdout
+    return {os.path.realpath(line[len("worktree "):]) for line in out.splitlines() if line.startswith("worktree ")}
+
+
+def is_listed(worktree, tree):
+    return os.path.realpath(tree) in listed_worktrees(worktree)
+
+
+def remove_acceptance_tree(worktree, tree):
+    tree = Path(tree)
+    if is_listed(worktree, tree) or tree.exists():
+        W.git(worktree, "worktree", "remove", "--force", "--force", str(tree), check=False)
+    scratch = tree.parent
+    if scratch.name.startswith(ACCEPTANCE_PREFIX):
+        shutil.rmtree(scratch, ignore_errors=True)
+    W.git(worktree, "worktree", "prune", check=False)
+    return is_listed(worktree, tree)
+
+
+def remove_leftover(args):
+    marker = Path(args.round_dir).expanduser().resolve() / ACCEPTANCE_TREE
+    try:
+        left = marker.read_text(encoding="utf-8").strip()
+    except OSError:
+        return
+    if left and Path(left).parent.name.startswith(ACCEPTANCE_PREFIX):
+        if remove_acceptance_tree(args.worktree, left):
+            refuse("acceptance_worktree", f"the acceptance worktree {left} a former run left is still listed",
+                   F.TRANSIENT_FAILURE)
+
+
+def fresh_acceptance(args, command, commit):
+    remove_leftover(args)
+    scratch = Path(tempfile.mkdtemp(prefix=ACCEPTANCE_PREFIX))
+    tree = scratch / "tree"
+    marker = Path(args.round_dir).expanduser().resolve() / ACCEPTANCE_TREE
+    marker.write_text(str(tree) + "\n", encoding="utf-8")
+    try:
+        W.git(args.worktree, "worktree", "add", "--detach", "--quiet", str(tree), commit)
+        W.link_untracked(S.V3.records.main_checkout(Path(args.worktree)), tree)
+        try:
+            line = S.V3.check_command(tree)
+        except S.V3.V3Error:
+            line = None
+        code, output = run_acceptance(command, tree)
+        unchanged = head_of(tree) == commit and not W.git(tree, "status", "--porcelain").stdout.strip()
+    except W.WorktreeError as exc:
+        refuse("acceptance_worktree", str(exc), F.TRANSIENT_FAILURE)
+    finally:
+        listed = remove_acceptance_tree(args.worktree, tree)
+    if listed:
+        refuse("acceptance_worktree", f"the acceptance worktree {tree} is still listed after its removal",
+               F.TRANSIENT_FAILURE)
+    return code, output, line, unchanged
+
+
 def acceptance(args, record, save):
     command = shlex.join([sys.executable, str(SCRIPTS.parents[2] / "scripts/todo_v3.py"),
                           "acceptance", "--row", args.row])
     commit = record["judged_commit"] = head_of(args.worktree)
     record["clean_before_check"] = worktree_clean(args.worktree)
     save()
-    code, output = run_acceptance(command, args.worktree)
+    code, output, line, unchanged = fresh_acceptance(args, command, commit)
     if head_of(args.worktree) != commit:
         refuse("round_commit_moved", "the lane moved while acceptance judged it", F.TRANSIENT_FAILURE)
     path = Path(record["paths"]["directory"]) / "acceptance.txt"
     path.write_text(output, encoding="utf-8")
     failed = [] if code == 0 else (failing_tests(output) or [command])
     record["acceptance"] = {"command": command, "commit": commit, "passed": code == 0, "exit": code,
-                            "output": str(path), "failed": failed}
-    record["clean"] = record["clean_before_check"] and worktree_clean(args.worktree)
+                            "output": str(path), "failed": failed, "fresh": True, "check_line": line}
+    record["clean"] = record["clean_before_check"] and worktree_clean(args.worktree) and unchanged
     save()
 
 

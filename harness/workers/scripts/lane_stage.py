@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 from pathlib import Path
 import sys
 
@@ -93,7 +94,7 @@ def note_returned(args, record, previous_rows: list) -> None:
 
 
 
-def stop(args, record, data, kind: str, why: str, amended_from: int | None = None) -> None:
+def stop(args, record, data, kind: str, why: str, amended_from: int | None = None, held=None) -> None:
     commit = record["judged_commit"]
     name = data["investigation"]
     script = ROOT / "scripts/investigate.py"
@@ -120,7 +121,7 @@ def stop(args, record, data, kind: str, why: str, amended_from: int | None = Non
                 f"amend --name {name} --spec FILE --words TEXT` again, "
                 + ("bring the lane tests into line, then answer." if earlier else kept.INTO_LINE + ", then answer."))
     record["lane_stop"] = {"kind": kind, "text": text, "commit": commit}
-    with kept.locked(args_main(args), args.lane) as current:
+    with (contextlib.nullcontext(held) if held is not None else kept.locked(args_main(args), args.lane)) as current:
         hold = dict(commit=commit, tests=T.digest(args_main(args), name),
                     amendments=len(current["amendments"]) if amended_from is None else amended_from)
         if kind == kept.CORRECTION:
@@ -196,11 +197,15 @@ def tested(args, record, main, data) -> None:
                     + "; ".join(problems))
     with kept.locked(main, args.lane) as current:
         current["tests"], current["hold"], current["restore"] = "made", None, True
+        early, current["early"] = bool(current.get("early")), False
     results = T.run(main, name, Path(args.worktree))
     with kept.locked(main, args.lane) as current:
         current["restore"] = False
     record["lane_tests"] = [{k: r[k] for k in ("id", "passed", "exit")} for r in results]
     failed = [r for r in results if not r["passed"]]
+    if failed and early:
+        return stop(args, record, data, kept.TESTS,
+                    f"the lane tests made early fail on their first run; sort each failure.\n{T.summary(results)}")
     if failed:
         returned = {r["id"]: data["returned"][r["id"]] for r in failed if r["id"] in data["returned"]}
         if returned:
@@ -227,7 +232,10 @@ def end_of_round(args, record) -> None:
     if not record.get("done"):
         return
     if data["tests"] == "none":
-        return stop(args, record, data, kept.TESTS, "the round is ready; make the lane tests")
+        with kept.locked(main, args.lane) as current:
+            if current["tests"] == "none":
+                return stop(args, record, data, kept.TESTS, "the round is ready; make the lane tests", held=current)
+        data = kept.load(main, args.lane)
     tested(args, record, main, data)
 
 

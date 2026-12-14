@@ -1,0 +1,11 @@
+{
+  "lane": "00feaa72-1",
+  "worktree": "~/harness/investigate-land-wait",
+  "contract": "contracts/00feaa72-1.toml",
+  "contract_sha256": "290a21575f06067b05dcc994799d03d36888a9b6bb2e8d5e9a74345eef524842",
+  "base_commit": "81e9829b9040dec1d7a01d796ee029ebf1ca2f7f",
+  "opened_at": "2026-12-14T13:53:38Z",
+  "row_id": "t-ah-00feaa72209e465ce592b423331d4d25",
+  "spec": "docs/specs/land-wait.md",
+  "admitted": "3c65e18599d61965463dfa13fd39d7caea37455f"
+}
