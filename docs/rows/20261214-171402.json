@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-0e151231106e8044f866f2a9130d37fe",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Analyse what puts load on this machine and what could be done to lower it",
+  "summary_date": "2026-12-14"
+}
