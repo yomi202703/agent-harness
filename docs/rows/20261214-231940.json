@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-f71f5f38b0b60b715ae8c4a130697d5d",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-9fdab063ea743eb2b81c57a445a72bad",
+  "summary": "From docs/specs/chatgpt-send.md: Prevent managed ChatGPT instances from coming up in \"ChatGPT Work\": once chatgpt-send's attempt records name the account-access reason a \"Work\" launch met, choose the prevention by that reason (for missing-account or account-mismatch, seed the managed home's account selection before start or restart once; for a plan or workspace-permission reason, tell the owner). Decided by the owner on 2026-12-10.",
+  "summary_date": "2026-12-10"
+}
