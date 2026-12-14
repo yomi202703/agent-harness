@@ -244,7 +244,8 @@ def test_a_new_investigation_starts_with_no_allowance_and_its_role_names_the_own
     status = status_of(root, "fresh")
     assert status["inv"] == {"allowances": [], "narrow": False} and status["agent_state"] == "discussing"
     assert "## Narrow path" not in (root / "_dev/explore/fresh/fresh.md").read_text()
-    brief = " ".join((root / "_dev/explore/fresh/brief.md").read_text().split())
+    # The brief names scripts/inv by its absolute path, which holds the checkout's directory name.
+    brief = " ".join((root / "_dev/explore/fresh/brief.md").read_text().replace(str(ROOT), "").split())
     assert "the owner's `/inv adopt` starts the adoption" in brief
     assert "/inv auto" not in brief and "review" not in brief.lower().replace("`[review] `", "")
 
