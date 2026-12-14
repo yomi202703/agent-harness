@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-0f6034242ce455eaf6f683350cb030ad",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Tests grounded on a Spec keep landing in tests/ on main although the decisions say they are not kept there; stop it, and delete the ones already there.",
+  "summary_date": "2026-12-14"
+}
