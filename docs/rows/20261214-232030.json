@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-647e5575f974ad8f9aac5b5c0f8b84d4",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-12-14: Merge the investigate agent's `send` and `link` into one command. The owner's words (2026-12-14): 「あとinv sendとlinkを同じ機能に統合して良い気がしたわ。めんどくせえ」\n\n2026-12-14: An answer to a lane's escalation cannot be corrected afterwards. On 2026-12-14, TDF lane ba619185-1's escalation d83959a6f21bf7d14ef7 (a flaky Playwright test) was answered \"rerun once after the load comes down, stop if it fails again\"; the owner then chose \"rerun the acceptance until it passes once and report that run with the earlier failing runs\". supervisor.py answer refuses a second answer to an item no longer pending, main tell reaches only investigate agents, and supervisor.py agent send does not list lane workers, so the correction could not reach the lane's worker. The owner chose to wait and answer the next escalation instead.\n\n2026-12-14: One way to reach an investigate agent, a lane or a main session, by which a correction also reaches a lane's worker after its escalation was answered. Merged on the owner's 「ok」 to the sort proposal.",
+  "summary_date": "2026-12-14",
+  "merged_from": [
+    "t-ah-7b16a4925f175c8e53a0f4aefaddc1e5",
+    "t-ah-0ce2b1ebe0072d44d67e03a8ef30df5d"
+  ]
+}
