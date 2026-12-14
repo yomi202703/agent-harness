@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-00feaa72209e465ce592b423331d4d25",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "A lane is slow to land after its tests have passed. Measured on lane aa6f3ae2-1 (inv-model) on 2026-12-14: round 1 ended at 15:41 JST with the reviewer's verdict ok and the acceptance (todo_v3.py acceptance) passed; nothing ran from 15:41 to 16:02; at 16:02 the Supervisor launched a new round step (step 6544, round.py) to publish, whose leak scan passed at 16:08, and from 16:09 it ran ruff and the full `pytest tests` again, still running at 16:36 (27 minutes). So the same commit's tests run twice, and about 21 minutes pass between the acceptance and the start of publishing. The owner, 2026-12-14, looking at the lane list: 「ここら辺、テストが通ってからが遅いのがすごく気になるな」, then 「ideaにしましょう」.",
+  "summary_date": "2026-12-14"
+}
