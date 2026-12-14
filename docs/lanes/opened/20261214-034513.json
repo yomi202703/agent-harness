@@ -1,0 +1,11 @@
+{
+  "lane": "863af8b9-1",
+  "worktree": "~/harness/investigate-agent-review",
+  "contract": "contracts/863af8b9-1.toml",
+  "contract_sha256": "64fe1b78f44028cb43af19a6a1193f22a4a5e8048afb9775d2e8f650702006a3",
+  "base_commit": "fd11e4d4e27fc1c3bb77dae3e3ddbf0fc67c8cc5",
+  "opened_at": "2026-12-13T18:45:12Z",
+  "row_id": "t-ah-863af8b919ecd600a646cff00876be42",
+  "spec": "docs/specs/agent-review.md",
+  "admitted": "c65a4e799f42a0cb9247dea2e9bc0910b96aa5c7"
+}

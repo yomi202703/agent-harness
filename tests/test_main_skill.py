@@ -651,17 +651,3 @@ def test_what_cannot_be_saved_is_left_and_named(tmp_path):
     again = remove(repo, "remove", "--row", FIRST)
     assert not tree.exists(), again.stderr
     assert (repo / "outputs/removed" / FIRST / "worktrees" / f"lane-{lane}" / "commits.bundle").is_file()
-
-
-def test_stop_investigation_saves_the_investigations_work(tmp_path):
-    repo = make_repo(tmp_path / "repo")
-    tree, head = working(tmp_path, repo, "investigation-tree", "investigate/topic")
-    investigation(repo, "topic", FIRST, worktree=str(tree), branch="investigate/topic", stopping=True)
-
-    removal = remove(repo, "stop-investigation", "--name", "topic")
-    saved = repo / "outputs/removed" / FIRST
-    assert not (repo / "_dev/explore/topic").exists(), removal.stdout + removal.stderr
-    assert "The draft." in (saved / "_dev/explore/topic/topic.md").read_text()
-    assert_saved(repo, saved / "worktrees/investigate-topic", head, tmp_path)
-    # This command writes its report to standard output.
-    assert f"saved into {saved}/" in removal.stdout and "commits.bundle" in removal.stdout, removal.stdout

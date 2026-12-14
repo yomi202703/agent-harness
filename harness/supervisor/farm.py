@@ -42,7 +42,7 @@ MERGE_UNFINISHED = 'merge-unfinished'
 LANE_STEPS = ('round', 'deliver', 'check-only', 'landing', 'read-pr', 'follow-main', 'selected-main')
 CAP = 1024
 EXIT_CANDIDATE, EXIT_FETCH, EXIT_UNMERGED, EXIT_PREPARATION = 5, 8, 9, 10
-CARRIERS = ('investigate-watch', 'investigate-opened', 'kept-item', 'investigate-stop')
+CARRIERS = ('investigate-watch', 'investigate-opened', 'kept-item')
 CARRIER_RESTART_SECONDS = 15
 CODE_STEPS = ('landing', 'follow-main')
 CODE_DIRECTORIES = ('harness', 'scripts')
@@ -280,7 +280,7 @@ class Farm:
             item = self.item(root, request['id'])
             if item:
                 return self.origin_of_item(item)
-        if request.get('kind') in ('notice', 'stop-investigation', 'inv-merge'):
+        if request.get('kind') in ('notice', 'inv-merge'):
             return self.origin_of_item(request)
         return None
 
@@ -325,8 +325,6 @@ class Farm:
                 self.notify(origin, request['repository'], request['text'])
             else:
                 self.err(f"farm: no session to tell about {request['repository']}: {request['text']}")
-        elif kind == 'stop-investigation':
-            self.serve_stop(key, request)
         elif kind == 'inv-merge':
             root, name = request['repository'], request['investigation']
             step = self.make('investigate-merge', [self.python, TOOLS / 'scripts/investigate.py', 'merge-step',
@@ -932,37 +930,6 @@ class Farm:
             if data and not data.get('closed') and data['items'].get(identity, {}).get('state') != 'ended':
                 add = [self.kept_step(root, entry['row'], lane, identity, self.clock() + CARRIER_RESTART_SECONDS)]
         self.apply(remove=[key], add=add)
-
-    def serve_stop(self, key, request):
-        root, name = request['repository'], request['investigation']
-        held = [k for k, r in self.store.all('requests') if r.get('kind') == 'adopt'
-                and r.get('repository') == root and r.get('investigation') == name]
-        entries = [(k, e) for k, e in self.store.all('steps') if e.get('request') in held]
-        for _, entry in entries:
-            if entry.get('escalation'):
-                V.withdraw_input(Path(root), entry['escalation'], f'investigation {name} was given up')
-        argv = [self.python, TOOLS / 'harness/farm/row_material.py', 'stop-investigation', '--repo', root,
-                '--name', name]
-        if request.get('row'):
-            argv += ['--row', request['row']]
-        if request.get('summary'):
-            argv.append(f"--summary={request['summary']}")
-        step = self.make('investigate-stop', argv, root, row=request.get('row'),
-                         ctx=dict(investigation=name, session=request.get('session'),
-                                  runtime=request.get('runtime')))
-        self.apply(remove=[k for k, _ in entries], add=[step], delete_requests=[*held, key])
-
-    def on_investigate_stop(self, key, entry, code):
-        ctx = entry['ctx']
-        origin = self.origin_of_item(ctx)
-        text = (f"Investigation {ctx['investigation']} was given up (exit {code}):\n"
-                f"{self.stdout_of(key).strip()[-3000:]}")
-        if code != 0:
-            self.fail(key, entry, code)
-        else:
-            self.apply(remove=[key])
-        if origin:
-            self.notify(origin, entry['repository'], text)
 
     def lane_item(self, entry, record, path):
         stop = record['lane_stop']

@@ -16,7 +16,6 @@ import stat
 import subprocess
 import sys
 import time
-import tomllib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -636,6 +635,19 @@ class Removal:
                 identity = None
             yield identity
 
+    def trial_material(self, directory: Path) -> bool:
+        """Remove the trial worktree an investigation left, before its directory is saved and removed;
+        True when it is not left."""
+        import investigation_trial
+        tree = directory / investigation_trial.TREE
+        existed = investigation_trial.present(tree)
+        if why := investigation_trial.remove_worktree(self.main, tree):
+            self.keep(tree, f"the trial worktree was not removed: {why}")
+            return False
+        if existed:
+            self.removed.append(str(tree))
+        return True
+
     def investigation_material(self, directory: Path, lanes=(), *,
                                tab_cleanup: subprocess.CompletedProcess[str] | None = None,
                                orphaned_codex: bool = False):
@@ -791,10 +803,10 @@ class Removal:
                 tab_cleanup = self.discard_tabs(directory / "herdr" / "ledger.json")
                 table = process_table()
             bare_running, orphaned_codex = self.stop_investigation(directory, status, table)
-            if not bare_running:
+            if not bare_running and self.trial_material(directory):
                 stopped[directory] = (expected, tab_cleanup, orphaned_codex)
-        # Every process is stopped and nothing is removed yet. What cannot be
-        # saved is left in place.
+        # Every process is stopped and nothing but a trial worktree is removed
+        # yet. What cannot be saved is left in place.
         active, stopped = self.save_work(active, lanes, stopped)
         closed = set()
         for entry in active:
@@ -876,71 +888,6 @@ class Removal:
         for item in self.kept:
             print(f"row-material: {self.row}: kept {item['path']} ({item['reason']}); "
                   f"remove it with: {self.command}", file=stream)
-
-
-class GivenUp(Removal):
-
-    def __init__(self, repo: Path, name: str, row: str):
-        super().__init__(repo, row)
-        self.name = name
-        self.command = shlex.join([sys.executable, str(HERE / "row_material.py"), "stop-investigation",
-                                   "--repo", str(self.main), "--name", name, "--row", row])
-        self.retry_command = self.command
-
-    def lanes(self) -> list[dict]:
-        return []
-
-    def investigations(self) -> list[Path]:
-        directory = self.main / EXPLORE / self.name
-        return [directory] if (directory / "status.json").is_file() else []
-
-    def remove_material(self, pins: ExitStack, shared_lanes=()):
-        super().remove_material(pins, shared_lanes)
-        self.contracts()
-
-    def contracts(self):
-        opened = {lane.get("lane") for lane in records.lanes(self.main)}
-        for path in sorted(records.target(self.main, "contracts").glob("*.toml")):
-            try:
-                contract = tomllib.loads(path.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                continue
-            relative = path.relative_to(self.main).as_posix()
-            if (contract.get("row_id") == self.row and contract.get("lane") not in opened
-                    and _git(self.main, "ls-files", "--error-unmatch", "--", relative).returncode):
-                self.remove_path(path)
-
-
-def stop_investigation(repo: Path, name: str, summary: str | None, row: str | None = None) -> int:
-    main = records.main_checkout(repo).resolve()
-    status_path = main / EXPLORE / name / "status.json"
-    if status_path.exists() or not row:
-        try:
-            status = json.loads(status_path.read_text(encoding="utf-8"))
-            row = status["idea_row"]
-        except (OSError, ValueError, KeyError) as exc:
-            print(f"row-material: investigation {name} is unavailable: {exc}")
-            return 2
-        if not status.get("stopping"):
-            print(f"row-material: investigation {name} was not given up, nothing removed")
-            return 2
-    removal = GivenUp(main, name, row).run()
-    removal.report(sys.stdout)
-    code = 1 if removal.kept else 0
-    if summary:
-        import todo_v3 as V
-        try:
-            _, landed = V.add_to_idea(main, row, summary, gone={name})
-            if landed is None:
-                print(f"row-material: {row}: the idea row already holds the text")
-            else:
-                print(f"row-material: {row}: added to the idea row: {json.dumps(landed, ensure_ascii=False)}")
-                if not landed.get("landed") and V.configured(main):
-                    print(f"row-material: {row}: {V.carry_hint(main)}")
-        except Exception as exc:
-            print(f"row-material: {row}: not added to the idea row ({exc}); the text was:\n{summary}")
-            code = 1
-    return code
 
 
 def remove_rows(repo: Path, rows, *, shared_lanes=(), steps=()) -> list:
@@ -1652,11 +1599,6 @@ def main(argv=None) -> int:
     remove.add_argument("--stop", action="append", default=[], metavar="PID:START")
     again = sub.add_parser("retry")
     again.add_argument("--repo", default=".")
-    given_up = sub.add_parser("stop-investigation")
-    given_up.add_argument("--repo", default=".")
-    given_up.add_argument("--name", required=True)
-    given_up.add_argument("--row")
-    given_up.add_argument("--summary")
     closed = sub.add_parser("closed-lanes")
     closed.add_argument("--repo", default=".")
     closed.add_argument("--dry-run", action="store_true")
@@ -1665,8 +1607,6 @@ def main(argv=None) -> int:
     repo = Path(args.repo).resolve()
     if args.command == "closed-lanes":
         return ClosedLanes(repo, args.plan, args.dry_run).run()
-    if args.command == "stop-investigation":
-        return stop_investigation(repo, args.name, args.summary, args.row)
     if args.command == "remove":
         main_tree = records.main_checkout(repo)
         live = [r for r in args.row if row_status(main_tree, r) not in TERMINAL]

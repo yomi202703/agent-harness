@@ -1281,17 +1281,13 @@ def drop(root: Path, identity: str, reason: str):
 
 
 def material_left(main: Path, identity: str) -> str | None:
-    from investigate import stopping_rows
     import investigation_states
-    if identity in (leaving := stopping_rows(main)):
-        return f"investigation {leaving[identity]} is being removed"
     if identity in (held := lanes_by_row(main)):
         return f"lane {held[identity]} is not closed"
     requests, steps = investigation_states.supervisor_rows()
     for _, entry in [*requests, *steps]:
         if (entry.get("row") == identity and Path(entry.get("repository", "")).resolve() == main.resolve()
-                and (entry.get("name") in ("row-material", "investigate-stop")
-                     or entry.get("kind") == "stop-investigation")):
+                and entry.get("name") == "row-material"):
             return "the Supervisor holds its removal"
     return None
 
@@ -1446,14 +1442,12 @@ def lanes_by_row(root: Path) -> dict[str, str]:
     return found
 
 
-def standing(root: Path, identity: str, held: ExitStack | None = None, gone=()):
+def standing(root: Path, identity: str, held: ExitStack | None = None):
     import investigation_lock
     import investigation_states
     main = records.main_checkout(root)
     found = []
     for name in investigations_by_row(root).get(identity, []):
-        if name in gone:
-            continue
         directory = main / "_dev/explore" / name
         if (directory / investigation_lock.ENDING).exists():
             found.append((name, directory, "ended"))
@@ -1748,19 +1742,18 @@ def refuse_whole_text(summary: str, rows: list[dict]):
                           "takes by itself, so give only the addition")
 
 
-def add(root: Path, identity: str, summary: str | None = None, *, gone=(),
-        whole_refused: bool = True, batch: str | None = None):
+def add(root: Path, identity: str, summary: str | None = None, *, batch: str | None = None):
     def decide(rows, held):
         row = row_named(rows, identity)
         if row["status"] != IDEA:
             raise V3Error(not_idea(rows, identity))
-        state, investigations, lane = standing(root, identity, held, gone)
+        state, investigations, lane = standing(root, identity, held)
         if state == "held":
             raise V3Error(f"not added: {' and '.join(taken_by(identity, investigations, lane))}, so record "
                           "the matter as an idea of its own with `todo_v3.py idea`")
         day, text = idea_text(row)
         new = summary if summary and summary.strip() and not holds_already(text, summary) else None
-        if new is not None and whole_refused:
+        if new is not None:
             refuse_whole_text(new, [row])
         changed = dict(row)
         if new is not None:
@@ -1779,10 +1772,6 @@ def add(root: Path, identity: str, summary: str | None = None, *, gone=(),
         return Change(f"Add to idea row {identity}", written, [changed], after=tell)
 
     return run_rows(root, "idea", decide, batch)
-
-
-def add_to_idea(root: Path, identity: str, summary: str, *, gone=()):
-    return add(root, identity, summary, gone=gone, whole_refused=False)
 
 
 def new_idea(identity: str, text: str, day: str, failures: list[str], **fields) -> dict:

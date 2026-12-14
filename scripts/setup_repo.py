@@ -56,7 +56,7 @@ CHECK_LINE = ("export PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1; "
               '"$python" -m ruff check --isolated '
               "--select F821,F822,F823,F632,F701,F702,F704,F706,F707 --extend-exclude _dev . && "
               f'python3 "{MAIN_TOOLS}/scripts/check_test_evidence.py" --root . && '
-              "python3 -m pytest -q -p no:cacheprovider -rs tests || [ $? -eq 5 ]\n")
+              "python3 -m pytest -q -p no:cacheprovider -rfEs tests || [ $? -eq 5 ]\n")
 
 
 def integrate():
