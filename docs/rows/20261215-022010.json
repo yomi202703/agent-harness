@@ -1,0 +1,11 @@
+{
+  "id": "t-ah-8b3c3733af9d9cc6f3e32dfe44e6443c",
+  "spec": "docs/specs/split-narrow.md",
+  "status": "open",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Make split the way to the narrow path: split is used only for narrow fixes, and a narrow fix comes from a split.",
+  "summary_date": "2026-12-14",
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude"
+}

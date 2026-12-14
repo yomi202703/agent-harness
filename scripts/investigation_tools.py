@@ -13,7 +13,7 @@ WHAT = {
     "discussed": "a bare check of the Spec starts, by an agent that has not seen the discussion; its findings "
                  "come back as a `[review] ` message",
     "adopt": "the adoption of the Spec starts, unless something holds it back, which the agent is told",
-    "split NEW": "one part of this investigation is split off into investigation NEW",
+    "split NEW": "a fix to be made by the narrow path is split off into investigation NEW",
     "merge OTHER": "investigation OTHER is merged into this one",
     "send TARGET": "one message goes to TARGET: `main`, `lane LANE` or another investigation's name",
     "narrow": "the Spec may hold `## Narrow path`",
@@ -26,8 +26,8 @@ class Refused(I.Refused):
     pass
 
 
-def fresh() -> dict:
-    return {"allowances": [], "narrow": False}
+def fresh(narrow: bool = False) -> dict:
+    return {"allowances": [], "narrow": narrow}
 
 
 def under(status: dict) -> bool:
@@ -83,8 +83,12 @@ def listing() -> str:
 
 
 def narrow_text(name: str) -> str:
+    return "The owner's `/inv narrow` lets the Spec hold `## Narrow path`, " + narrow_form(name)
+
+
+def narrow_form(name: str) -> str:
     import todo_v3
-    return (f"The owner's `/inv narrow` lets the Spec hold `## Narrow path`, between `## Preconditions` and "
+    return ("between `## Preconditions` and "
             "`## Constraints`. Its items are fixes that reach main at the Spec's adoption, by one PR the Supervisor "
             "merges, before the lane opens (docs/specs/narrow-path.md). What may reach main through an item is a small "
             "fix that can be made apart from the part of the work that needs a lane, made by a script and checked by "
@@ -106,7 +110,10 @@ def tool_text(name: str, tool: str, value: str | None) -> str:
     if tool == "adopt":
         return "The owner's `/inv adopt` starts the adoption of the Spec."
     if tool == "split":
-        return (f"The owner's `/inv split {value}` allows one `spin-off` into investigation {value}. Write your "
+        return (f"The owner's `/inv split {value}` splits a fix to be made by the narrow path off into investigation "
+                f"{value}. {value}'s Spec carries the part as items of `## Narrow path`, which land on main at "
+                f"{value}'s adoption before {value}'s lane opens. The owner's `/inv split {value}` allows one "
+                f"`spin-off` into investigation {value}. Write your "
                 f"understanding of the part split off to a file in _dev/explore/{name}/: the owner's words on it and "
                 "the facts they lean on, naming no other row or topic and no proposal of your own. Then run "
                 f"`{command} spin-off --new {value} --understanding FILE --words TEXT --summary SUMMARY`, TEXT being "
