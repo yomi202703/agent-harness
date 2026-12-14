@@ -335,9 +335,12 @@ the failure records the work started from, when there are any; and the agent's
 role, which is to discuss the Spec with the owner and refine it, bring what bears
 on a point into the discussion, and do now what can be done now, an act that
 cannot be undone on the owner's word, while a change to a repository's code goes
-through a lane. Work that is its own matter is split off on the owner's `/inv
-split NEW`, and what waits on an event or cannot be done from the investigation
-the agent sends to the main session with `send --to main`, which needs no line of
+through a lane. A fix better made by the narrow path, apart from a lane, is
+split off on the owner's `/inv split NEW` into an investigation whose Spec carries it as
+narrow-path items, a fix that an adopted Spec's lane or steps need included;
+other work that is its own matter the agent sends to the main session with its
+understanding of it, for the owner to start with `/main inv`. What waits on an
+event or cannot be done from the investigation the agent sends to the main session with `send --to main`, which needs no line of
 the owner. The agent runs no command to start a check or an adoption. The
 understanding, whether the main
 session writes it for `start` or an investigate agent for `spin-off`, holds the
@@ -347,7 +350,8 @@ typed the NAME a start is given.
 
 The agent runs its commands as `scripts/inv NAME WORD`. `spin-off --name NAME
 --new NEW --understanding FILE --words TEXT`, with `--idea-row ID` or
-`--summary TEXT`, starts NEW as `start` does, split off from NAME after the
+`--summary TEXT`, starts NEW as `start` does to make a fix by the narrow path, its Spec holding
+`## Narrow path` with no `/inv narrow`, split off from NAME after the
 owner's `/inv split NEW` in the tab of NAME's agent, which the skill `inv`
 carries and the Supervisor answers only for the agent's session: NEW is linked
 with NAME and its main session is NAME's. The admitted row and its lane are told
@@ -382,7 +386,7 @@ Nothing else removes `outputs/removed/`.
 
 ## States of an investigation
 
-An investigation is what `scripts/investigate.py start` or `spin-off` starts: one Spec and one agent in its own tab. The owner's `/inv discussed` in the agent's tab starts a bare check of the Spec: a fresh agent that has not seen the discussion reads it for a conflict with an adopted Spec, for a difference from the implementation and for what outside sources say of it. Its findings come to the agent as a message that begins `[review] `, which the agent shows to the owner, changing the Spec only on the owner's word. It runs only when the owner asks, holds nothing back and is stopped when the Spec changes or the adoption starts. The owner's `/inv adopt` is the one event that starts the adoption, and the items of its `## Narrow path`, which a Spec holds only after the owner's `/inv narrow`, land on main at the adoption, before its lane opens. What holds an adoption back (a Spec that breaks the form, news the agent has not acted on, a linked Spec that lands first and is waited for, a request the Supervisor cannot be handed) leaves the investigation in `discussing`, and the agent is told why. The owner's tools for the agent are those of the skill `inv` (`scripts/investigation_tools.py`). An investigation is given up by dropping its idea row. `scripts/investigation_states.py` holds this explanation.
+An investigation is what `scripts/investigate.py start` or `spin-off` starts: one Spec and one agent in its own tab. The owner's `/inv discussed` in the agent's tab starts a bare check of the Spec: a fresh agent that has not seen the discussion reads it for a conflict with an adopted Spec, for a difference from the implementation and for what outside sources say of it. Its findings come to the agent as a message that begins `[review] `, which the agent shows to the owner, changing the Spec only on the owner's word. It runs only when the owner asks, holds nothing back and is stopped when the Spec changes or the adoption starts. The owner's `/inv adopt` is the one event that starts the adoption, and the items of its `## Narrow path`, which a Spec holds only after the owner's `/inv narrow`, or when the investigation was split off with `/inv split NEW`, land on main at the adoption, before its lane opens. What holds an adoption back (a Spec that breaks the form, news the agent has not acted on, a linked Spec that lands first and is waited for, a request the Supervisor cannot be handed) leaves the investigation in `discussing`, and the agent is told why. The owner's tools for the agent are those of the skill `inv` (`scripts/investigation_tools.py`). An investigation is given up by dropping its idea row. `scripts/investigation_states.py` holds this explanation.
 
 | state | what it means | who acts | what ends it |
 | --- | --- | --- | --- |

@@ -1,0 +1,11 @@
+{
+  "lane": "8b3c3733-1",
+  "worktree": "~/harness/investigate-split-narrow",
+  "contract": "contracts/8b3c3733-1.toml",
+  "contract_sha256": "862e0e38ecd8b5fb179c5865212496706420359151044c2c3df5baff28110855",
+  "base_commit": "c897331e9eeb55668e349868d5760f05de91a701",
+  "opened_at": "2026-12-14T17:22:02Z",
+  "row_id": "t-ah-8b3c3733af9d9cc6f3e32dfe44e6443c",
+  "spec": "docs/specs/split-narrow.md",
+  "admitted": "9bad8373039093037537b006ae83e8f797596b45"
+}

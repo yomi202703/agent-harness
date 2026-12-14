@@ -1,0 +1,5 @@
+{
+  "input": "40d0403acafe7cc2222a",
+  "answer": "Lane tests made in _dev/explore/split-narrow/lane-tests/tests.json: one test, common-check-passes, grounded on the Spec's only Verification item (the repository's common check passes); it runs .agent-harness-check in the lane worktree and checks the worktree is clean before and after. It passed (1 of 1); no failure to sort.",
+  "closed_at": "2026-12-15T02:46:10.912068+09:00"
+}

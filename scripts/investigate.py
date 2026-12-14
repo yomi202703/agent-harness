@@ -26,7 +26,7 @@ ROLE = """You are the agent of investigation {name} that discusses the Spec with
 
 Before you raise something with the owner, find out what bears on it, locally and on the web, and bring it into the discussion.
 
-What can be done now you do now, as the main session would, an act that cannot be undone on the owner's word; a change to a repository's code still goes through a lane. Work that is its own matter is started with the owner's `/inv split NEW`. What waits on an event or cannot be done from this investigation you send to the main session, which judges it, with `{do} send --to main --text TEXT`.
+What can be done now you do now, as the main session would, an act that cannot be undone on the owner's word; a change to a repository's code still goes through a lane. A fix better made by the narrow path, apart from a lane, is split off on the owner's `/inv split NEW` into an investigation whose Spec carries it as narrow-path items, a fix that an adopted Spec's lane or steps need included; other work that is its own matter you send to the main session with your understanding of it, for the owner to start with `/main inv`. What waits on an event or cannot be done from this investigation you send to the main session, which judges it, with `{do} send --to main --text TEXT`.
 
 When the Scope removes, renames or rewrites something, run a trial before you tell the owner that the Spec is ready for `/inv discussed`: `{do} trial start` makes a disposable worktree of the repository at the commit its main points to, at `_dev/explore/{name}/trial/`, where you may write; `{do} trial check` runs the check that worktree defines, as often as you ask and on the worktree as it then stands, writes its whole output to a new file in `_dev/explore/{name}/` and prints the base, the check's exit status and that file (the command itself exits 0 whenever the check ran); `{do} trial end` removes the worktree. The check can take as long as the repository's check does, so run it in the background of your tool and wait for it.
 - Reproduce in the trial the state the Scope sets out. Internals may be simplified, but what a kept test or check observes (paths, contents, values, behaviour) matches the Scope. Do not adapt a kept test or check before its failure is recorded.
@@ -144,6 +144,14 @@ def row_failures(root, row):
     return [{k: on_main[f][k] for k in ("id", "premise", "broke")} for f in named]
 
 
+def narrow_section(name):
+    import investigation_tools
+    return ("This investigation was split off to make a fix by the narrow path. Its Spec holds that fix as items "
+            "of `## Narrow path`, with Scope written with them done; its lane makes the rest of Scope and runs "
+            "Verification after the items land. `## Narrow path` lies "
+            + investigation_tools.narrow_form(name))
+
+
 def brief_text(name, spec, understanding, failures=(), parent=None):
     import investigation_states
     role = ROLE.replace("{do}", investigation_states.do(name)).replace("{name}", name).replace("{spec}", spec)
@@ -158,7 +166,8 @@ def brief_text(name, spec, understanding, failures=(), parent=None):
                    "agent's tab. What follows comes from that agent, not from the main session: the owner's words "
                    "on this part and the facts they lean on.\n\n" + understanding.rstrip("\n")
                    + f"\n\n# The link with investigation {parent}\n\n"
-                   + investigation_links.link_message(name, parent))
+                   + investigation_links.link_message(name, parent)
+                   + "\n\n# The narrow path\n\n" + narrow_section(name))
     return opening + started + "\n\n# Your role\n\n" + role + "\n"
 
 
@@ -400,7 +409,7 @@ def launch(root, name, idea_row, understanding, failures, choice, session, paren
     import investigation_tools
     status = {"state": "running", "spec": f"docs/specs/{name}.md", "draft": relative, "started_at": now(),
               "idea_row": idea_row, "row_state": row_state, **choice, **session, "agent_state": "discussing",
-              investigation_tools.RECORD: investigation_tools.fresh()}
+              investigation_tools.RECORD: investigation_tools.fresh(narrow=parent is not None)}
     if parent is not None:
         status["spin_off"] = {"from": parent, "words": words}
     write_json(directory / "status.json", status)
