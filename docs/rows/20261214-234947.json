@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-e1bdfb47a78911bde5ed5ea6d3bdec0c",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "A lane worker that is only waiting keeps raising the same \"rests\" escalation. On 2026-12-14, TDF lane e03de7dc-1 (dev-release) raised it six times with the same stale status line, and TDF lane 692dd9e6-1 (pr226), held by an answer until investigation html-spec-main lands, raised it again after each answer: each answer wakes the worker, which replies, stops, and the Supervisor raises a new item 10 s later. The main session broke the loop by leaving one item unanswered. The owner, 2026-12-14: 「はい」 to recording this.",
+  "summary_date": "2026-12-14"
+}
