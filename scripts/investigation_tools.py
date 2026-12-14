@@ -153,6 +153,9 @@ def agent_session(status: dict) -> str | None:
         runtime = session.get("agent") or entry.get("kind")
         if isinstance(session.get("value"), str) and session["value"] and runtime:
             return f"{runtime}:{session['value']}"
+        thread = entry.get("codex_thread")
+        if not session and entry.get("kind") == "codex" and isinstance(thread, str) and thread.strip():
+            return f"codex:{thread}"
     return None
 
 
