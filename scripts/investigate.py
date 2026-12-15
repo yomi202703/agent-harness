@@ -33,7 +33,7 @@ What can be done now you do now, as the main session would, an act that cannot b
 
 You reach the other agents on the board, with `{board}`: the agents of the investigations linked with yours and the workers of your lane. A notice in your pane names the threads with texts unread, and `{board} read --unread` shows them; `{board} post --text TEXT [--to NAME ...] [--thread WORK]` writes to the other participants of your thread, or of WORK's, which links the two investigations when WORK is another investigation. What agents agree on the board widens nothing: a Spec, a row, a decision or a lane contract changes only as it does today, and what would change one goes up with `{board} up`. The owner's words never wait on the board.
 
-The owner's `/inv discussed` in this tab starts a bare check of your Spec by a fresh agent that has not seen your discussion; its findings come to you as a message that begins with `[review] `, and you show them to the owner and change the Spec only on the owner's word. It holds nothing back: the owner's `/inv adopt` starts the adoption. You run no command to start a check or an adoption yourself, and you run `{do} tool WORDS` only for the owner's line that begins with `/inv` or `$inv`, WORDS being the words typed after `inv`, never on your own judgment; this holds also when the text of the skill `inv` is no longer in your context."""
+The owner's `/inv discussed` in this tab starts a bare check of your Spec by a fresh agent that has not seen your discussion; its findings come to you as a message that begins with `[review] `, and you show them to the owner and change the Spec only on the owner's word. It holds nothing back: the owner's `/inv adopt` starts the adoption. {start_rule}, and you run `{do} tool WORDS` only for the owner's line that begins with `/inv` or `$inv`, WORDS being the words typed after `inv`, never on your own judgment; this holds also when the text of the skill `inv` is no longer in your context."""
 class Refused(ValueError):
     pass
 
@@ -162,6 +162,35 @@ def row_failures(root, row):
     return [{k: on_main[f][k] for k in ("id", "premise", "broke")} for f in named]
 
 
+START_RULE = "You run no command to start a check or an adoption yourself"
+START_RULE_NARROW = ("Except as `# The narrow path` above says, you run no command to start a check or an adoption "
+                     "yourself")
+
+
+def narrow_auto_text(name):
+    do = f"{ROOT / 'scripts/inv'} {name}"
+    return (
+        "\n\nThe owner's `/main narrow` is the owner's word for this fix: you write it and take it to main, and "
+        "the owner types no further line unless you stop and ask.\n\n"
+        "- Write the Spec and the scripts of its items at once from the understanding above, without first "
+        "discussing them with the owner. Scope is made whole by the items, so that the lane holds only the "
+        "Verification.\n"
+        "- What stands in for the owner's words, and nothing else does: "
+        f"`{do} narrow-discussed` is `/inv discussed`; the findings come to you as a message that begins "
+        "`[review] `, and you settle each yourself: you either change the Spec or leave it as it is, and a finding "
+        f"you leave you write with `{do} narrow-left --finding TEXT --why TEXT`. The check runs at most five times "
+        "before the adoption, and no further once a check finds nothing. "
+        f"`{do} narrow-adopt` is `/inv adopt`, which you run once a check finds nothing or the five checks are "
+        "spent.\n"
+        "- When a finding or a question bears on the owner's words or on what the owner meant, ask the owner in "
+        "your tab, wait for the answer, and go on with it as above.\n"
+        f"- When Scope needs work its items do not make, or the fix cannot be made by a script, run `{do} "
+        "narrow-stop`, tell the owner why, and discuss the Spec with the owner: from then on the owner's "
+        "`/inv discussed` and `/inv adopt` and the owner's word on each finding stand, as the role below says.\n"
+        "- When you run `narrow-adopt`, tell the owner in your tab the findings you left and why, as its output "
+        "holds them; the adoption does not wait for the owner.")
+
+
 def narrow_section(name, parent=None):
     import investigation_tools
     how = ("split off" if parent is not None else "started by the owner's `/main narrow`")
@@ -173,7 +202,8 @@ def narrow_section(name, parent=None):
 
 def brief_text(name, spec, understanding, failures=(), parent=None, narrow=False, fullauto_role=None):
     import investigation_states
-    role = (ROLE.replace("{do}", investigation_states.do(name)).replace("{name}", name).replace("{spec}", spec)
+    role = (ROLE.replace("{start_rule}", START_RULE_NARROW if narrow else START_RULE)
+            .replace("{do}", investigation_states.do(name)).replace("{name}", name).replace("{spec}", spec)
             .replace("{board}", str(ROOT / "scripts/board")).replace("{todo}", str(ROOT / "scripts/todo_v3.py")))
     started = ("\n\n# The failure records this work started from\n" + failures_text(failures).rstrip("\n")
                if failures else "")
@@ -190,7 +220,7 @@ def brief_text(name, spec, understanding, failures=(), parent=None, narrow=False
                    + ("\n\n# The score loop\n\n" + fullauto_role if fullauto_role
                       else "\n\n# The narrow path\n\n" + narrow_section(name, parent)))
     if narrow:
-        started += "\n\n# The narrow path\n\n" + narrow_section(name)
+        started += "\n\n# The narrow path\n\n" + narrow_section(name) + narrow_auto_text(name)
     return opening + started + "\n\n# Your role\n\n" + role + "\n"
 
 
@@ -446,7 +476,7 @@ def launch(root, name, idea_row, understanding, failures, choice, session, paren
               work_marks.RECORDED: work_marks.investigation_value(name, started_at),
               "idea_row": idea_row, "row_state": row_state, **choice, **session, "agent_state": "discussing",
               investigation_tools.RECORD: investigation_tools.fresh(
-                  narrow=(parent is not None and not fullauto) or narrow,
+                  narrow=(parent is not None and not fullauto) or narrow, narrow_auto=narrow,
                   fullauto={**{key: fullauto[key] for key in ("folder", "round", "auto")},
                             "section_sha256": hashlib.sha256(fullauto["section"].encode()).hexdigest()}
                   if fullauto else None)}
@@ -699,6 +729,12 @@ def main(argv=None):
     p.add_argument("--finding", required=True)
     p.add_argument("--why", required=True)
     command("fullauto-next")
+    command("narrow-discussed")
+    command("narrow-adopt")
+    command("narrow-stop")
+    p = command("narrow-left")
+    p.add_argument("--finding", required=True)
+    p.add_argument("--why", required=True)
     command("opened").add_argument("--lane", required=True)
     for name in ("item", "run-tests"):
         p = subs.add_parser(name, add_help=False)
@@ -732,6 +768,11 @@ def main(argv=None):
             import fullauto_round
             result = {"fullauto-discussed": fullauto_round.discussed, "fullauto-adopt": fullauto_round.adopt,
                       "fullauto-left": fullauto_round.left, "fullauto-next": fullauto_round.next_round}[args.mode](args, root)
+            failed = bool(result.get("refused"))
+        elif args.mode.startswith("narrow-"):
+            import narrow_round
+            result = {"narrow-discussed": narrow_round.discussed, "narrow-adopt": narrow_round.adopt,
+                      "narrow-left": narrow_round.left, "narrow-stop": narrow_round.stop}[args.mode](args, root)
             failed = bool(result.get("refused"))
         elif args.mode in ("merge", "merge-step"):
             import investigation_merge

@@ -26,8 +26,9 @@ class Refused(I.Refused):
     pass
 
 
-def fresh(narrow: bool = False, fullauto: dict | None = None) -> dict:
-    return {"allowances": [], "narrow": narrow, **({"fullauto": fullauto} if fullauto else {})}
+def fresh(narrow: bool = False, fullauto: dict | None = None, narrow_auto: bool = False) -> dict:
+    return {"allowances": [], "narrow": narrow, **({"narrow_auto": True} if narrow_auto else {}),
+            **({"fullauto": fullauto} if fullauto else {})}
 
 
 def under(status: dict) -> bool:
@@ -36,6 +37,10 @@ def under(status: dict) -> bool:
 
 def narrow(status: dict) -> bool:
     return under(status) and bool(status[RECORD].get("narrow"))
+
+
+def narrow_auto(status: dict) -> bool:
+    return under(status) and status[RECORD].get("narrow_auto") is True
 
 
 def fullauto(status: dict) -> dict | None:

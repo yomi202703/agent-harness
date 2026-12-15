@@ -2173,16 +2173,28 @@ def adoption_basis(investigation: str | None, root: Path | None = None) -> str:
     if root is not None and fullauto_round(root, investigation):
         return (f"investigation {investigation}, a round of fullauto (docs/specs/score-loop.md) adopted on its "
                 "agent's `fullauto-adopt` with no person")
+    if root is not None and narrow_auto(root, investigation):
+        return (f"investigation {investigation}, started by the owner's `/main narrow` and adopted on its agent's "
+                "`narrow-adopt`")
     return f"investigation {investigation}, adopted on the owner's /inv adopt"
 
 
-def fullauto_round(root: Path, investigation: str) -> bool:
+def inv_record(root: Path, investigation: str) -> dict:
     try:
         status = json.loads((records.main_checkout(root) / "_dev/explore" / investigation / "status.json")
                             .read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return False
-    held = (status.get("inv") or {}).get("fullauto") if isinstance(status, dict) else None
+        return {}
+    held = status.get("inv") if isinstance(status, dict) else None
+    return held if isinstance(held, dict) else {}
+
+
+def narrow_auto(root: Path, investigation: str) -> bool:
+    return inv_record(root, investigation).get("narrow_auto") is True
+
+
+def fullauto_round(root: Path, investigation: str) -> bool:
+    held = inv_record(root, investigation).get("fullauto")
     return isinstance(held, dict) and bool(held.get("auto"))
 
 
