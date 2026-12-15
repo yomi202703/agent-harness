@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-eebe1d903f0add67a81e3d75415c9fb4",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "The board tells an agent it has unread texts when the only new text is the answer it gave itself; tell texts apart by who wrote them",
+  "summary_date": "2026-12-15"
+}
