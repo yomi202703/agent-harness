@@ -1,0 +1,5 @@
+{
+  "input": "3091eb73cb59dc58f185",
+  "answer": "Sorted: all eight returned failures were the lane tests' own fault, as the reviewer said. The fixture in _dev/explore/merge-check/lane-tests/common.py stood in for integrate.row_session, which main removed (taken into the lane at ba54b63aa), so every test stopped before it began. Corrected: the fixture now stands in only for steps the code under test still has. The run after the correction: 8 of 8 passed at c0d279194f30. No real bug; the lane may go on to its PR.",
+  "closed_at": "2026-12-16T01:57:46.280905+09:00"
+}

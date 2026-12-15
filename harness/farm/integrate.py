@@ -1207,23 +1207,28 @@ def require_local_lane(repo, lane, host, pr):
         raise ValueError(f'row {row} is not open for lane {lane}')
 
 
+def ready_again(repo, lane, host, pr, journal):
+    with _todo_v3().queue_lock(repo):
+        require_local_lane(repo, lane, host, pr)
+    try:
+        record = json.loads(Path(journal['record']).read_text())
+        journal = _publish_ready(repo, lane, record)
+    except FetchFailed:
+        raise
+    except (ValueError, OSError, KeyError, subprocess.SubprocessError, SystemExit) as exc:
+        print(f'integrate: {lane}: PR readiness stopped: {exc}', file=sys.stderr)
+        return EXIT_PREPARATION
+    return EXIT_CANDIDATE if journal is None else journal
+
+
 def merge_local_lane(repo, config, lane, host, pr, journal):
     repo = _records().main_checkout(repo)
     todo = _todo_v3()
     number = pr['number']
     if pr['base_commit'] != fetch_main(repo, config):
-        with todo.queue_lock(repo):
-            require_local_lane(repo, lane, host, pr)
-        try:
-            record = json.loads(Path(journal['record']).read_text())
-            journal = _publish_ready(repo, lane, record)
-        except FetchFailed:
-            raise
-        except (ValueError, OSError, KeyError, subprocess.SubprocessError, SystemExit) as exc:
-            print(f'integrate: {lane}: PR readiness stopped: {exc}', file=sys.stderr)
-            return EXIT_PREPARATION
-        if journal is None:
-            return EXIT_CANDIDATE
+        journal = ready_again(repo, lane, host, pr, journal)
+        if isinstance(journal, int):
+            return journal
         pr = host.read_pr(number)
     pr_identity(pr, config, lane, journal['pr_head'], number)
     if pr.get('judged') != journal['judged']:
@@ -1234,14 +1239,30 @@ def merge_local_lane(repo, config, lane, host, pr, journal):
     return EXIT_READY
 
 
+def moved_beyond_records(repo, pushed, main):
+    base = git(repo, 'rev-parse', pushed + '^1').strip()
+    if base == main:
+        return False
+    changed = git(repo, 'diff', '--name-only', '--no-renames', '-z', base, main).split('\0')
+    return any(path and not path.startswith(('docs/', 'contracts/')) for path in changed)
+
+
 def merge_hosted_lane(repo, config, lane, host, pr, journal):
     repo = _records().main_checkout(repo)
+    todo = _todo_v3()
     pushed = journal.get('pr_head', journal.get('head'))
     main = fetch_main(repo, config)
+    if moved_beyond_records(repo, pushed, main):
+        journal = ready_again(repo, lane, host, pr, journal)
+        if isinstance(journal, int):
+            return journal
+        pushed = journal['pr_head']
+        pr = host.read_pr(journal['number'])
+        pr_identity(pr, config, lane, pushed, journal['number'])
+        main = fetch_main(repo, config)
     built = build_candidate(repo, lane, main, pushed)
     if isinstance(built, str):
         return combine_refused(lane, built)
-    todo = _todo_v3()
 
     def attempt():
         with todo.queue_lock(repo):
@@ -1424,6 +1445,12 @@ def publication_commit(repo, tree, parent, inputs):
         return run("commit-tree", run("write-tree"), "-p", parent, "-m", "farm: publication scan")
 
 
+class CheckFailed(ValueError):
+    def __init__(self, message, command, tail):
+        super().__init__(message)
+        self.command, self.tail = command, tail
+
+
 def run_common_check(repo, main, tree, commit):
     command = _todo_v3().main_check_command(repo, main)
     import run_marks
@@ -1442,7 +1469,7 @@ def run_common_check(repo, main, tree, commit):
         said = output.read().decode("utf-8", "replace")
     if checked.returncode:
         tail = " ".join(said.strip().splitlines()[-20:])
-        raise ValueError(f"the check `{command}` fails at {commit[:12]}: {tail}")
+        raise CheckFailed(f"the check `{command}` fails at {commit[:12]}: {tail}", command, tail)
 
 
 def check_merge_candidate(repo, candidate, main):
@@ -1455,13 +1482,33 @@ def check_merge_candidate(repo, candidate, main):
             git(repo, "worktree", "remove", "--force", str(tree))
 
 
+def check_landing_tree(repo, lane, main, head, landing, record):
+    line = accepted_line(record)
+    if line is not None and line == _todo_v3().main_check_command(repo, main) and _is_ancestor(repo, main, head):
+        return
+    try:
+        check_merge_candidate(repo, landing, main)
+    except CheckFailed as merged:
+        try:
+            check_merge_candidate(repo, main, main)
+        except CheckFailed as alone:
+            raise ValueError(
+                f"the check `{alone.command}` fails on main {main[:12]} alone (its output ends: {alone.tail}) "
+                f"and on the tree that would land, {landing[:12]}, which is lane {lane} merged with it (its output "
+                f"ends: {merged.tail}), so main has to be mended before this lane can land and this waits for the "
+                f"owner") from alone
+        raise ValueError(
+            f"the check `{merged.command}` fails on the tree that would land, {landing[:12]}, which is lane "
+            f"{lane} merged with main {main[:12]}, though main passes it alone: {merged.tail}") from merged
+
+
 def accepted_line(record):
     acceptance = record.get('acceptance') or {}
     line = acceptance.get('check_line')
     return line if acceptance.get('fresh') is True and isinstance(line, str) and line else None
 
 
-def record_commit(repo, lane, entry, contract, head, main, outcome, accepted):
+def record_commit(repo, lane, entry, contract, head, main, outcome):
     records = _records()
     spec = _load("spec")
     registry = _load("registry")
@@ -1506,8 +1553,6 @@ def record_commit(repo, lane, entry, contract, head, main, outcome, accepted):
         for path, shown in kept_out.items():
             (tree / path).parent.mkdir(parents=True, exist_ok=True)
             (tree / path).write_bytes(shown)
-        if accepted is None or accepted != _todo_v3().main_check_command(repo, main):
-            run_common_check(repo, main, tree, commit)
         return commit
     finally:
         subprocess.run(("git", "-C", str(repo), "worktree", "remove", "--force", str(tree)),
@@ -1580,7 +1625,7 @@ def _publish_ready(repo, lane, record, fetch=True):
         if not isinstance(merged, str):
             inputs = lane_input_files(_records().main_checkout(repo), lane)
             policy.publication_scan(repo, [publication_commit(repo, merged[0], base, inputs)])
-    record_head = record_commit(repo, lane, entry, contract, head, base, outcome, accepted_line(record))
+    record_head = record_commit(repo, lane, entry, contract, head, base, outcome)
     combined = build_candidate(repo, lane, base, record_head)
     if isinstance(combined, str):
         save_pr_journal(path, {**old, 'lane': lane, 'trial': dict(judged=head, commit=record_head)})
@@ -1591,12 +1636,12 @@ def _publish_ready(repo, lane, record, fetch=True):
     held = [] if config['service'] == 'local' else remote_held_heads(repo, config, base, head)
     pr_head = git(repo, 'commit-tree', combined[0], '-p', base, *(arg for each in held for arg in ('-p', each)),
                   '-m', f'{title}\n\n{body}').strip()
+    check_landing_tree(repo, lane, base, head, pr_head, record)
     host = hosting(repo, config)
     if config['service'] == 'local':
         candidate = build_candidate(repo, lane, base, pr_head)
         if isinstance(candidate, str):
             raise ValueError(candidate)
-        check_merge_candidate(repo, candidate[1], base)
         evidence = _shared_pr_record(dict(
             judged=head, verdict=record['verdict'], acceptance=record['acceptance'],
             common_check=dict(passed=True, commit=candidate[1])))

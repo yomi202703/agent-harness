@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-8aae3c076ef3a45cc09490aa8b48b70f",
+  "spec": "docs/specs/merge-check.md",
+  "status": "done",
+  "depends_on": [],
+  "reason": "Reconciliation c0d279194f303bea5b005c0549b803e5927353c0 t-ah-8aae3c076ef3a45cc09490aa8b48b70f DONE: Landed lane 8aae3c07-1 at judged head c0d279194f303bea5b005c0549b803e5927353c0 (lane 8aae3c07-1)",
+  "summary": "Nothing checks a hosted repository's lane merged with main before it lands",
+  "summary_date": "2026-12-15",
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude",
+  "note": "Reconciliation c0d279194f303bea5b005c0549b803e5927353c0 t-ah-8aae3c076ef3a45cc09490aa8b48b70f DONE: Landed lane 8aae3c07-1 at judged head c0d279194f303bea5b005c0549b803e5927353c0 (lane 8aae3c07-1)"
+}
