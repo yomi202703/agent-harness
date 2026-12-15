@@ -1,0 +1,20 @@
+{
+  "id": "55708e85b3b433c04dde",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-eebe1d903f0add67a81e3d75415c9fb4"
+  ],
+  "lane": "eebe1d90-1",
+  "decision": "Asked by investigation self-echo on the board, for the thread of self-echo:\nA matter of its own for the owner to start with /main inv (the owner agreed in the self-echo tab on 2026-12-16 that it be sent). Understanding: board_gone in harness/supervisor/board_farm.py (line 414 on main 9787825c0) calls self.board_moved(herdr) with one argument, while board_moved is defined as board_moved(self, herdr, status) (line 346) since the agent-forum merge 76f2661f3; the other caller, line 326, passes both. board_gone is what board_store.sweep calls for each recipient with texts unread, so for a recipient that is an investigate agent still alive the board sweep raises TypeError and does not finish; farm.piece catches it, so the Supervisor goes on. Ground: ~/.local/state/agent-harness/supervisor/serve.err holds it once, under 'farm: board sweep:' with the traceback through board_store.py line 391 (sweep) and board_farm.py line 401 (board_gone) of the Supervisor then running. Not checked: how often the sweep reaches that branch, and what a sweep cut short leaves unrecorded. No objection is open.\nRepository: ~/harness/agent-harness\nAnswer: `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id 55708e85b3b433c04dde --text W`",
+  "evidence": {
+    "kind": "board-up-main",
+    "author": "inv|~/harness/agent-harness|self-echo",
+    "tid": "self-echo-3cd4427824",
+    "at": 1797349257.760711
+  },
+  "created_at": "2026-12-16T00:41:59.259285+09:00",
+  "origin_writer": true,
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude"
+}

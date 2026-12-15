@@ -3317,7 +3317,7 @@ def answer(directory, identity, words):
         author = rpc(dict(op='board', cmd='author', repository=str(root)), directory)['author']
     except (OSError, ValueError, KeyError, TypeError):
         author = None
-    if isinstance(author, str) and author:
+    if author:
         request['author'] = author
     try:
         told = registry_store.hand_over(directory, request)
