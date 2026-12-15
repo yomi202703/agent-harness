@@ -1,0 +1,15 @@
+{
+  "id": "d-ah-20261216-025835",
+  "question": "How far does the owner's `/main narrow NAME` take a fix without a further word of the owner?",
+  "choice": "To the landing of its narrow-path items and the opening of its lane. The agent of an investigation started by `/main narrow` writes the Spec and its items at once from the understanding, starts the bare check itself, settles each finding itself (changing the Spec, or leaving the finding with its reason written), runs the check at most five times and no further once one finds nothing, and starts the adoption itself, as the agent of a fullauto round after the first does. The owner's `/main narrow NAME` is the owner's word for that adoption and the landing of its items. When the fix needs Scope its items do not make, a finding or question bears on the owner's words or what the owner meant, or the fix cannot be made by a script, the agent stops doing so and discusses the Spec with the owner as today. Every adoption still opens a lane (d-ah-20261207-202043 stands).",
+  "rejected": [
+    "the agent writes at once but the owner still types `/inv discussed` and `/inv adopt` - the owner wants `/main narrow` alone to start the fix and asked for an adoption with no owner word, as fullauto has",
+    "one bare check whose findings the agent settles, then the adoption - the owner: a review does not end in one round",
+    "no bare check at all - the owner chose fullauto's loop of checks",
+    "no lane when the items make the whole of Scope - the owner chose to keep opening the lane"
+  ],
+  "unknown-then": "How often an auto narrow investigation stops and returns to the owner, and how many bare checks one needs before a check finds nothing; of 48 earlier investigations only 5 ended with a check that found nothing, all with the owner settling the findings.",
+  "retrigger": "A narrow fix lands on main that the owner says should not have landed without the owner's word, or the five checks are spent with findings left more often than not.",
+  "confirmation": "UNKNOWN: the agent's own check and adoption for an investigation started by `/main narrow` does not exist until the work of investigation narrow-now lands.",
+  "provenance": "date=2026-12-16; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-16 in investigation narrow-now, choosing 「/main narrow だけで着地」 and 「今まで通り開く」, then 「fullautoと同じでいいかもしれない。理由は一度でreviewが終わるわけがないから。あとadopt不要にはできないのかい？autoadoptみたいな感じ。fullautoはそうだよね？」; kind=owner-choice"
+}
