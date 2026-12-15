@@ -134,7 +134,7 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
     parser.add_argument("--kind", default="claude")
     parser.add_argument("--model", default=None)
     parser.add_argument("--effort", default=None)
-    parser.add_argument("--profile", choices=("lane", "investigate"), default="lane")
+    parser.add_argument("--profile", choices=("lane", "investigate", "fullauto"), default="lane")
     parser.add_argument("--name", required=True)
     parser.add_argument("--role", choices=("writer", "reviewer"))
     parser.add_argument("--round", type=int)
@@ -337,6 +337,7 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
             "attempt_id": attempt_id,
             "report": args.report,
             "status_file": args.report + ".status",
+            **({"fullauto": True} if args.profile == "fullauto" else {}),
         }
         for field in ('role', 'round', 'loop_round'):
             value = getattr(args, field)

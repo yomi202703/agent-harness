@@ -112,6 +112,10 @@ def amended_text(root: Path, name: str, worktree: Path, path: str, given: str, c
     if (has_heading(text, "Narrow path") != narrow
             or section_of(text, "Narrow path") != section_of(before, "Narrow path")):
         raise I.Refused("amend does not change, add or remove ## Narrow path: its items landed at the adoption")
+    if (has_heading(text, "Fullauto") != has_heading(before, "Fullauto")
+            or section_of(text, "Fullauto") != section_of(before, "Fullauto")):
+        raise I.Refused("amend does not change, add or remove ## Fullauto: the lane contract's forbidden_paths and "
+                        "the hashes it records were fixed at the adoption")
     if not V.has_verification(before) and V.has_verification(text):
         raise I.Refused(f"{path} gives this Spec a `## Verification`, so keep its headings")
     if not V.spec_form_breaks(before + "\n", name):

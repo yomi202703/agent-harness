@@ -6,7 +6,7 @@ from pathlib import Path
 import investigate as I
 
 RECORD = "inv"
-TOOLS = ("discussed", "adopt", "split", "merge", "narrow")
+TOOLS = ("discussed", "adopt", "split", "merge", "narrow", "fullauto")
 UNTIL_ENDED = ("split",)
 UNRECORDED = ("discussed", "adopt")
 WHAT = {
@@ -16,6 +16,8 @@ WHAT = {
     "split NEW": "a fix to be made by the narrow path is split off into investigation NEW",
     "merge OTHER": "investigation OTHER is merged into this one",
     "narrow": "the Spec may hold `## Narrow path`",
+    "fullauto": "the Spec may hold `## Fullauto`, and its items are shown; fullauto starts once you have filled "
+                "them in (docs/specs/score-loop.md)",
 }
 KEYS = {"split": "new", "merge": "other"}
 
@@ -24,8 +26,8 @@ class Refused(I.Refused):
     pass
 
 
-def fresh(narrow: bool = False) -> dict:
-    return {"allowances": [], "narrow": narrow}
+def fresh(narrow: bool = False, fullauto: dict | None = None) -> dict:
+    return {"allowances": [], "narrow": narrow, **({"fullauto": fullauto} if fullauto else {})}
 
 
 def under(status: dict) -> bool:
@@ -34,6 +36,11 @@ def under(status: dict) -> bool:
 
 def narrow(status: dict) -> bool:
     return under(status) and bool(status[RECORD].get("narrow"))
+
+
+def fullauto(status: dict) -> dict | None:
+    held = status[RECORD].get("fullauto") if under(status) else None
+    return held if isinstance(held, dict) else None
 
 
 def allowance(kind: str, value: str | None = None) -> dict:
@@ -84,13 +91,31 @@ def narrow_form(name: str) -> str:
             f"directory, _dev/explore/{name}/, and its path is given relative to the top of the main checkout.")
 
 
+def fullauto_text(name: str, status: dict) -> str:
+    import fullauto as F
+    held = fullauto(status) or {}
+    folder = held.get("folder") or name
+    return ("The owner's `/inv fullauto` lets the Spec hold `## Fullauto`: a loop toward the best value of one "
+            "measured metric that the rounds of this investigation and the investigations after it run with no "
+            "person (docs/specs/score-loop.md). " + F.form_text(name, folder) + "\n\n"
+            "Put the section into the Spec with the owner and have the owner fill each item, the owner's words "
+            "recorded as given; the adoption is refused while an item is unfilled. The reward and hold-out commands "
+            "are settled here, in this investigation, before fullauto starts. Before the adoption, measure that "
+            "each step a round takes runs with no person, and write what was measured in `## Preconditions`: the "
+            f"reward command runs on main and prints a value (`python3 {F.__file__} --root MAIN reward --spec "
+            "SPEC`); every login and key the loop's commands need is in place, the owner putting in what needs a "
+            "person; and each kind of act in `## Fullauto` runs once within its limit. The reward's and the "
+            "hold-out's paths are in the lane contract's `forbidden_paths` once the lane opens, and the loop's "
+            f"record lies under docs/fullauto/{folder}/.")
+
+
 CHECK_STARTED = ("The owner's `/inv discussed` started a bare check of the Spec as it stands, by a fresh agent that has "
                  "not seen your discussion. What it finds comes to you as a message that begins with `[review] `: show "
                  "it to the owner, and change the Spec only on the owner's word. Do not wait for it. A change to the "
                  "Spec while it runs stops it.")
 
 
-def tool_text(name: str, tool: str, value: str | None) -> str:
+def tool_text(name: str, tool: str, value: str | None, status: dict | None = None) -> str:
     command = do(name)
     if tool == "discussed":
         return CHECK_STARTED
@@ -111,6 +136,8 @@ def tool_text(name: str, tool: str, value: str | None) -> str:
                 f"`{command} merge --with {value}`. The Supervisor carries the merge out and reports it to you as a "
                 f"message; then, with the owner, bring into your Spec what of the copied draft in "
                 f"_dev/explore/{name}/merged/{value}/ belongs there.")
+    if tool == "fullauto":
+        return fullauto_text(name, status or {})
     return narrow_text(name)
 
 
@@ -200,10 +227,12 @@ def answer(root: Path, name: str, words: list[str], caller: str | None, accepts,
             return answered(tool_text(name, tool, value), adopt=True)
         if tool == "narrow":
             status[RECORD]["narrow"] = True
+        elif tool == "fullauto":
+            status[RECORD].setdefault("fullauto", {"folder": name, "round": 1})
         else:
             add(status, tool, value)
         I.write_json(directory / "status.json", status)
-        return answered(tool_text(name, tool, value))
+        return answered(tool_text(name, tool, value, status))
 
 
 

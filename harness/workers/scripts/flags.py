@@ -16,6 +16,11 @@ CLAUDE_WORKER_ENV = {
     "BASH_DEFAULT_TIMEOUT_MS": "86400000",
     "BASH_MAX_TIMEOUT_MS": "86400000",
 }
+CLAUDE_FULLAUTO_WORKER_ENV = {
+    "CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP": "1",
+    "BASH_DEFAULT_TIMEOUT_MS": "86400000",
+    "BASH_MAX_TIMEOUT_MS": "86400000",
+}
 CLAUDE_DENIED_TOOLS = ("Monitor", "Agent", "Workflow", "SendMessage")
 CLAUDE_INVESTIGATE_DENIED_TOOLS = ("SendMessage",)
 
@@ -36,9 +41,10 @@ def claude_role_settings(*, available_model: str | None = None, worker_env: dict
     return settings
 
 
-def claude_args(model: str, effort: str, *, worker: bool = True, hooks: dict | None = None) -> list[str]:
-    settings = claude_role_settings(available_model=model,
-                                    worker_env=CLAUDE_WORKER_ENV if worker else CLAUDE_INVESTIGATE_ENV)
+def claude_args(model: str, effort: str, *, worker: bool = True, hooks: dict | None = None,
+                fullauto: bool = False) -> list[str]:
+    environment = CLAUDE_FULLAUTO_WORKER_ENV if fullauto else CLAUDE_WORKER_ENV if worker else CLAUDE_INVESTIGATE_ENV
+    settings = claude_role_settings(available_model=model, worker_env=environment)
     if hooks:
         settings["hooks"] = hooks
     argv = ["--settings", json.dumps(settings)]

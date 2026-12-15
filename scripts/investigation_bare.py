@@ -30,6 +30,7 @@ SPECS = "docs/specs"
 SPEC_COPY = "bare-spec.md"
 PROCESSED = "processed"
 PROCESSED_SOURCE = "data/processed"
+FULLAUTO = "fullauto"
 CLONES = "bare-clones.txt"
 CODEX_SCRATCH = "bare-codex-scratch.txt"
 GIT_VARIABLES = ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY")
@@ -49,11 +50,41 @@ QUESTIONS = (
     "- Outside: Does current official documentation or another outside source show a concern about, or an "
     "improvement to, what the Spec relies on or sets out?")
 
+FULLAUTO_LIMIT = ("a fullauto round's Spec has its bare check run at most {limit} times before the adoption, and no "
+                  "further once a check finds nothing, and {why}")
+
+
+def fullauto_refusal(status: dict) -> str | None:
+    import fullauto
+    import investigation_tools as tools
+    if not tools.fullauto(status):
+        return None
+    runs = status.get("bare_runs", 0)
+    if runs >= fullauto.BARE_LIMIT:
+        return FULLAUTO_LIMIT.format(limit=fullauto.BARE_LIMIT, why=f"this one has had {runs}")
+    if status.get("bare_clean"):
+        return FULLAUTO_LIMIT.format(limit=fullauto.BARE_LIMIT, why="the last one found nothing")
+    return None
+
+
 AGAIN = "the owner's `/inv discussed` in this tab starts it again"
 STOPPED = ("[review] The review was stopped because the Spec changed, so the owner's `/inv discussed` in this tab "
            "starts it again on the Spec as it then stands.")
 RUNNING = ("a bare check of investigation {name} is running, and its findings come to you as a message that begins "
            "with `[review] `")
+AUTO_STOPPED = ("[review] The review was stopped because the Spec changed, so `{do} fullauto-discussed` starts it "
+                "again on the Spec as it then stands.")
+AUTO_FAILED = "[review] The review failed, so `{do} fullauto-discussed` starts it again.\n{reasons}"
+AUTO_CLEAN = "[review] The review found nothing, so start the adoption with `{do} fullauto-adopt`."
+AUTO_FOUND = ("[review] The review found {count}. No person takes part in this round: for each finding, change the "
+              "Spec or leave it as it is. The Spec holds no word on a finding you left; write why you left it with "
+              "`{do} fullauto-left --finding TEXT --why TEXT`.\n{sentences}")
+
+
+def auto_do(name: str, status: dict) -> str | None:
+    import investigation_tools as tools
+    held = tools.fullauto(status)
+    return states.do(name) if held and held.get("auto") else None
 
 
 def _object(**properties):
@@ -114,11 +145,18 @@ def changed(root: Path, name: str, status: dict, held: dict) -> bool:
         return True
 
 
-def result_message(result: dict) -> str:
+def result_message(result: dict, auto: str | None = None) -> str:
     if "failed" in result:
         reasons = "".join(f"- {' '.join(str(reason).split())}\n" for reason in result["failed"])
+        if auto:
+            return AUTO_FAILED.format(do=auto, reasons=reasons).rstrip("\n")
         return f"[review] The review failed, so tell the owner that {AGAIN}.\n{reasons}".rstrip("\n")
     sentences = [" ".join(finding["finding"].split()) for finding in result["findings"]]
+    if auto:
+        if not sentences:
+            return AUTO_CLEAN.format(do=auto)
+        return AUTO_FOUND.format(do=auto, count=f"{len(sentences)} finding{'' if len(sentences) == 1 else 's'}",
+                                 sentences="\n".join(f"- {sentence}" for sentence in sentences))
     if not sentences:
         return "[review] The review found nothing, so tell the owner."
     return (f"[review] The review found {len(sentences)} finding{'' if len(sentences) == 1 else 's'}, so show "
@@ -130,14 +168,17 @@ def settle(root: Path, name: str, directory: Path, status: dict, result: dict | 
     check = status.get(RECORD)
     if not check:
         return False
+    auto = auto_do(name, status)
     if (result or {}).get("stopped") or changed(root, name, status, check):
-        text = STOPPED
+        text = AUTO_STOPPED.format(do=auto) if auto else STOPPED
     else:
         if result is None:
             if alive(directory, check):
                 return False
             result = {"failed": ["the check's process is gone without a result"]}
-        text = result_message(result)
+        text = result_message(result, auto)
+        if "findings" in result:
+            status["bare_clean"] = not result["findings"]
     del status[RECORD]
     lock_file(directory, check["run"]).unlink(missing_ok=True)
     import board_service
@@ -159,12 +200,16 @@ def start(root: Path, name: str, directory: Path, status: dict) -> None:
         I.write_json(directory / "status.json", status)
     if status.get(RECORD):
         raise I.Refused(RUNNING.format(name=name))
+    refusal = fullauto_refusal(status)
+    if refusal:
+        raise I.Refused(refusal)
     content = states.spec_bytes(root, name, status)
     (directory / SPEC_COPY).write_bytes(content)
     run_id = uuid.uuid4().hex
     with lock_file(directory, run_id).open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         status[RECORD] = {"run": run_id, "spec_sha256": states.sha(content), "started_at": I.now()}
+        status["bare_runs"] = status.get("bare_runs", 0) + 1
         status.pop("bare_group", None)
         I.write_json(directory / "status.json", status)
         try:
@@ -296,7 +341,8 @@ def attempts(root: Path, name: str, directory: Path, status: dict) -> dict:
                         clones.write(f"{work.resolve()}\n")
                 write_specs(work, given[1])
                 made = copy_processed(records.main_checkout(root), work / PROCESSED)
-                prompt = prompt_text(*given[0], processed=made)
+                recorded = copy_fullauto(records.main_checkout(root), work / FULLAUTO, status)
+                prompt = prompt_text(*given[0], processed=made, fullauto=recorded)
                 (directory / "bare-brief.md").write_text(prompt, encoding="utf-8")
                 answer = SESSIONS[choice["provider"]](work, prompt, TIMEOUT, choice=choice)
                 I.write_json(directory / "bare-answer.json", answer)
@@ -322,7 +368,7 @@ def gather(root: Path, name: str, status: dict, content: bytes) -> tuple[tuple[s
     return (status["spec"], text, files, stands), files
 
 
-def prompt_text(spec: str, text: str, files: dict, stands: dict, *, processed: bool) -> str:
+def prompt_text(spec: str, text: str, files: dict, stands: dict, *, processed: bool, fullauto: bool = False) -> str:
     def listed(directory):
         return "".join(f"- {directory}/{name}\n" for name, _ in files[directory]) or "(none)\n"
 
@@ -342,6 +388,12 @@ def prompt_text(spec: str, text: str, files: dict, stands: dict, *, processed: b
     else:
         held = ("The repository holds no `data/processed/`. Your working directory holds other Specs of the same "
                 f"system in {directories}. List, search and read them.\n\n")
+    if fullauto:
+        held += (f"Your working directory also holds `{FULLAUTO}`, a copy of the record of the score loop this Spec "
+                 "belongs to: one text file for each experiment of the earlier rounds, with the candidate, the "
+                 "commit, the reward's value and whether it was kept or closed, and the notes. A Spec of a later "
+                 "round must cite these results in its Preconditions and, while the goal is unmet, hold at least "
+                 "one candidate not closed before. List, search and read them.\n\n")
     return ("Review the current Spec supplied at the end of this prompt. " + held +
             "The adopted Specs together say what the system does. Where two of them differ, the one listed first "
             "holds, and the current Spec is later than all of them. A draft can still change.\n\n"
@@ -372,6 +424,21 @@ def copy_processed(main: Path, destination: Path) -> bool:
         copy_tree(source, destination)
     except OSError as error:
         raise Failed(f"the copy of {PROCESSED_SOURCE}/ cannot be made: {error}") from error
+    return True
+
+
+def copy_fullauto(main: Path, destination: Path, status: dict) -> bool:
+    import investigation_tools as tools
+    held = tools.fullauto(status)
+    if not held or not held.get("folder"):
+        return False
+    source = main / "docs/fullauto" / held["folder"]
+    if not source.is_dir():
+        return False
+    try:
+        copy_tree(source, destination)
+    except OSError as error:
+        raise Failed(f"the copy of docs/fullauto/{held['folder']}/ cannot be made: {error}") from error
     return True
 
 

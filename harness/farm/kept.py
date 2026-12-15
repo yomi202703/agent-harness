@@ -157,6 +157,23 @@ def tests_now(main: Path, data: dict, earlier: bool) -> str:
             + "\n".join(f"- {each}" for each in tests_form(main, data, earlier)))
 
 
+def fullauto_tests(main: Path, name: str) -> list[str]:
+    try:
+        held = json.loads((investigation(main, name) / "status.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    fullauto = (held.get("inv") or {}).get("fullauto")
+    if not isinstance(fullauto, dict):
+        return []
+    script = ROOT / "scripts/fullauto.py"
+    return [f"Fullauto (docs/specs/score-loop.md): before the lane's PR opens, run `python3 {script} --root . finish` "
+            "so that the lane's last commit carries the code of the best commit by the reward and the record files, "
+            f"and list as a lane test the command `python3 {script} --root . check`: it fails when a file the reward "
+            "or hold-out command reads has a hash other than the one `## Fullauto` records, and it runs the reward "
+            "command again on the best commit and checks its value against the recorded one. It is held to no "
+            "fixed time limit of its own; the hold-out command runs in no lane"]
+
+
 def what_to_do(main: Path, data: dict, evidence: dict) -> list[str]:
     name = data["investigation"]
     do = f"{ROOT / 'scripts/inv'} {name}"
@@ -168,6 +185,7 @@ def what_to_do(main: Path, data: dict, evidence: dict) -> list[str]:
     elif kind == TESTS:
         lines.append(f"Lane tests: run with `{do} lane-tests`, results reach you as a message")
         lines += tests_form(main, data, earlier)
+        lines += fullauto_tests(main, name)
     elif kind == LOOK:
         lines.append(f"Accepted by the owner: run `{do} accept --words TEXT`, TEXT being the owner's words")
         lines.append("Not accepted: add the lane test that shows what is to change where the Spec already asks for "

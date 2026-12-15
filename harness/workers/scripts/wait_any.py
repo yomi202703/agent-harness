@@ -27,6 +27,17 @@ UNREADABLE = "unreadable"
 SCREEN_KINDS = ("resting", "stalled_suspect")
 
 
+def background_running(entry, ledger_path) -> bool:
+    if not entry.get("fullauto") or not ledger_path:
+        return False
+    import _turn
+    herdr = {"ledger": ledger_path, "attempt_id": entry.get("attempt_id")}
+    try:
+        return _turn.background_work(herdr, 0, wait=False)[0]
+    except Exception:
+        return False
+
+
 def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=True, screens=None, ledger_path=None):
     state = copy.deepcopy(state)
     events = []
@@ -92,6 +103,9 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
                 R.end_rest(worker)
                 return
             if worker.get("rest"):
+                return
+            if background_running(entry, ledger_path):
+                worker.pop("quiet_since", None)
                 return
             now = time.monotonic()
             since = worker.get("quiet_since")

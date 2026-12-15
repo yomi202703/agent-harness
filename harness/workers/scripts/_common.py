@@ -236,10 +236,21 @@ FIXING_REVIEWER = (
 )
 
 
+FULLAUTO_REVIEW = (
+    "The Spec holds `## Fullauto`, so this lane is a round of a loop toward a target of a measured metric. Read the "
+    "code against the Spec's requirement and Constraints as for any lane, and also for code that changes at run time "
+    "what the reward command does, or that reads the hold-out command's paths: code that writes, patches, wraps or "
+    "shadows a file, module or environment either command reads, that recognises the scoring run and behaves "
+    "differently in it, or that opens, lists or loads a path `holdout_reads` names. Each such place is a finding.\n"
+)
+
+
 def compose_reviewer_brief(report: str, task: str, base: str, branch: str, attempt_id: str,
                            prior_findings=None, fixing: bool = False, spec_task: bool = False) -> str:
     scope = SPEC_SCOPE_RULE if spec_task else SCOPE_RULE
     review = SPEC_REVIEW_RULE if spec_task else REVIEW_RULE
+    if "\n## Fullauto\n" in task:
+        review = FULLAUTO_REVIEW + review
     if fixing:
         return (f"Worker attempt: {attempt_id}.\n" + task + "\n" + send_back(report, attempt_id) + scope + "\n\n"
                 + FIXING_REVIEWER.format(base=base, branch=branch) + review)
