@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-43065a55f647917490dd1f292a1ebfc6",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "The relation lines a Spec writes for the decision its work records are not recorded. docs/specs/split-narrow.md Scope says \"The decision this work records carries `- supersedes: d-ah-20261204-172032 partial` ... and `- supersedes: d-ah-20261208-120146 partial`\", but its adoption unit d-ah-20261215-021959 holds no relation, no file under docs/decisions/relations/ names d-ah-20261208-120146, and `new_decision.py show d-ah-20261208-120146` prints no newer unit (read 2026-12-16 by the agent of investigation main-narrow). Either the adoption or the lane carries such lines into a `new_decision.py unit` run, or Specs stop writing them; and the two relations of split-narrow are recorded. The owner, 2026-12-16: 「split-narrowの件はidea rowにしておいて」.",
+  "summary_date": "2026-12-16"
+}
