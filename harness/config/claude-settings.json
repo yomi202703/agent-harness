@@ -22,7 +22,12 @@
         "matcher": "Bash",
         "hooks": [
           {"type": "command", "command": "AGENT_HARNESS_HOOK=exec-guard {python} {root}/harness/hooks/exec_guard.py", "timeout": 5},
-          {"type": "command", "command": "AGENT_HARNESS_HOOK=heredoc-guard {python} {root}/harness/hooks/heredoc_guard.py", "timeout": 5},
+          {"type": "command", "command": "AGENT_HARNESS_HOOK=heredoc-guard {python} {root}/harness/hooks/heredoc_guard.py", "timeout": 5}
+        ]
+      },
+      {
+        "matcher": "Bash|Monitor",
+        "hooks": [
           {"type": "command", "command": "AGENT_HARNESS_HOOK=idle-wait-guard {python} {root}/harness/hooks/idle_wait_guard.py", "timeout": 5}
         ]
       },
