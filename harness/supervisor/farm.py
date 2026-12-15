@@ -1242,7 +1242,33 @@ class Farm(BoardWork):
         self.escalate_step(held, self.store.get('steps', held), code, why, extra=dict(rows=rows))
 
     def finish_lane(self, key, entry):
-        self.apply(remove=[key], delete_requests=[entry['request']] if entry.get('request') else [])
+        step = self.piece('next round of a fullauto', self.fullauto_step, entry)
+        self.apply(remove=[key], add=[step] if step else [],
+                   delete_requests=[entry['request']] if entry.get('request') else [])
+
+    def fullauto_step(self, entry):
+        root = Path(entry['repository'])
+        data = kept.load(root, entry['lane'])
+        if not data:
+            return None
+        name = data['investigation']
+        try:
+            status = json.loads((root / '_dev/explore' / name / 'status.json').read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            return None
+        held = (status.get('inv') or {}).get('fullauto')
+        if not isinstance(held, dict):
+            return None
+        return self.make('fullauto-next', [self.python, TOOLS / 'scripts/investigate.py', 'fullauto-next',
+                                           '--name', name], root, lane=entry['lane'], row=entry.get('row'),
+                         ctx=dict(investigation=name))
+
+    def on_fullauto_next(self, key, entry, code):
+        if code != 0:
+            return self.fail(key, entry, code, why=f"The next round of fullauto after investigation "
+                             f"{entry['ctx']['investigation']} was not started: {self.stdout_of(key).strip()[-400:]} "
+                             f"{tail(self.err_file(key))}")
+        self.apply(remove=[key])
 
     def read_pr_entry(self, entry, taken):
         root = entry['repository']

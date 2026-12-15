@@ -491,10 +491,21 @@ def choice_of(record, key):
                "and the lane's work goes on in a round allocated after that")
 
 
+def fullauto_profile(args, role, choice):
+    if role != "writer" or choice["provider"] != "claude":
+        return []
+    scripts = str(Path(__file__).resolve().parents[3] / "scripts")
+    if scripts not in sys.path:
+        sys.path.append(scripts)
+    import fullauto
+    return ["--profile", "fullauto"] if fullauto.is_fullauto_lane(Path(args.worktree)) else []
+
+
 def spawn_worker(args, record, role, name, ledger):
     choice = choice_of(record, role)
     return call("spawn.py", "--name", name, "--label", tab_label(args, record, role, name),
                 "--kind", choice["provider"], "--model", choice["model"], "--effort", choice["effort"],
+                *fullauto_profile(args, role, choice),
                 "--cwd", args.worktree,
                 "--created-file", ledger, "--write", "--worktree", args.worktree,
                 "--role", role, "--round", record['round'], "--loop-round", loop_round(record),

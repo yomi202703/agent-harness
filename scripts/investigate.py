@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import json
@@ -170,7 +171,7 @@ def narrow_section(name, parent=None):
             + investigation_tools.narrow_form(name))
 
 
-def brief_text(name, spec, understanding, failures=(), parent=None, narrow=False):
+def brief_text(name, spec, understanding, failures=(), parent=None, narrow=False, fullauto_role=None):
     import investigation_states
     role = (ROLE.replace("{do}", investigation_states.do(name)).replace("{name}", name).replace("{spec}", spec)
             .replace("{board}", str(ROOT / "scripts/board")).replace("{todo}", str(ROOT / "scripts/todo_v3.py")))
@@ -186,7 +187,8 @@ def brief_text(name, spec, understanding, failures=(), parent=None, narrow=False
                    "on this part and the facts they lean on.\n\n" + understanding.rstrip("\n")
                    + f"\n\n# The link with investigation {parent}\n\n"
                    + investigation_links.link_text(name, parent)
-                   + "\n\n# The narrow path\n\n" + narrow_section(name, parent))
+                   + ("\n\n# The score loop\n\n" + fullauto_role if fullauto_role
+                      else "\n\n# The narrow path\n\n" + narrow_section(name, parent)))
     if narrow:
         started += "\n\n# The narrow path\n\n" + narrow_section(name)
     return opening + started + "\n\n# Your role\n\n" + role + "\n"
@@ -413,7 +415,7 @@ def spec_draft(root, name):
 
 
 def launch(root, name, idea_row, understanding, failures, choice, session, parent=None, words=None, row_state=None,
-           narrow=False):
+           narrow=False, fullauto=None):
     import investigation_links
     from _worktree import WorktreeError, declared_links
     try:
@@ -428,6 +430,14 @@ def launch(root, name, idea_row, understanding, failures, choice, session, paren
     (directory / "herdr").mkdir(mode=0o700)
     draft = directory / f"{name}.md"
     draft.write_text(spec_draft(root, name), encoding="utf-8")
+    if fullauto:
+        import fullauto_round
+        draft.write_text(fullauto_round.insert_section(draft.read_text(encoding="utf-8"), fullauto["section"]),
+                         encoding="utf-8")
+        record = Path(records.main_checkout(root)) / "docs/fullauto" / fullauto["folder"]
+        if record.is_dir():
+            import shutil
+            shutil.copytree(record, directory / "fullauto-record")
     ledger, report = directory / "herdr/ledger.json", directory / "report.md"
     relative = draft.relative_to(root).as_posix()
     import investigation_tools
@@ -435,7 +445,11 @@ def launch(root, name, idea_row, understanding, failures, choice, session, paren
     status = {"state": "running", "spec": f"docs/specs/{name}.md", "draft": relative, "started_at": started_at,
               work_marks.RECORDED: work_marks.investigation_value(name, started_at),
               "idea_row": idea_row, "row_state": row_state, **choice, **session, "agent_state": "discussing",
-              investigation_tools.RECORD: investigation_tools.fresh(narrow=parent is not None or narrow)}
+              investigation_tools.RECORD: investigation_tools.fresh(
+                  narrow=(parent is not None and not fullauto) or narrow,
+                  fullauto={**{key: fullauto[key] for key in ("folder", "round", "auto")},
+                            "section_sha256": hashlib.sha256(fullauto["section"].encode()).hexdigest()}
+                  if fullauto else None)}
     if parent is not None:
         status["spin_off"] = {"from": parent, "words": words}
     write_json(directory / "status.json", status)
@@ -457,10 +471,14 @@ def launch(root, name, idea_row, understanding, failures, choice, session, paren
                      attempt_id=spawned["attempt_id"])
         record(herdr=herdr)
         brief = directory / "brief.md"
-        brief.write_text(brief_text(name, relative, understanding, failures, parent, narrow), encoding="utf-8")
+        brief.write_text(brief_text(name, relative, understanding, failures, parent, narrow,
+                                    fullauto["role"] if fullauto else None), encoding="utf-8")
         herdr_call("deliver.py", ["--target", name, "--created-file", str(ledger),
                                   "--text-file", str(brief)], root)
         bind_session(str(ledger), herdr["attempt_id"], rebind=False)
+        if fullauto:
+            import investigation_states
+            investigation_states.ask_to_send(root, name)
     except (ValueError, OSError) as exc:
         if "attempt_id" not in herdr and not ledger_has_entry(ledger) and withdraw_start(root, name, directory):
             raise
@@ -675,6 +693,12 @@ def main(argv=None):
     command("merge-step").add_argument("--with", dest="other", metavar="OTHER", required=True)
     command("bare").add_argument("--run", required=True)
     command("watch")
+    command("fullauto-discussed")
+    command("fullauto-adopt")
+    p = command("fullauto-left")
+    p.add_argument("--finding", required=True)
+    p.add_argument("--why", required=True)
+    command("fullauto-next")
     command("opened").add_argument("--lane", required=True)
     for name in ("item", "run-tests"):
         p = subs.add_parser(name, add_help=False)
@@ -704,6 +728,11 @@ def main(argv=None):
             answer = tool(args, root)
             print(answer["text"])
             return int(bool(answer.get("refused")))
+        elif args.mode.startswith("fullauto-"):
+            import fullauto_round
+            result = {"fullauto-discussed": fullauto_round.discussed, "fullauto-adopt": fullauto_round.adopt,
+                      "fullauto-left": fullauto_round.left, "fullauto-next": fullauto_round.next_round}[args.mode](args, root)
+            failed = bool(result.get("refused"))
         elif args.mode in ("merge", "merge-step"):
             import investigation_merge
             result = (investigation_merge.merge if args.mode == "merge" else investigation_merge.merge_step)(args, root)

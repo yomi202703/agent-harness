@@ -1,0 +1,11 @@
+{
+  "id": "t-ah-1c6043efc0afbf82a777c3fb4d6abacd",
+  "spec": "docs/specs/score-loop.md",
+  "status": "open",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Let the harness run a loop toward a best score (such as a Kaggle score) without stopping at each step for the owner",
+  "summary_date": "2026-12-15",
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude"
+}

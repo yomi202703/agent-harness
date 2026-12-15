@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import signal
 import subprocess
@@ -493,10 +494,17 @@ def own_argv(*arguments: str) -> list:
 
 def claude_worker_args(model: str, effort: str, *, profile: str = "lane", investigation: str | None = None,
                        checkout: str | None = None) -> list:
+    if profile == "fullauto":
+        return flags.claude_args(model, effort, fullauto=True, hooks=fullauto_hooks())
     if profile != "investigate":
         return flags.claude_args(model, effort)
     return [*flags.claude_args(model, effort, worker=False, hooks=claude_investigate_hooks(investigation, checkout)),
             "--permission-mode", "auto"]
+
+
+def fullauto_hooks() -> dict:
+    command = f"{shlex.quote(sys.executable)} {shlex.quote(str(ROOT / 'harness/hooks/fullauto_stop.py'))}"
+    return {"Stop": [{"hooks": [{"type": "command", "command": command, "timeout": 30}]}]}
 
 
 def codex_worker_args(model: str, effort: str, *, profile: str = "lane", investigation: str | None = None,

@@ -158,9 +158,9 @@ def sections(text: str) -> dict[str, str]:
     return found
 
 
-SPEC_HEADINGS = ("Aim", "Repository", "Scope", "Verification", "Preconditions", "Narrow path", "Constraints",
-                 "Non-goals", "Follow-ups")
-OPTIONAL_HEADINGS = ("Repository", "Narrow path", "Follow-ups")
+SPEC_HEADINGS = ("Aim", "Repository", "Scope", "Verification", "Preconditions", "Narrow path", "Fullauto",
+                 "Constraints", "Non-goals", "Follow-ups")
+OPTIONAL_HEADINGS = ("Repository", "Narrow path", "Fullauto", "Follow-ups")
 NARROW_PATH_FIELDS = ("change", "reason", "script")
 NARROW_ITEM_ID = re.compile(r"N[1-9][0-9]*")
 NARROW_FIELD = re.compile(r"- ([^\s:]+): ")
@@ -385,6 +385,9 @@ def spec_form_breaks(text: str, name: str) -> list[str]:
     if "Narrow path" in found:
         breaks += narrow_path_items(body("Narrow path").split("\n"), found["Narrow path"] + 1,
                                     {n for n, _ in heading_lines(text)})[1]
+    if "Fullauto" in found:
+        import fullauto
+        breaks += fullauto.form_breaks(text, required=False)
     if ("Follow-ups" in found and body("Follow-ups").strip()
             and not follow_ups("## Follow-ups\n" + body("Follow-ups"))):
         breaks.append(f"## Follow-ups gives no item (line {found['Follow-ups']})")
@@ -877,6 +880,8 @@ def contract_for(root: Path, identity: str, lane: str, *, committed=True) -> str
     forbidden = ["contracts/**"]
     if not re.search(r"(?<![\w./-])registry\.toml\b", sections(spec.text).get("Scope", "")):
         forbidden.append("registry.toml")
+    import fullauto
+    forbidden += [path for path in fullauto.forbidden_paths(spec.text) if path not in forbidden]
     quote = lambda x: json.dumps(x, ensure_ascii=False)
     return (f"lane = {quote(lane)}\nrow_id = {quote(identity)}\nspec = {quote(spec.path)}\n"
             f"forbidden_paths = {quote(forbidden)}\n"
@@ -912,7 +917,9 @@ def worker_brief(root: Path, identity: str) -> str:
     rows, specs = load(root)
     spec = specs[spec_of(row_named(rows, identity))]
     text = spec.text if spec.text.endswith("\n") else spec.text + "\n"
-    return f'<spec row="{identity}" path="{spec.path}">\n{text}</spec>\n'
+    import fullauto
+    held = fullauto.FULLAUTO_WORKER if fullauto.spec_fields(spec.text) is not None else ""
+    return f'<spec row="{identity}" path="{spec.path}">\n{text}</spec>\n' + held
 
 
 def held_rows(lanes):
@@ -2160,10 +2167,23 @@ def scan_admission(root: Path, spec_text: str, *own: str):
         raise V3Error(f"the leak scan of the Spec or of the adoption's text failed: {error}") from error
 
 
-def adoption_basis(investigation: str | None) -> str:
+def adoption_basis(investigation: str | None, root: Path | None = None) -> str:
     if not investigation:
         raise V3Error("a new Spec requires --investigation NAME")
+    if root is not None and fullauto_round(root, investigation):
+        return (f"investigation {investigation}, a round of fullauto (docs/specs/score-loop.md) adopted on its "
+                "agent's `fullauto-adopt` with no person")
     return f"investigation {investigation}, adopted on the owner's /inv adopt"
+
+
+def fullauto_round(root: Path, investigation: str) -> bool:
+    try:
+        status = json.loads((records.main_checkout(root) / "_dev/explore" / investigation / "status.json")
+                            .read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    held = (status.get("inv") or {}).get("fullauto") if isinstance(status, dict) else None
+    return isinstance(held, dict) and bool(held.get("auto"))
 
 
 def admit(root: Path, path: str, *, why: str, model="UNKNOWN", investigation=None, idea_row=None):
@@ -2257,7 +2277,7 @@ def admit_rows(root: Path, path: str, spec: Spec, original: str, prepared: str, 
             admitting = caller_identity()
         except (OSError, ValueError) as error:
             raise V3Error(f"cannot establish admitting session: {error}") from error
-        basis = adoption_basis(investigation)
+        basis = adoption_basis(investigation, root)
         idea = None
         if idea_row is not None:
             idea = next((r for r in rows if r["id"] == idea_row), None)

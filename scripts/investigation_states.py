@@ -72,7 +72,8 @@ def prepared_text(root: Path, name: str, status: dict) -> bytes:
 def form_breaks(root: Path, name: str, status: dict, content: bytes) -> list[str]:
     import todo_v3
     text = content.decode("utf-8")
-    breaks = todo_v3.spec_form_breaks(text, name) + narrow_unasked(name, status, text)
+    breaks = (todo_v3.spec_form_breaks(text, name) + narrow_unasked(name, status, text)
+              + fullauto_breaks(root, name, status, text))
     return (I.draft_lines(breaks, spec_bytes(root, name, status).decode("utf-8"), text)
             + missing_references(I.run_path(root, name), text))
 
@@ -86,6 +87,26 @@ def narrow_unasked(name: str, status: dict, text: str) -> list[str]:
     if number is None:
         return []
     return [f"## Narrow path stands without the owner's `/inv narrow` (line {number})"]
+
+
+def fullauto_breaks(root: Path, name: str, status: dict, text: str) -> list[str]:
+    import fullauto
+    import investigation_tools as tools
+    import todo_v3
+    number = next((number for number, line in todo_v3.heading_lines(text) if line == "## Fullauto"), None)
+    asked = tools.under(status) and tools.fullauto(status) is not None
+    if number is None:
+        return ([f"the owner's `/inv fullauto` was typed, and the Spec holds no ## Fullauto: fullauto does not "
+                 "start"] if asked and status.get("draft") else [])
+    if not asked:
+        return [f"## Fullauto stands without the owner's `/inv fullauto` (line {number})"]
+    import fullauto_round
+    gate = [] if fullauto_round.idle_nudge_landed(root) else [fullauto_round.IDLE_NUDGE_BREAK]
+    held = tools.fullauto(status).get("section_sha256")
+    if held and sha(fullauto_round.section_text(text).encode()) != held:
+        gate.append(f"## Fullauto (line {number}) is not as the earlier round left it, and a round does not "
+                    "change it")
+    return fullauto.form_breaks(text, required=True) + gate
 
 
 JUDGED = "Judged by the owner"
@@ -439,9 +460,38 @@ def end_messages(status: dict) -> None:
         each.update(state="ended", ended_by="the investigation ended")
 
 
+def auto_round(status: dict) -> bool:
+    import investigation_tools as tools
+    held = tools.fullauto(status)
+    return bool(held and held.get("auto")) and settled_state(status) == "discussing"
+
+
 def watched_for(status: dict) -> bool:
     import investigation_bare as bare
-    return bool(pending_messages(status) or status.get(bare.RECORD))
+    return bool(pending_messages(status) or status.get(bare.RECORD) or auto_round(status))
+
+
+NUDGE_PAUSE_SECONDS = 30
+NUDGE_LIMIT = 40
+NUDGE = ("[nudge] Nothing is pending for you: no message waits and no background work of yours still runs, and the "
+         "round is not adopted yet. Go on with the round with no person: write the Spec, start its bare check with "
+         "`fullauto-discussed`, answer each `[review] ` message yourself, and start the adoption with "
+         "`fullauto-adopt` when a check finds nothing or the five checks are spent.")
+
+
+def nudge_wanted(T, root: Path, name: str, status: dict) -> bool:
+    import investigation_bare as bare
+    if not auto_round(status) or pending_messages(status) or status.get(bare.RECORD):
+        return False
+    if current(root, name, status) != "discussing":
+        return False
+    nudged = status.get("nudges", {})
+    if nudged.get("count", 0) >= NUDGE_LIMIT or time.time() - nudged.get("at", 0) < NUDGE_PAUSE_SECONDS:
+        return False
+    herdr = status.get("herdr") or {}
+    if T.observe(herdr)[0] not in T.FREE:
+        return False
+    return not T.background_work(herdr, nudged.get("at", 0), wait=False)[0]
 
 
 def needs_watch(root: Path, name: str, status: dict) -> bool:
@@ -636,6 +686,11 @@ def watch(args, root: Path) -> dict:
                             I.write_json(directory / "status.json", status)
                         break
                     if bare.settle(root, name, directory, status):
+                        I.write_json(directory / "status.json", status)
+                    if nudge_wanted(T, root, name, status):
+                        add_message(directory, status, "nudge", NUDGE)
+                        count = status.get("nudges", {}).get("count", 0) + 1
+                        status["nudges"] = {"count": count, "at": time.time()}
                         I.write_json(directory / "status.json", status)
                     if not watched_for(status):
                         break

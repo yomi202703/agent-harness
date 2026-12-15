@@ -1,0 +1,11 @@
+{
+  "lane": "1c6043ef-1",
+  "worktree": "~/harness/investigate-score-loop",
+  "contract": "contracts/1c6043ef-1.toml",
+  "contract_sha256": "540cdfc2d4abafea4810cde7cb0736b095d07705306fe27ad20fe64047d412cd",
+  "base_commit": "9787825c051572d3469c8cec105980013d00e17a",
+  "opened_at": "2026-12-15T15:38:29Z",
+  "row_id": "t-ah-1c6043efc0afbf82a777c3fb4d6abacd",
+  "spec": "docs/specs/score-loop.md",
+  "admitted": "4680f6651b93cf7e49e4f83c888b8285b9bab6db"
+}
