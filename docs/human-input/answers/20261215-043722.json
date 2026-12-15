@@ -1,0 +1,5 @@
+{
+  "input": "227dc7ec8e860b72e6b1",
+  "answer": "Sorted: sidebar-mutation was miswritten for the lane as it now stands. mutation.py still ran tests/test_page_ui.py, which the lane removed after main's test prune, so the unaltered copy failed. mutation.py and its expected text in tests.json now run only this lane's reference-tree test in the states that show the whole sidebar. The official run: 10 of 10 lane tests passed. With that test alone, 8 of the 21 alterations of sidebar.js go unnoticed, as the Execution notes (5d6aa1416) already list; the Spec asks only that they be said.",
+  "closed_at": "2026-12-15T04:37:22.438291+09:00"
+}

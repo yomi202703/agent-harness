@@ -1,0 +1,11 @@
+{
+  "lane": "38a37069-1",
+  "worktree": "~/harness/investigate-ui-tune",
+  "contract": "contracts/38a37069-1.toml",
+  "contract_sha256": "348dcb565d47a6247eccf75605ea93f56deae791510e4e67c56adb8a3348beb3",
+  "base_commit": "b60171661fe13188df94f05e391bfa45daa9697c",
+  "opened_at": "2026-12-13T15:30:27Z",
+  "row_id": "t-ah-38a3706965f0d1c2884d3f2eef3d94bc",
+  "spec": "docs/specs/ui-tune.md",
+  "admitted": "d4db547fae53df65b8d5cd07e1327c92e4aff508"
+}

@@ -2586,7 +2586,8 @@ class Resident:
                 handled = time.perf_counter() - began
             response = dict(ok=True, **result)
             if message.get('op') not in {'audit', 'identity', 'whoami', 'model_lists', 'inv_tool', 'agent_list',
-                                         'agent_events', 'agent_info', 'page_view', 'background'}:
+                                         'agent_events', 'agent_info', 'page_view', 'page_session',
+                                         'background'}:
                 self.mark('request', message.get('op'))
         except (OSError, ValueError, KeyError, TypeError, RuntimeError, asyncio.TimeoutError,
                 subprocess.SubprocessError) as error:
@@ -2700,6 +2701,17 @@ class Resident:
         if message['op'] == 'page_view':
             from harness.supervisor import page_view
             return page_view.view(self)
+        if message['op'] == 'page_session':
+            from harness.supervisor import page_view
+            return dict(session=page_view.session_in_herdr(self.engine, message.get('slot')))
+        if message['op'] == 'page_prompt':
+            from harness.supervisor import page_view
+            session = page_view.session_in_herdr(self.engine, message.get('slot'))
+            wake = load_module('wake_herdr', Path(__file__).resolve().parent / 'wake_herdr.py')
+            answer = await asyncio.to_thread(wake.wake, dict(session, text=message['text'], while_working=True))
+            if answer.get('result') != 'submitted':
+                raise ValueError(f"herdr へ届けられませんでした（{answer.get('reason')}）")
+            return {}
         raise ValueError('unsupported operation')
 
     def start_agents(self, loop):

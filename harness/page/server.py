@@ -22,14 +22,20 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 
 from harness.agent_host import agentdir
 from harness.page import functions
-from harness.page.conversations import Conversations
+from harness.page.conversations import Conversations, window
+from harness.page.transcripts import Transcripts
+from harness.supervisor.page_view import checkout_of
 from harness.supervisor.supervisor import Refused, rpc
 from one_line_parser import OneLineParser
 
 STATIC = Path(__file__).resolve().with_name('static')
-FILES = {'/': ('index.html', 'text/html; charset=utf-8'), '/app.js': ('app.js', 'text/javascript; charset=utf-8'),
-         '/keys.js': ('keys.js', 'text/javascript; charset=utf-8'),
-         '/style.css': ('style.css', 'text/css; charset=utf-8')}
+CONTENT_TYPES = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+                 '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8'}
+FILES = {'/' + path.relative_to(STATIC).as_posix(): path for path in sorted(STATIC.rglob('*'))
+         if path.suffix in CONTENT_TYPES}
+FILES['/'] = FILES.pop('/index.html')
+HERDR = 'herdr:'
+HERDR_ONLY = 'herdr で動いているエージェントには、ここからはメッセージを送ることだけができます'
 KEY_HEADER = 'X-Agent-Harness-Key'
 TOKEN_HEADER = 'X-Page-Token'
 CODE_SECONDS = 600
@@ -37,7 +43,8 @@ CODES_KEPT = 100
 BODY_LIMIT = 40 * 1024 * 1024
 HEADERS = {
     'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
-                               "img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; "
+                               "img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'; "
+                               "frame-ancestors 'none'; "
                                "require-trusted-types-for 'script'",
     'X-Frame-Options': 'DENY',
     'X-Content-Type-Options': 'nosniff',
@@ -129,6 +136,8 @@ class Page:
         self.directory = self.key_file.parent
         self.state_dir = Path(state_dir)
         self.conversations = Conversations(Path(agents))
+        self.transcripts = Transcripts()
+        self.last_providers = {}
         self.key = secrets.token_urlsafe(32)
         self.codes = {}
         self.sessions = {}
@@ -175,13 +184,56 @@ class Page:
 
     def view_of_records(self):
         agents = self.conversations.known()
+        for agent in agents:
+            agent['repository'] = checkout_of(agent['repository'])[1] if agent['repository'] else None
+        home = checkout_of(str(ROOT))[1]
         repositories = []
-        for path in sorted({a['repository'] for a in agents}):
+        for path in sorted({a['repository'] for a in agents if a['repository']}):
             mine = [a for a in agents if a['repository'] == path]
-            repositories.append(dict(path=path, name=Path(path).name, startable=False,
-                                     mains=[a for a in mine if a['role'] == 'main'], investigations=[], lanes=[],
-                                     others=[a for a in mine if a['role'] != 'main']))
+            mains = [a for a in mine if a['role'] == 'main' and path == home]
+            repositories.append(dict(path=path, name=Path(path).name, home=path == home, startable=False,
+                                     mains=mains, investigations=[], lanes=[],
+                                     others=[a for a in mine if a not in mains]))
         return dict(repositories=repositories, notices=[], agents=agents)
+
+
+    def providers(self):
+        try:
+            lists = self.ask(dict(op='model_lists'), timeout=5)['lists']
+        except (OSError, ValueError, KeyError):
+            return self.last_providers
+        self.last_providers = {
+            name: [dict(model=each['model'], efforts=each.get('efforts') or []) for each in held.get('models') or []]
+            for name, held in lists.items() if held.get('ok')}
+        return self.last_providers
+
+
+    def herdr_session(self, identity):
+        return self.ask(dict(op='page_session', slot=identity[len(HERDR):]), timeout=5)['session']
+
+    def herdr_transcript(self, identity):
+        session = self.herdr_session(identity)
+        held = self.transcripts.get(session.get('runtime'), session.get('native'), session.get('config_dir'))
+        return session, held
+
+    def herdr_events(self, identity, after=-1, before=None):
+        session, held = self.herdr_transcript(identity)
+        events = held.events if held else []
+        title = held.title if held else None
+        return dict(
+            **window(events, after, before), started={},
+            agent=dict(id=identity, vendor=session.get('runtime'), role=None,
+                       name=title or session.get('name') or identity, cwd=session.get('repository'),
+                       repository=session.get('repository')),
+            turn_open=False, requests=[], session=session.get('native'), info={}, background=[], ended=None,
+            limit=None, title=title)
+
+    def say(self, identity, body):
+        text = str(body.get('text') or '')
+        if body.get('images') or body.get('page') or not text.strip() or text.lstrip().startswith(('/', '!')):
+            raise Refused(HERDR_ONLY)
+        self.ask(dict(op='page_prompt', slot=identity[len(HERDR):], text=text), timeout=60)
+        return functions.sent()
 
 
     def read_marks(self):
@@ -202,6 +254,8 @@ class Page:
                             for a in listed_agents(view)])
 
     def session(self, agent_id):
+        if str(agent_id).startswith(HERDR):
+            raise Refused(HERDR_ONLY)
         conversation = self.conversations.get(agent_id)
         if conversation is None:
             raise LookupError('そのエージェントはありません')
@@ -210,14 +264,23 @@ class Page:
     def get(self, path, query):
         if path == '/api/state':
             up, view = self.view()
-            return dict(supervisor=up, view=view, read=self.read_marks())
+            return dict(supervisor=up, view=view, read=self.read_marks(), providers=self.providers())
         if path == '/api/events':
-            found = self.conversations.page(query.get('id', ''), int(query.get('after', -1)))
+            identity, after = query.get('id', ''), int(query.get('after', -1))
+            before = int(query['before']) if 'before' in query else None
+            if identity.startswith(HERDR):
+                return self.herdr_events(identity, after, before)
+            found = self.conversations.page(identity, after, before)
             if found is None:
                 raise LookupError('そのエージェントはありません')
             return found
         if path == '/api/history':
-            found = self.conversations.earlier_prompts(query.get('id', ''))
+            identity = query.get('id', '')
+            if identity.startswith(HERDR):
+                held = self.herdr_transcript(identity)[1]
+                return dict(prompts=[e['text'] for e in held.events if e['kind'] == 'message' and e.get('human')]
+                            if held else [])
+            found = self.conversations.earlier_prompts(identity)
             if found is None:
                 raise LookupError('そのエージェントはありません')
             return dict(prompts=found)
@@ -229,6 +292,8 @@ class Page:
 
     def post(self, path, body):
         if path == '/api/send':
+            if str(body.get('id')).startswith(HERDR):
+                return self.say(str(body['id']), body)
             session = self.session(body.get('id'))
             text, images = str(body.get('text') or ''), body.get('images') or None
             if not images and text.startswith(('/', '!')) and len(text) > 1:
@@ -258,14 +323,34 @@ class Page:
             self.session(body.get('id')).close()
             return {}
         if path == '/api/start':
-            fields = {k: body[k] for k in ('repository', 'vendor', 'model', 'effort') if body.get(k)}
-            return dict(id=self.ask(dict(fields, op='agent_start', harness_role='main'))['id'])
+            return self.start(body)
+        if path == '/api/restart':
+            session = self.session(body.get('id'))
+            return dict(id=session.continue_as(session.identity(), fork=False, replace=True))
         if path == '/api/complete':
             return dict(paths=self.complete(self.session(body.get('id')), str(body.get('query') or '')))
         if path == '/api/read':
             self.mark_read(list(body.get('ids') or []))
             return {}
         raise LookupError('no such path')
+
+    def start(self, body):
+        fields = {k: body[k] for k in ('repository', 'vendor', 'model', 'effort') if body.get(k)}
+        made = self.ask(dict(fields, op='agent_start', harness_role='main'))['id']
+        answer = dict(id=made)
+        text, images = str(body.get('text') or ''), body.get('images') or None
+        try:
+            if body.get('permission'):
+                line = '/permissions ' if fields.get('vendor') == 'codex' else '/mode '
+                functions.operate(self.session(made), line + str(body['permission']))
+        except (OSError, ValueError, LookupError) as error:
+            answer['refused'] = str(error)
+        if text or images:
+            try:
+                self.post('/api/send', dict(id=made, text=text, images=images))
+            except (OSError, ValueError, LookupError) as error:
+                answer.update(refused=str(error), unsent=True)
+        return answer
 
     def complete(self, session, query):
         if session.vendor == 'claude':
@@ -346,8 +431,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.refuse(403, 'this page answers only at its own address')
         parts = urlsplit(self.path)
         if parts.path in FILES:
-            name, content_type = FILES[parts.path]
-            return self.reply(200, (STATIC / name).read_bytes(), content_type)
+            file = FILES[parts.path]
+            return self.reply(200, file.read_bytes(), CONTENT_TYPES[file.suffix])
         if parts.path == '/api/native':
             given = self.headers.get(KEY_HEADER) or ''
             if (self.headers.get('Origin') is not None or self.headers.get('Sec-Fetch-Site') is not None

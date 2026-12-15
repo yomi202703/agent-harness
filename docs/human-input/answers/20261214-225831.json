@@ -1,0 +1,5 @@
+{
+  "input": "b4bb4a02414efa6faee4",
+  "answer": "The failure (tests/test_run_leftovers.py::test_a_run_with_a_supervisor_and_an_agent_host_leaves_none_of_them[its pytest process is killed], 'nothing was left to sweep') looks like load flakiness, not this lane's change: lane 0984d373-1 failed the same assertion in the same test on 2026-12-14 while several lanes and trials ran at once. Run the landing check again.",
+  "closed_at": "2026-12-14T22:58:31.202077+09:00"
+}

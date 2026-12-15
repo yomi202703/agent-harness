@@ -175,6 +175,8 @@ def main():
             elif subtype == 'interrupt':
                 interrupt.set()
                 reply(message['request_id'])
+            elif subtype == 'set_permission_mode' and request.get('mode') == os.environ.get('STAND_IN_REFUSE_MODE'):
+                reply(message['request_id'], error=f'{request["mode"]} mode is not available')
             elif subtype in ('set_model', 'set_permission_mode'):
                 reply(message['request_id'])
             else:

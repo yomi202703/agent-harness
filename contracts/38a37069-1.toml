@@ -1,0 +1,10 @@
+lane = "38a37069-1"
+row_id = "t-ah-38a3706965f0d1c2884d3f2eef3d94bc"
+spec = "docs/specs/ui-tune.md"
+forbidden_paths = ["contracts/**", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "spec-acceptance"
+command = ["python3", "scripts/todo_v3.py", "acceptance", "--row", "t-ah-38a3706965f0d1c2884d3f2eef3d94bc"]
+red_at_base = "This lane implements the Spec; its outcome check may fail before implementation."
