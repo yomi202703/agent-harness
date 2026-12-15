@@ -348,8 +348,7 @@ def run_landing(root, name, status, config, items, branch, base, integrate, left
     log = base / "check.log"
     code, passed = run_group(command, cwd=tree, env=run_marks.mark_command(env), seconds=CHECK_SECONDS,
                              log=log, shell=True, by_cpu=True,
-                             marked=dict(repository=records.main_checkout(root), runner="narrow-path check",
-                                         session=S.origin(root, status)))
+                             marked=dict(repository=records.main_checkout(root), runner="narrow-path check"))
     if code is None:
         raise Refused(f"the common check `{command}` passed {passed} and was stopped")
     if code:

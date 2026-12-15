@@ -46,8 +46,10 @@ nothing else in its place.
 
 Start an investigation, drop a row, discard failures, merge rows, split a row
 or reopen a dropped one only when the owner has asked for that in the
-conversation, and never on your own judgment. The install and the restart,
-which the farm's landings call for, you run when the owner asks for them.
+conversation, and never on your own judgment. The follow-main step installs the
+harness after each landing on agent-harness's main, and the Supervisor restarts
+itself onto landed code, so you ask the owner about neither; `install` and
+`restart` below remain for running them by hand.
 
 ## Commands
 
@@ -55,13 +57,13 @@ which the farm's landings call for, you run when the owner asks for them.
 | --- | --- | --- |
 | `new PATH --hosting local\|github\|bitbucket [--bitbucket WORKSPACE/REPO_SLUG]` | make a new repository, or one set up only in part, ready; `--bitbucket` names an existing Bitbucket repository PATH has no remote for | `scripts/setup_repo.py --root PATH` |
 | `idea TEXT` | record an idea row | `todo_v3.py idea` |
-| `sort` | propose what to merge and drop, and carry out what the owner answers | yours: `todo_v3.py merge`, `land`, `drop` |
+| `sort` | propose what to merge and drop among the idea rows and what to make of the candidates, and carry out what the owner answers | yours: `todo_v3.py merge`, `land`, `drop`, `promote` |
 | `ready` | tell the owner what is ready for work | yours to tell, from what `todo_v3.py ready` lists |
 | `inv NAME [WORDS]` | start an investigation | `investigate.py start` |
 | `resume [NAME...]` | bring back investigate agents whose process ended, in their own panes: those NAMEd in this repository, or with no NAME every one of every listed repository | `investigate.py resume` |
 | `receive [--day YYYYMMDD] PATH...` | copy originals exchanged with people into `data/received/DAY/`, DAY being today unless `--day` names the day of the exchange | `check_repo_shape.py --data`, after the copy |
-| `install` | install the harness after a landing | `scripts/harnessctl.py install` |
-| `restart` | restart the Supervisor | `supervisor.py stop`, then `start` |
+| `install` | install the harness by hand; the follow-main step already installs it after each landing | `scripts/harnessctl.py install` |
+| `restart` | restart the Supervisor by hand; it already restarts itself onto landed code | `supervisor.py stop`, then `start` |
 
 A command on a repository acts on the main checkout of the repository the
 session is in.
@@ -70,7 +72,10 @@ session is in.
 
 `sort` prints a note that names a file and the commands that change something.
 The file holds every idea row with its paragraphs whole and, for a row with an
-investigation or a lane, `held_lines`: what that row holds.
+investigation or a lane, `held_lines`: what that row holds. It also holds
+`candidate_rows`: the rows of status `candidate`, which agents record in place
+of asking the owner whether to record an idea row, and which are no idea row
+until the owner says so.
 
 ### The proposal
 
@@ -83,10 +88,12 @@ The owner reads no ids, so name each row by what it is about, with no row id
 anywhere, keeping the names its own text gives, such as
 the name of a machine, a page, a file or a command: they are how the owner
 tells it from another about the same thing. Each numbered item is one act, of
-two kinds:
+three kinds:
 
 - merge: rows into one row. Give the gist of the row that results.
 - drop: a row. Give why.
+- candidate: one candidate, to be made an idea row or dropped. Give what it is
+  about and which you recommend.
 
 For a drop of a row that has an investigation or a lane, also say, from its
 `held_lines`, what it holds, that this material leaves the main checkout, and
@@ -109,7 +116,10 @@ commands, each as the note gives it, with its `--root` and `--batch`:
 2. `land`, once, when the answer named a merge: it lands all of them on main as
    one records PR. One that its command refused is not in it; run the others and
    `land` all the same.
-3. `drop`, for each drop named. A drop is no part of that PR.
+3. `drop`, for each drop named, a candidate dropped included. A drop is no part
+   of that PR.
+4. `promote`, for each candidate the answer names to be made an idea row. A
+   candidate the answer does not name stays as it is.
 
 The `--reason` of a drop holds the item's why and the owner's
 answer as written. Pass it so that the shell changes nothing in it:

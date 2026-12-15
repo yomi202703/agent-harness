@@ -1,0 +1,11 @@
+{
+  "id": "t-ah-8cbbe266373df36c0f6722fc3e02b8dd",
+  "spec": "docs/specs/ask-scope.md",
+  "status": "open",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Most confirmations agents ask the owner are ones they need not ask, or concern work the asking session should not be doing; this holds for the main session and for other agents",
+  "summary_date": "2026-12-15",
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude"
+}

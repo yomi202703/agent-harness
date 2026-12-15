@@ -81,3 +81,22 @@ def test_the_codex_forms_check_does_not_pass_on_the_shell_before_it_execs_the_co
                     pass
             codex.kill()
             codex.wait()
+
+
+def test_the_codex_forms_check_takes_no_forked_copy_of_the_shell_for_the_command():
+    class Table:
+        def __init__(self, processes):
+            self.processes = processes
+
+        def table(self):
+            return {pid: (parent, 0, False, argv[0]) for pid, (parent, argv) in self.processes.items()}
+
+        def arguments(self, pid):
+            return self.processes[pid][1]
+
+    marker = 'harness-forms-copy'
+    shell = ['/bin/zsh', '-lc', W.forms_command(marker)]
+    system = Table({10: (1, ['codex']), 11: (10, shell), 12: (11, list(shell))})
+    assert W.look_for_codex_forms(system, 10, marker) == (False, None), (
+        'the forms check took the copy a login shell forks to run a line of its profile, before that copy execs, '
+        'for the command the shell runs')

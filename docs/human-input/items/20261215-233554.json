@@ -1,0 +1,22 @@
+{
+  "id": "be7ebfbf460df14eb0a5",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-8cbbe266373df36c0f6722fc3e02b8dd"
+  ],
+  "lane": "8cbbe266-1",
+  "decision": "needs-decision: [key=inv-handbook] Spec ask-scope item 6 has the SessionStart hook and the global CLAUDE.md line give the main handbook to any session whose working directory is a repository's main checkout. Investigate agents also run in the main checkout (harness/supervisor/roles.py start_of: 'an investigate agent is started for an investigation, in its main checkout'), and Claude investigate agents load the same claude-settings.json hooks (harness/agent_host/claude.py claude_template), so each new or compacted investigate agent is told 'You are a main session' and to start from /main sort and reply in Japanese. The code matches the Spec's words, so changing it would leave the Spec. Should the hook and the CLAUDE.md line exclude investigate agents (the hook could skip a session that holds an investigation's agent_session in _dev/explore/*/status.json, as harness/supervisor/lock_watch.py main_session now does), or stay as the Spec has it? Recommendation: exclude them, which needs the owner's word on the Spec.\nRepository: ~/harness/agent-harness\nAnswer: `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id be7ebfbf460df14eb0a5 --text W`",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/8cbbe266-1/round-1.json",
+    "resume": 12,
+    "starts_round": true
+  },
+  "created_at": "2026-12-15T23:35:54.732506+09:00",
+  "origin_writer": true,
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude",
+  "kept": "ask-scope"
+}

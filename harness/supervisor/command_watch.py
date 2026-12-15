@@ -156,10 +156,12 @@ def look_for_codex_forms(system, codex, marker):
     wrong = None
     for pid in below(children, [codex]):
         argv = system.arguments(pid)
-        if not argv or argv == own or not any(marker in word for word in argv):
+        if (not argv or argv == own or not any(marker in word for word in argv)
+                or argv == system.arguments(table[pid][0])):
             continue
         if pid in children.get(codex, ()) and is_codex_command_shell(argv):
-            if any(marker in word for each in below(children, [pid]) for word in system.arguments(each) or ()):
+            if any(marker in word for each in below(children, [pid])
+                   if (words := system.arguments(each)) and words != argv for word in words):
                 return True, None
             continue
         wrong = wrong or ("a Codex shell command is not run by a shell that is a child of codex and runs the "

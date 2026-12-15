@@ -1,0 +1,20 @@
+{
+  "id": "8c7acb5952e828791986",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-8cbbe266373df36c0f6722fc3e02b8dd"
+  ],
+  "lane": "8cbbe266-1",
+  "decision": "Asked by investigation ask-scope on the board, for the thread of ask-scope:\nNot part of ask-scope, seen while checking a repeated lane item: the live Supervisor's serve.err (~/.local/state/agent-harness/supervisor/serve.err) holds a 'farm: board sweep' traceback from main's harness/supervisor/board_farm.py, landed with agent-forum. board_gone (line 401) calls self.board_moved(herdr) with one argument, while board_moved is defined at line 346 as board_moved(self, herdr, status), so it raises TypeError: BoardWork.board_moved() missing 1 required positional argument: 'status', and the board sweep fails each time it reaches that path. Seen once so far. Also: the investigate brief still names 'scripts/inv NAME send --to main', which agent-forum removed (investigate.py refuses 'send'), and 'board post --to main' is refused as main is no participant of an investigation's thread, so this item is the only way left to reach the main session.\nRepository: ~/harness/agent-harness\nAnswer: `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id 8c7acb5952e828791986 --text W`",
+  "evidence": {
+    "kind": "board-up-main",
+    "author": "inv|~/harness/agent-harness|ask-scope",
+    "tid": "ask-scope-05be926738",
+    "at": 1797348197.179381
+  },
+  "created_at": "2026-12-16T00:23:25.035762+09:00",
+  "origin_writer": true,
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude"
+}

@@ -37,7 +37,8 @@ OPTIONAL_FIELDS = {"runtime", "session", "hold", "summary", "summary_date", "own
 RECORD_ONLY = {"note"}
 REWRITTEN_NOTE = "Rewritten"
 IDEA = "idea"
-STATUSES = {"open", "blocked", "done", "dropped", IDEA}
+CANDIDATE = "candidate"
+STATUSES = {"open", "blocked", "done", "dropped", IDEA, CANDIDATE}
 TERMINAL = {"done", "dropped"}
 HEADINGS = ("Scope",)
 COMMON_CHECK = "python3 scripts/check.py"
@@ -492,16 +493,16 @@ def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
         if "landed" in row and (row["status"] != "done" or row["spec"] is not None
                                 or not isinstance(row["landed"], str) or not row["landed"].strip()):
             raise V3Error(f"{identity}: landed names the PR that finished a spec-less idea row")
-        if row["status"] == IDEA or row["spec"] is None:
-            if row["status"] not in {IDEA, "dropped"} and "landed" not in row:
-                raise V3Error(f"{identity}: only an idea row, a dropped one or a landed one has no Spec")
+        if row["status"] in {IDEA, CANDIDATE} or row["spec"] is None:
+            if row["status"] not in {IDEA, CANDIDATE, "dropped"} and "landed" not in row:
+                raise V3Error(f"{identity}: only an idea row, a candidate, a dropped one or a landed one has no Spec")
             if row["spec"] is not None:
-                raise V3Error(f"{identity}: an idea row has no Spec until adoption makes it open")
+                raise V3Error(f"{identity}: an idea row or a candidate has no Spec until adoption makes it open")
             if not any(text in row and day in row for text, day in IDEA_PAIRS):
-                raise V3Error(f"{identity}: an idea row carries summary and summary_date "
+                raise V3Error(f"{identity}: an idea row or a candidate carries summary and summary_date "
                               "(or, recorded before them, owner_words and owner_date)")
             if row.get("hold"):
-                raise V3Error(f"{identity}: an idea row is never ready, so it takes no hold")
+                raise V3Error(f"{identity}: an idea row or a candidate is never ready, so it takes no hold")
         if not isinstance(row["reason"], str):
             raise V3Error(f"{identity}: reason must be a string")
         if row["status"] in {"blocked", "dropped"} and not row["reason"].strip():
@@ -1128,8 +1129,7 @@ def run_in_group(command: str, *, cwd: Path, env: dict, marked: dict):
 def run_acceptance(root: Path, row: dict):
     command = acceptance_command(root, row)
     completed = run_in_group(command, cwd=root, env=run_marks.mark_command(dict(os.environ)), marked=dict(
-        repository=records.main_checkout(root), runner="acceptance run",
-        session=dict(session=row.get("session"), runtime=row.get("runtime") or row.get("provider"))))
+        repository=records.main_checkout(root), runner="acceptance run"))
     detail = (completed.stdout + completed.stderr).strip()
     if completed.returncode:
         return completed.returncode, f"{row['id']}: acceptance failed\n{detail}"
@@ -1396,6 +1396,9 @@ def not_idea(rows: list[dict], identity: str) -> str:
         return f"{identity} was {how.lower()} into {', '.join(into)} and its current rows are {now}, so {again}"
     if row["status"] == "dropped" and row.get("spec") is None:
         return f"{identity} is dropped, so run `todo_v3.py reopen --row {identity} --reason TEXT` to make it an idea row again"
+    if row["status"] == CANDIDATE:
+        return (f"{identity} is a candidate, which becomes an idea row only on the owner's word, "
+                f"through `todo_v3.py promote --row {identity}`")
     return (f"{identity} is not an idea row but {row['status']}"
             + (f" with Spec {row['spec']}" if row.get("spec") else "")
             + ", so record a further matter as an idea of its own with `todo_v3.py idea --summary TEXT`")
@@ -1668,7 +1671,7 @@ def reopen(root: Path, identity: str, reason: str):
 
     def decide(rows, held):
         row = row_named(rows, identity)
-        if records.ended_into(row):
+        if records.ended_into(row) or row["status"] == CANDIDATE:
             raise V3Error(not_idea(rows, identity))
         if row["status"] == IDEA:
             refuse_taken_up(root, [identity], "reopened")
@@ -1963,19 +1966,20 @@ def split(root: Path, identity: str, *, parts=None, merged: bool = False, rest: 
     return run_rows(root, "split", decide)
 
 
-def idea(root: Path, summary: str):
+def record_summary(root: Path, summary: str, status: str):
     if not summary.strip():
-        raise V3Error("an idea row requires a nonempty --summary")
+        raise V3Error(f"{'an idea row' if status == IDEA else 'a candidate'} requires a nonempty --summary")
     complete_note(root)
     with locked_rows(root) as (rows, _, before):
-        same = next((r for r in joined_rows(root) if r["status"] == IDEA and idea_text(r)[1] == summary), None)
+        same = next((r for r in joined_rows(root) if r["status"] == status and idea_text(r)[1] == summary), None)
         if same is not None:
             return same
         row = new_idea(new_row_id(), summary, datetime.now().strftime("%Y-%m-%d"), [])
+        row["status"] = status
         identity = row["id"]
         written = publish(root, before, [*rows, row])
         try:
-            commit_paths(root, written, f"Record idea row {identity}")
+            commit_paths(root, written, f"Record {'idea row' if status == IDEA else status} {identity}")
         except BaseException:
             for name in written:
                 (root / name).unlink(missing_ok=True)
@@ -1983,10 +1987,29 @@ def idea(root: Path, summary: str):
         return row
 
 
+def idea(root: Path, summary: str):
+    return record_summary(root, summary, IDEA)
+
+
+def candidate(root: Path, summary: str):
+    return record_summary(root, summary, CANDIDATE)
+
+
+def promote(root: Path, identity: str):
+    def decide(rows, held):
+        row = row_named(rows, identity)
+        if row["status"] != CANDIDATE:
+            raise V3Error(f"{identity} is {row['status']} and not a candidate, so it is not made an idea row")
+        row = dict(row, status=IDEA)
+        return Change(f"Make candidate {identity} an idea row", [row], [row])
+
+    return run_rows(root, "promote", decide)
+
+
 IDEA_CUT = 150
 
 
-def idea_listing(root: Path, only: list[str] = ()) -> list[dict]:
+def idea_listing(root: Path, only: list[str] = (), status: str = IDEA) -> list[dict]:
     rows = record_rows(*read_roots(root))
     by_id = {r["id"]: r for r in rows}
     for identity in only:
@@ -1996,7 +2019,7 @@ def idea_listing(root: Path, only: list[str] = ()) -> list[dict]:
     listed = []
     for row in rows:
         identity = row["id"]
-        if (identity not in only) if only else row.get("status") != IDEA:
+        if (identity not in only) if only else row.get("status") != status:
             continue
         day, text = idea_text(row) if "summary" in row or "owner_words" in row else (None, "")
         line = dict(id=identity, date=day)
@@ -2037,6 +2060,17 @@ def land_batch(root: Path, batch: str) -> dict:
 
 
 @contextmanager
+def one_candidate_at_a_time(root: Path):
+    common = records.common_dir(Path(root))
+    if common is None:
+        yield
+        return
+    with (Path(common) / "candidate.lock").open("a") as stream:
+        fcntl.flock(stream, fcntl.LOCK_EX)
+        yield
+
+
+@contextmanager
 def record_checkout(root: Path):
     import repo_policy
     branch = git(root, "symbolic-ref", "-q", "HEAD", check=False).stdout.decode().strip()
@@ -2065,7 +2099,7 @@ def land_row(root: Path, tree: Path, kind: str = "idea") -> dict:
     import land_records
     if tree != root:
         if git(tree, "rev-parse", "HEAD").stdout == git(root, "rev-parse", "HEAD").stdout:
-            return dict(landed=False, reason="nothing was committed as the idea row already exists")
+            return dict(landed=False, reason="nothing was committed as the row already exists")
         git(tree, "switch", "--quiet", "-c", f"records/{kind}-{datetime.now():%Y%m%d-%H%M%S}-{os.getpid()}")
     return land_records.land_quietly(tree)
 
@@ -2286,13 +2320,14 @@ def main(argv=None):
     parser = OneLineParser(add_help=False)
     subs = parser.add_subparsers(dest="mode", required=True)
     for name in ("validate", "migrate", "ready", "ideas", "contract", "brief", "admit", "drop", "idea", "merge",
-                 "reconcile", "inputs", "acceptance", "reopen", "split", "rewrite", "land"):
+                 "candidate", "candidates", "promote", "reconcile", "inputs", "acceptance", "reopen", "split",
+                 "rewrite", "land"):
         sub = subs.add_parser(name, add_help=False)
         sub.add_argument("--root", type=Path, default=Path.cwd())
         if name == "validate":
             sub.add_argument("--lane")
             sub.add_argument("--spec")
-        if name in {"contract", "brief", "reconcile", "acceptance", "drop", "reopen", "split", "rewrite"}:
+        if name in {"contract", "brief", "reconcile", "acceptance", "drop", "reopen", "split", "rewrite", "promote"}:
             sub.add_argument("--row", required=True)
         if name in {"drop", "reopen"}:
             sub.add_argument("--reason", required=True)
@@ -2304,9 +2339,9 @@ def main(argv=None):
             sub.add_argument("--why", default="")
             sub.add_argument("--model", default="UNKNOWN")
             sub.add_argument("--row", dest="idea_row", metavar="ID")
-        if name in {"idea", "rewrite"}:
+        if name in {"idea", "rewrite", "candidate"}:
             sub.add_argument("--summary", required=True, metavar="TEXT")
-        if name == "ideas":
+        if name in {"ideas", "candidates"}:
             sub.add_argument("--row", action="append", default=[], metavar="ID")
         if name == "merge":
             sub.add_argument("--row", action="append", required=True, metavar="ID")
@@ -2356,11 +2391,17 @@ def main(argv=None):
             with record_checkout(root) as tree:
                 print(json.dumps(idea(tree, args.summary), ensure_ascii=False), flush=True)
                 print(json.dumps(land_row(root, tree), ensure_ascii=False), file=sys.stderr)
-        elif args.mode in ("merge", "split", "reopen", "rewrite"):
+        elif args.mode == "candidate":
+            with one_candidate_at_a_time(root), record_checkout(root) as tree:
+                print(json.dumps(candidate(tree, args.summary), ensure_ascii=False), flush=True)
+                print(json.dumps(land_row(root, tree, "candidate"), ensure_ascii=False), file=sys.stderr)
+        elif args.mode in ("merge", "split", "reopen", "rewrite", "promote"):
             if args.mode == "merge":
                 result = merge(root, args.row, args.summary, batch=args.batch)
             elif args.mode == "rewrite":
                 result = rewrite(root, args.row, args.summary)
+            elif args.mode == "promote":
+                result = promote(root, args.row)
             elif args.mode == "reopen":
                 result = reopen(root, args.row, args.reason)
             else:
@@ -2375,8 +2416,8 @@ def main(argv=None):
             print(json.dumps(landing, ensure_ascii=False))
             if not landing.get("landed") and (hint := unlanded_hint(root, args.batch)):
                 print(hint, file=sys.stderr)
-        elif args.mode == "ideas":
-            for line in idea_listing(root, args.row):
+        elif args.mode in ("ideas", "candidates"):
+            for line in idea_listing(root, args.row, IDEA if args.mode == "ideas" else CANDIDATE):
                 print(json.dumps(line, ensure_ascii=False))
         elif args.mode == "drop":
             print(json.dumps(drop(root, args.row, args.reason), ensure_ascii=False))
