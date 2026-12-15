@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-2fd8f19510e1f77fcd82833dfe078bc7",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-aa0bc092db0167c5a5890d23b441523d",
+  "summary": "harness/supervisor/board_farm.py on main (landed with agent-forum, merge ae4c4e5c): board_gone (line 414) calls self.board_moved(herdr) with one argument, while board_moved is defined at line 346 as board_moved(self, herdr, status), whose body does not use status; so the board sweep raises TypeError \"BoardWork.board_moved() missing 1 required positional argument: 'status'\" each time it reaches that path ('farm: board sweep' traceback in ~/.local/state/agent-harness/supervisor/serve.err, seen once on 2026-12-16). Found by investigation ask-scope and confirmed by the main session on main. Also reported with it: an investigate agent can reach the main session only by an item now, since the brief's `scripts/inv NAME send --to main` was removed and `board post --to main` is refused because main is no participant of an investigation's thread. The owner, 2026-12-16, chose to wait for main-narrow to make the fix (「はい待ちます」), then 「はい」 to recording it.",
+  "summary_date": "2026-12-16"
+}
