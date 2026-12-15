@@ -84,6 +84,7 @@ class AgentService:
         self.watcher = None
         self.notices = []
         self.on_event = None
+        self.admit = None
 
 
     def raise_with_owner(self, reason, runtime=None):
@@ -334,6 +335,8 @@ class AgentService:
         await runtime.adapter.detach(runtime.link)
         try:
             start = runtime.agent.start
+            if self.admit is not None:
+                self.admit(start)
             if not start.get('guards'):
                 runtime.adapter.declare(start)
                 runtime.agent.save_start(start)

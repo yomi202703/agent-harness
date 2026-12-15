@@ -1638,10 +1638,14 @@ def idle_seconds(port):
         return 0.0
 
 
+WORK_MARK_VARIABLE = "AGENT_HARNESS_WORK"
+
+
 def start_reaper():
+    environment = {key: value for key, value in os.environ.items() if key != WORK_MARK_VARIABLE}
     subprocess.Popen([sys.executable, os.path.abspath(__file__), "reap"],
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                     stderr=subprocess.DEVNULL, start_new_session=True)
+                     stderr=subprocess.DEVNULL, start_new_session=True, env=environment)
 
 
 def _start_reaper_quietly():

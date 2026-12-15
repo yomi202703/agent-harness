@@ -27,6 +27,7 @@ class Hosted:
         self.recovered = False
         self.starting = asyncio.Lock()
         service.on_event = self.event
+        service.admit = self.admit_start
 
     async def recover(self):
         await self.service.recover()
@@ -259,17 +260,23 @@ class Hosted:
             if message.get('vendor') and message['vendor'] != vendor:
                 raise Refused(f'role {role} runs on {vendor}, as harness/config/models.toml names it')
         investigation = None
+        work = None
         if role == 'investigate':
             investigation = component(message.get('investigation'))
             self.check_investigation_free(repository, investigation)
             harness.update(investigation=investigation, name=investigation)
+            work = begin_investigation(repository, investigation)
         elif role in ('writer', 'reviewer'):
             lane = component(message.get('lane'))
             number = int(message.get('round') or 1)
             harness.update(lane=lane, round=number, name=f'{lane} r{number} {role}')
             cwd = Path(message.get('cwd') or repository).resolve()
+            work = work_marks().lane_work(repository, lane, cwd)
         params = await asyncio.to_thread(roles.start_of, role, vendor, model, effort,
-                                         investigation=investigation, checkout=str(repository))
+                                         investigation=investigation, checkout=str(repository),
+                                         work_value=work.value if work else None)
+        if work is not None:
+            self.admit_work(work)
         agent_id = await self.service.start_agent(vendor=vendor, cwd=str(cwd), harness=harness, **params)
         runtime = self.service.get(agent_id)
         if investigation:
@@ -282,6 +289,26 @@ class Hosted:
         if message.get('prompt'):
             await self.deliver(runtime, message['prompt'], bool(message.get('composed')))
         return agent_id
+
+    def admit_work(self, work):
+        try:
+            work_marks().admit(work)
+        except work_marks().Ending as error:
+            raise Refused(str(error)) from error
+
+    def admit_start(self, start):
+        harness = start.get('harness') or {}
+        repository = harness.get('repository')
+        if not repository:
+            return
+        marks = work_marks()
+        if harness.get('role') == 'investigate' and harness.get('investigation'):
+            work = marks.investigation_work(Path(repository), harness['investigation'])
+        elif harness.get('role') in ('writer', 'reviewer') and harness.get('lane'):
+            work = marks.lane_work(Path(repository), harness['lane'], start.get('cwd') or repository)
+        else:
+            return
+        self.admit_work(work)
 
     def check_investigation_free(self, repository, name):
         status = agentdir.read_json(repository / '_dev/explore' / name / 'status.json', {})
@@ -299,6 +326,8 @@ class Hosted:
                 raise Refused('there is no conversation to take up')
             start = runtime.agent.start
             harness = dict(start.get('harness') or {})
+            if replace:
+                self.admit_start(start)
             if not replace:
                 if harness.get('name'):
                     harness['name'] = f'{harness["name"]} ({"branch" if fork else "resumed"})'
@@ -309,6 +338,8 @@ class Hosted:
             fields = {key: start[key] for key in ('role', 'model', 'effort', 'permission_mode', 'env', 'settings',
                                                   'codex_config', 'disallowed_tools', 'sandbox', 'approval_policy',
                                                   'herdr_argv') if start.get(key) is not None}
+            if not replace:
+                fields = {key: value for key, value in work_marks().without_mark(fields).items() if value is not None}
             if replace:
                 await self.service.close_agent(agent_id)
             new = await self.service.start_agent(vendor=start['vendor'], cwd=start['cwd'], harness=harness or None,
@@ -353,22 +384,60 @@ def main_checkout(path):
         raise Refused(f'{path} is in no git repository') from error
 
 
-def record_investigator(repository, name, runtime):
+def work_marks():
+    sys.path.append(str(ROOT / 'scripts'))
+    import work_marks as module
+    return module
+
+
+def new_status(repository, name):
     sys.path.append(str(ROOT / 'scripts'))
     import investigate
     import investigation_tools
+    draft = repository / '_dev/explore' / name / f'{name}.md'
+    if not draft.exists():
+        draft.write_text(investigate.spec_draft(repository, name), encoding='utf-8')
+    return {'state': 'running', 'spec': f'docs/specs/{name}.md', 'started_at': investigate.now(),
+            'draft': draft.relative_to(repository).as_posix(), 'agent_state': 'discussing',
+            investigation_tools.RECORD: investigation_tools.fresh()}
+
+
+def begin_investigation(repository, name):
+    sys.path.append(str(ROOT / 'scripts'))
+    import investigate
+    directory = repository / '_dev/explore' / name
+    marks = work_marks()
+    try:
+        directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+        with investigate.investigation_lock.locked(directory):
+            if (directory / investigate.investigation_lock.ENDING).exists():
+                raise marks.Ending(f'investigation {name} is ending, so no agent of it is started')
+            path = directory / 'status.json'
+            status = agentdir.read_json(path, None)
+            changed = status is None
+            if status is None:
+                status = new_status(repository, name)
+            value = marks.fixed_value(status, name)
+            if value and status.get(marks.RECORDED) != value:
+                status[marks.RECORDED] = value
+                changed = True
+            if changed:
+                agentdir.write_json(path, status)
+            return marks.Work('investigation', name, repository, directory, value)
+    except marks.Ending as error:
+        raise Refused(str(error)) from error
+
+
+def record_investigator(repository, name, runtime):
+    sys.path.append(str(ROOT / 'scripts'))
+    import investigate
     directory = repository / '_dev/explore' / name
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
     with investigate.investigation_lock.locked(directory):
         path = directory / 'status.json'
         status = agentdir.read_json(path, None)
         if status is None:
-            draft = directory / f'{name}.md'
-            if not draft.exists():
-                draft.write_text(investigate.spec_draft(repository, name), encoding='utf-8')
-            status = {'state': 'running', 'spec': f'docs/specs/{name}.md', 'started_at': investigate.now(),
-                      'draft': draft.relative_to(repository).as_posix(), 'agent_state': 'discussing',
-                      investigation_tools.RECORD: investigation_tools.fresh()}
+            status = new_status(repository, name)
         status['herdr'] = dict(host_agent=runtime.agent.id, host_directory=str(runtime.agent.path))
         status['provider'] = runtime.agent.start.get('vendor')
         agentdir.write_json(path, status)

@@ -1,0 +1,11 @@
+{
+  "lane": "bc6266b0-1",
+  "worktree": "~/harness/investigate-stray-proc",
+  "contract": "contracts/bc6266b0-1.toml",
+  "contract_sha256": "cae4a957eecbe136c6a6bca4838a46acd998dd09120f3fecd333d4f5be6afdbb",
+  "base_commit": "d81d0cce8d8bee611a4cc8d7b4266e78e21706a5",
+  "opened_at": "2026-12-14T11:58:44Z",
+  "row_id": "t-ah-bc6266b092a9ed307ee1fad9c13c7b98",
+  "spec": "docs/specs/stray-proc.md",
+  "admitted": "b90e7aca2ca3e19681c0d0ccbc1f3d1f7f0d25c3"
+}

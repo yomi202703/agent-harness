@@ -28,6 +28,7 @@ from mutation_guard import atomic_write_json
 import records
 from one_line_parser import OneLineParser
 import row_save
+import work_marks
 
 RUNTIME = Path("_dev/farm/controller")
 ROUNDS = Path("_dev/farm/rounds")
@@ -292,13 +293,7 @@ class Removal:
         return found
 
     def lane_ledgers(self, lane: str) -> list[Path]:
-        if self.common is None:
-            return []
-        index = self.common / LANE_INDEX / f"{lane}.txt"
-        if not index.is_file():
-            return []
-        return [Path(line) for line in dict.fromkeys(index.read_text(encoding="utf-8").splitlines())
-                if line.strip()]
+        return work_marks.lane_ledgers(self.main, lane)
 
     def round_dirs(self, lane: str) -> list[Path]:
         rounds = self.main / ROUNDS
@@ -312,6 +307,40 @@ class Removal:
 
     def keep(self, path, reason: str):
         self.kept.append(dict(path=str(path), reason=reason))
+
+    def lane_work(self, lane: str, worktree=None) -> "work_marks.Work | None":
+        if worktree is None:
+            entry = next((e for e in records.lanes(self.main) if e.get("lane") == lane and e.get("worktree")), None)
+            if entry is None:
+                return None
+            worktree = entry["worktree"]
+        return work_marks.lane_work(self.main, lane, Path(os.path.expanduser(str(worktree))))
+
+    def begin_lane_ending(self, lane: str):
+        work = self.lane_work(lane)
+        if work is None:
+            return None
+        try:
+            work_marks.begin_ending(work)
+        except work_marks.Ending as exc:
+            self.keep(work.path, f"the ending marker of lane {lane} was not put: {exc}")
+        return work
+
+    def end_work(self, work, ledgers) -> list[str]:
+        problems = work_marks.agents_ended(work, ledgers)
+        if not problems:
+            problems = work_marks.end_processes(work)
+        self._held = None
+        return problems
+
+    def end_lane(self, lane: str, work=None) -> bool:
+        work = work or self.lane_work(lane)
+        if work is None:
+            return True
+        problems = self.end_work(work, self.lane_ledgers(lane))
+        for problem in problems:
+            self.keep(work.path, problem)
+        return not problems
 
     def held(self, path: Path) -> int | None:
         if self._held is None:
@@ -350,6 +379,9 @@ class Removal:
             else:
                 path.unlink()
         except OSError as exc:
+            if not path.exists() and not path.is_symlink():
+                self.removed.append(label or str(path))
+                return
             self.keep(path, str(exc))
             return
         self.removed.append(label or str(path))
@@ -404,6 +436,7 @@ class Removal:
                 self.keep(f"process group {group}", f"working for row {self.row} and did not stop")
 
     def stop_lane(self, lane: str):
+        self.begin_lane_ending(lane)
         self.end_kept(lane)
         for ledger in self.lane_ledgers(lane):
             self.read_worker_ids(ledger)
@@ -481,6 +514,8 @@ class Removal:
         lane = entry["lane"]
         worktree = Path(os.path.expanduser(entry.get("worktree", "")))
         if worktree.is_dir():
+            if not self.end_lane(lane):
+                return False
             pid = self.held(worktree)
             if pid is not None:
                 self.keep(worktree, f"lane {lane} left open: its worktree is open by a running process"
@@ -520,6 +555,8 @@ class Removal:
         lane = entry["lane"]
         worktree = Path(os.path.expanduser(entry.get("worktree", "")))
         if worktree.is_dir():
+            if not self.end_lane(lane):
+                return
             pid = self.held(worktree)
             if pid is not None:
                 self.keep(worktree, "open by a running process" + (f" (pid {pid})" if pid else ""))
@@ -632,6 +669,14 @@ class Removal:
                 self.keep(directory, str(exc))
                 identity = None
             yield identity
+
+    def end_investigation(self, directory: Path) -> bool:
+        work = work_marks.investigation_work(self.main, directory.name)
+        ledgers = [directory / "herdr" / "ledger.json"]
+        problems = self.end_work(work, ledgers)
+        for problem in problems:
+            self.keep(directory, problem)
+        return not problems
 
     def trial_material(self, directory: Path) -> bool:
         tree = directory / "trial"
@@ -820,7 +865,9 @@ class Removal:
                 tab_cleanup = self.discard_tabs(directory / "herdr" / "ledger.json")
                 table = process_table()
             bare_running, orphaned_codex = self.stop_investigation(directory, status, table)
-            if not bare_running and self.trial_material(directory):
+            if bare_running or not self.end_investigation(directory):
+                continue
+            if self.trial_material(directory):
                 stopped[directory] = (expected, tab_cleanup, orphaned_codex)
         active, stopped = self.save_work(active, lanes, stopped)
         closed = set()
@@ -951,7 +998,9 @@ def remove_completed_lane(repo: Path, entry, close, *, hosted: bool) -> Removal:
     removal.command = removal.retry_command
     removal.stop_lane(lane)
     worktree = Path(os.path.expanduser(entry['worktree']))
-    if worktree.is_dir() and (pid := removal.held(worktree)) is not None:
+    if worktree.is_dir():
+        removal.end_lane(lane)
+    if worktree.is_dir() and not removal.kept and (pid := removal.held(worktree)) is not None:
         reason = f"open by a running process (pid {pid})" if pid else "cannot list open files"
         removal.keep(worktree, reason)
     if not removal.kept:

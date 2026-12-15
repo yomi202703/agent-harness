@@ -13,6 +13,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import investigation_lock
 import records
+import work_marks
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "harness/workers/scripts"))
 import providers
 from one_line_parser import OneLineParser
@@ -400,7 +401,9 @@ def launch(root, name, idea_row, understanding, failures, choice, session, paren
     ledger, report = directory / "herdr/ledger.json", directory / "report.md"
     relative = draft.relative_to(root).as_posix()
     import investigation_tools
-    status = {"state": "running", "spec": f"docs/specs/{name}.md", "draft": relative, "started_at": now(),
+    started_at = now()
+    status = {"state": "running", "spec": f"docs/specs/{name}.md", "draft": relative, "started_at": started_at,
+              work_marks.RECORDED: work_marks.investigation_value(name, started_at),
               "idea_row": idea_row, "row_state": row_state, **choice, **session, "agent_state": "discussing",
               investigation_tools.RECORD: investigation_tools.fresh(narrow=parent is not None)}
     if parent is not None:

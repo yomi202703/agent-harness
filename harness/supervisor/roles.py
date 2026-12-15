@@ -24,6 +24,14 @@ def workers():
     return providers
 
 
+def work_marks():
+    scripts = str(ROOT / 'scripts')
+    if scripts not in sys.path:
+        sys.path.append(scripts)
+    import work_marks as module
+    return module
+
+
 def toml_value(text):
     try:
         return tomllib.loads('value = ' + text)['value']
@@ -84,7 +92,7 @@ def from_codex_argv(argv, bypass):
     return found
 
 
-def start_of(role, vendor, model=None, effort=None, *, investigation=None, checkout=None):
+def start_of(role, vendor, model=None, effort=None, *, investigation=None, checkout=None, work_value=None):
     if role not in ROLES:
         raise Refused(f'role is one of {", ".join(ROLES)}')
     if vendor not in ('claude', 'codex'):
@@ -109,6 +117,10 @@ def start_of(role, vendor, model=None, effort=None, *, investigation=None, check
         raise Refused(str(error)) from error
     if vendor == 'claude':
         found = from_claude_argv(argv)
+        if work_value:
+            found['env'] = {work_marks().VARIABLE: work_value}
     else:
+        if work_value:
+            argv = [*argv, *work_marks().codex_arguments(work_value)]
         found = from_codex_argv(argv, providers.cx.BYPASS_FLAG)
     return dict(found, role=HOST_ROLE[role], herdr_argv=list(argv))
