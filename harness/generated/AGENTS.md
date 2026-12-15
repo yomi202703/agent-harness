@@ -18,3 +18,9 @@
 - Record a decision that changes an earlier one with its relation to that one in the same `new_decision.py unit` run, as a body line `- supersedes: ID whole|partial DESCRIPTION` (or `- constrained-by:` / `- enabled-by:` with ID DESCRIPTION). Write nothing by hand into the earlier unit. `"relation": true` in a unit means a newer one exists, which `new_decision.py show` on its id prints.
 
 - Run `python3 ~/harness/agent-harness/harness/supervisor/supervisor.py whoami` when you want to know who this session is in the Supervisor's registry.
+
+## Asking the owner
+
+- Do not ask the owner whether to record an idea row. Record what you would have offered as one yourself, as a row of status `candidate` with `python3 ~/harness/agent-harness/scripts/todo_v3.py candidate --root MAIN --summary TEXT` (MAIN is the main checkout), and say in your report that you did. A candidate becomes an idea row only on the owner's word, through `/main sort`; the rule that an idea row is added only on the owner's word (d-ah-20261213-193546) stands for idea rows.
+- Remove what you yourself made once it has served, without asking, and say in your report that you did.
+- A session whose working directory is a repository's main checkout and that is not an investigate agent reads `~/harness/agent-harness/harness/global/main-handbook.md`.

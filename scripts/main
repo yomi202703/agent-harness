@@ -175,7 +175,9 @@ def sort_listing(root: Path) -> dict:
         except Exception as exc:
             row["held_lines"] = [f"What the row holds could not be listed: {exc}"]
         row["drop_saves_into"] = f"{row_save.destination(root, row['id'])}/"
-    return dict(repository=str(root), idea_rows=ideas)
+    standing = [row["id"] for row in todo_v3.idea_listing(root, status=todo_v3.CANDIDATE)]
+    candidates = todo_v3.idea_listing(root, standing) if standing else []
+    return dict(repository=str(root), idea_rows=ideas, candidate_rows=candidates)
 
 
 def word_sort(call: Call) -> int:
@@ -185,7 +187,7 @@ def word_sort(call: Call) -> int:
     todo_v3 = shlex.join(["python3", str(SCRIPTS / "todo_v3.py")])
     at = shlex.join(["--root", str(root)])
     batch = f"{datetime.now():%Y%m%d-%H%M%S}-{secrets.token_hex(3)}"
-    print(f"The owner's `main sort`: propose how to sort the idea rows of {root}, "
+    print(f"The owner's `main sort`: propose how to sort the idea rows and candidates of {root}, "
           "as the skill main says under Sorting.\n"
           f"First read this file to its last line (in Claude Code, one Read with `allow_large: true`):\n\n{path}\n\n"
           "Then show the owner one numbered proposal, and change nothing before they answer it. "
@@ -193,7 +195,8 @@ def word_sort(call: Call) -> int:
           f"merge:   {todo_v3} merge {at} --batch {batch} --row ID [--row ID ...] [--summary TEXT]\n"
           f"then, once, after the last merge:\n"
           f"         {todo_v3} land {at} --batch {batch}\n"
-          f"drop:    {todo_v3} drop {at} --row ID --reason TEXT")
+          f"drop:    {todo_v3} drop {at} --row ID --reason TEXT\n"
+          f"promote: {todo_v3} promote {at} --row ID   (a candidate, made an idea row)")
     return 0
 
 

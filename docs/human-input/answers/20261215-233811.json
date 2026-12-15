@@ -1,0 +1,5 @@
+{
+  "input": "be7ebfbf460df14eb0a5",
+  "answer": "Exclude investigate agents. The owner agreed (「はい、その案で修正して」) and the Spec is amended on the lane branch (commit 5368a4fef, decision d-ah-20261215-233733): item 6 now says the hook gives no handbook to a session that an investigation's status.json in that repository names as its agent's session (as lock_watch.py leaves such a session out when it looks for the main session), and harness/global/CLAUDE.md says a main-checkout session that is not an investigate agent reads the handbook. The Verification's handbook Test now also asks that the hook print nothing for such a session, and the lane test handbook_hook checks it: an investigation under _dev/explore/ whose status.json herdr ledger entry of its attempt holds agent_session with that session id, with every source, in the main checkout.",
+  "closed_at": "2026-12-15T23:38:11.310546+09:00"
+}

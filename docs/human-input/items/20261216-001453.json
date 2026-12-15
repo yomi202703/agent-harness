@@ -1,0 +1,22 @@
+{
+  "id": "9ccb9d40140002eded30",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-8cbbe266373df36c0f6722fc3e02b8dd"
+  ],
+  "lane": "8cbbe266-1",
+  "decision": "Lane 8cbbe266-1 stopped before its PR opens, at commit 6a6cff6479d9, so make the lane tests in _dev/explore/ask-scope/lane-tests/ of the main checkout or sort each failure that `python3 ~/harness/agent-harness/scripts/investigate.py lane-tests --name ask-scope` shows before you answer.\nReason: the lane tests made early fail on their first run\nLane tests passed: 3 of 4\nFAILED lock_watch_restart\n  ground: Spec, Verification: Test: A Supervisor of the test's own state directory killed with `SIGKILL` is followed by a new Supervisor holding `supervisor.lock` and a notice saying lock_watch started it; that Supervisor killed with `SIGKILL` is followed by no Supervisor and a notice to the main session.\n  expected: A Supervisor started on the test's own home and state directory, whose registry holds one main session (a Claude session, not a worker, in a pane, working in the main checkout), is SIGKILLed: a new Supervisor then holds supervisor.lock and a notice holding `Supervisor started: process PID` of that new Supervisor is delivered; that one SIGKILLed: a new notice reaches the main session and, 15 seconds on, no Supervisor holds supervisor.lock or runs.\n  command: python3 _dev/explore/lane-tests/lock_watch_restart.py\n  output:\nFAIL: after the first SIGKILL there was not both a new Supervisor holding supervisor.lock and a notice saying lock_watch started it, with what `start` printed. Last start: 15514 (running: True), lock held: True, notices: {}, serve.err: \n\n- Lane tests: every `Test:` item of the Spec's `## Verification` is checked by at least one lane test, where the item says\n- Lane tests: each lane test has such an item as its ground, quoted, and a Spec with no `Test:` item gets an empty list with that as its reason\n- Lane tests: a lane test runs with the mark `AGENT_HARNESS_GIT_GUARD=1` set and the git guard of the lane's worktree as the first `git` on PATH\n- Lane tests: a repository a lane test makes for a harness script holds `.agent-harness.json` at the top of its main worktree, and the git that sets it up runs with the mark removed\n- In the agent's place: ask the owner whether to make the tests or to open the PR without them, and tell the owner which `Test:` items no lane test would then check, leaving an empty list in tests.json with the owner's choice as its reason when the owner goes without\nRepository: ~/harness/agent-harness\nAnswer: `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id 9ccb9d40140002eded30 --text W`",
+  "evidence": {
+    "kind": "lane-tests",
+    "resume": "lane",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/8cbbe266-1/round-3.json",
+    "commit": "6a6cff6479d9f10367f724143821a89a6c04ac3c",
+    "starts_round": true
+  },
+  "created_at": "2026-12-16T00:14:53.061137+09:00",
+  "origin_writer": true,
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude",
+  "kept": "ask-scope"
+}

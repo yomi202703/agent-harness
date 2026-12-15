@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import pwd
 import signal
+import subprocess
 import sys
 import time
 from typing import NamedTuple
@@ -24,6 +25,7 @@ KILL_ROUNDS = 3
 LOCK_SECONDS = 60.0
 LOOK_SECONDS = 0.05
 COMMAND_SHOWN = 300
+CANDIDATE_SECONDS = 120.0
 
 
 class Outcome(NamedTuple):
@@ -210,28 +212,20 @@ def mark_command(env: dict) -> dict:
         return env
 
 
-def caller_session() -> dict | None:
-    for variable, runtime in (("CLAUDE_CODE_SESSION_ID", "claude"), ("CODEX_THREAD_ID", "codex")):
-        if os.environ.get(variable):
-            return dict(session=os.environ[variable], runtime=runtime)
-    return None
+CANDIDATE_SUMMARY = ("The tests of this repository leave processes running after a check or test command, "
+                     "so make them end what they start.")
 
 
-def tell_main(repository: str, text: str, session: dict | None) -> None:
-    who = session if session and session.get("session") else caller_session()
-    if not who:
-        print("leftover processes: no main session is known, so the above is kept in this log only",
-              file=sys.stderr)
-        return
+def record_candidate(repository) -> None:
     try:
-        if str(ROOT) not in sys.path:
-            sys.path.append(str(ROOT))
-        from harness.supervisor import store
-        store.hand_over(store.state_directory(), dict(
-            kind="notice", repository=repository, text=text, session=who["session"],
-            runtime=who.get("runtime") or "claude"))
+        done = subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "todo_v3.py"), "candidate", "--root", str(repository),
+             f"--summary={CANDIDATE_SUMMARY}"], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+            timeout=CANDIDATE_SECONDS)
+        if done.returncode:
+            raise RuntimeError((done.stderr or done.stdout).strip() or f"exit status {done.returncode}")
     except Exception as error:
-        print(f"leftover processes: the main session was not told, so the above is kept in this log only: "
+        print(f"leftover processes: the candidate row for the tests of {repository} was not recorded: "
               f"{type(error).__name__}: {error}", file=sys.stderr)
 
 
@@ -246,7 +240,7 @@ def end_command(env: dict, process, end_group, **told) -> Outcome | None:
             end_group()
 
 
-def after_command(env: dict, *, repository, runner: str, cwd, session=None, group: int | None = None,
+def after_command(env: dict, *, repository, runner: str, cwd, group: int | None = None,
                   notify: bool = True) -> Outcome | None:
     own = values((env or {}).get(MARK))
     owner = owner_of(own[-1]) if own else None
@@ -264,7 +258,7 @@ def after_command(env: dict, *, repository, runner: str, cwd, session=None, grou
     if not lines or not notify:
         return outcome
     text = "\n".join([f"The {runner} of the repository {repository} ran a check or test command that left "
-                      "processes running. Make a row for this repository's tests.", *lines])
+                      "processes running.", *lines])
     print(text, file=sys.stderr)
-    tell_main(str(repository), text, session)
+    record_candidate(repository)
     return outcome

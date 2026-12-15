@@ -1,0 +1,5 @@
+{
+  "input": "9ccb9d40140002eded30",
+  "answer": "Sorted: the one failure (lock_watch_restart) was a miswritten test, now corrected. lock_watch takes the main session to be the one working in the main checkout of the repository its own code is in, as agent-harness's Supervisor should; the test ran the Supervisor from the lane worktree, whose main checkout is the real agent-harness, while its main session worked in another temporary repository, so no session matched. The test now copies the lane's harness/ and scripts/ into its home's harness/agent-harness, as on this machine, runs the Supervisor from there and has the main session work there. The lane tests' run at 6a6cff6479d9 passed 4 of 4.",
+  "closed_at": "2026-12-16T00:22:36.576581+09:00"
+}

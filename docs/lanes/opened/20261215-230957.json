@@ -1,0 +1,11 @@
+{
+  "lane": "8cbbe266-1",
+  "worktree": "~/harness/investigate-ask-scope",
+  "contract": "contracts/8cbbe266-1.toml",
+  "contract_sha256": "6025a9843f73c423dc48ddc3414d8939556cc525cb9a8d00ed066c85bf6688e6",
+  "base_commit": "ae4c4e5ceab3ff55d696a371a45d2cf4fb22f319",
+  "opened_at": "2026-12-15T14:09:57Z",
+  "row_id": "t-ah-8cbbe266373df36c0f6722fc3e02b8dd",
+  "spec": "docs/specs/ask-scope.md",
+  "admitted": "2f84a500f872e6814c74ecc28e3530a0f2970720"
+}

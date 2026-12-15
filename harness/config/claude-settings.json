@@ -9,6 +9,14 @@
     "agent-harness@inline": true
   },
   "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|clear|compact",
+        "hooks": [
+          {"type": "command", "command": "AGENT_HARNESS_HOOK=main-handbook {python} {root}/harness/hooks/main_handbook.py", "timeout": 5}
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "Bash",

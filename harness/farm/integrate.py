@@ -1403,16 +1403,6 @@ def lane_input_files(home, lane):
     return found
 
 
-def row_session(repo, lane) -> dict | None:
-    try:
-        registry = _load("registry")
-        row = registry.find(registry.registry_path(repo), lane).row_id
-        record = next(each for each in _todo_v3().record_rows(repo) if each["id"] == row)
-    except Exception:
-        return None
-    return dict(session=record.get("session"), runtime=record.get("runtime") or record.get("provider"))
-
-
 def publication_commit(repo, tree, parent, inputs):
     records = _records()
     home = records.main_checkout(repo)
@@ -1434,7 +1424,7 @@ def publication_commit(repo, tree, parent, inputs):
         return run("commit-tree", run("write-tree"), "-p", parent, "-m", "farm: publication scan")
 
 
-def run_common_check(repo, main, tree, commit, lane=None):
+def run_common_check(repo, main, tree, commit):
     command = _todo_v3().main_check_command(repo, main)
     import run_marks
     env = run_marks.mark_command(dict(os.environ))
@@ -1447,7 +1437,7 @@ def run_common_check(repo, main, tree, commit, lane=None):
                 checked.kill()
                 checked.wait()
             run_marks.after_command(env, repository=_records().main_checkout(Path(repo)), runner="common check",
-                                    cwd=tree, session=row_session(repo, lane) if lane else None)
+                                    cwd=tree)
         output.seek(0)
         said = output.read().decode("utf-8", "replace")
     if checked.returncode:
@@ -1517,7 +1507,7 @@ def record_commit(repo, lane, entry, contract, head, main, outcome, accepted):
             (tree / path).parent.mkdir(parents=True, exist_ok=True)
             (tree / path).write_bytes(shown)
         if accepted is None or accepted != _todo_v3().main_check_command(repo, main):
-            run_common_check(repo, main, tree, commit, lane)
+            run_common_check(repo, main, tree, commit)
         return commit
     finally:
         subprocess.run(("git", "-C", str(repo), "worktree", "remove", "--force", str(tree)),
