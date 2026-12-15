@@ -1,0 +1,11 @@
+{
+  "id": "t-ah-0e151231106e8044f866f2a9130d37fe",
+  "spec": "docs/specs/load-cause.md",
+  "status": "open",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Analyse what puts load on this machine and what could be done to lower it",
+  "summary_date": "2026-12-14",
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude"
+}

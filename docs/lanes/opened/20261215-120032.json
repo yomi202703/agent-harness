@@ -1,0 +1,11 @@
+{
+  "lane": "0e151231-1",
+  "worktree": "~/harness/investigate-load-cause",
+  "contract": "contracts/0e151231-1.toml",
+  "contract_sha256": "1d6f0a235e56bdafc888713e73c6d6c3e71170b50e359fe29bc9a29bc6f588cb",
+  "base_commit": "f210a51fcab85f082c779e5010ffc5fdd53ad405",
+  "opened_at": "2026-12-15T03:00:32Z",
+  "row_id": "t-ah-0e151231106e8044f866f2a9130d37fe",
+  "spec": "docs/specs/load-cause.md",
+  "admitted": "42e70a9b88dc592fa93a23e810d4154a17654d81"
+}
