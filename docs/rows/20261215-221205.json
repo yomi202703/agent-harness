@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-c9e02bb705d352f902baf132785e5334",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-12-14: A lane worker that is only waiting keeps raising the same \"rests\" escalation. On 2026-12-14, TDF lane e03de7dc-1 (dev-release) raised it six times with the same stale status line, and TDF lane 692dd9e6-1 (pr226), held by an answer until investigation html-spec-main lands, raised it again after each answer: each answer wakes the worker, which replies, stops, and the Supervisor raises a new item 10 s later. The main session broke the loop by leaving one item unanswered. The owner, 2026-12-14: 「はい」 to recording this.\n\n2026-12-15: Supervisor: a notice to a session on the Stop-hook waiter route overwrites one the waiter has not read yet, so the earlier notice is lost without a trace.\n\nSeen: while sorting the agent-forum lane tests at 895d690f4d11 on 2026-12-15, a board_moved staging (a second move of the kept agent while a board notice waited) left main without the board's 'was moved' text. A poll of the state's waiters/*.notice every 10 ms showed the board's text written at t, the investigation's 'did not arrive' report written over it 48 ms later, and the waiter taking only the report 13 ms after that. With nothing written close to it, the same 'was moved' text did reach main.\n\nCause: harness/supervisor/supervisor.py send_notice, for route 'waiter', writes waiters/<sha256(key)>.notice with os.replace and never checks for an unread notice there. Supervisor.send_one calls it directly for the farm's notify (on_loop(notice) in supervisor.py), with no delivery record and no retry. Only the command-watch path checks that no .notice is waiting (waiter_ready). send_notice is the same on main as in that lane, so this predates the board.\n\nReach: farm.py has 9 self.notify(origin, ...) calls to main: adoption refused, PR closed without merging, answer refused, a notice kind from scripts, and others. Any two of them, or one of them and another write to the same .notice, that come within the waiter's read gap lose the earlier one.\n\nDone when: two notices sent to one waiter-route session in quick succession both reach it (a test writes two within a few ms and sees both in the session), and a notice is never dropped without an error or a retry.\n\n2026-12-15: Faults in the notices and escalations the Supervisor sends to a session: a waiting lane worker raising the same rests escalation again and again, and a waiter-route notice overwriting an unread one. Merged on the owner's 「ok」 to the sort proposal.",
+  "summary_date": "2026-12-14",
+  "merged_from": [
+    "t-ah-e1bdfb47a78911bde5ed5ea6d3bdec0c",
+    "t-ah-00dc54c0013810e9dea63f6349a287cc"
+  ]
+}
