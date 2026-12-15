@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-cc740f63280182a12d492ae510e781e2",
+  "spec": null,
+  "status": "candidate",
+  "depends_on": [],
+  "reason": "",
+  "summary": "/main narrow starts an investigate agent that still discusses the Spec and waits for the owner's /inv adopt before the narrow-path items land; the owner expected it to start the fix right away. The owner's words (2026-12-16, on the first /main narrow, confirm-rule): 「mainnarrowっててっきりすぐ修正開始かと思ってたけど、なんか違うのか？」",
+  "summary_date": "2026-12-16"
+}
