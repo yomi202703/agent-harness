@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-8aae3c076ef3a45cc09490aa8b48b70f",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Nothing checks a hosted repository's lane merged with main before it lands",
+  "summary_date": "2026-12-15"
+}
