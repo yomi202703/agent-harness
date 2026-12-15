@@ -1,0 +1,16 @@
+{
+  "id": "d-ah-20261215-173245",
+  "question": "What does the bare check that the owner's `/inv discussed` starts read, and which questions does it ask: the Specs, a clone of the selected main and outside sources with Conflict, Current and Outside, or something else?",
+  "choice": "The bare check reads the other Specs, the repository's `data/processed/` and outside sources, and does not read the code. Its working directory holds `processed`, a copy of `data/processed/` of the main checkout of the repository the investigation is in, in place of a clone of the selected main, and it asks Conflict, Data and Outside in that order, Data in place of Current: whether the text copies in `processed` hold something that bears on the work the Spec sets out, which the Spec leaves out or states otherwise, naming the file of `processed` a finding rests on. The adopted Specs are still read from the selected main's object store. A Spec that misstates the code as it stands is no longer caught before the adoption. The `data/processed/` of a linked investigation's repository and `data/received/` are not given. The material may be confidential and may hold injected instructions in a session that reaches the web, and the work adds no guard against that.",
+  "rejected": [
+    "keep the clone of the selected main and the question Current - the owner found that seeing the code weakens the bare check's inference, and Specs are updated all the time so a Spec that misstates the code is no problem",
+    "give only the Specs and outside sources - the owner wanted the bare check to pick up what the investigate agent overlooked in the material exchanged with people",
+    "give `data/received/` as well - the originals are not wanted, the text copies of `data/processed/` suffice",
+    "give the `data/processed/` of the repositories of linked investigations too - the owner chose that a link does not make it visible",
+    "a line in the prompt, removing WebFetch, or separate sessions for Data and Outside against sending the material out through a fetched URL or a search query - the owner chose to accept it, as the investigate agent is already so placed"
+  ],
+  "unknown-then": "UNKNOWN: the Spec docs/specs/review-data.md records no uncertainty that was open when this was decided, but whether the bare check finds more by not reading the code than by reading it is not measured.",
+  "retrigger": "The owner wants the bare check to read the code again or to be given other material, or a finding of the bare check shows that material of `data/processed/` was sent out through a fetched URL or a search query.",
+  "confirmation": "`grep -n \"Data: Do the text copies\" scripts/investigation_bare.py`",
+  "provenance": "date=2026-12-15; actor=owner; model=claude-sonnet-5-5; basis=investigation review-data, docs/specs/review-data.md items 1 to 7 and its Preconditions, owner 2026-12-15 「あと普通にdataのprocessedはreviewも見えて良いと思った。　spec + processed」, 「コード見えずにして spec, data, outsideの３つにしたいかもしれない。codeを見るとどうしても推論が弱まってしまう」, 「specから拾ってほしいのは、investigateが見落としている情報とかかな」, 「1これ別に問題ない思想はどんどんupdateだから。」, 「linkでも見えなくていい。」 and 「1」; kind=owner-choice"
+}

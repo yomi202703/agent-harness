@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261215-173247",
+  "subject": "d-ah-20261215-173245",
+  "type": "supersedes",
+  "object": "d-ah-20261210-154116",
+  "description": "the question Current: the bare check no longer reads the implementation, so no check of `/inv discussed` asks whether the Spec differs from the implementation as it stands now.",
+  "extent": "whole",
+  "provenance": "date=2026-12-15; actor=owner; model=claude-sonnet-5-5; basis=investigation review-data, docs/specs/review-data.md items 1 to 7 and its Preconditions, owner 2026-12-15 「あと普通にdataのprocessedはreviewも見えて良いと思った。　spec + processed」, 「コード見えずにして spec, data, outsideの３つにしたいかもしれない。codeを見るとどうしても推論が弱まってしまう」, 「specから拾ってほしいのは、investigateが見落としている情報とかかな」, 「1これ別に問題ない思想はどんどんupdateだから。」, 「linkでも見えなくていい。」 and 「1」; kind=owner-choice"
+}

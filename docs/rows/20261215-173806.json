@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-943d2b38ca916e5bd22b034ab4e17d8e",
+  "spec": "docs/specs/review-data.md",
+  "status": "done",
+  "depends_on": [],
+  "reason": "Reconciliation 3475c9e55668f64c0e4d884b6ecac3a89165b4df t-ah-943d2b38ca916e5bd22b034ab4e17d8e DONE: Landed lane 943d2b38-1 at judged head 3475c9e55668f64c0e4d884b6ecac3a89165b4df (lane 943d2b38-1)",
+  "summary": "Let the Spec review (bare check) see data/processed of the main checkout beside the Spec",
+  "summary_date": "2026-12-15",
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude",
+  "note": "Reconciliation 3475c9e55668f64c0e4d884b6ecac3a89165b4df t-ah-943d2b38ca916e5bd22b034ab4e17d8e DONE: Landed lane 943d2b38-1 at judged head 3475c9e55668f64c0e4d884b6ecac3a89165b4df (lane 943d2b38-1)"
+}
