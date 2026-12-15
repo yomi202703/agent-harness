@@ -86,8 +86,8 @@ fetch prints only a verified, settled whole graph:
 assistant is "" when the turn has no answer text. fetch and read --all save
 every file under {ask.ISSUED_PATH}.files/;
 a FILE has name, mime_type, size and path, or error when it was not saved (the
-read still exits 0). No partial snapshot is printed. A 429
-does not prove settlement; the final NEXT line names the wait before fetching
+read still exits 0). No partial snapshot is printed. A 429 (or a 503
+with Retry-After) does not prove settlement; the final NEXT line names the wait before fetching
 the same id. fetch, read --all, show and reply accept issued ids only.
 reply uses the conversation as it is now (no prior fetch required), binds the
 current conversation and last user message before its one possible click,

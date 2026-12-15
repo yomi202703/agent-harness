@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261215-191142",
+  "question": "Which implementation specification was adopted?",
+  "choice": "Adopt docs/specs/chatgpt-drift.md as the implementation authority; SHA-256 c9f4b0b73e93d26081f8cc502de84eeeca4e022f7ddbbfa03dba54a2aff2e1f0.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-12-15; actor=agent-harness; model=UNKNOWN; basis=investigation chatgpt-drift, adopted on the owner's /inv adopt; note=chatgpt-drift; kind=spec"
+}

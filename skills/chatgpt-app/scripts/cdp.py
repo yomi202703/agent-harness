@@ -20,6 +20,7 @@ REQUEST_STATE_DIR = os.path.expanduser("~/.local/state/chatgpt-app")
 REQUESTS_PER_MINUTE = 240
 REQUEST_INTERVAL_S = 60 / REQUESTS_PER_MINUTE
 RATE_LIMIT_FALLBACK_S = 60
+COOLDOWN_STATUSES = (429, 503)
 ACTIVE_LEASE_S = 60
 MAX_ACTIVE = 4
 GATE_BEAT_S = 1
@@ -104,14 +105,17 @@ class RequestGate:
                     state["active"].append({"pid": os.getpid(), "token": token, "since": now,
                                             "starts": count})
             elif event == "headers":
-                if message.get("status") == 429:
-                    delay = message.get("retry_after")
-                    if not isinstance(delay, (int, float)) or not 0 <= delay < float("inf"):
+                status = message.get("status")
+                delay = message.get("retry_after")
+                valid = isinstance(delay, (int, float)) and 0 <= delay < float("inf")
+                if status == 429 or status == 503 and valid:
+                    if not valid:
                         delay = RATE_LIMIT_FALLBACK_S
+                    if status == 429 or now + delay >= state["blocked_until"]:
+                        state["cooldown_status"] = status
                     state["blocked_until"] = max(state["blocked_until"], now + delay)
-                    state["cooldown_status"] = 429
                     result["cooldown"] = max(0, state["blocked_until"] - now)
-                    result["status"] = 429
+                    result["status"] = status
                 if active:
                     self.release(state, active, now)
                 record = {"event": "headers", "status": message.get("status")}
@@ -152,6 +156,7 @@ class RequestBridge:
         self.gate = RequestGate()
         self.reported_at = -60
         self.rate_limited_until = 0
+        self.rate_limited_status = None
         reply = self.ws.cmd("Runtime.enable")
         if "error" not in reply:
             reply = self.ws.cmd("Runtime.addBinding", {"name": self.name})
@@ -169,11 +174,13 @@ class RequestBridge:
             self.ws._send_frame(json.dumps({"id": self.ws._id,
                 "method": "Runtime.evaluate", "params": {"expression": expression}}))
 
-    def report(self, kind, delay):
+    def report(self, kind, delay, status=None):
         now = time.monotonic()
         if now - self.reported_at >= 5:
             self.reported_at = now
-            print(f"chatgpt-app: shared HTTP {kind}, {delay:.1f}s remaining", file=sys.stderr)
+            named = f" (set by HTTP {status})" if status in COOLDOWN_STATUSES else ""
+            print(f"chatgpt-app: shared HTTP {kind}{named}, {delay:.1f}s remaining",
+                  file=sys.stderr)
 
     def beat(self):
         expression = ("(globalThis.__chatgptGateBeats ??= {})[" +
@@ -181,9 +188,9 @@ class RequestBridge:
         try:
             while self.thread.is_alive():
                 self.send(expression)
-                wait, _status = self.gate.cooldown()
+                wait, status = self.gate.cooldown()
                 if wait:
-                    self.report("cooldown", wait)
+                    self.report("cooldown", wait, status)
                 time.sleep(GATE_BEAT_S)
         except OSError:
             pass
@@ -203,12 +210,14 @@ class RequestBridge:
                 except (OSError, ValueError, KeyError, TypeError):
                     result = {"error": "shared ChatGPT HTTP gate is unavailable"}
                 wait = result.get("wait", 0)
-                if result.get("status") == 429 and result.get("cooldown"):
+                if result.get("status") in COOLDOWN_STATUSES and result.get("cooldown"):
                     delay = result["cooldown"] if message["event"] == "headers" else wait
                     self.rate_limited_until = max(self.rate_limited_until, time.time() + delay)
+                    self.rate_limited_status = result["status"]
                 if wait >= 0.5 or result.get("cooldown"):
                     self.report("cooldown" if result.get("cooldown") else "limit",
-                                result.get("cooldown") if message["event"] == "headers" else wait)
+                                result.get("cooldown") if message["event"] == "headers" else wait,
+                                result.get("status"))
                 self.send("globalThis.__chatgptHttpGate?.answer(" +
                           json.dumps(message["call"]) + "," + json.dumps(result) + ")")
         except (OSError, ValueError, KeyError, TypeError):

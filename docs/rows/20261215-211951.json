@@ -1,0 +1,16 @@
+{
+  "id": "t-ah-aa92d070fdbfc93fd9c4f8d7a6074d3c",
+  "spec": "docs/specs/chatgpt-drift.md",
+  "status": "done",
+  "depends_on": [],
+  "reason": "Reconciliation 8b1406e4801310b10d0512255444c1317dccb7d6 t-ah-aa92d070fdbfc93fd9c4f8d7a6074d3c DONE: Landed lane aa92d070-1 at judged head 8b1406e4801310b10d0512255444c1317dccb7d6 (lane aa92d070-1)",
+  "summary": "2026-12-10: From docs/specs/chatgpt-send.md: Prevent managed ChatGPT instances from coming up in \"ChatGPT Work\": once chatgpt-send's attempt records name the account-access reason a \"Work\" launch met, choose the prevention by that reason (for missing-account or account-mismatch, seed the managed home's account selection before start or restart once; for a plan or workspace-permission reason, tell the owner). Decided by the owner on 2026-12-10.\n\n2026-12-14: chatgpt-app sends went out at medium effort on 2026-12-14 though the default is high: agents lower the effort by their own choice (pr226 at 17:12 and load-cause at 17:39 each passed `--effort medium`), the ChatGPT app keeps the last level so later sends start from it, and at 17:24 a default-high send could not raise it back (\"the effort slider could not be read\"; the app had updated to 26.1209.41427 at 03:54), after which a `--effort keep` resend went out at medium. Make lowering the effort happen only on the owner's word. The owner's word (2026-12-14): 「はい」 to recording this.\n\n2026-12-14: chatgpt-app's sends: managed instances coming up in ChatGPT Work, and the effort lowered by agents and left there. Merged on the owner's 「ok」 to the sort proposal.\n\n2026-12-15: chatgpt-app refuses a send before the click with 'a file in the composer is still uploading', nothing sent: seven sends from investigation agent-forum on 2026-12-15 were refused so. In each refused send the prepare stage took 16.4-26.2 s and the attach wait then ended in 0.3-1.5 s, judging the files uploaded before any progressbar showed under them; the click step then found the progressbar and refused instead of waiting (skills/chatgpt-app/scripts/ask.py, UPLOADING_JS, the attach loop and send_guard_send). The one send that went out had prepare 0.4 s and attach 2.3 s. This replaces the first reading here, that large attachments were the cause; the timings separate the refused sends from the one that went out. Done when a send whose prepare stage is slow waits at attach until its files are uploaded and is sent. A further send on 2026-12-15 was refused because the managed window on port 9337 showed ChatGPT Work (see t-ah-9fdab063ea743eb2b81c57a445a72bad).\n\n2026-12-15: chatgpt-app sends that stop, or go out with settings other than meant: managed instances in ChatGPT Work, the effort lowered by agents and left there, and attachments judged uploaded too early after a slow prepare stage, the send then refused as still uploading. Merged on the owner's 「ok」 to the sort proposal.",
+  "summary_date": "2026-12-15",
+  "merged_from": [
+    "t-ah-9fdab063ea743eb2b81c57a445a72bad",
+    "t-ah-580e801ecf3431ee28726e730c8a896f"
+  ],
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude",
+  "note": "Reconciliation 8b1406e4801310b10d0512255444c1317dccb7d6 t-ah-aa92d070fdbfc93fd9c4f8d7a6074d3c DONE: Landed lane aa92d070-1 at judged head 8b1406e4801310b10d0512255444c1317dccb7d6 (lane aa92d070-1)"
+}

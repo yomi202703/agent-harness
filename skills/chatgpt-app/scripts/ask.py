@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import atexit
 import contextlib
 import contextvars
 import ctypes
@@ -581,6 +582,89 @@ def connect(target):
 _http_bridges = {}
 _retired_bridges = []
 GATE_STALE_MS = 5000
+DRAIN_S = 60
+_drain_end = None
+
+
+def drain_gates():
+    global _drain_end
+    if _drain_end is None:
+        _drain_end = time.monotonic() + DRAIN_S
+    pages = {}
+    for bridge in [*_http_bridges.values(), *_retired_bridges]:
+        if bridge.thread.is_alive():
+            pages.setdefault(bridge.url, set()).add(bridge.name)
+    if not pages:
+        return
+    left = {}
+
+    def drain(url, names):
+        ws = None
+        try:
+            ws = cdp.WS(url)
+            ms = max(0, int((_drain_end - time.monotonic()) * 1000))
+            left[url] = ws.evaluate(
+                "globalThis.__chatgptHttpGate?.drain(%d, %s) ?? null"
+                % (ms, json.dumps(sorted(names))))
+        except (OSError, ValueError):
+            left[url] = None
+        finally:
+            if ws is not None:
+                ws.drop()
+
+    started = time.monotonic()
+    with _alarm_held():
+        outer, cdp._bound = cdp._bound, None
+        try:
+            with cdp.bounded(max(_drain_end, time.monotonic()) + 5):
+                threads = [threading.Thread(target=drain, args=item, daemon=True)
+                           for item in pages.items()]
+                for thread in threads:
+                    thread.start()
+                for thread in threads:
+                    thread.join(max(0, _drain_end + 5 - time.monotonic()))
+        finally:
+            cdp._bound = outer
+    waited = time.monotonic() - started
+    stuck = [done for done in left.values() if isinstance(done, dict) and done.get("left")]
+    if stuck:
+        print(f"chatgpt-app: requests of a page were still waiting after {waited:.0f} s "
+              f"of draining ({stuck[0]['waiting']} waiting for admission, "
+              f"{stuck[0]['held']} held on the wire, {stuck[0]['open']} admitted "
+              f"without headers), so they fail as the controller ends", file=sys.stderr)
+    elif waited >= 1:
+        print(f"chatgpt-app: waited {waited:.1f} s for a page's requests to be "
+              f"answered before ending", file=sys.stderr)
+
+
+def _term_drain(_signum, _frame):
+    with _alarm_held():
+        try:
+            drain_gates()
+        except Exception:
+            pass
+        finally:
+            signal.signal(signal.SIGTERM, signal.SIG_DFL)
+            os.kill(os.getpid(), signal.SIGTERM)
+
+
+def _drain_at_end():
+    try:
+        drain_gates()
+    except (Exception, cdp.SendDeadline):
+        pass
+
+
+_drain_armed = False
+
+
+def arm_drain():
+    global _drain_armed
+    if _drain_armed or threading.current_thread() is not threading.main_thread():
+        return
+    _drain_armed = True
+    atexit.register(_drain_at_end)
+    signal.signal(signal.SIGTERM, _term_drain)
 
 
 def install_http_gate(ws, url):
@@ -609,6 +693,7 @@ def install_http_gate(ws, url):
     if url in _http_bridges:
         _retired_bridges.append(_http_bridges[url])
     _http_bridges[url] = bridge
+    arm_drain()
 
 
 def _app_chunks(ws):
@@ -659,9 +744,9 @@ def _register_wire(ws, args):
 
 GATE_CORE_JS = r"""(() => {
   const gate = {bindings: [], pending: new Map(), requests: new Map(), held: 0,
-    open: new Set(), asking: 0, pausedUntil: 0,
+    open: new Set(), asking: 0, waiting: 0, pausedUntil: 0,
     answer(call, value) { this.pending.get(call)?.(value); }};
-  gate.control = async (message, request = null) => {
+  const control = async (message, request = null) => {
     let controlled = false;
     const admit = message.event === 'admit';
     for (;;) {
@@ -716,6 +801,13 @@ GATE_CORE_JS = r"""(() => {
       return result;
     }
   };
+  // Counts the requests inside an admission, asked or not, for drain.
+  gate.control = async (message, request = null) => {
+    const admit = message.event === 'admit';
+    if (admit) gate.waiting++;
+    try { return await control(message, request); }
+    finally { if (admit) gate.waiting--; }
+  };
   // A fetch held on the wire goes first: a later push waits behind it, so a
   // permit taken before it is sent would wait for its own request's headers.
   gate.admit = async (token, request, starts = 1) => {
@@ -736,6 +828,21 @@ GATE_CORE_JS = r"""(() => {
     while ((gate.open.size || gate.asking) && Date.now() < end)
       await new Promise(resolve => setTimeout(resolve, 20));
     return !gate.open.size && !gate.asking;
+  };
+  // At the end of a process that controls this page: keep its controller
+  // answering until the requests that asked it are through (admitted and
+  // answered), within ms. Unlike quiesce it admits what waits, since a request
+  // held back when the controller ends fails as "lost its controller".
+  // Returns what was left. Done at once if another controller took the page
+  // over.
+  gate.drain = async (ms, names) => {
+    gate.pausedUntil = 0;
+    const end = Date.now() + ms;
+    const busy = () => names.includes(gate.bindings.at(-1))
+      && (gate.waiting > 0 || gate.held > 0 || gate.open.size > 0);
+    while (busy() && Date.now() < end)
+      await new Promise(resolve => setTimeout(resolve, 20));
+    return {left: busy(), waiting: gate.waiting, held: gate.held, open: gate.open.size};
   };
   gate.retryAfter = raw => {
     const seconds = raw == null ? NaN : /^\d+$/.test(String(raw).trim())
@@ -2487,8 +2594,21 @@ def shared_http_wait(rate_limited=False):
     if not local:
         return 0
     wait, status = cdp.RequestGate().cooldown()
-    shared = wait if status == 429 or not rate_limited else 0
+    shared = wait if status in cdp.COOLDOWN_STATUSES or not rate_limited else 0
     return max([0, shared] + local)
+
+
+def cooldown_status():
+    retry = getattr(main, "fetch_reads", None)
+    if retry is not None and retry.status in cdp.COOLDOWN_STATUSES:
+        return retry.status
+    _wait, status = cdp.RequestGate().cooldown()
+    if status in cdp.COOLDOWN_STATUSES:
+        return status
+    local = [b for b in [*_http_bridges.values(), *_retired_bridges]
+             if b.rate_limited_status in cdp.COOLDOWN_STATUSES
+             and b.rate_limited_until > time.time()]
+    return max(local, key=lambda b: b.rate_limited_until).rate_limited_status if local else 429
 
 
 def app_get(ws, route, conv):
@@ -3332,6 +3452,7 @@ APP_ALERTS = '.alert-root, [role="alert"]'
 LISTED_JS = """(e => [...(e?.closest('form')?.querySelector('%s')
   ?.querySelectorAll('button') || [])].filter(b =>
   %s.test(b.getAttribute('aria-label') || '')))""" % (ATTACHMENTS, REMOVE_LABEL)
+PROCESSING_TEXT = "を処理中"
 UPLOADING_JS = """(e => !!e?.closest('form')
   ?.querySelector('%s [role="progressbar"]'))""" % ATTACHMENTS
 COMPOSER_TEXT_JS = r"""(e => {
@@ -3547,13 +3668,20 @@ def composer_look(ws, moved=""):
     try:
         raw = ws.evaluate(r"""(() => {
           const e = document.querySelector(%s);
+          const form = e?.closest('form');
+          const send = [...(form?.querySelectorAll('button') || [])]
+            .find(b => /%s/.test(b.getAttribute('aria-label') || ''));
           return JSON.stringify({composer_look: true, composer: !!e,
             listed: %s(e).length, uploading: %s(e),
+            processing: [...(form?.querySelectorAll('%s [role="status"]') || [])]
+              .some(x => /%s/.test(x.innerText || x.textContent || '')),
+            send_enabled: !!send && !send.disabled,
             same: window.__chatgptAppFilesMoved === %s,
             alerts: [...document.querySelectorAll(%s)]
               .filter(a => !a.__chatgptAppSeen)
               .map(a => (a.innerText || '').trim().slice(0, 200)).filter(Boolean)});
-        })()""" % (json.dumps(COMPOSER), LISTED_JS, UPLOADING_JS,
+        })()""" % (json.dumps(COMPOSER), SEND_LABEL, LISTED_JS, UPLOADING_JS,
+                   ATTACHMENTS, PROCESSING_TEXT,
                    json.dumps(moved), json.dumps(APP_ALERTS)))
         got = json.loads(raw) if isinstance(raw, str) else None
     except (OSError, ValueError):
@@ -3641,7 +3769,8 @@ def attach_files(ws, token, prompt, clock, arm, refusals=SEND_STEP_REFUSALS):
             why = "the page was lost or unreadable while the files uploaded"
             break
         shown += [alert for alert in seen["alerts"] if alert not in shown]
-        if seen["listed"] == count and not seen["uploading"]:
+        if (seen["listed"] == count and not seen["uploading"]
+                and not seen.get("processing") and seen.get("send_enabled") is True):
             fresh, why = arm()
             if why:
                 break
@@ -3652,7 +3781,10 @@ def attach_files(ws, token, prompt, clock, arm, refusals=SEND_STEP_REFUSALS):
                    f"{count} given")
             break
         if time.monotonic() >= end:
-            why = "the send's deadline passed while the files uploaded"
+            why = (f"the send's deadline passed while the files uploaded (listed "
+                   f"{seen['listed']} of {count}, uploading {seen['uploading']}, "
+                   f"processing {seen.get('processing')}, send button enabled "
+                   f"{seen.get('send_enabled')})")
             break
         pause(ATTACH_EVERY_S)
     if shown:
@@ -4180,8 +4312,9 @@ def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
                                       f"{err}"), scan, target.get("id"), False
         except TimeoutError:
             if fetch_timeout_code() == 12:
-                return None, (f"conversation {conv} was not returned: HTTP 429 "
-                              "blocked conversation reading until the deadline"), \
+                return None, (f"conversation {conv} was not returned: HTTP "
+                              f"{cooldown_status()} blocked conversation reading "
+                              "until the deadline"), \
                     scan, target.get("id"), False
             reason = f" (last: {err})" if err else ""
             return None, (f"conversation {conv} was not returned: its reply "
@@ -4497,13 +4630,13 @@ def insert_prompt(ws, prompt, token, refusals=SEND_STEP_REFUSALS, clock=None):
 def click_send(ws, token, prompt, clock, refusals=SEND_STEP_REFUSALS, files=0):
     started = time.monotonic()
     end = clock.deadline - min(CLICK_RESERVE_S, remaining(clock.deadline) / 4)
-    said, waiting = started, False
+    said, waiting, uploading = started, False, False
     while True:
         if waiting:
             pause(SEND_EVERY_S)
         if late() or waiting and time.monotonic() >= end:
             return False, (f"the send's deadline passed before the click: "
-                           f"{refusals['no button']} in "
+                           f"{refusals['uploading' if uploading else 'no button']} in "
                            f"{time.monotonic() - started:.0f} s of looking")
         if waiting and clock.port in MANAGED_PORTS:
             pending = _restart_pending(clock.port)
@@ -4517,14 +4650,14 @@ def click_send(ws, token, prompt, clock, refusals=SEND_STEP_REFUSALS, files=0):
           const t = text();
           if (t !== PROMPT) return stop(t ? 'not the prompt' : 'empty');
           if (listed().length !== %d) return stop('files');
-          if (uploading()) return stop('uploading');
           const form = e.closest('form') || document;
           const b = [...form.querySelectorAll('button')]
             .find(b => /%s/.test(b.getAttribute('aria-label') || ''));
-          if (!b || b.disabled) {
+          const up = uploading();
+          if (up || !b || b.disabled) {
             clearTimeout(g.timer);
             g.timer = setTimeout(() => { if (%s === g) delete %s; }, %d);
-            return out({ok: true, sent: false,
+            return out({ok: true, sent: false, uploading: up,
                         visibility: document.visibilityState});
           }
           const observer = globalThis.__chatgptIssueObserver?.active;
@@ -4549,11 +4682,13 @@ def click_send(ws, token, prompt, clock, refusals=SEND_STEP_REFUSALS, files=0):
         if got.get("sent") is not False:
             return None, "the click result did not prove whether a send occurred"
         waiting = True
+        uploading = got.get("uploading") is True
         if got.get("visibility") and (got["visibility"] == "hidden") != clock.hidden:
             observe_page(ws, clock, tries=1, waiting="send button")
         if time.monotonic() - said >= SEND_WAIT_SAID_S:
             said = time.monotonic()
-            print(f"chatgpt-app: still waiting for an enabled send button "
+            print(f"chatgpt-app: still waiting for "
+                  f"{'a file to finish uploading' if uploading else 'an enabled send button'} "
                   f"({said - started:.0f} s)", file=sys.stderr)
 
 
