@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-272e02d2fb1b30c84b086d84cf088caf",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Use the kept agent of a lane for operation and maintenance as well. The owner's words (2026-12-16): 「keptagentを運用保守にも使えるなぁって感じた」. Today the kept agent stays only until its lane closes, answering the lane's reviews and questions.",
+  "summary_date": "2026-12-16"
+}
