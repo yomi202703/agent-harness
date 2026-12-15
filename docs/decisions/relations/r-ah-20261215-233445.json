@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261215-233445",
+  "subject": "d-ah-20261215-233445",
+  "type": "supersedes",
+  "object": "d-ah-20261207-181220",
+  "description": "The guard judges by the open lane whose worktree the call runs in, not by the Supervisor's record of the calling session.",
+  "extent": "whole",
+  "provenance": "date=2026-12-15; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-15 in investigation main-route, shown the place-based judgement and the caller-based one of lane-only: 「場所での判定でいい」; kind=owner-choice"
+}
