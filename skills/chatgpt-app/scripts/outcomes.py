@@ -16,7 +16,7 @@ OUTCOMES = {
         "inspect the attempt and conversation; any new submission is a separate operation"),
     10: ("conversation id not issued by this tool", "use only an id this tool issued"),
     11: ("issued response not proven settled", "fetch the issued id later; never resend"),
-    12: ("fetch blocked by HTTP 429; no conversation snapshot returned",
+    12: ("fetch blocked by a rate limit (HTTP 429, or 503 with Retry-After); no conversation snapshot returned",
          "wait for the rate-limit interval, then fetch the same issued id; never resend"),
 }
 EXIT_MEANING = {code: meaning for code, (meaning, _) in OUTCOMES.items() if code}

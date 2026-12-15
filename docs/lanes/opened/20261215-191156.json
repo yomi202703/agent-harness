@@ -1,0 +1,11 @@
+{
+  "lane": "aa92d070-1",
+  "worktree": "~/harness/investigate-chatgpt-drift",
+  "contract": "contracts/aa92d070-1.toml",
+  "contract_sha256": "6c59e0425ea0a1266d0132b8a567ae58bb5296d49f3d286ceec59d2edd5e3ca0",
+  "base_commit": "c40e823e33418d74ba8115b5e217044e64bf27c1",
+  "opened_at": "2026-12-15T10:11:56Z",
+  "row_id": "t-ah-aa92d070fdbfc93fd9c4f8d7a6074d3c",
+  "spec": "docs/specs/chatgpt-drift.md",
+  "admitted": "d76b54c8d7c2ef34314bf9d57e8afaa9edea3b42"
+}
