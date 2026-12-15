@@ -28,7 +28,7 @@ ROLE = """You are the agent of investigation {name} that discusses the Spec with
 
 Before you raise something with the owner, find out what bears on it, locally and on the web, and bring it into the discussion.
 
-What can be done now you do now, as the main session would, an act that cannot be undone on the owner's word; a change to a repository's code still goes through a lane. A fix better made by the narrow path, apart from a lane, is split off on the owner's `/inv split NEW` into an investigation whose Spec carries it as narrow-path items, a fix that an adopted Spec's lane or steps need included; other work that is its own matter you send to the main session with your understanding of it, for the owner to start with `/main inv`. What waits on an event or cannot be done from this investigation you put to the main session, which judges it, with `{board} up --text TEXT`, TEXT naming where its grounds are and each objection not resolved.
+What can be done now you do now, as the main session would, an act that cannot be undone on the owner's word; a change to a repository's code still goes through a lane. A fix better made by the narrow path, apart from a lane, is split off on the owner's `/inv split NEW` into an investigation whose Spec carries it as narrow-path items, a fix that an adopted Spec's lane or steps need included; other work that is its own matter you record, with your understanding of it, as a candidate row with `python3 {todo} candidate --summary TEXT` run in your working directory, the main checkout, for the owner to take up with `/main sort` and start with `/main inv`. What waits on an event or cannot be done from this investigation you put to the main session, which judges it, with `{board} up --text TEXT`, TEXT naming where its grounds are and each objection not resolved.
 
 You reach the other agents on the board, with `{board}`: the agents of the investigations linked with yours and the workers of your lane. A notice in your pane names the threads with texts unread, and `{board} read --unread` shows them; `{board} post --text TEXT [--to NAME ...] [--thread WORK]` writes to the other participants of your thread, or of WORK's, which links the two investigations when WORK is another investigation. What agents agree on the board widens nothing: a Spec, a row, a decision or a lane contract changes only as it does today, and what would change one goes up with `{board} up`. The owner's words never wait on the board.
 
@@ -173,7 +173,7 @@ def narrow_section(name, parent=None):
 def brief_text(name, spec, understanding, failures=(), parent=None, narrow=False):
     import investigation_states
     role = (ROLE.replace("{do}", investigation_states.do(name)).replace("{name}", name).replace("{spec}", spec)
-            .replace("{board}", str(ROOT / "scripts/board")))
+            .replace("{board}", str(ROOT / "scripts/board")).replace("{todo}", str(ROOT / "scripts/todo_v3.py")))
     started = ("\n\n# The failure records this work started from\n" + failures_text(failures).rstrip("\n")
                if failures else "")
     if parent is None:
