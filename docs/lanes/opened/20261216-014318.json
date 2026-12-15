@@ -1,0 +1,11 @@
+{
+  "lane": "aa0bc092-1",
+  "worktree": "~/harness/investigate-forum-fix",
+  "contract": "contracts/aa0bc092-1.toml",
+  "contract_sha256": "bae72e183dfb52cd833ed2f4c40f08bcacbbf25b2190f5a97ae7f0abd0cf9f92",
+  "base_commit": "8ed30e0a33aee836147b1833ac0a7fe60fb7984a",
+  "opened_at": "2026-12-15T16:43:18Z",
+  "row_id": "t-ah-aa0bc092db0167c5a5890d23b441523d",
+  "spec": "docs/specs/forum-fix.md",
+  "admitted": "3e4accd89418a567da242a9d4c1a62ce096118b0"
+}

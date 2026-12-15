@@ -1,0 +1,5 @@
+{
+  "input": "a725b6212985291ee66a",
+  "answer": "The Spec is amended on the owner's word (「はい、直して」): board_tell_inv is renamed board_tell_agent, the function's real name, in Aim, Scope item 1 and the first Verification item; N1 of ## Narrow path keeps the old name, since an amendment may not change that section. No Test: item changed in substance; the lane test board-gone already drove board_tell_agent, and its quoted ground and expected text in tests.json now use that name. Resume the lane.",
+  "closed_at": "2026-12-16T01:52:22.059994+09:00"
+}
