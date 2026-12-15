@@ -63,6 +63,9 @@ telemetry_home = "{home}/telemetry"
             "harness/config/claude-settings.json": """{"hooks": {"Stop": [{"hooks": [
   {"type": "command", "command": "AGENT_HARNESS_HOOK=test {python} {root}/hook.py", "timeout": 5}]}]}}
 """,
+            "harness/config/codex-hooks.json": """{"hooks": {"PreToolUse": [{"matcher": "Bash|apply_patch", "hooks": [
+  {"type": "command", "command": "AGENT_HARNESS_HOOK=test-guard {python} {root}/hook.py --codex", "timeout": 5}]}]}}
+""",
             "harness/config/herdr-hooks.json": """{"claude": {"hooks": {}}, "codex": {"hooks": {"Stop": [{"hooks": [
   {"type": "command", "command": "AGENT_HARNESS_HOOK=test {python} {root}/hook.py codex", "timeout": 5}]}]}}}
 """,

@@ -60,16 +60,27 @@ def session_identity(agent):
     return None
 
 
+def entry_session(entry):
+    if not isinstance(entry, dict):
+        return None
+    if entry.get("agent_session"):
+        return entry["agent_session"]
+    thread = entry.get("codex_thread")
+    if entry.get("kind") == "codex" and isinstance(thread, str) and thread.strip():
+        return {"agent": "codex", "kind": "id", "source": "codex_thread", "value": thread}
+    return None
+
+
 def remember_session(ledger_path, entry, agent):
     session = session_identity(agent)
-    if not session or entry.get("agent_session") or not matches_agent(entry, agent):
+    if not session or entry_session(entry) or not matches_agent(entry, agent):
         return
     import _common as C
     recorded = None
     with R.lock(R.run_dir(ledger_path) / "ledger.lock"):
         ledger = C.load_ledger(ledger_path)
         matches = [e for e in ledger["created"] if e.get("attempt_id") == entry.get("attempt_id")]
-        if len(matches) == 1 and not matches[0].get("agent_session") and not predates_reboot(matches[0]):
+        if len(matches) == 1 and not entry_session(matches[0]) and not predates_reboot(matches[0]):
             matches[0]["agent_session"] = session
             C.write_ledger(ledger_path, ledger)
             entry["agent_session"] = session
@@ -204,8 +215,32 @@ def binding(entry, agent):
     return agent.get("name") == entry.get("name")
 
 
+def registry_binds(session, pane_id):
+    if not (isinstance(session, dict) and session.get("agent") and isinstance(session.get("value"), str)
+            and session["value"] and pane_id):
+        return False
+    try:
+        import _start
+        sys.path.append(str(ROOT))
+        from harness.supervisor.supervisor import precise_start, session_key
+        record = (registry_state().get("sessions") or {}).get(session_key(session["agent"], session["value"]))
+        if not isinstance(record, dict) or record.get("identity") != "confirmed" or record.get("pane") != pane_id:
+            return False
+        pid, start = record.get("pid"), record.get("start")
+        if not pid or not start or precise_start(pid) != start:
+            return False
+        call = _start.process_info(pane_id)
+        info = ((call.get("json") or {}).get("result") or {}).get("process_info") or {}
+        return call.get("exit") == 0 and any(proc.get("pid") == pid for proc in info.get("foreground_processes") or [])
+    except Exception:
+        return False
+
+
 def resumed(entry, agent):
-    session = entry.get("agent_session")
+    if entry.get("kind") == "codex":
+        session = entry_session(entry)
+        return bool(session and session.get("agent") == "codex" and registry_binds(session, entry.get("pane_id")))
+    session = entry_session(entry)
     return session_identity(agent) == session and pane_shows(session, entry.get("pane_id"))
 
 

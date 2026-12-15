@@ -1,0 +1,5 @@
+{
+  "input": "d345f81142e495e971ad",
+  "answer": "The measurement is done (owner's leave, 2026-12-15): its result is in codex-parity's Execution notes, commit 4b34f6fad. Owner's choice: finish the lane as it stands. The Codex command watch ships in the state the measurement leaves it: the forms check fails on Codex 0.177.4, the Codex watch stays off and the owner notice is raised. Telling a Codex command's process apart from codex's long-lived children (node_repl, codex-code-mode-host) is not done in this lane; it is later work. Do not run the live measurement again.",
+  "closed_at": "2026-12-15T12:37:35.584666+09:00"
+}

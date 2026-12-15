@@ -81,6 +81,10 @@ def entry_of(herdr: dict) -> dict | None:
     return next((e for e in saved.get("created", []) if e.get("attempt_id") == herdr.get("attempt_id")), None)
 
 
+def session_of(entry: dict | None) -> dict | None:
+    return _modules()[0].herdr_modules()[1].entry_session(entry)
+
+
 def registry_state() -> dict:
     return _modules()[0].herdr_modules()[1].registry_state()
 
@@ -96,7 +100,7 @@ def background_work(herdr: dict, since: float, *, wait: bool = True) -> tuple[bo
         except (OSError, ValueError, KeyError):
             return False, None
         return bool(row.get("ended_background") or row.get("background")), None
-    session = (entry_of(herdr) or {}).get("agent_session") or {}
+    session = session_of(entry_of(herdr)) or {}
     if session.get("agent") != "claude":
         return False, None
     deadline = time.monotonic() + (stop_report_wait_seconds() if wait else 0)
@@ -137,7 +141,7 @@ def moved_session(session: dict | None) -> bool:
 def moved(herdr: dict) -> bool:
     if herdr.get("host_agent"):
         return False
-    return moved_session((entry_of(herdr) or {}).get("agent_session"))
+    return moved_session(session_of(entry_of(herdr)))
 
 
 def session_ended(session: dict | None) -> bool | None:
@@ -173,7 +177,7 @@ def observe(herdr: dict) -> tuple[str, int | None]:
     try:
         for rebound in (False, True):
             entry = entry_of(herdr)
-            session = entry.get("agent_session")
+            session = session_of(entry)
             ended = session_ended(session)
             if ended:
                 return GONE, None
@@ -315,7 +319,10 @@ def texts_of(record: dict) -> list[str]:
 
 def transcript_ending(herdr: dict) -> str | None:
     entry = entry_of(herdr) or {}
-    session = (entry.get("agent_session") or {}).get("value")
+    session = session_of(entry) or {}
+    if session.get("agent") != "claude":
+        return None
+    session = session.get("value")
     if not session or "/" in session:
         return None
     config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").expanduser()
@@ -341,6 +348,34 @@ def transcript_ending(herdr: dict) -> str | None:
     return None
 
 
+TURN_ENDS = ("task_complete", "turn_complete", "turn_aborted")
+TURN_STARTS = ("task_started", "turn_started")
+
+
+def codex_ending(herdr: dict) -> str | None:
+    session = session_of(entry_of(herdr)) or {}
+    thread = session.get("value") if session.get("agent") == "codex" else None
+    if not isinstance(thread, str) or not thread or "/" in thread:
+        return None
+    home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser()
+    for rollout in sorted(home.glob(f"sessions/*/*/*/rollout-*-{thread}.jsonl")):
+        with rollout.open("rb") as stream:
+            stream.seek(max(0, rollout.stat().st_size - 1_000_000))
+            lines = stream.read().splitlines()
+        for line in reversed(lines):
+            try:
+                record = json.loads(line)
+            except ValueError:
+                continue
+            payload = record.get("payload") if record.get("type") == "event_msg" else None
+            kind = payload.get("type") if isinstance(payload, dict) else None
+            if kind in TURN_STARTS:
+                return None
+            if kind in TURN_ENDS:
+                return "interrupted" if kind == "turn_aborted" and payload.get("reason") == "interrupted" else None
+    return None
+
+
 def turn_failure(herdr: dict, provider: str | None) -> str | None:
     if herdr.get("host_agent"):
         try:
@@ -353,4 +388,6 @@ def turn_failure(herdr: dict, provider: str | None) -> str | None:
         return None if outcome == "completed" else outcome
     if provider == "claude":
         return transcript_ending(herdr)
+    if provider == "codex" and (ending := codex_ending(herdr)):
+        return ending
     return "usage_limit" if usage_reset(provider or "") else None

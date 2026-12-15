@@ -1,0 +1,22 @@
+{
+  "id": "d345f81142e495e971ad",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-6272abcc2684f7f9fc2bf9ae64ef6775"
+  ],
+  "lane": "6272abcc-1",
+  "decision": "needs-decision: [key=codex-command-form] codex-parity Scope item 7 (command_watch for Codex) rests on an unmeasured premise: how a Codex shell command sits in the process table. The permission classifier refused, for the lane worker and again for me, a live run of: codex exec --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check --ephemeral -c model_reasoning_effort=low -c agents.enabled=false \"Run exactly this shell command, once, in the foreground, then reply with done: perl -e 'sleep 25' harness-forms-probe1\" (one cheap model turn; the only command is a 25 s sleep), followed by reading ps for the marked process and its parents. Evidence so far: Codex 0.177.4 keeps ~/.codex/shell_snapshots/THREAD.*.sh, has a shared background server (--no-daemon), and zsh -lc execs a lone command away. May I run that measurement (you allow the call when asked), or do you run it and paste the ps lines? Otherwise I report with the premise left unconfirmed in the Execution notes. Commits so far: e2cc96bf5, d2170d76d, 5c1681613, 8540f44fb; acceptance passes.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id d345f81142e495e971ad --text W`.",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/6272abcc-1/round-1.json",
+    "resume": 12,
+    "starts_round": true
+  },
+  "created_at": "2026-12-15T02:58:01.637542+09:00",
+  "origin_writer": true,
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude",
+  "kept": "codex-parity"
+}

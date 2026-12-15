@@ -1,0 +1,11 @@
+{
+  "lane": "6272abcc-1",
+  "worktree": "~/harness/investigate-codex-parity",
+  "contract": "contracts/6272abcc-1.toml",
+  "contract_sha256": "f66701ba7c97b39ed2f72dfef7df835f4b79e1013e39834f9ecd44b19e5f1455",
+  "base_commit": "c897331e9eeb55668e349868d5760f05de91a701",
+  "opened_at": "2026-12-14T16:47:37Z",
+  "row_id": "t-ah-6272abcc2684f7f9fc2bf9ae64ef6775",
+  "spec": "docs/specs/codex-parity.md",
+  "admitted": "08a07e0ec22ab48e27a14b8176c6a3cb66a773b4"
+}

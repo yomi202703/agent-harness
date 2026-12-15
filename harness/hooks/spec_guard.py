@@ -104,6 +104,14 @@ def hosted_investigate_agent(session: str) -> tuple[Path, str] | None:
     return None
 
 
+def entry_session(entry) -> dict | None:
+    scripts = str(HOOK_REPO / "harness/workers/scripts")
+    if scripts not in sys.path:
+        sys.path.append(scripts)
+    import _reports
+    return _reports.entry_session(entry)
+
+
 def investigate_agent(payload: dict) -> tuple[Path, str] | None:
     session = payload.get("session_id")
     if not isinstance(session, str) or not session:
@@ -119,7 +127,7 @@ def investigate_agent(payload: dict) -> tuple[Path, str] | None:
             if session not in text:
                 continue
             entries = json.loads(text).get("created", [])
-            if any((entry.get("agent_session") or {}).get("value") == session for entry in entries):
+            if any((entry_session(entry) or {}).get("value") == session for entry in entries):
                 return main, ledger.parents[1].name
         except (OSError, ValueError, AttributeError, TypeError):
             continue

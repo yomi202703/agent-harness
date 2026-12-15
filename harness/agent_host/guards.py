@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import shlex
 import sys
+import tomllib
 
 ROOT = Path(__file__).resolve().parents[2]
 CLAUDE_TEMPLATE = 'claude-settings.json'
@@ -91,6 +92,10 @@ def investigation_words(investigation, checkout):
 
 def claude_template(python, root, repo=ROOT):
     return fill(template(CLAUDE_TEMPLATE, repo), python, root)
+
+
+def codex_template(python, root, repo=ROOT):
+    return fill(template(CODEX_TEMPLATE, repo), python, root)
 
 
 def owner_permissions(path):
@@ -183,6 +188,29 @@ def hashes_of(hooks, listed):
     return found
 
 
+def is_guard(hook):
+    return (hook.get('source') != 'sessionFlags' and (hook.get('command') or '').startswith(MARK)
+            and not is_herdr(hook))
+
+
+def guards_off(listed):
+    return {hook['key']: dict(enabled=False) for hook in listed if hook.get('key') and is_guard(hook)}
+
+
+def registered_hooks(args):
+    hooks = {}
+    for flag, value in zip(args, args[1:]):
+        key, _, text = value.partition('=')
+        if flag != '-c' or not key.startswith('hooks.') or key == 'hooks.state':
+            continue
+        try:
+            parsed = tomllib.loads(f'{key}={text}')['hooks']
+        except tomllib.TOMLDecodeError as error:
+            raise GuardError(f'the launch argument {key} is not TOML: {error}') from error
+        hooks.update(parsed)
+    return hooks
+
+
 def problems(hooks, listed, *, herdr_off=True):
     found = []
     for event, matcher, command in declared(hooks):
@@ -195,6 +223,8 @@ def problems(hooks, listed, *, herdr_off=True):
     if herdr_off:
         found += [f'the herdr hook {hook.get("key")} is enabled' for hook in listed
                   if is_herdr(hook) and hook.get('enabled') is not False]
+    found += [f'the guard {hook.get("key")} of the owner\'s hooks is enabled, so it would run twice'
+              for hook in listed if is_guard(hook) and hook.get('enabled') is not False]
     return found
 
 

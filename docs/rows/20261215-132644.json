@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-6272abcc2684f7f9fc2bf9ae64ef6775",
+  "spec": "docs/specs/codex-parity.md",
+  "status": "done",
+  "depends_on": [],
+  "reason": "Reconciliation c55126221cf56708b38c9599501d9b4ce4eeee6f t-ah-6272abcc2684f7f9fc2bf9ae64ef6775 DONE: Landed lane 6272abcc-1 at judged head c55126221cf56708b38c9599501d9b4ce4eeee6f (lane 6272abcc-1)",
+  "summary": "An investigation started on Codex cannot use its inv tools: `scripts/inv load-cause tool discussed` was refused on 2026-12-14 because the agent session is not recorded. investigation_tools.agent_session() reads only the ledger entry's agent_session, which harness/workers/scripts/_reports.remember_session() fills from herdr's agent info, and herdr reports no agent_session for a Codex pane (`herdr agent get w24:p52` shows agent codex with no agent_session); the entry does record codex_thread 01a2739e-2cc3-7b51-b50d-6f1b84cb6c52, which Supervisor whoami matches. load-cause is the first Codex investigation, started with `--model gpt-6.3-astra` after inv-model landed (836e953); investigation_resume.py and the spec guard also read only agent_session. Let a Codex investigation be identified by its recorded codex_thread when no agent_session is recorded. The owner chose this (B) over hand-filling load-cause's ledger (A), 2026-12-14: 「B」. load-cause waits for it.",
+  "summary_date": "2026-12-14",
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude",
+  "note": "Reconciliation c55126221cf56708b38c9599501d9b4ce4eeee6f t-ah-6272abcc2684f7f9fc2bf9ae64ef6775 DONE: Landed lane 6272abcc-1 at judged head c55126221cf56708b38c9599501d9b4ce4eeee6f (lane 6272abcc-1)"
+}

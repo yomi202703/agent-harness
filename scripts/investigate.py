@@ -220,15 +220,15 @@ def bind_session(ledger_path, attempt_id, rebind=True):
         return
     entry = entries[0]
     try:
-        if not entry.get("agent_session"):
+        if not P.entry_session(entry):
             if not entry.get("pane_id"):
                 return
             call = C.run_herdr(["agent", "get", entry["pane_id"]], 30)
             if call.get("exit") == 0:
                 P.remember_session(ledger_path, entry, (call.get("json", {}).get("result") or {}).get("agent"))
-            if not entry.get("agent_session"):
+            if not P.entry_session(entry):
                 return
-        if not rebind:
+        if not rebind or P.entry_session(entry).get("agent") == "codex":
             return
         inventory = C.run_herdr(["agent", "list"], 30)
     except C.HerdrCallError:
@@ -236,7 +236,7 @@ def bind_session(ledger_path, attempt_id, rebind=True):
     agents = (inventory.get("json", {}).get("result") or {}).get("agents")
     if inventory.get("exit") != 0 or not isinstance(agents, list):
         return
-    session = entry["agent_session"]
+    session = P.entry_session(entry)
     holders = [agent for agent in agents if isinstance(agent, dict) and P.session_identity(agent) == session
                and agent.get("pane_id") and agent.get("tab_id")
                and agent.get("agent_status") not in F.DEAD_STATUSES]

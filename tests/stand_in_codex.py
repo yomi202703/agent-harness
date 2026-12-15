@@ -103,9 +103,13 @@ def flag(name):
 
 
 def user_hooks():
+    guards = [dict(key=f'/user/hooks.json:pre_tool_use:{at}:0', source='user', eventName='preToolUse',
+                   matcher='Bash', command=f'AGENT_HARNESS_HOOK={name} python3 /x/harness/hooks/{name}.py',
+                   enabled=True, trustStatus='trusted', currentHash='sha256:user-' + name)
+              for at, name in enumerate(('exec_guard', 'spec_guard'))] if flag('user-guards') is not None else []
     if flag('herdr-hooks') is None:
-        return []
-    return [dict(key=f'/user/hooks.json:{key}', source='user', eventName=event, matcher=None, command=command,
+        return guards
+    return guards + [dict(key=f'/user/hooks.json:{key}', source='user', eventName=event, matcher=None, command=command,
                  enabled=True, trustStatus='trusted', currentHash='sha256:user')
             for key, event, command in (
                 ('session_start:0:0', 'sessionStart', 'python3 /x/harness/hooks/human_input_stale.py'),

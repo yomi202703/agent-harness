@@ -24,6 +24,13 @@ def workers():
     return providers
 
 
+def reports():
+    if str(WORKERS) not in sys.path:
+        sys.path.append(str(WORKERS))
+    import _reports
+    return _reports
+
+
 def work_marks():
     scripts = str(ROOT / 'scripts')
     if scripts not in sys.path:

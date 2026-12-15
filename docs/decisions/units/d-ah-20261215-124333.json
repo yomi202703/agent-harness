@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261215-124333",
+  "question": "How is the adopted docs/specs/codex-parity.md changed while lane 6272abcc-1 works it?",
+  "choice": "Amend docs/specs/codex-parity.md on the owner's words 「Scope 7 and its test: on a Codex version where the forms check fails, as Codex 0.177.4 measured in 4b34f6fad, the Codex command watch stays off and the owner is told; telling a Codex command from codex's helpers is later work (owner, 2026-12-15: 「A」, then 「はい」 to this amend).」; the amended text has SHA-256 1bb75ebbbd002f3ea17d4b90721fca45178736fb45d5d74f19645a3cb5b4e3b6.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's agreement.",
+  "retrigger": "The owner changes the adopted purpose or requirements again.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-12-15; actor=owner; model=UNKNOWN; basis=Scope 7 and its test: on a Codex version where the forms check fails, as Codex 0.177.4 measured in 4b34f6fad, the Codex command watch stays off and the owner is told; telling a Codex command from codex's helpers is later work (owner, 2026-12-15: 「A」, then 「はい」 to this amend).; note=amendment of investigation codex-parity during lane 6272abcc-1; kind=spec"
+}

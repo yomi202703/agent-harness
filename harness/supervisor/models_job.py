@@ -22,6 +22,7 @@ STOP_GRACE_S = 5
 MODELS_READ_S = 30
 FORMS_MODEL = "claude-haiku-5-5"
 FORMS_PROMPT = "Run exactly this command with the Bash tool, once, in the foreground, then reply with done: {command}"
+CODEX_FORMS_PROMPT = "Run exactly this shell command, once, in the foreground, then reply with done: {command}"
 
 
 class CommandFailed(Exception):
@@ -37,6 +38,9 @@ def default_commands() -> dict:
         commands[name + "_try"] = providers.own_argv("try", name, "{model}", "{effort}")
     commands["claude_forms"] = ["claude", "-p", FORMS_PROMPT, "--model", FORMS_MODEL, "--setting-sources", "",
                                 "--strict-mcp-config", "--no-session-persistence", "--allowedTools", "Bash"]
+    commands["codex_forms"] = ["codex", "exec", providers.cx.BYPASS_FLAG, "--skip-git-repo-check", "--ephemeral",
+                               "-c", "model_reasoning_effort=low", "-c", "agents.enabled=false",
+                               "-c", "check_for_update_on_startup=false", CODEX_FORMS_PROMPT]
     return commands
 
 
@@ -202,15 +206,19 @@ class Job:
         else:
             self.clear(name)
 
-    async def check_forms(self, version: str | None):
-        if sys.platform != "darwin" or not version or not self.commands.get("claude_forms"):
-            return
-        held = self.engine.s.get("command_forms")
-        if held and held["version"] == version:
+    async def check_forms(self, version: str | None, runtime: str = "claude"):
+        command = runtime + "_forms"
+        if sys.platform != "darwin" or not version or not self.commands.get(command):
             return
         from harness.supervisor import command_watch
+        record = command_watch.FORMS_RECORD[runtime]
+        name = "Claude Code" if runtime == "claude" else "Codex"
+        held = self.engine.s.get(record)
+        if held and held["version"] == version:
+            return
         marker = "harness-forms-" + uuid.uuid4().hex
-        argv = self.argv("claude_forms", command=command_watch.forms_command(marker))
+        argv = self.argv(command, command=command_watch.forms_command(marker))
+        look = command_watch.look_for_forms if runtime == "claude" else command_watch.look_for_codex_forms
         loop = asyncio.get_running_loop()
         passed, wrong, ended = False, None, "did not start"
         with tempfile.TemporaryDirectory(prefix="harness-forms-") as scratch:
@@ -225,8 +233,7 @@ class Job:
                 system, began = command_watch.System(), loop.time()
                 try:
                     while not passed and not task.done() and loop.time() - began < self.limits["forms"]:
-                        passed, reason = await asyncio.to_thread(command_watch.look_for_forms, system,
-                                                                 process.pid, marker)
+                        passed, reason = await asyncio.to_thread(look, system, process.pid, marker)
                         wrong = reason or wrong
                         await asyncio.sleep(0.2)
                     await asyncio.wait([task], timeout=max(0, self.limits["forms"] - (loop.time() - began)))
@@ -235,16 +242,17 @@ class Job:
                     if not task.done():
                         await self.stop(process, task)
         if not passed and not wrong:
-            self.fault("claude_forms", f"the Bash command forms of Claude Code {version} could not be checked: "
-                                       f"`claude -p` ran no command that was seen ({ended})")
+            what = "`claude -p`" if runtime == "claude" else "`codex exec`"
+            self.fault(command, f"the Bash command forms of {name} {version} could not be checked: "
+                                f"{what} ran no command that was seen ({ended})")
             return
-        self.engine.s["command_forms"] = dict(version=version, passed=passed, reason=None if passed else wrong,
-                                              at=self.engine.clock())
+        self.engine.s[record] = dict(version=version, passed=passed, reason=None if passed else wrong,
+                                     at=self.engine.clock())
         if passed:
-            self.clear("claude_forms")
+            self.clear(command)
         else:
-            self.fault("claude_forms", f"Claude Code {version}: {wrong}; no Claude Code command is judged idle or "
-                                       "stopped until a later version passes this check")
+            self.fault(command, f"{name} {version}: {wrong}; no {name} command is judged idle or "
+                                "stopped until a later version passes this check")
         self.engine.registry.save()
 
     async def read_list(self, provider: str, version: str | None):
@@ -342,6 +350,7 @@ class Job:
         self.resident.lists_ready.set()
         self.first = False
         await self.check_forms(versions.get("claude"))
+        await self.check_forms(versions.get("codex"), "codex")
         offered = self.check_choices(await self.choices())
         by_choice: dict = {}
         for role, choice in offered.items():
