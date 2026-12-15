@@ -23,7 +23,6 @@ import flags
 import providers
 
 RECORD = "bare_check"
-KIND = "bare"
 ATTEMPTS = 3
 TIMEOUT = 1800
 LOOK_SECONDS = 1.0
@@ -53,7 +52,6 @@ QUESTIONS = (
 AGAIN = "the owner's `/inv discussed` in this tab starts it again"
 STOPPED = ("[review] The review was stopped because the Spec changed, so the owner's `/inv discussed` in this tab "
            "starts it again on the Spec as it then stands.")
-EARLIER = ", though it read an earlier version of the Spec"
 RUNNING = ("a bare check of investigation {name} is running, and its findings come to you as a message that begins "
            "with `[review] `")
 
@@ -132,7 +130,6 @@ def settle(root: Path, name: str, directory: Path, status: dict, result: dict | 
     check = status.get(RECORD)
     if not check:
         return False
-    fields = {}
     if (result or {}).get("stopped") or changed(root, name, status, check):
         text = STOPPED
     else:
@@ -140,12 +137,11 @@ def settle(root: Path, name: str, directory: Path, status: dict, result: dict | 
             if alive(directory, check):
                 return False
             result = {"failed": ["the check's process is gone without a result"]}
-        if "failed" not in result:
-            fields = {"spec_sha256": check["spec_sha256"]}
         text = result_message(result)
     del status[RECORD]
     lock_file(directory, check["run"]).unlink(missing_ok=True)
-    states.add_message(directory, status, KIND, text, **fields)
+    import board_service
+    board_service.system_text(root, name, kind="review", body=text)
     return True
 
 
@@ -462,7 +458,7 @@ def specs(root: Path, name: str, commit: str, linked_stands: dict) -> dict:
 
 def linked_specs(root: Path, name: str, stands: dict) -> list:
     try:
-        found = [other for other, _ in links.partners(root, name) if isinstance(other, links.Foreign)]
+        found = [other for other in links.partners(root, name) if isinstance(other, links.Foreign)]
     except links.LinksError as error:
         raise Failed(f"the links of the investigation cannot be read: {error}") from error
     linked = {}

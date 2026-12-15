@@ -6,8 +6,8 @@ from pathlib import Path
 import investigate as I
 
 RECORD = "inv"
-TOOLS = ("discussed", "adopt", "split", "merge", "send", "narrow")
-UNTIL_ENDED = ("send", "split")
+TOOLS = ("discussed", "adopt", "split", "merge", "narrow")
+UNTIL_ENDED = ("split",)
 UNRECORDED = ("discussed", "adopt")
 WHAT = {
     "discussed": "a bare check of the Spec starts, by an agent that has not seen the discussion; its findings "
@@ -15,11 +15,9 @@ WHAT = {
     "adopt": "the adoption of the Spec starts, unless something holds it back, which the agent is told",
     "split NEW": "a fix to be made by the narrow path is split off into investigation NEW",
     "merge OTHER": "investigation OTHER is merged into this one",
-    "send TARGET": "one message goes to TARGET: `main`, `lane LANE` or another investigation's name",
     "narrow": "the Spec may hold `## Narrow path`",
 }
-KEYS = {"split": "new", "merge": "other", "send": "target"}
-RESERVED = ("main", "lane")
+KEYS = {"split": "new", "merge": "other"}
 
 
 class Refused(I.Refused):
@@ -58,17 +56,6 @@ def take(status: dict, kind: str, value: str | None = None) -> bool:
         return False
     status[RECORD]["allowances"].remove(allowance(kind, value))
     return True
-
-
-def target_of(words) -> str:
-    words = words.split() if isinstance(words, str) else list(words)
-    if words[:1] == ["lane"] and len(words) == 2:
-        return f"lane {words[1]}"
-    if len(words) == 1:
-        return words[0]
-    raise Refused("TARGET is `main`, `lane LANE` or the name of another investigation")
-
-
 
 
 def do(name: str) -> str:
@@ -124,14 +111,6 @@ def tool_text(name: str, tool: str, value: str | None) -> str:
                 f"`{command} merge --with {value}`. The Supervisor carries the merge out and reports it to you as a "
                 f"message; then, with the owner, bring into your Spec what of the copied draft in "
                 f"_dev/explore/{name}/merged/{value}/ belongs there.")
-    if tool == "send" and value:
-        whom = ("the main session of this investigation" if value == "main"
-                else f"the workers of lane {value.split()[1]}" if value.startswith("lane ")
-                else f"the agent of investigation {value}")
-        said = "asks for" if value == "main" else "allows"
-        return (f"The owner's `/inv send {value}` {said} one message to {whom}. Write the message from what the owner "
-                f"said and send it with `{command} send --to {value} --text TEXT`; it arrives prefixed "
-                f"`[investigation {name}] `.")
     return narrow_text(name)
 
 
@@ -161,25 +140,6 @@ def agent_session(status: dict) -> str | None:
         if isinstance(session.get("value"), str) and session["value"] and runtime:
             return f"{runtime}:{session['value']}"
     return None
-
-
-def valid_target(root: Path, name: str, target: str) -> None:
-    import investigation_links
-    import records
-    if target == "main":
-        return
-    if target.startswith("lane "):
-        lane = target.split()[1]
-        if not any(each.get("lane") == lane and not each.get("closed_at") for each in records.lanes(root)):
-            raise Refused(f"lane {lane} is not an open lane of this repository")
-        return
-    I.component(target)
-    if target in RESERVED:
-        raise Refused(f"`{target}` names the main session or a lane, not an investigation")
-    if target == name:
-        raise Refused("an investigation sends no message to itself")
-    if investigation_links.live(root, target) is None:
-        raise Refused(f"investigation {target!r} does not exist here or has ended")
 
 
 def answer(root: Path, name: str, words: list[str], caller: str | None, accepts,
@@ -220,10 +180,8 @@ def answer(root: Path, name: str, words: list[str], caller: str | None, accepts,
                 if not rest:
                     raise Refused(f"`/inv {tool}` needs {'NEW' if tool == 'split' else KEYS[tool].upper()}: the "
                                   f"owner types `/inv {tool} {'NEW' if tool == 'split' else KEYS[tool].upper()}`")
-                value = target_of(rest) if tool == "send" else I.component(rest[0])
-                if tool == "send":
-                    valid_target(root, name, value)
-                elif tool == "merge" and value == name:
+                value = I.component(rest[0])
+                if tool == "merge" and value == name:
                     raise Refused("an investigation is not merged into itself")
                 elif tool == "split":
                     I.herdr_name(value)
@@ -256,6 +214,5 @@ def owner_line(tool: str, value: str | None = None) -> str:
 
 def gate(name: str, status: dict, kind: str, value: str) -> None:
     if under(status) and not holds(status, kind, value):
-        tool = "split" if kind == "split" else kind
-        raise Refused(f"`{kind}` of {value} is refused, as the owner has not typed {owner_line(tool, value)} in the "
+        raise Refused(f"`{kind}` of {value} is refused, as the owner has not typed {owner_line(kind, value)} in the "
                       f"tab of investigation {name}'s agent or its allowance is used up")

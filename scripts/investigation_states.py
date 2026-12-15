@@ -250,7 +250,7 @@ def message_file(directory: Path, text: str) -> Path:
             number += 1
 
 
-NEWS = ("link", "landing", "row")
+NEWS = ("row",)
 
 
 def add_message(directory: Path, status: dict, kind: str, text: str, **fields) -> None:
@@ -269,12 +269,7 @@ def pending_news(status: dict) -> bool:
 
 
 def text_to_send(root: Path, name: str, status: dict, message: dict) -> str:
-    import investigation_bare as bare
-    text = Path(message["file"]).read_text(encoding="utf-8").rstrip("\n")
-    if message["kind"] == bare.KIND and "spec_sha256" in message and bare.changed(root, name, status, message):
-        head, line_break, rest = text.partition("\n")
-        return f"{head.rstrip('.')}{bare.EARLIER}.{line_break}{rest}"
-    return text
+    return Path(message["file"]).read_text(encoding="utf-8").rstrip("\n")
 
 
 def append_output(path: str, output: str) -> None:
@@ -384,32 +379,6 @@ def keep_row(root: Path, name: str, directory: Path, status: dict) -> bool:
     return True
 
 
-def record_news(root: Path, name: str, directory: Path, status: dict,
-                found: list | None) -> bool:
-    import investigation_links
-    added = add_row_message(root, name, directory, status)
-    for other in investigation_links.untold_in(found or [], status):
-        add_landing(root, name, directory, status, other, None,
-                    investigation_links.landing_merge(*investigation_links.place(root, other)))
-        added = True
-    return added
-
-
-def add_landing(root: Path, name: str, directory: Path, status: dict, landed, lane: str | None, merge: str) -> None:
-    import investigation_links as L
-    fields = {"repository": landed.root} if isinstance(landed, L.Foreign) else {}
-    add_message(directory, status, "landing", L.landing_message(root, name, landed, merge),
-                spec=f"docs/specs/{L.name_of(landed)}.md", lane=lane, merge=merge, **fields)
-
-
-def read_links(root: Path, name: str) -> tuple[list | None, str | None]:
-    import investigation_links
-    try:
-        return investigation_links.reading(root, name), None
-    except (OSError, ValueError, KeyError) as error:
-        return None, str(error)
-
-
 def ask_to_send(root: Path, name: str) -> str | None:
     try:
         hand_over_watch(root, name)
@@ -496,23 +465,17 @@ def tell_undelivered(T, root: Path, name: str, directory: Path, identity: int, c
             what = "that its adoption was refused"
         elif message["kind"] == "row":
             what = "what changed in the idea row"
-        elif message["kind"] == "link":
-            what = (f"the message of a link with investigation {message['with']}"
-                    + (f" of the repository {message['repository']}" if message.get("repository") else ""))
-        elif message["kind"] == "landing":
-            what = (f"the message of the landing of {message['spec']}"
-                    + (f" of the repository {message['repository']}" if message.get("repository") else ""))
-        elif message["kind"] == "investigation":
-            what = f"a message from the agent of investigation {message['from']}"
         elif message["kind"] == "merge":
             what = "the report of a merge of investigations"
-        elif message["kind"] == "send":
-            what = "that a message it sent to a lane reached no worker"
-        elif message["kind"] == "bare":
-            what = "what a bare check of its Spec came to"
+        elif message["kind"] == "board":
+            what = "a notice that texts wait for it on the board"
         else:
             what = f"a message of the kind {message['kind']}"
         said = "moved" if case == "unsent" and T.moved(status.get("herdr") or {}) else case
+        if message["kind"] == "board" and said == "moved":
+            message.update(state="ended", ended_by=case)
+            I.write_json(directory / "status.json", status)
+            return
         try:
             notice(root, status, f"A message for the agent of investigation {name}, {what}, {CASES[said]}, and "
                                  f"the message is in {message['file']}.")
@@ -607,25 +570,14 @@ def adopt(root: Path, name: str) -> dict:
         if breaks:
             return {"state": "discussing", "held": "the Spec breaks the form in these places\n" + "\n".join(
                 f"- {each}" for each in breaks)}
-        found, error = read_links(root, name)
-        import investigation_links
-        untold = row_gain(root, status) is not None or bool(investigation_links.untold_in(found or [], status))
+        untold = row_gain(root, status) is not None
         if untold or any(each["kind"] in NEWS for each in pending_messages(status)):
             if untold:
-                record_news(root, name, directory, status, found)
+                add_row_message(root, name, directory, status)
                 I.write_json(directory / "status.json", status)
             reason = ask_to_send(root, name)
             return {"state": "discussing", "held": "news comes to you first in a message"
                     + (f" ({reason})" if reason else "")}
-        if error:
-            return {"state": "discussing", "held": f"the links with other investigations cannot be read: {error}"}
-        waited = investigation_links.waited_in(found)
-        if waited:
-            return {"state": "discussing",
-                    "waited_for": [investigation_links.shown_ref(each) for each in waited],
-                    "held": "the Spec waits for the linked Specs that land first: "
-                            + ", ".join(investigation_links.spec_text(each) for each in waited)
-                            + f", as `{do(name)} links` shows"}
         try:
             hand_over(adoption_request(root, name, status))
         except (OSError, ValueError) as reason:

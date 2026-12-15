@@ -217,7 +217,8 @@ def resume_one(root: Path, name: str, named: bool) -> tuple[str, str, bool]:
     if reason := lacking(entry) or bring_back(root, name, entry):
         return REFUSED, reason, True
     try:
-        I.tell_one(root, name, herdr, MESSAGE)
+        import board_service
+        board_service.system_text(root, name, kind="resume", body=MESSAGE)
     except Exception as exc:
         return BROUGHT_BACK, f"the message did not reach it: {exc}", True
     return BROUGHT_BACK, "", False

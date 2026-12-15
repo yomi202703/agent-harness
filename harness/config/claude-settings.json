@@ -1,4 +1,5 @@
 {
+  "crossSessionInbound": "refuse",
   "disableSkillShellExecution": true,
   "env": {
     "AGENT_HARNESS_GIT_GUARD": "1",

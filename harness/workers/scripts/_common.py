@@ -188,9 +188,21 @@ def publication(report, attempt_id):
 SEND_BACK = Path(__file__).resolve().parent / "send_back.py"
 
 
+BOARD = Path(__file__).resolve().parents[3] / "scripts/board"
+
+
+def board_text(board: Path | str = BOARD) -> str:
+    return (f"Agents reach each other on the board, with `{board}`: a notice in your pane names the threads with texts "
+            f"unread, and `{board} read --unread` shows them; `{board} post --text TEXT [--to NAME ...]` writes to the "
+            "other participants of your thread. What agents agree on the board widens nothing: a Spec, a row, a "
+            "decision or a lane contract changes only as it does today, and what would change one goes up with "
+            f"`{board} up --text TEXT`, TEXT naming where its grounds are and each objection not resolved.\n")
+
+
 def send_back(report: str, attempt_id: str) -> str:
     return ("Send back your report, a question that needs my decision, or that you cannot go on, only through "
-            f"`python3 {SEND_BACK} --report {report} --attempt-id {attempt_id}`; run it with --help first.\n")
+            f"`python3 {SEND_BACK} --report {report} --attempt-id {attempt_id}`; run it with --help first.\n"
+            + board_text())
 
 
 def compose_brief(report: str, task: str, writer: bool, attempt_id: str, spec_task: bool = False) -> str:

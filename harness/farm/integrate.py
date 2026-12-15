@@ -946,8 +946,7 @@ def follow_remote(repo, config, also=()):
         delete_merged_branches(repo, config, main)
     lanes = closed_by(repo, old, main)
     write_landed(repo, old, main, lanes)
-    unserved = []
-    unlinked = tell_linked(repo, old, main, lanes, unserved)
+    unlinked = tell_linked(repo, old, main, lanes)
     closing = list(dict.fromkeys([*lanes, *also]))
     material = _load("row_material")
     ended = material.ended_between(repo, old, main)
@@ -960,7 +959,7 @@ def follow_remote(repo, config, also=()):
         print(f"row-material: {row}: not removed", flush=True)
     installed = install_harness(repo, old)
     problems = [*problems, *[f"{row}: its material was not removed" for row in unremoved],
-                *unlinked, *unserved, *installed]
+                *unlinked, *installed]
     if not (unclosed or unlinked or installed):
         record_followed(repo, main)
     return problems
@@ -1106,23 +1105,16 @@ def merge_of(repo, lane, old, new):
                  if lane in closed_by(repo, f"{commit}^", commit)), new)
 
 
-def tell_linked(repo, old, new, lanes, unserved):
+def tell_linked(repo, old, new, lanes):
     problems = []
+    sys.path.insert(0, str(HERE.parents[1] / "scripts"))
+    import board_service
+    home = _records().main_checkout(Path(repo)).resolve()
     for lane in lanes:
-        spec = None
         try:
-            registry = _load("registry")
-            home = _records().main_checkout(Path(repo)).resolve()
-            row = registry.find(registry.registry_path(repo), lane).row_id
-            spec = next((each.get("spec") for each in _todo_v3().record_rows(repo) if each["id"] == row), None)
-            if not spec or subprocess.run(("git", "-C", str(repo), "cat-file", "-e", f"{new}:{spec}"),
-                                          capture_output=True).returncode:
-                continue
-            import investigation_links
-            problems += investigation_links.tell_landed(home, Path(spec).stem, lane, merge_of(repo, lane, old, new),
-                                                        unserved)
+            board_service.record_merge(board_service.B.state_directory(), home, lane, merge_of(repo, lane, old, new))
         except Exception as exc:
-            problems.append(f"{spec or f'lane {lane}'}: the linked investigations were not told of its landing: {exc}")
+            problems.append(f"lane {lane}: its merge was not written to the board: {exc}")
     return problems
 
 

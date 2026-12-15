@@ -13,9 +13,7 @@ import records
 
 RECORD = "links.json"
 LOCK = "links.lock"
-WAITED_FOR = ("draft", "in a lane")
 REPOSITORIES = Path("_dev/farm/repositories")
-TAKEN_BACK = object()
 
 
 class LinksError(I.Refused):
@@ -35,21 +33,8 @@ def raw_of(ref):
     return {"root": ref.root, "name": ref.name} if isinstance(ref, Foreign) else ref
 
 
-def name_of(ref) -> str:
-    return ref.name if isinstance(ref, Foreign) else ref
-
-
-def shown_ref(ref):
-    return {"name": ref.name, "repository": ref.root} if isinstance(ref, Foreign) else ref
-
-
 def display(ref) -> str:
     return f"{ref.name} of the repository {ref.root}" if isinstance(ref, Foreign) else ref
-
-
-def spec_text(ref) -> str:
-    return (f"docs/specs/{ref.name}.md of the repository {ref.root}" if isinstance(ref, Foreign)
-            else f"docs/specs/{ref}.md")
 
 
 def place(root: Path, ref) -> tuple[Path, str]:
@@ -159,14 +144,21 @@ def read(root: Path) -> list[dict]:
             raise ValueError("`links` is not a list")
         for link in found:
             names = link["names"]
-            if (not isinstance(names, list) or len(names) != 2 or names[0] == names[1]
-                    or link["first"] not in (None, *names)):
+            if not isinstance(names, list) or len(names) != 2 or names[0] == names[1]:
                 raise ValueError(f"not a link of two names: {link!r}")
+            link.pop("first", None)
             for name in names:
                 valid_entry(name)
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise LinksError(f"the links cannot be read: {path}: {error}") from error
     return found
+
+
+def has_order(path: Path) -> bool:
+    try:
+        return any("first" in link for link in json.loads(path.read_text(encoding="utf-8")).get("links", []))
+    except (OSError, ValueError, AttributeError, TypeError):
+        return False
 
 
 @contextmanager
@@ -178,7 +170,7 @@ def changing(root: Path):
         links = read(root)
         before = json.dumps(links)
         yield links
-        if json.dumps(links) != before:
+        if json.dumps(links) != before or has_order(path):
             I.write_json(path, {"links": links})
 
 
@@ -215,20 +207,14 @@ def matches(link: dict, first, second) -> bool:
     return (same_ref(one, first) and same_ref(two, second)) or (same_ref(one, second) and same_ref(two, first))
 
 
-def put(links: list, name, other, first=None) -> None:
-    link = next((each for each in links if matches(each, name, other)), None)
-    if link is None:
-        link = {"names": [raw_of(name), raw_of(other)], "first": None}
-        links.append(link)
-    if first is TAKEN_BACK:
-        link["first"] = None
-    elif first is not None:
-        link["first"] = raw_of(first)
+def put(links: list, name, other) -> None:
+    if not any(matches(each, name, other) for each in links):
+        links.append({"names": [raw_of(name), raw_of(other)]})
 
 
-def add(root: Path, name: str, other: str, first: str | None = None) -> None:
+def add(root: Path, name: str, other: str) -> None:
     with changing(root) as links:
-        put(links, name, other, TAKEN_BACK if first == "none" else first)
+        put(links, name, other)
 
 
 def foreign_roots(links: list, name: str) -> list[Path]:
@@ -266,13 +252,17 @@ def move_foreign(links: list, mine: str, repository, old: str, new: str) -> None
         return
     renamed = {"root": entry["root"], "name": new}
     held["names"] = [renamed if each is entry else each for each in held["names"]]
-    if held["first"] == entry:
-        held["first"] = renamed
 
 
-def partners(root: Path, name: str) -> list[tuple]:
-    return [(ref_of(next(each for each in link["names"] if each != name)),
-             None if link["first"] is None else ref_of(link["first"]))
+def drop_order(root: Path) -> None:
+    if has_order(record_path(root)):
+        with changing(root):
+            pass
+
+
+def partners(root: Path, name: str) -> list:
+    drop_order(root)
+    return [ref_of(next(each for each in link["names"] if each != name))
             for link in read(root) if name in link["names"]]
 
 
@@ -336,14 +326,10 @@ def report(root: Path, name: str) -> dict:
     found = partners(root, name)
     if not found and status_of(root, name) is None:
         raise I.Refused(f"no investigation {name!r} exists here")
-    linked = []
-    for other, first in found:
-        shown = entry(root, other)
-        linked.append({**shown, "lands_first": None if first is None else shown_ref(first),
-                       "waited_for": first == other and shown["stands"] in WAITED_FOR})
+    linked = [entry(root, other) for other in found]
     others = []
     for other in names(root):
-        if other == name or any(other == each for each, _ in found):
+        if other == name or other in found:
             continue
         try:
             if live(root, other) is not None:
@@ -353,80 +339,28 @@ def report(root: Path, name: str) -> dict:
     return {"name": name, "linked": linked, "not_linked": others}
 
 
-def reading(root: Path, name: str) -> list[tuple]:
-    return [(other, first, standing(*place(root, other))[0]) for other, first in partners(root, name)]
-
-
-def waited_in(found: list[tuple]) -> list:
-    return [other for other, first, stands in found if first == other and stands in WAITED_FOR]
-
-
-def waited_for(root: Path, name: str) -> list:
-    return waited_in(reading(root, name))
-
-
-def repository_matches(recorded, landed) -> bool:
-    if isinstance(landed, Foreign):
-        return isinstance(recorded, str) and same_root(recorded, landed.root)
-    return recorded is None
-
-
-def landing_record(status: dict, landed) -> dict | None:
-    return next((each for each in status.get("messages", [])
-                 if each["kind"] == "landing" and each.get("spec") == f"docs/specs/{name_of(landed)}.md"
-                 and repository_matches(each.get("repository"), landed)), None)
-
-
-def landing_recorded(status: dict, landed) -> bool:
-    return landing_record(status, landed) is not None
-
-
-def untold_in(found: list[tuple], status: dict) -> list:
-    return [other for other, _, stands in found if stands == "landed" and not landing_recorded(status, other)]
-
-
-def landing_merge(root: Path, landed: str) -> str:
-    path = f"docs/specs/{I.component(landed)}.md"
-    try:
-        added = I.git(root, "log", "--first-parent", "--diff-filter=A", "--format=%H", "HEAD", "--", path).split()
-        return added[-1] if added else I.git(root, "rev-parse", "HEAD")
-    except I.Refused:
-        return "unknown"
-
-
-
-
 def links_command(name: str, script: Path | None = None) -> str:
     return f"python3 {script or states.SCRIPT} links --name {name}"
 
 
-def link_message(name: str, other: str, repository: str | None = None) -> str:
-    named = f"{other} of the repository {repository}" if repository else other
-    return (f"[link] Investigation {named} is linked with yours, so read its Spec, which `{states.do(name)} links` "
-            "shows, before you settle something the two share, and change only your own.")
-
-
-def landing_message(root: Path, name: str, landed, merge: str) -> str:
-    command = f"{records.main_checkout(I.ROOT) / 'scripts/inv'} {name}"
-    named = (f"{landed.name} of the repository {landed.root}" if isinstance(landed, Foreign) else landed)
-    return (f"[link] The Spec of investigation {named}, linked with yours, has landed in merge {merge}, so check "
-            "whether your Spec still agrees with main, and before its adoption tell the owner what you did, or once "
-            f"it has begun change it only through `{command} amend --spec FILE --words TEXT` on the owner's words.")
+def link_text(name: str, other: str) -> str:
+    return (f"Investigation {other} is linked with yours: its agent and yours reach each other on the board. Read its "
+            "Spec before you settle something it shares with yours, and change only your own. "
+            f"`{states.do(name)} links` shows the linked investigations.")
 
 
 def worker_text(root: Path, name: str) -> str:
     try:
-        found = [(entry(root, other), first) for other, first in partners(root, name)]
+        found = [entry(root, other) for other in partners(root, name)]
     except (OSError, ValueError, KeyError) as error:
         return f"\nLinked Specs: the links could not be read: {error}\n"
     if not found:
         return ""
     lines = []
-    for each, first in found:
-        order = f"; of the two, {name_of(first)} lands first" if first else ""
+    for each in found:
         where = f", {each['spec']}" if each["spec"] else ""
         repository = f" (of the repository {each['repository']})" if "repository" in each else ""
-        lines.append(f"- {each['name']}{repository}: {each['stands']}{where}{order}\n")
+        lines.append(f"- {each['name']}{repository}: {each['stands']}{where}\n")
     return (f"\nLinked Specs. Your Spec, {name}, is linked with these; this is where each stood when this text was "
             "made:\n" + "".join(lines)
             + f"A Spec may have moved on since: `{links_command(name)}` prints where it stands now. The linked Specs "
@@ -436,118 +370,5 @@ def worker_text(root: Path, name: str) -> str:
 
 
 
-def link(args, root: Path) -> dict:
-    name, other = I.component(args.name), I.component(args.other)
-    if getattr(args, "repository", None) is not None:
-        return link_across(args, root, name, other)
-    if name == other:
-        raise I.Refused("an investigation is not linked with itself")
-    if args.first not in (None, name, other, "none"):
-        raise I.Refused(f"--first takes {name}, {other} or none, not {args.first!r}")
-    read(root)
-    for each in (name, other):
-        if live(root, each) is None:
-            raise I.Refused(f"investigation {each!r} does not exist or has ended")
-    directory = I.run_path(root, other)
-    with I.accepting(directory):
-        status = live(root, other)
-        if status is None:
-            raise I.Refused(f"investigation {other!r} does not exist or has ended")
-        states.hand_over_watch(root, other)
-        add(root, name, other, args.first)
-        states.add_message(directory, status, "link", link_message(other, name), **{"with": name})
-        I.write_json(directory / "status.json", status)
-    first = next(first for each, first in partners(root, name) if each == other)
-    return {"name": name, "with": other, "lands_first": first, "message": link_message(name, other)}
-
-
-def link_across(args, root: Path, name: str, other: str) -> dict:
-    if args.first not in (None, name, other, "none"):
-        raise I.Refused(f"--first takes {name}, {other} or none, not {args.first!r}")
-    if args.first not in (None, "none") and name == other:
-        raise I.Refused(f"--first {args.first} cannot tell the two investigations apart as both are named "
-                        f"{name}, so give --first none or no --first")
-    both = across(root, args.repository)
-    read(both.own)
-    read(both.other)
-    for where, each in ((both.own, name), (both.other, other)):
-        if live(where, each) is None:
-            raise I.Refused(f"investigation {each!r} of {where} does not exist or has ended")
-    theirs = Foreign(both.other_line, other)
-    mine = Foreign(both.own_line, name)
-    if args.first is None:
-        order_here = order_there = None
-    elif args.first == "none":
-        order_here = order_there = TAKEN_BACK
-    else:
-        order_here, order_there = (name, mine) if args.first == name else (theirs, other)
-    directory = I.run_path(both.other, other)
-    with I.accepting(directory):
-        status = live(both.other, other)
-        if status is None:
-            raise I.Refused(f"investigation {other!r} of {both.other} does not exist or has ended")
-        states.hand_over_watch(both.other, other)
-        with changing_many([(both.own, both.own_stat), (both.other, both.other_stat)]) as held:
-            put(held.of(both.own), name, theirs, order_here)
-            put(held.of(both.other), other, mine, order_there)
-        states.add_message(directory, status, "link", link_message(other, name, both.own_line),
-                           **{"with": name, "repository": both.own_line})
-        I.write_json(directory / "status.json", status)
-    first = next(first for each, first in partners(root, name) if each == theirs)
-    return {"name": name, "with": other, "repository": both.other_line,
-            "lands_first": None if first is None else shown_ref(first),
-            "message": link_message(name, other, both.other_line)}
-
-
 def links(args, root: Path) -> dict:
     return report(root, I.component(args.name))
-
-
-
-
-def tell_landing(root: Path, name: str, landed, lane: str, merge: str) -> None:
-    directory = I.run_path(root, name)
-    with I.investigation_lock.locked(directory, missing_ok=True) as held:
-        if held is None or (directory / I.investigation_lock.ENDING).exists():
-            return
-        status = live(root, name)
-        if status is None:
-            return
-        kept = landing_record(status, landed)
-        if kept is None:
-            states.add_landing(root, name, directory, status, landed, lane, merge)
-            I.write_json(directory / "status.json", status)
-        elif kept["state"] == "ended":
-            return
-        states.hand_over_watch(root, name)
-
-
-def tell_landed(root: Path, landed: str, lane: str, merge: str, unserved: list) -> list[str]:
-    spec = f"docs/specs/{landed}.md"
-    try:
-        linked = [other for other, _ in partners(root, landed)]
-    except (OSError, ValueError, KeyError) as error:
-        return [f"{spec} has landed, and no linked investigation was told: {error}"]
-    problems = []
-    for other in linked:
-        try:
-            if isinstance(other, Foreign):
-                found = stat_of(other.root)
-                if found is None:
-                    why = f"the root {other.root} cannot be read"
-                elif served(other.root) is None:
-                    why = f"the repository {other.root} is no longer a served repository"
-                else:
-                    why = None
-                if why:
-                    line = (f"{spec} has landed, and investigation {other.name}, linked with it, of {other.root} "
-                            f"was not told: {why}")
-                    unserved.append(line)
-                    continue
-                where, other_name = place(root, other)
-                tell_landing(where, other_name, Foreign(served(root) or str(root), landed), lane, merge)
-            else:
-                tell_landing(root, other, landed, lane, merge)
-        except (OSError, ValueError, KeyError, TypeError, RuntimeError) as error:
-            problems.append(f"{spec} has landed, and investigation {name_of(other)} was not told: {error}")
-    return problems

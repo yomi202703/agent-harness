@@ -1178,6 +1178,18 @@ class Supervisor:
             return False
         return data['items'].get(record['id'], {}).get('state') != 'main'
 
+    def deliver_main(self, repository, identity):
+        repository = str(Path(repository).resolve())
+        notice = self.s['notices'].get(repository + '#' + identity)
+        if notice is None:
+            self.read_queue(repository)
+            notice = self.s['notices'].get(repository + '#' + identity)
+        if notice is None or notice.get('resolved') or not notice.get('origin'):
+            return
+        if notice['record'].get('type') in {'ESCALATION', 'LANDED'} and notice['record'].get('status') == 'pending':
+            self.delivery(notice, notice['origin'])
+            self.trigger(notice['origin'], 'deliver-main:' + identity)
+
     def forget_notice(self, key):
         if self.s['notices'].pop(key, None) is None:
             return
@@ -1513,6 +1525,128 @@ class Supervisor:
         return investigation_tools.answer(Path(message['repository']), message['investigation'], words, caller,
                                           self.holds_session, why, self.in_background)
 
+    def refuse_agent_callers(self, pid):
+        try:
+            session = self.identify(pid)
+        except ValueError:
+            return
+        caller = self.board_caller(session, session.get('repository') or str(Path.cwd()))
+        if caller['kind'] in ('inv', 'worker'):
+            raise ValueError('an investigate agent or a worker gives no input to a hosted agent this way: agents '
+                             'reach each other with `scripts/board`')
+
+    def board_caller(self, session, repository):
+        for each in (str(ROOT / 'scripts'), str(ROOT / 'harness/workers/scripts')):
+            if each not in sys.path:
+                sys.path.insert(0, each)
+        import investigation_tools
+        import records as R
+        worker = self.s['work'].get(session.get('worker'))
+        if worker and worker.get('role') and worker.get('lane') and worker.get('round') is not None:
+            place = worker.get('repository') or session.get('repository') or repository
+            return dict(kind='worker', repository=str(R.main_checkout(Path(place)).resolve()), lane=worker['lane'],
+                        round=str(worker['round']), role=worker['role'], name=worker.get('name'),
+                        key=session['key'])
+        roots = [repository, session.get('repository'), *self.s.get('queues', {})]
+        seen = []
+        for place in roots:
+            try:
+                root = R.main_checkout(Path(place)).resolve() if place else None
+            except (OSError, ValueError, subprocess.SubprocessError, R.RecordError):
+                root = None
+            if root is None or root in seen:
+                continue
+            seen.append(root)
+            for path in sorted((root / '_dev/explore').glob('*/status.json')):
+                try:
+                    status = json.loads(path.read_text(encoding='utf-8'))
+                    agent = investigation_tools.agent_session(status)
+                except (OSError, ValueError, KeyError, TypeError):
+                    continue
+                if status.get('agent_state') != 'ended' and self.holds_session(agent, session['key']):
+                    return dict(kind='inv', repository=str(root), name=path.parent.name, key=session['key'])
+        return dict(kind='main', key=session['key'], repository=repository)
+
+    def board_started(self, caller, work, repository):
+        import investigation_states as states
+        import records as R
+        root = Path(repository)
+        status_path = root / '_dev/explore' / work / 'status.json'
+        try:
+            status = json.loads(status_path.read_text(encoding='utf-8'))
+            who = states.origin(root, status)
+            return bool(who) and session_key(who['runtime'], who['session']) in self.reached(caller['key']) | {
+                caller['key']}
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        try:
+            row = next(each['row_id'] for each in R.lanes(root) if each['lane'] == work)
+            record = next(each for each in R.current_rows(root) if each['id'] == row)
+            origin = row_origin(record)
+            return bool(origin) and origin in (self.reached(caller['key']) | {caller['key']})
+        except (OSError, ValueError, KeyError, StopIteration, R.RecordError):
+            return False
+
+    def board(self, message, pid):
+        for each in (str(ROOT / 'scripts'), str(ROOT / 'harness/workers/scripts')):
+            if each not in sys.path:
+                sys.path.insert(0, each)
+        import board_service as BS
+        import board_store as B
+        import records as R
+        try:
+            session = self.identify(pid)
+        except ValueError as error:
+            raise ValueError(f'the Supervisor cannot tell who this caller is ({error}), so nothing is done')
+        place = message.get('repository') or session.get('repository') or str(Path.cwd())
+        try:
+            root = R.main_checkout(Path(place)).resolve()
+        except (OSError, ValueError, subprocess.SubprocessError, R.RecordError) as error:
+            raise ValueError(f'{place} is no repository of the harness: {error}')
+        caller = self.board_caller(session, str(root))
+        command = message.get('cmd')
+        other = message.get('other_repository')
+        if other:
+            other = str(Path(other).expanduser().resolve())
+        try:
+            if command == 'post':
+                result = BS.post(self.directory, caller, text=message.get('text'), to=message.get('to') or None,
+                                 work=message.get('thread'), repository=other, root=root,
+                                 is_main_of=lambda work: self.board_started(caller, work, other or str(root)))
+            elif command == 'up':
+                result = BS.up(self.directory, caller, text=message.get('text'), item=message.get('item'))
+                self.registry.store.add('requests', dict(result.pop('request'), taken=False, at=time.time()))
+            elif command in ('read', 'ack'):
+                if caller['kind'] == 'main':
+                    raise B.Refused('a main session has no place on the board to read, and it is told what concerns it')
+                recipient = BS.caller_key(caller)
+                if command == 'ack':
+                    result = dict(read=B.acknowledge(self.directory, recipient, message['token'],
+                                                     message.get('done') or []))
+                elif message.get('unread'):
+                    result = B.page(self.directory, recipient, message['token'],
+                                    reader=[pid, precise_start(pid)] if pid else None,
+                                    alive=lambda reader: precise_start(reader[0]) == reader[1])
+                    result['kind'] = 'unread'
+                else:
+                    work = message.get('thread')
+                    tid = BS.target_thread(self.directory, root, work, other) if work else BS.thread_for(
+                        self.directory, caller)
+                    thread = B.read_thread(self.directory, tid)
+                    if recipient not in B.participant_keys(thread) + thread['former']:
+                        raise B.Refused(f'you take no part in the thread of {thread["work"]}')
+                    text, seen = B.shown_page(thread, recipient)
+                    result = dict(kind='thread', text=text, thread=tid, seqs=seen)
+            else:
+                raise B.Refused(f'unknown board command {command!r}')
+        except B.Refused as error:
+            raise ValueError(str(error))
+        try:
+            registry_store.wake(self.directory)
+        except OSError:
+            pass
+        return result
+
     def backup_for(self, s, repository, event, fresh=False):
         repository = queue_home(repository) or str(Path(repository).resolve())
         if repository in self.s.get('queues', {}):
@@ -1567,6 +1701,8 @@ class Supervisor:
             return dict(text=self.whoami(pid))
         if op == 'inv_tool':
             return self.inv_tool(message, pid)
+        if op == 'board':
+            return self.board(message, pid)
         if op == 'identity':
             s = self.identify(pid)
             return dict(identity={'runtime': s['runtime'], 'session': s['native'], 'key': s['key']})
@@ -1590,6 +1726,8 @@ class Supervisor:
             self.register_work(message['record'])
         elif op == 'drop_work':
             self.drop_work(message.get('ids') or [])
+        elif op == 'deliver_main':
+            self.deliver_main(message['repository'], message['id'])
         elif op == 'launch':
             opener = self.identify(pid)['key']
             token = uuid.uuid4().hex
@@ -2657,6 +2795,12 @@ class Resident:
                 if str(message.get('op', '')).startswith('agent_'):
                     if self.hosted is None:
                         raise ValueError('this Supervisor runs no agent hosts')
+                    if message.get('op') == 'agent_op':
+                        await self.hold_table()
+                        try:
+                            self.engine.refuse_agent_callers(pid)
+                        finally:
+                            self.release_table()
                     result = await self.hosted.handle(message)
                 elif str(message.get('op', '')).startswith('page_'):
                     result = await self.page_request(message)
@@ -3154,10 +3298,16 @@ def answer(directory, identity, words):
     if item and item.get('status') == 'withdrawn':
         print(f'{identity}: refused, as the item was withdrawn, and nothing was sent', file=sys.stderr)
         return 1
-    if not item or item.get('type') not in ('ESCALATION', 'LANDED') or item.get('status') != 'pending':
+    if item and item.get('type') in ('ESCALATION', 'LANDED') and item.get('status') == 'answered':
+        import board_service
+        if not board_service.correctable(directory, root, item):
+            print(f'{identity}: refused, as the item is answered and its thread is closed or gone, so a correction '
+                  'has no thread to be written to', file=sys.stderr)
+            return 1
+    elif not item or item.get('type') not in ('ESCALATION', 'LANDED') or item.get('status') != 'pending':
         print(f'{identity}: no pending ESCALATION or LANDED item of the repository {root}', file=sys.stderr)
         return 1
-    if kept_agent.holds_answer(root, item):
+    if item.get('status') == 'pending' and kept_agent.holds_answer(root, item):
         print(f'{identity}: refused, as a run of the lane tests goes on, so answer when the run has ended', file=sys.stderr)
         return 1
     try:

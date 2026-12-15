@@ -29,6 +29,7 @@ import kept
 import records
 import todo_v3 as V
 import _run_state as R
+from board_farm import BoardWork, BOARD_POLL_SECONDS, BOARD_UP, BOARD_UP_MAIN
 
 TOOLS = ROOT
 RUNTIME = Path('_dev/farm/controller')
@@ -100,7 +101,7 @@ class Fatal(BaseException):
     pass
 
 
-class Farm:
+class Farm(BoardWork):
     def __init__(self, directory, checkout, *, notify, enroll, unenroll, submit, fault, precise_start, row_origin,
                  identify=None, restart=None, python=sys.executable):
         self.directory = Path(directory)
@@ -200,6 +201,8 @@ class Farm:
             wait = ABSENT_SECONDS if wait is None else min(wait, ABSENT_SECONDS)
         if self.watched_rounds() or self.store.all('workers'):
             wait = WORKER_POLL_SECONDS if wait is None else min(wait, WORKER_POLL_SECONDS)
+        if self.board_any():
+            wait = BOARD_POLL_SECONDS if wait is None else min(wait, BOARD_POLL_SECONDS)
         return wait
 
 
@@ -351,10 +354,12 @@ class Farm:
         return self.row_origin(record) if record.get('session') else None
 
     def handed_by(self, request):
-        if not request or request.get('kind') != 'adopt':
+        if not request or request.get('kind') not in ('adopt', BOARD_UP):
             return {}
         if request.get('session'):
             return dict(session=request['session'], runtime=request.get('runtime'))
+        if request.get('kind') == BOARD_UP:
+            return {}
         try:
             found = self.identify(request.get('caller') or []) if self.identify else None
         except ValueError:
@@ -387,12 +392,11 @@ class Farm:
                                                    '--name', name, '--with', request['other']], root,
                              ctx=dict(investigation=name, other=request['other']))
             self.apply(add=[step], delete_requests=[key])
-        elif kind == 'inv-send':
-            root, name = request['repository'], request['investigation']
-            step = self.make('investigate-send', [self.python, TOOLS / 'scripts/investigate.py', 'lane-send',
-                                                  '--name', name, '--lane', request['lane'], '--text-file',
-                                                  request['file']], root, ctx=dict(investigation=name))
-            self.apply(add=[step], delete_requests=[key])
+        elif kind == 'board-up':
+            self.piece(f'board up {key}', self.serve_board_up, key, request,
+                       on_error=lambda text, k=key, r=request: self.refuse(k, r, text))
+        elif kind == 'board-addition':
+            self.serve_board_addition(key, request)
         else:
             raise ValueError(f'unsupported request {kind}')
 
@@ -904,6 +908,8 @@ class Farm:
                                   '--lane', entry['lane']], entry['repository'], lane=entry['lane'],
                                  row=entry['row']))
         self.apply(remove=[key], add=add)
+        self.piece(f"board record of lane {entry['lane']}", self.board_open_lane, entry['repository'],
+                   entry['lane'], entry['row'], len(add) > 1)
         if origin and len(add) == 1:
             self.notify(origin, entry['repository'],
                         f"Row {entry['row']} is admitted and its lane {entry['lane']} is open.")
@@ -966,11 +972,6 @@ class Farm:
 
     def on_investigate_merge(self, key, entry, code):
         if code not in (0, 1):
-            return self.fail(key, entry, code)
-        self.apply(remove=[key])
-
-    def on_investigate_send(self, key, entry, code):
-        if code != 0:
             return self.fail(key, entry, code)
         self.apply(remove=[key])
 
@@ -1375,6 +1376,7 @@ class Farm:
         for root, lane, row in self.watched_rounds():
             self.piece(f'workers of lane {lane}', self.read_workers, root, lane, row)
         self.piece('texts to workers', self.start_sends)
+        self.board_tick()
 
     def hold_worker_items(self, root):
         for item in V.input_records(root):
@@ -1414,6 +1416,9 @@ class Farm:
             return
         state, _ = R.stored_state(run, ledger['run_id'])
         workers = {e['attempt_id']: e for e in ledger['created'] if e.get('role') in ('writer', 'reviewer')}
+        self.piece(f'board participants of lane {lane}', self.board_workers, root, lane,
+                   [dict(round=record['round'], role=entry['role'], name=entry.get('name'))
+                    for attempt, entry in workers.items() if not R.wait_ended(run, attempt)])
         for attempt, entry in workers.items():
             rest = state['workers'].get(attempt, {}).get('rest')
             if rest and not R.wait_ended(run, attempt):
@@ -1436,6 +1441,9 @@ class Farm:
             if (held['kind'] == 'rest' and held['episode'] == rest['episode']
                     or held['kind'] == 'send' and held['source'] == 'rest'):
                 return
+        if rest['status'] != 'blocked' and self.board_lane_agent(worker['repository'], worker['lane'],
+                                                                 worker.get('row')):
+            return self.board_rest(worker, rest, False)
         status = 'unreadable (herdr could not show it)' if rest['status'] == 'unreadable' else rest['status']
         text = (f"The {worker['role']} of round {worker['round']} of lane {worker['lane']} rests, as it has not been "
                 f"seen working for 10 s and the round has accepted no report of it, so answer this item to send an "
@@ -1516,6 +1524,10 @@ class Farm:
         send = self.store.get('workers', entry['ctx']['send'])
         if send is None:
             return self.apply(remove=[key])
+        if code != 0 and send['source'] == 'board':
+            self.store.delete('workers', entry['ctx']['send'])
+            self.apply(remove=[key])
+            return self.start_sends()
         if code != 0:
             error = self.round_stdout(key).get('error') if code is not None else None
             error = error or dict(code='failed', message=(f'deliver.py exited {code}' if code is not None
@@ -1644,6 +1656,14 @@ class Farm:
         taken = request.get('taken')
         if item is None or item.get('type') not in ('ESCALATION', 'LANDED'):
             return self.store.delete('requests', key)
+        if item.get('status') == 'answered' and not taken:
+            self.store.delete('requests', key)
+            if not self.board_correct(root, item, request['text']):
+                origin = self.origin_of_item(item)
+                if origin:
+                    self.notify(origin, str(root), f"The answer to item {item['id']} was refused: it is answered, "
+                                'and its thread is closed or has no record of it.')
+            return None
         if not taken:
             earlier = [k for k, r in self.store.all('requests') if k < key and r.get('kind') == 'answer'
                        and r.get('id') == request['id']]
@@ -1730,9 +1750,9 @@ class Farm:
         row = (item.get('rows') or [None])[0]
         words = self.words(root, item)
         kind, resume = evidence.get('kind'), evidence.get('resume')
-        if kind in WORKER_ITEMS:
+        if kind in WORKER_ITEMS or kind in (BOARD_UP, BOARD_UP_MAIN) and evidence.get('attempt'):
             return self.answer_worker(root, item, evidence, words)
-        if kind == FINDINGS:
+        if kind in (FINDINGS, BOARD_UP, BOARD_UP_MAIN):
             return None
         held = next(((k, r) for k, r in self.store.all('requests') if r.get('repository') == str(root)
                      and r.get('kind') == 'adopt' and r.get('lane') == lane and lane), None)

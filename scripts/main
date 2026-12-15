@@ -29,7 +29,6 @@ WORDS = (
     ("sort", "sort", "have the agent propose what to merge and drop, and carry out what you answer"),
     ("ready", "ready", "have the agent tell you what is ready for work"),
     ("inv", "inv NAME [WORDS]", "start an investigation, whose understanding the agent writes"),
-    ("tell", "tell NAME[,NAME...] TEXT", "send a message to the agent of each investigation named"),
     ("resume", "resume [NAME...]",
      "bring back investigate agents whose process ended, in their own panes: those named, or every one"),
     ("receive", "receive [--day YYYYMMDD] PATH...",
@@ -272,15 +271,6 @@ def word_inv(call: Call) -> int:
         path.write_text(understanding.strip() + "\n", encoding="utf-8")
         return run(SCRIPTS / "investigate.py", "start", "--understanding", str(path), f"--args={words}",
                    "--idea-row", value, *(f"{flag}={given}" for flag, given in found.items()), cwd=root)
-
-
-def word_tell(call: Call) -> int:
-    names = [name for name in call.field().split(",") if name]
-    if not names:
-        raise call.usage()
-    text = call.text("the message")
-    args = [word for name in names for word in ("--name", name)]
-    return run(SCRIPTS / "investigate.py", "tell", *args, f"--text={text}", cwd=call.root())
 
 
 def word_resume(call: Call) -> int:

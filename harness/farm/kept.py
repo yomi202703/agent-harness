@@ -21,6 +21,7 @@ CORRECTION = "correction"
 TESTS = "lane-tests"
 LOOK = "lane-look"
 QUESTION = "question"
+BOARD = "board-up"
 
 
 def now() -> str:
@@ -198,7 +199,7 @@ def kind_of(evidence) -> str | None:
     if not isinstance(evidence, dict):
         return None
     kind = evidence.get("kind")
-    if kind in (LANE_REVIEW, CORRECTION, TESTS, LOOK):
+    if kind in (LANE_REVIEW, CORRECTION, TESTS, LOOK, BOARD):
         return kind
     if kind is None and evidence.get("resume") == 12 and evidence.get("stop_state") == "needs_decision":
         return QUESTION

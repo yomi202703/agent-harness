@@ -190,9 +190,7 @@ class Merge:
                 if any(links.matches(each, self.name, third) for each in mine):
                     stayed.append(third)
                     continue
-                first = link["first"]
-                kept.append({"names": [self.name if each == self.other else each for each in link["names"]],
-                             "first": self.name if first == self.other else first})
+                kept.append({"names": [self.name if each == self.other else each for each in link["names"]]})
                 moved.append(third)
             mine[:] = kept
         for third in thirds:

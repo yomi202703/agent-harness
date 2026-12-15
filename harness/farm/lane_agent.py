@@ -410,7 +410,7 @@ class Carrier:
             herdr = status.get("herdr") or {}
             agent = self.agent(herdr)
             if agent in (self.turns.GONE, self.turns.UNSHOWN):
-                self.set(blocked=self.unreached(herdr, agent))
+                self.unreachable(self.unreached(herdr, agent))
                 return False
             if agent not in self.turns.FREE:
                 return False
@@ -435,8 +435,30 @@ class Carrier:
                 outcome = "gone"
             elif self.turns.moved(herdr):
                 outcome = "moved"
+        if outcome in ("gone", "moved"):
+            return self.unreachable(outcome)
         wait = min(SEND_RETRY_SECONDS * 2 ** min(failures - 1, 10), SEND_RETRY_LIMIT_SECONDS)
         self.set(blocked=outcome, failures=failures, retry_at=time.time() + wait)
+
+    def unreachable(self, why: str) -> None:
+        if why not in ("gone", "moved"):
+            self.set(blocked=why)
+            return
+        record = self.record()
+        if record.get("state") in ("main", "ended"):
+            return
+        self.set(state="main", blocked=why)
+        self.hand_to_main()
+
+    def hand_to_main(self) -> None:
+        sys.path.insert(0, str(ROOT))
+        from harness.supervisor import supervisor
+        try:
+            supervisor.submit(dict(op="deliver_main", repository=str(self.root), id=self.id,
+                                   event_id=f"deliver-main:{self.root}:{self.id}"), timeout=15)
+        except (OSError, ValueError) as error:
+            print(f"item {self.id}: the Supervisor was not told that it goes to the main session: {error}",
+                  file=sys.stderr)
 
     def agent(self, herdr: dict) -> str:
         known = herdr.get("ledger") or herdr.get("host_agent")
@@ -456,7 +478,7 @@ class Carrier:
             return False
         record = self.record()
         state = record.get("state")
-        if state == "ended":
+        if state in ("ended", "main"):
             return False
         if state == "held":
             self.set(state="delivered", stopped="error")
@@ -473,26 +495,25 @@ class Carrier:
         if state == "new":
             self.deliver(kept.message(self.root, data, queued), dict(state="delivered", redelivered=False))
             return True
-        if state != "main":
-            if self.turn is None:
-                self.turn = self.taken_over(record, state)
-            if record.get("redeliver"):
-                self.again(data, queued, record, testing)
-                return True
-            found = self.turn.poll()
-            if record.get("watch") != self.watch():
-                self.set(watch=self.watch())
-            if found == "ended":
-                if not self.left_running():
-                    self.turn_ended(data, queued, state, testing)
-                return True
-            if self.turn.status in (self.turns.GONE, self.turns.UNSHOWN):
-                self.set(blocked=self.unreached(self.status().get("herdr") or {}, self.turn.status))
-                return True
-            if record.get("blocked") in ("gone", "moved", "unshown"):
-                self.set(blocked=None)
-            if self.turn.status not in self.turns.FREE:
-                return True
+        if self.turn is None:
+            self.turn = self.taken_over(record, state)
+        if record.get("redeliver"):
+            self.again(data, queued, record, testing)
+            return True
+        found = self.turn.poll()
+        if record.get("watch") != self.watch():
+            self.set(watch=self.watch())
+        if found == "ended":
+            if not self.left_running():
+                self.turn_ended(data, queued, state, testing)
+            return True
+        if self.turn.status in (self.turns.GONE, self.turns.UNSHOWN):
+            self.unreachable(self.unreached(self.status().get("herdr") or {}, self.turn.status))
+            return self.record().get("state") != "main"
+        if record.get("blocked") in ("gone", "moved", "unshown"):
+            self.set(blocked=None)
+        if self.turn.status not in self.turns.FREE:
+            return True
         self.give_result(queued)
         return True
 
@@ -585,7 +606,7 @@ class Carrier:
             self.set(state="testing", **settled)
         elif not free:
             if agent in (self.turns.GONE, self.turns.UNSHOWN):
-                self.set(blocked=self.unreached(herdr, agent))
+                self.unreachable(self.unreached(herdr, agent))
         elif failure:
             self.turn = self.turns.Turn(herdr, delivered=False)
             self.set(stopped="interrupted" if failure == "interrupted" else "error", watch=self.watch(), **settled)

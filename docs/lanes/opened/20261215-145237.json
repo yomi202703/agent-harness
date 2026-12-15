@@ -1,0 +1,11 @@
+{
+  "lane": "647e5575-1",
+  "worktree": "~/harness/investigate-agent-forum",
+  "contract": "contracts/647e5575-1.toml",
+  "contract_sha256": "ad134c5a118f4f98bf8221f1e62b089a91f272c0d9886f64c4401bb777e304d6",
+  "base_commit": "969b6cf59d9ff4c003450a107f723fc388da883e",
+  "opened_at": "2026-12-15T05:52:37Z",
+  "row_id": "t-ah-647e5575f974ad8f9aac5b5c0f8b84d4",
+  "spec": "docs/specs/agent-forum.md",
+  "admitted": "a30c577f58647366f8fa31f8c935c35f6b15875b"
+}
