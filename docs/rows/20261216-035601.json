@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-ffbbf8ce66497f35da99b827d8fe6cc4",
+  "spec": "docs/specs/nudge-hold.md",
+  "status": "done",
+  "depends_on": [],
+  "reason": "Reconciliation 2fc780960d98dc2f32589417c099dd4ec74ef92b t-ah-ffbbf8ce66497f35da99b827d8fe6cc4 DONE: Landed lane ffbbf8ce-1 at judged head 2fc780960d98dc2f32589417c099dd4ec74ef92b (lane ffbbf8ce-1)",
+  "summary": "An agent waiting only on the owner's reply is nudged by idle-nudge every 30 min with no end, each time spending a turn and tokens to say the same. Seen 2026-12-16 03:07: the pipeline-deploy agent (~/Projects/TDF), waiting for the owner's reply, was nudged after 30 min with no change and wrote again that nothing runs and it waits. docs/specs/idle-nudge.md item 2 nudges an agent waiting on the owner, a [lane] message or a landing alike, each 30 min counted from its last turn's end, a nudge's turn included; only an agent shown `working` or moved away is left out. No status an agent sets stops the nudge. The owner remembered asking for a status after which no further nudge comes, and said, 2026-12-16: 「あらま。困るね ideaにして」.",
+  "summary_date": "2026-12-16",
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude",
+  "note": "Reconciliation 2fc780960d98dc2f32589417c099dd4ec74ef92b t-ah-ffbbf8ce66497f35da99b827d8fe6cc4 DONE: Landed lane ffbbf8ce-1 at judged head 2fc780960d98dc2f32589417c099dd4ec74ef92b (lane ffbbf8ce-1)"
+}

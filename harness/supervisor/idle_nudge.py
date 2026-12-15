@@ -34,6 +34,22 @@ def text_of(seconds, background):
     return '\n'.join([sentence, *(f'{each.get("id")} {each.get("type")}' for each in background)])
 
 
+def background_reading(engine, hosted, key, session):
+    nudge = session.get('nudge')
+    if not nudge:
+        return None
+    if session.get('hosted'):
+        runtime = hosted.service.runtimes.get(session['hosted']) if hosted is not None else None
+        return runtime.state.get('background') if runtime is not None else None
+    stop = engine.s.get('stops', {}).get(key) or {}
+    return stop.get('background') if stop.get('at', 0) >= nudge['at'] else None
+
+
+def held(engine, hosted, key, session):
+    return (session.get('response') == 'waiting' and bool(session.get('nudge'))
+            and background_reading(engine, hosted, key, session) == [])
+
+
 class Nudges:
 
     def __init__(self, resident, *, route, waiter_ready, lane_of):
@@ -73,6 +89,9 @@ class Nudges:
         return any(a['session'] == key and (a.get('dispatched_at') or 0) > wall
                    for a in self.engine.s['attempts'].values())
 
+    def stopped_since(self, key, at):
+        return (self.engine.s.get('stops', {}).get(key) or {}).get('at', 0) >= at
+
     def mark(self, session):
         nudge = session.get('nudge')
         if not nudge:
@@ -80,7 +99,8 @@ class Nudges:
         response = session.get('response')
         if response == 'working' and nudge['turn'] == 'sent':
             nudge['turn'] = 'running'
-        elif response == 'waiting' and nudge['turn'] == 'running':
+        elif response == 'waiting' and (nudge['turn'] == 'running' or (
+                nudge['turn'] == 'sent' and self.stopped_since(session['key'], nudge['at']))):
             nudge['turn'] = 'answered'
         elif response == 'working' and nudge['turn'] == 'answered':
             session.pop('nudge')
@@ -101,6 +121,8 @@ class Nudges:
                 window = self.windows[key] = dict(since=now, last=now, epoch=epoch, wall=wall)
             window['last'] = now
             if now - window['since'] >= self.span and key not in self.sending:
+                if held(self.engine, getattr(self.resident, 'hosted', None), key, session):
+                    continue
                 if self.route(session) == 'waiter' and not self.waiter_ready(key):
                     continue
                 self.sending.add(key)
@@ -115,13 +137,14 @@ class Nudges:
                 return
             background = (self.engine.s.get('stops', {}).get(key) or {}).get('background') or []
             work = self.engine.s['work'].get(session.get('worker'), {})
+            sent_from = self.engine.clock()
             if not await self.resident.send_one(dict(session, key=key), dict(work), text_of(seconds, background)):
                 return
             session = self.engine.s['sessions'].get(key)
             if session is None:
                 return
             count = session.get('nudges', 0) + 1
-            session.update(nudges=count, nudge=dict(at=self.engine.clock(), turn='sent'))
+            session.update(nudges=count, nudge=dict(at=sent_from, turn='sent'))
             window = self.windows.get(key)
             if window:
                 window.update(since=self.monotonic(), wall=self.engine.clock())
