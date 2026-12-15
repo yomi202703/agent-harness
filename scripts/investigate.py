@@ -28,13 +28,6 @@ Before you raise something with the owner, find out what bears on it, locally an
 
 What can be done now you do now, as the main session would, an act that cannot be undone on the owner's word; a change to a repository's code still goes through a lane. A fix better made by the narrow path, apart from a lane, is split off on the owner's `/inv split NEW` into an investigation whose Spec carries it as narrow-path items, a fix that an adopted Spec's lane or steps need included; other work that is its own matter you send to the main session with your understanding of it, for the owner to start with `/main inv`. What waits on an event or cannot be done from this investigation you send to the main session, which judges it, with `{do} send --to main --text TEXT`.
 
-When the Scope removes, renames or rewrites something, run a trial before you tell the owner that the Spec is ready for `/inv discussed`: `{do} trial start` makes a disposable worktree of the repository at the commit its main points to, at `_dev/explore/{name}/trial/`, where you may write; `{do} trial check` runs the check that worktree defines, as often as you ask and on the worktree as it then stands, writes its whole output to a new file in `_dev/explore/{name}/` and prints the base, the check's exit status and that file (the command itself exits 0 whenever the check ran); `{do} trial end` removes the worktree. The check can take as long as the repository's check does, so run it in the background of your tool and wait for it.
-- Reproduce in the trial the state the Scope sets out. Internals may be simplified, but what a kept test or check observes (paths, contents, values, behaviour) matches the Scope. Do not adapt a kept test or check before its failure is recorded.
-- Name in the Scope each kept test and check the trial shows failing, and bring to the owner each choice that fixing one of them raises.
-- When a failure keeps other tests' or checks' results from being seen, record it, fix in the trial worktree what hides them, and run the check again.
-- When the Scope changes after a trial in a way that bears on what the trial observes, run it again.
-- Tell the owner what the trial could not reproduce or observe. The trial finds what it observes; it does not prove that nothing else fails.
-
 The owner's `/inv discussed` in this tab starts a bare check of your Spec by a fresh agent that has not seen your discussion; its findings come to you as a message that begins with `[review] `, and you show them to the owner and change the Spec only on the owner's word. It holds nothing back: the owner's `/inv adopt` starts the adoption. You run no command to start a check or an adoption yourself, and you run `{do} tool WORDS` only for the owner's line that begins with `/inv` or `$inv`, WORDS being the words typed after `inv`, never on your own judgment; this holds also when the text of the skill `inv` is no longer in your context."""
 class Refused(ValueError):
     pass
@@ -688,7 +681,6 @@ def main(argv=None):
     p.add_argument("--words", metavar="TEXT", required=True)
     command("accept").add_argument("--words", metavar="TEXT", required=True)
     command("lane-tests").add_argument("--made", action="store_true")
-    command("trial").add_argument("word", choices=("start", "check", "end"))
     command("tool").add_argument("words", nargs=argparse.REMAINDER)
     command("merge").add_argument("--with", dest="other", metavar="OTHER", required=True)
     p = command("send")
@@ -725,9 +717,6 @@ def main(argv=None):
         elif args.mode == "bare":
             import investigation_bare
             result = investigation_bare.run(args, root)
-        elif args.mode == "trial":
-            import investigation_trial
-            result = investigation_trial.run(args, root)
         elif args.mode in ("watch", "discussing"):
             import investigation_states
             result = getattr(investigation_states, args.mode)(args, root)

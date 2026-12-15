@@ -634,15 +634,36 @@ class Removal:
             yield identity
 
     def trial_material(self, directory: Path) -> bool:
-        import investigation_trial
-        tree = directory / investigation_trial.TREE
-        existed = investigation_trial.present(tree)
-        if why := investigation_trial.remove_worktree(self.main, tree):
+        tree = directory / "trial"
+        existed = tree.exists() or tree.is_symlink()
+        if why := self.remove_worktree(tree):
             self.keep(tree, f"the trial worktree was not removed: {why}")
             return False
         if existed:
             self.removed.append(str(tree))
         return True
+
+    def remove_worktree(self, tree: Path) -> str | None:
+        from narrow_path import registered, step_env
+        def prune():
+            return subprocess.run(["git", "-C", str(self.main), "worktree", "prune"],
+                                  capture_output=True, text=True, env=step_env(), stdin=subprocess.DEVNULL)
+        if registered(self.main, tree):
+            subprocess.run(["git", "-C", str(self.main), "worktree", "remove", "--force", "--force", str(tree)],
+                           capture_output=True, text=True, env=step_env(), stdin=subprocess.DEVNULL)
+        if tree.exists() or tree.is_symlink():
+            try:
+                if tree.is_symlink() or not tree.is_dir():
+                    tree.unlink()
+                else:
+                    shutil.rmtree(tree)
+            except OSError as exc:
+                prune()
+                return str(exc)
+        pruned = prune()
+        if pruned.returncode:
+            return pruned.stderr.strip()[-500:]
+        return None
 
     def investigation_material(self, directory: Path, lanes=(), *,
                                tab_cleanup: subprocess.CompletedProcess[str] | None = None,
