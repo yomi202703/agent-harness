@@ -1,0 +1,11 @@
+{
+  "lane": "f6472973-1",
+  "worktree": "~/harness/investigate-main-narrow",
+  "contract": "contracts/f6472973-1.toml",
+  "contract_sha256": "8ab9ec76bdc6bafa3c0848f8aa4809b98d63e63cc2ddf0c69d82f13d82233c44",
+  "base_commit": "bb667eb3842700ed9a38048b07caa3a4e688fcea",
+  "opened_at": "2026-12-15T15:13:16Z",
+  "row_id": "t-ah-f6472973237c4778b083b354cdc9ffad",
+  "spec": "docs/specs/main-narrow.md",
+  "admitted": "30cbac31d7f58fc73efc2a9b4d8bf9a5b00c8139"
+}

@@ -161,15 +161,16 @@ def row_failures(root, row):
     return [{k: on_main[f][k] for k in ("id", "premise", "broke")} for f in named]
 
 
-def narrow_section(name):
+def narrow_section(name, parent=None):
     import investigation_tools
-    return ("This investigation was split off to make a fix by the narrow path. Its Spec holds that fix as items "
+    how = ("split off" if parent is not None else "started by the owner's `/main narrow`")
+    return (f"This investigation was {how} to make a fix by the narrow path. Its Spec holds that fix as items "
             "of `## Narrow path`, with Scope written with them done; its lane makes the rest of Scope and runs "
             "Verification after the items land. `## Narrow path` lies "
             + investigation_tools.narrow_form(name))
 
 
-def brief_text(name, spec, understanding, failures=(), parent=None):
+def brief_text(name, spec, understanding, failures=(), parent=None, narrow=False):
     import investigation_states
     role = (ROLE.replace("{do}", investigation_states.do(name)).replace("{name}", name).replace("{spec}", spec)
             .replace("{board}", str(ROOT / "scripts/board")))
@@ -185,7 +186,9 @@ def brief_text(name, spec, understanding, failures=(), parent=None):
                    "on this part and the facts they lean on.\n\n" + understanding.rstrip("\n")
                    + f"\n\n# The link with investigation {parent}\n\n"
                    + investigation_links.link_text(name, parent)
-                   + "\n\n# The narrow path\n\n" + narrow_section(name))
+                   + "\n\n# The narrow path\n\n" + narrow_section(name, parent))
+    if narrow:
+        started += "\n\n# The narrow path\n\n" + narrow_section(name)
     return opening + started + "\n\n# Your role\n\n" + role + "\n"
 
 
@@ -399,7 +402,7 @@ def start(args, root):
     investigation_links.read(root)
     free_name(root, name)
     return launch(root, name, args.idea_row, understanding, failures, choice, starting_session(),
-                  row_state=row_state)
+                  row_state=row_state, narrow=args.narrow)
 
 
 def spec_draft(root, name):
@@ -409,7 +412,8 @@ def spec_draft(root, name):
     return text.replace("{name}", name).replace("{repository}", relativize_own_home(str(main), main))
 
 
-def launch(root, name, idea_row, understanding, failures, choice, session, parent=None, words=None, row_state=None):
+def launch(root, name, idea_row, understanding, failures, choice, session, parent=None, words=None, row_state=None,
+           narrow=False):
     import investigation_links
     from _worktree import WorktreeError, declared_links
     try:
@@ -431,7 +435,7 @@ def launch(root, name, idea_row, understanding, failures, choice, session, paren
     status = {"state": "running", "spec": f"docs/specs/{name}.md", "draft": relative, "started_at": started_at,
               work_marks.RECORDED: work_marks.investigation_value(name, started_at),
               "idea_row": idea_row, "row_state": row_state, **choice, **session, "agent_state": "discussing",
-              investigation_tools.RECORD: investigation_tools.fresh(narrow=parent is not None)}
+              investigation_tools.RECORD: investigation_tools.fresh(narrow=parent is not None or narrow)}
     if parent is not None:
         status["spin_off"] = {"from": parent, "words": words}
     write_json(directory / "status.json", status)
@@ -453,7 +457,7 @@ def launch(root, name, idea_row, understanding, failures, choice, session, paren
                      attempt_id=spawned["attempt_id"])
         record(herdr=herdr)
         brief = directory / "brief.md"
-        brief.write_text(brief_text(name, relative, understanding, failures, parent), encoding="utf-8")
+        brief.write_text(brief_text(name, relative, understanding, failures, parent, narrow), encoding="utf-8")
         herdr_call("deliver.py", ["--target", name, "--created-file", str(ledger),
                                   "--text-file", str(brief)], root)
         bind_session(str(ledger), herdr["attempt_id"], rebind=False)
@@ -644,6 +648,7 @@ def main(argv=None):
     p.add_argument("--idea-row", metavar="ID", required=True)
     p.add_argument("--model", metavar="MODEL", action="append")
     p.add_argument("--effort", metavar="EFFORT", action="append")
+    p.add_argument("--narrow", action="store_true")
 
     def command(name):
         added = subs.add_parser(name, add_help=False)

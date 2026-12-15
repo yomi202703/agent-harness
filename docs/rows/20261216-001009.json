@@ -1,0 +1,11 @@
+{
+  "id": "t-ah-f6472973237c4778b083b354cdc9ffad",
+  "spec": "docs/specs/main-narrow.md",
+  "status": "open",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Let the main session start a fix by the narrow path, not only an investigate agent's tab",
+  "summary_date": "2026-12-15",
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude"
+}
