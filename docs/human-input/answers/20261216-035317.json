@@ -1,0 +1,5 @@
+{
+  "input": "73188e08724c6cf759c4",
+  "answer": "The one failure was a miswritten lane test: its comparison World replaced idle_nudge's clock, freezing the first agent's time, so the wait after a turn no nudge started never reached the span. The test now restores the clock; the run at 2fc780960d98 passes 5 of 5, and the lane may go on to its PR.",
+  "closed_at": "2026-12-16T03:53:17.031950+09:00"
+}

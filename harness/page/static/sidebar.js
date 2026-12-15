@@ -29,7 +29,9 @@ function commandLine(command) {
 
 /** The time the Supervisor last asked an agent to say where it stands. */
 function nudgeLine(agent) {
-  return agent && agent.nudged_at ? `進捗報告を促しました ${new Date(agent.nudged_at * 1000).toLocaleTimeString()}` : null;
+  if (!agent || !agent.nudged_at) return null;
+  const at = new Date(agent.nudged_at * 1000).toLocaleTimeString();
+  return agent.nudge_held ? `進捗報告を促しました ${at} ／ 待機が終わるまで、これ以上は促しません` : `進捗報告を促しました ${at}`;
 }
 
 function agentRow(kind, key, title, agent, repo) {

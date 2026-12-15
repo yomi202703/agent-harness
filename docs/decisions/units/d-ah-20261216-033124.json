@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261216-033124",
+  "question": "Which implementation specification was adopted?",
+  "choice": "Adopt docs/specs/nudge-hold.md as the implementation authority; SHA-256 f9d549aeb893521638f1f5b937e96007fafbfb686e591c45bc3ef486d12a21db.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-12-16; actor=agent-harness; model=UNKNOWN; basis=investigation nudge-hold, adopted on the owner's /inv adopt; note=nudge-hold; kind=spec"
+}

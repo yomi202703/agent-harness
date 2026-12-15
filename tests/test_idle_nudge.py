@@ -53,3 +53,28 @@ def test_an_investigation_agent_that_sits_waiting_is_nudged(tmp_path, monkeypatc
         asyncio.run(coroutine)
     assert [key for key, _ in sent] == ['claude:agent']
     assert sent[0][1].startswith('[agent-harness] ')
+
+
+def test_a_wait_whose_nudge_turn_was_not_seen_working_still_gets_its_first_nudge(tmp_path, monkeypatch):
+    clock, engine, nudges, sent, spawned = stand_in(tmp_path, monkeypatch)
+    session = engine.s['sessions']['claude:agent']
+    engine.s['stops']['claude:agent'] = dict(at=clock.now, background=[])
+
+    def run(steps):
+        for _ in range(steps):
+            nudges.step()
+            clock.now += 6
+            session['observed_at'] = clock.now
+            while spawned:
+                asyncio.run(spawned.pop())
+
+    run(3)
+    assert len(sent) == 1
+    engine.s['stops']['claude:agent'] = dict(at=clock.now, background=[])
+    run(1)
+    session.update(response='working')
+    run(1)
+    session.update(response='waiting', response_epoch=session.get('response_epoch', 0) + 1)
+    engine.s['stops']['claude:agent'] = dict(at=clock.now, background=[])
+    run(3)
+    assert len(sent) == 2

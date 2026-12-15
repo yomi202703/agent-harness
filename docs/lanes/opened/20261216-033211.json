@@ -1,0 +1,11 @@
+{
+  "lane": "ffbbf8ce-1",
+  "worktree": "~/harness/investigate-nudge-hold",
+  "contract": "contracts/ffbbf8ce-1.toml",
+  "contract_sha256": "3760ec522cdcc7cc630b222b7a0990d5a7cc0eab47d0e30d70ac59acb9f9a06a",
+  "base_commit": "2a0cb4ab38aa5e4f10a592fbdaed899652f0f40a",
+  "opened_at": "2026-12-15T18:32:11Z",
+  "row_id": "t-ah-ffbbf8ce66497f35da99b827d8fe6cc4",
+  "spec": "docs/specs/nudge-hold.md",
+  "admitted": "543a6d8b6e7c9cb4e28ffb0944eb6ee64e3cf1fe"
+}
