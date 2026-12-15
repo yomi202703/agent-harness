@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-1b35990e6e1ee6e61dab605c2b18ac79",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-094a53f78442f91359e68a88e02f8ade",
+  "summary": "The Supervisor ends when one `ps` call times out. On 2026-12-15 at about 02:25 JST, with the machine's load average at 223 (fseventsd at 242% CPU, many lane acceptance runs and trials going), `process_table` in harness/supervisor/supervisor.py (line 189, `ps -axo pid=,ppid=,lstart=,comm=` with timeout=5) raised subprocess.TimeoutExpired, and the Supervisor (process 73879) ended without a stop; lanes and escalations waited until the owner had it restarted (process 96585). The owner's words: 「これはまあ負債だな.変なテストを追加したせいでstuckしている感じだわ。」, then 「ideaにしておいて」 to recording that one slow `ps` stops the whole Supervisor.",
+  "summary_date": "2026-12-15"
+}
