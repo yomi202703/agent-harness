@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-6151748641651f43f6b67486616179b2",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Verify whether \"every business function of an application can be used and verified without starting a browser\" can be the first principle for the sites we build",
+  "summary_date": "2026-12-15"
+}
