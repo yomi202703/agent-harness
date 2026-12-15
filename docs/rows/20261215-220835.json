@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-00dc54c0013810e9dea63f6349a287cc",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Supervisor: a notice to a session on the Stop-hook waiter route overwrites one the waiter has not read yet, so the earlier notice is lost without a trace.\n\nSeen: while sorting the agent-forum lane tests at 895d690f4d11 on 2026-12-15, a board_moved staging (a second move of the kept agent while a board notice waited) left main without the board's 'was moved' text. A poll of the state's waiters/*.notice every 10 ms showed the board's text written at t, the investigation's 'did not arrive' report written over it 48 ms later, and the waiter taking only the report 13 ms after that. With nothing written close to it, the same 'was moved' text did reach main.\n\nCause: harness/supervisor/supervisor.py send_notice, for route 'waiter', writes waiters/<sha256(key)>.notice with os.replace and never checks for an unread notice there. Supervisor.send_one calls it directly for the farm's notify (on_loop(notice) in supervisor.py), with no delivery record and no retry. Only the command-watch path checks that no .notice is waiting (waiter_ready). send_notice is the same on main as in that lane, so this predates the board.\n\nReach: farm.py has 9 self.notify(origin, ...) calls to main: adoption refused, PR closed without merging, answer refused, a notice kind from scripts, and others. Any two of them, or one of them and another write to the same .notice, that come within the waiter's read gap lose the earlier one.\n\nDone when: two notices sent to one waiter-route session in quick succession both reach it (a test writes two within a few ms and sees both in the session), and a notice is never dropped without an error or a retry.",
+  "summary_date": "2026-12-15"
+}
