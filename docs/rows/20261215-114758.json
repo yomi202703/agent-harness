@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-ef96ad8f42dae1256051a087cbeeaad9",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "A test of agent-harness leaves processes running after it ends. On 2026-12-15 (about 11:40 and again about 11:50 JST) the lane test runner of lane 2f736ce9-1 (inv-timeout, worktree ~/harness/investigate-inv-timeout) reported, each time, four processes left by the test `test_the_supervisors_queues_ar...` (cases repos/north and repos/south): harness/agent_host/host.py and tests/stand_in_claude.py (--model=sonnet, stream-json); the runner ended them. The Supervisor asked for a row on this repository's tests. The owner's word: 「はい」 to recording it.",
+  "summary_date": "2026-12-15"
+}
