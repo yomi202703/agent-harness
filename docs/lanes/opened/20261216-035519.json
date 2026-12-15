@@ -1,0 +1,11 @@
+{
+  "lane": "19d55577-1",
+  "worktree": "~/harness/investigate-confirm-remove",
+  "contract": "contracts/19d55577-1.toml",
+  "contract_sha256": "1733e93667960d8d993a96d5a241a6ccb7be6c6a1430695f69aee969234464f4",
+  "base_commit": "463fd3331044ac420cfb12cfed7cfa40c773cbe2",
+  "opened_at": "2026-12-15T18:55:19Z",
+  "row_id": "t-ah-19d5557719a0e539d7d0ecbc933d6982",
+  "spec": "docs/specs/confirm-remove.md",
+  "admitted": "cd0b505ded93de1e799acaa8d3eb39cb5db366a8"
+}

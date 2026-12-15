@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261216-035448",
+  "question": "Which implementation specification was adopted?",
+  "choice": "Adopt docs/specs/confirm-remove.md as the implementation authority; SHA-256 6858b9095e1f523ad9526f8da1497644d58a95ec842bba0b388ed5a5b8bd268f.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-12-16; actor=agent-harness; model=UNKNOWN; basis=investigation confirm-remove, adopted on the owner's /inv adopt; note=confirm-remove; kind=spec"
+}

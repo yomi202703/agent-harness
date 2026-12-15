@@ -1,0 +1,11 @@
+{
+  "id": "t-ah-19d5557719a0e539d7d0ecbc933d6982",
+  "spec": "docs/specs/confirm-remove.md",
+  "status": "open",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Remove the \"Confirmation questions\" section (the [確認待ち] line and 10-minute timeout rule) from the global CLAUDE.md, since its hooks are gone.",
+  "summary_date": "2026-12-16",
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude"
+}
