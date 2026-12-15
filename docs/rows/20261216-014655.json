@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-8cdb2cbd1ea5a9d2c1ef02c3a920e0d9",
+  "spec": null,
+  "status": "candidate",
+  "depends_on": [],
+  "reason": "",
+  "summary": "A kept agent gets the same [lane] item typed into its tab a second time when its turn ends after it has handed its answer to the Supervisor but before the Supervisor records it. Seen on score-loop on 2026-12-16: the answer was handed over before 01:38:20, the turn ended at 01:38:20, the item was typed again at 01:38:22, and the answer was recorded at 01:38:44. harness/farm/lane_agent.py turn_ended redelivers when the queue item is still pending at turn end, and does not count an answer that is handed over but not yet recorded.",
+  "summary_date": "2026-12-16"
+}
