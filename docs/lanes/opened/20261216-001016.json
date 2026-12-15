@@ -1,0 +1,11 @@
+{
+  "lane": "6092784d-1",
+  "worktree": "~/harness/investigate-main-route",
+  "contract": "contracts/6092784d-1.toml",
+  "contract_sha256": "a94556f8fefb2533369cd36ee920017c22316d601df02c4dad2bc201a54e31ee",
+  "base_commit": "be8d60418a4ce8d3bc962d3113ac6a17b081d86f",
+  "opened_at": "2026-12-15T15:10:16Z",
+  "row_id": "t-ah-6092784d0dd584771b8e62e36921e95c",
+  "spec": "docs/specs/main-route.md",
+  "admitted": "9179f35f4fcaeb344de6a6a049f4c32c4ac31027"
+}

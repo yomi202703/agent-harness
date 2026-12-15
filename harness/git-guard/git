@@ -139,6 +139,37 @@ def real_git():
     return None
 
 
+def lane_records(directory):
+    import json
+
+    try:
+        entries = sorted(os.listdir(directory))
+    except OSError:
+        return
+    for entry in entries:
+        try:
+            with open(os.path.join(directory, entry), encoding="utf-8") as handle:
+                record = json.load(handle)
+        except (OSError, ValueError):
+            continue
+        if isinstance(record, dict):
+            yield record
+
+
+def open_lane_tops(main_top):
+    places = [os.path.join(main_top, "docs", "lanes"),
+              os.path.join(main_top, "_dev", "farm", "records", "docs", "lanes")]
+    closed = {record.get("lane") for place in places for record in lane_records(os.path.join(place, "closed"))
+              if isinstance(record.get("lane"), str)}
+    tops = set()
+    for place in places:
+        for record in lane_records(os.path.join(place, "opened")):
+            worktree = record.get("worktree")
+            if record.get("lane") not in closed and isinstance(worktree, str) and worktree:
+                tops.add(os.path.realpath(os.path.expanduser(worktree)))
+    return tops
+
+
 def configured_worktree(git, options):
     import subprocess
 
@@ -163,13 +194,18 @@ def configured_worktree(git, options):
             top = shown[0] if shown else None
     if top is None or not os.path.exists(os.path.join(top, CONFIG)):
         return None
-    return "main" if in_main else "linked"
+    if in_main:
+        return "main"
+    shown = ask("rev-parse", "--path-format=absolute", "--show-toplevel")
+    if shown and os.path.realpath(shown[0]) in open_lane_tops(top):
+        return "lane"
+    return "other"
 
 
 def listing(worktree):
     names = list(MAIN)
     limited = list(READING_FORMS)
-    if worktree == "linked":
+    if worktree == "lane":
         names += [*LINKED_ONLY, *ANY_FORM_LINKED]
         limited = [name for name in limited if name not in ANY_FORM_LINKED]
     forms = "; ".join(f"{name} ({READING_FORMS[name]})" for name in limited)
@@ -177,11 +213,17 @@ def listing(worktree):
 
 
 def refusal(subcommand, worktree):
-    where, whose = (("the main worktree", "the main worktree's list") if worktree == "main"
-                    else ("a linked worktree", "the linked worktrees' list"))
+    where = {"main": "the main worktree", "lane": "a linked worktree",
+             "other": "a linked worktree that is not an open lane's worktree"}[worktree]
+    whose = "the linked worktrees' list" if worktree == "lane" else "the main worktree's list"
     text = (f"git-guard: refused `git {subcommand}` in {where} of a repository configured by {CONFIG}: "
             f"{whose} applied, and it does not list this call.\n"
             f"It holds: {listing(worktree)}.\n")
+    if worktree == "other":
+        text += (
+            "Writing work is done only in an open lane's worktree, and a change reaches main through an "
+            f"investigation's lane or narrow path. {OWNER}\n"
+        )
     if worktree == "main":
         scripts = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))),
                                "scripts")
@@ -190,8 +232,8 @@ def refusal(subcommand, worktree):
             f"what is committed. A decision record, `python3 {scripts}/new_decision.py "
             "unit|relation`, which commits and lands it; the records left in the main checkout, "
             f"`python3 {scripts}/records.py carry`; an idea row, `python3 {scripts}/todo_v3.py idea "
-            "--summary TEXT`. Other work is committed in a lane or investigation worktree by the session "
-            f"started there. {OWNER}\n"
+            "--summary TEXT`. Other work is committed only in an open lane's worktree, and reaches main "
+            f"through that lane's PR or an investigation's narrow path. {OWNER}\n"
         )
     return text
 
@@ -207,7 +249,7 @@ def judge(argv, git):
     worktree = configured_worktree(git, options)
     if worktree is None:
         return None
-    if worktree == "linked" and (subcommand in LINKED_ONLY or subcommand in ANY_FORM_LINKED):
+    if worktree == "lane" and (subcommand in LINKED_ONLY or subcommand in ANY_FORM_LINKED):
         return None
     return refusal(subcommand, worktree)
 

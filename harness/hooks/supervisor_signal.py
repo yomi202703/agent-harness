@@ -20,8 +20,7 @@ def main():
         runtime = sys.argv[1] if len(sys.argv) > 1 else None
         message = dict(op='register', runtime=runtime, session_id=payload.get('session_id'),
                        source=payload.get('source'), agent_id=payload.get('agent_id'),
-                       observed_at=time.time(), event_id=uuid.uuid4().hex,
-                       token=os.environ.get('AGENT_SUPERVISOR_LAUNCH_TOKEN'))
+                       observed_at=time.time(), event_id=uuid.uuid4().hex)
         if runtime == 'claude':
             message.update(claude_pid=os.environ.get('CLAUDE_PID'), config_dir=os.environ.get('CLAUDE_CONFIG_DIR'))
         submit(message)

@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261216-005226",
+  "question": "How is the adopted docs/specs/main-route.md changed while lane 6092784d-1 works it?",
+  "choice": "Amend docs/specs/main-route.md on the owner's words 「はい」; the amended text has SHA-256 1bdcf6e32003d68d30b0be247121e6ea578c5c2224c0cd99d4615883a0605c88.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's agreement.",
+  "retrigger": "The owner changes the adopted purpose or requirements again.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-12-16; actor=owner; model=UNKNOWN; basis=はい; note=amendment of investigation main-route during lane 6092784d-1; kind=spec"
+}
