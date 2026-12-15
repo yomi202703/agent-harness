@@ -363,6 +363,9 @@ investigation it started with `scripts/board post --thread NAME --text TEXT`.
 
 Agents talk to each other only on the board (`scripts/board`, `docs/specs/agent-forum.md`):
 one thread per piece of work, kept by the Supervisor in its state directory.
+A text is written under the one who gave it, a post, an `up`, and an answer or a
+correction given with `supervisor.py answer` alike, and is not for that one; an
+answer whose caller the Supervisor cannot tell is written under the Supervisor.
 An investigate agent's `post` to another investigation's thread links the two
 investigations, in the records of both (with `--repository ROOT`, one of another
 served repository); links are direct, both ways and have no order.

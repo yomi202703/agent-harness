@@ -1609,7 +1609,9 @@ class Supervisor:
         if other:
             other = str(Path(other).expanduser().resolve())
         try:
-            if command == 'post':
+            if command == 'author':
+                result = dict(author='main' if caller['kind'] == 'main' else BS.caller_key(caller))
+            elif command == 'post':
                 result = BS.post(self.directory, caller, text=message.get('text'), to=message.get('to') or None,
                                  work=message.get('thread'), repository=other, root=root,
                                  is_main_of=lambda work: self.board_started(caller, work, other or str(root)))
@@ -3310,8 +3312,15 @@ def answer(directory, identity, words):
     if item.get('status') == 'pending' and kept_agent.holds_answer(root, item):
         print(f'{identity}: refused, as a run of the lane tests goes on, so answer when the run has ended', file=sys.stderr)
         return 1
+    request = dict(kind='answer', repository=str(root), id=identity, text=words)
     try:
-        told = registry_store.hand_over(directory, dict(kind='answer', repository=str(root), id=identity, text=words))
+        author = rpc(dict(op='board', cmd='author', repository=str(root)), directory)['author']
+    except (OSError, ValueError, KeyError, TypeError):
+        author = None
+    if isinstance(author, str) and author:
+        request['author'] = author
+    try:
+        told = registry_store.hand_over(directory, request)
     except registry_store.NotHandedOver as error:
         print(error, file=sys.stderr)
         return 1

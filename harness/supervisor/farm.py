@@ -1658,7 +1658,7 @@ class Farm(BoardWork):
             return self.store.delete('requests', key)
         if item.get('status') == 'answered' and not taken:
             self.store.delete('requests', key)
-            if not self.board_correct(root, item, request['text']):
+            if not self.board_correct(root, item, request['text'], request.get('author')):
                 origin = self.origin_of_item(item)
                 if origin:
                     self.notify(origin, str(root), f"The answer to item {item['id']} was refused: it is answered, "
@@ -1677,6 +1677,8 @@ class Farm(BoardWork):
             if testing:
                 return self.refuse_answer(key, item, root,
                                           'a run of the lane tests goes on, so answer when the run has ended')
+            if request.get('author'):
+                V.atomic_write(Path(root) / RUNTIME / 'answers' / f"{item['id']}.author", request['author'])
             try:
                 self.record_answer(root, item, request['text'])
             except V.V3Error:

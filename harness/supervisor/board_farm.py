@@ -20,6 +20,7 @@ import todo_v3 as V
 BOARD_UP = kept.BOARD
 BOARD_UP_MAIN = 'board-up-main'
 BOARD_POLL_SECONDS = 5
+ANSWERS = Path('_dev/farm/controller/answers')
 RECORDED_KINDS = ('ESCALATION', 'LANDING', 'LANDED')
 SESSION_RECORD_LIMIT = 6000
 
@@ -115,8 +116,11 @@ class BoardWork:
             for_whom = self.board_item_for(item, thread)
             if identity not in thread['items']:
                 agent = self.board_agent_key(thread)
-                recipients = [agent] if agent and for_whom != 'kept' else []
-                B.write_text(thread, kind=item['type'], author='system', body=clipped(item.get('decision', '')),
+                evidence = self.items_evidence(item)
+                asker = evidence.get('author') if evidence.get('kind') in (BOARD_UP, BOARD_UP_MAIN) else None
+                recipients = [agent] if agent and for_whom != 'kept' and agent != asker else []
+                B.write_text(thread, kind=item['type'], author=asker or 'system',
+                             body=clipped(item.get('decision', '')),
                              recipients=recipients, item=identity, once=f'item:{identity}')
                 thread['items'][identity] = dict(state='pending', recipient=for_whom, type=item['type'],
                                                  evidence_kind=self.items_evidence(item).get('kind'))
@@ -142,17 +146,24 @@ class BoardWork:
                                         evidence['role']))
         return reached
 
+    def board_answerer(self, root, identity):
+        try:
+            return (Path(root) / ANSWERS / f'{identity}.author').read_text(encoding='utf-8').strip() or 'system'
+        except (OSError, UnicodeError):
+            return 'system'
+
     def board_record_answer(self, root, thread, item, held):
         identity = item['id']
         reached = self.board_first_reached(thread, item)
-        everyone = [key for key in B.participant_keys(thread) if key not in reached]
+        author = self.board_answerer(root, identity)
+        everyone = [key for key in B.participant_keys(thread) if key not in reached and key != author]
         held['state'] = 'answered'
         held['first_reached'] = reached
         held['answer_recipients'] = everyone
-        B.write_text(thread, kind='answer', author='system', item=identity, once=f'answer:{identity}',
+        B.write_text(thread, kind='answer', author=author, item=identity, once=f'answer:{identity}',
                      body=f"Answer to item {identity}:\n{clipped(item.get('answer', ''))}", recipients=everyone)
 
-    def board_correct(self, root, item, words):
+    def board_correct(self, root, item, words, author=None):
         tid = self.board_thread_of_item(root, item)
         if tid is None:
             return False
@@ -164,9 +175,11 @@ class BoardWork:
                 return False
             who = list(dict.fromkeys([*B.participant_keys(thread), *held.get('first_reached', []),
                                       *held.get('answer_recipients', [])]))
+            author = author or 'system'
+            who = [key for key in who if key != author]
             number = len(held.setdefault('corrections', [])) + 1
             held['corrections'].append(dict(at=B.now(), text=words))
-            B.write_text(thread, kind='correction', author='system', item=item['id'], recipients=who,
+            B.write_text(thread, kind='correction', author=author, item=item['id'], recipients=who,
                          body=f"Correction {number} to the answer to item {item['id']}:\n{clipped(words)}",
                          once=f"correction:{item['id']}:{number}")
         return True
