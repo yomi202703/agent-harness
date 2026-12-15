@@ -510,38 +510,3 @@ machine. `model_job` names the argv of each command it may run: `claude_version`
 `claude_try` and `codex_try`, with `{version}`, `{model}` and `{effort}` filled
 in; `model_job_limits` may shorten the seconds allowed for `update`, `version`,
 `list` and `try`.
-
-### Moving from the launchd-run Supervisor
-
-The main session follows this on the owner's word, reading it before the merge of
-the PR that brings the Supervisor-run farm, in this order. From the end of step 1
-until step 6 no session adopts a Spec or runs a plain `close_lane.py`.
-
-1. Before the merge, disable the launchd-run Supervisor's job so no login loads it,
-   and end it, so that it starts no controller pass; leave the installed plist in
-   place:
-   `launchctl disable gui/<uid>/local.agent-harness.agent-supervisor`, then
-   `launchctl bootout gui/<uid>/local.agent-harness.agent-supervisor`.
-2. Before the merge, list the lane branches of the home checkout and of every repository
-   its `_dev/farm/repositories` names (`git for-each-ref refs/heads/lane/` in each main
-   checkout). When one is a lane other than this work's, bring the launchd-run Supervisor
-   back with `launchctl enable gui/<uid>/local.agent-harness.agent-supervisor` and
-   `launchctl bootstrap gui/<uid> ~/Library/LaunchAgents/local.agent-harness.agent-supervisor.plist`,
-   tell the owner and go no further: the owner lands this work only when no other lane
-   is open. The same brings it back when the PR cannot be merged.
-3. Once the owner has merged the PR, remove
-   `~/Library/LaunchAgents/local.agent-harness.agent-supervisor.plist`, so that no login
-   starts the launchd-run Supervisor again.
-4. Bring local main to the merge: `git -C ~/harness/agent-harness pull --ff-only`.
-5. Run `python3 ~/harness/agent-harness/harness/supervisor/supervisor.py start`.
-6. Land this work's lane with
-   `harness/farm/integrate.sh LANE --repo ~/harness/agent-harness`, which reads the PR
-   merged, follows main, writes the lane's `LANDED` item, closes the lane and removes its
-   row's material.
-7. Tell the owner of each ESCALATION and `LANDED` item still pending in the home checkout
-   and in each listed repository that names `controller.py answer`, with the command
-   `cd ROOT && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id ID --text W`,
-   ROOT being that repository's main checkout.
-
-The new Supervisor takes over nothing the old one started: it removes the old
-controller entries from the registry at its first start.
