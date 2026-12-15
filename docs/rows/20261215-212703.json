@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-1c6043efc0afbf82a777c3fb4d6abacd",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Let the harness run a loop toward a best score (such as a Kaggle score) without stopping at each step for the owner",
+  "summary_date": "2026-12-15"
+}
