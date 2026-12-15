@@ -1,0 +1,17 @@
+{
+  "id": "t-ah-3df777f279bef4cc2ff76a308c4d4882",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-11-10: ci/cdに関しては別のideaとして残しましょう。todoに残しておいてください.\n\n2026-11-12: 新規todoにする.mainに頼んで\n\n2026-12-11: From docs/specs/test-kinds.md: Decide what TDF's and MSprimary's Bitbucket Pipelines should run, given the workspace's Free plan (50 build minutes a month, already short: owner, 2026-12-11, 「freee planだね。それはまあ困っている」). Both bitbucket-pipelines.yml run the same step under default (every push to every branch) and again under pull-requests, and the farm does not wait for their result but runs the same checks on this machine (test-kinds Spec M9a, M18). Owner, 2026-12-11: 「bitbucketについて考えるのを後回しにする」.\n\n2026-12-11: From docs/specs/test-kinds.md: Show the changes to text a person or an agent reads (string literals in code, text and Markdown files, SKILL.md and CLAUDE.md among them, as their parts change in git at each landing; investigation test-kinds settled what is shown and that it stops nothing) on a screen of the headless app the owner is building now, for people who use agent-harness; not in a herdr tab, not on the chat page's notices, nothing deployed to a cloud. Owner, 2026-12-11: 「これ画面は後回ししようか.今別のheadlessのを作っていてそれにその画面を使うでいいんじゃないのでしょうか。これはagentharnessを利用している人限定だが、私はこれを使う、ないひとはまあ今後作るbitbucketpipelineを活用するとかで良さそうです」; earlier 「herdrに依存したら他のheadlessの使っている人見えないべ」.\n\n2026-12-15: What test-kinds put off: showing text changes on the screen of the headless app, and what TDF's and MSprimary's Bitbucket Pipelines run on the Free plan, the way people without agent-harness would see them. Merged on the owner's 「ok」 to the sort proposal.",
+  "summary_date": "2026-11-10",
+  "merged_from": [
+    "t-ah-cfbac0c79f8e1c2750ad901d8fd70878",
+    "t-ah-7a33f32cc2aa25e5783ac0d907877fe8"
+  ],
+  "failures": [
+    "f-ah-20261211-143507",
+    "f-ah-20261211-190837"
+  ]
+}

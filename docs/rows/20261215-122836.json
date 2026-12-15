@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-580e801ecf3431ee28726e730c8a896f",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-aa92d070fdbfc93fd9c4f8d7a6074d3c",
+  "summary": "chatgpt-app refuses a send at the click with 'a file in the composer is still uploading' when the attachments are large: on 2026-12-15 four sends from investigation agent-forum were refused this way, nothing sent, with the Spec (20 KB) plus four source files (39 KB) as five files, and then as two files; the same Spec alone went out. The attach wait ends in 0.4-1.5 s judging the files uploaded (no progressbar under the attachments yet), and the click step then finds the progressbar and refuses instead of waiting (skills/chatgpt-app/scripts/ask.py, UPLOADING_JS, the attach loop and send_guard_send). Done when a send with attachments of about 60 KB across several text files waits for the upload and is sent. A sixth send on 2026-12-15 was also refused because the managed window on port 9337 showed ChatGPT Work (see t-ah-9fdab063ea743eb2b81c57a445a72bad).",
+  "summary_date": "2026-12-15"
+}
