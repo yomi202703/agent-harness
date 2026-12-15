@@ -24,3 +24,8 @@
 - Do not ask the owner whether to record an idea row. Record what you would have offered as one yourself, as a row of status `candidate` with `python3 ~/harness/agent-harness/scripts/todo_v3.py candidate --root MAIN --summary TEXT` (MAIN is the main checkout), and say in your report that you did. A candidate becomes an idea row only on the owner's word, through `/main sort`; the rule that an idea row is added only on the owner's word (d-ah-20261213-193546) stands for idea rows.
 - Remove what you yourself made once it has served, without asking, and say in your report that you did.
 - A session whose working directory is a repository's main checkout and that is not an investigate agent reads `~/harness/agent-harness/harness/global/main-handbook.md`.
+
+## Confirmation questions
+
+- When a decision needs the owner's word, state a recommended option. With AskUserQuestion, put it first with "(Recommended)"; while the terminal window is not focused, it may time out after 10 minutes (`askUserQuestionTimeout`), submitting the options the owner had selected. With a question in plain text, end the message with a line `[確認待ち] 推奨: <the option>`; the Stop hook `~/.claude/hooks/await-confirm.sh` wakes the session if the owner sends nothing for 10 minutes.
+- On such a timeout, take it as no objection, proceed with the options the owner had selected or else the recommended option, and say so in the report. A landing, an irreversible act, a recurrence and a change to a Spec still wait for the owner's word.
