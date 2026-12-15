@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261214-192614",
+  "question": "Which implementation specification was adopted?",
+  "choice": "Adopt docs/specs/inv-timeout.md as the implementation authority; SHA-256 28ed86c1fee94063b3adee0d9d74d4a4ae0a186d32038c58624215b95db3b6e2.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-12-14; actor=agent-harness; model=UNKNOWN; basis=investigation inv-timeout, adopted on the owner's /inv adopt; note=inv-timeout; kind=spec"
+}

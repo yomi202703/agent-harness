@@ -432,9 +432,33 @@ def launch(root, name, idea_row, understanding, failures, choice, session, paren
                                   "--text-file", str(brief)], root)
         bind_session(str(ledger), herdr["attempt_id"], rebind=False)
     except (ValueError, OSError) as exc:
+        if "attempt_id" not in herdr and not ledger_has_entry(ledger) and withdraw_start(root, name, directory):
+            raise
         record(state="failed", failed=str(exc), herdr=herdr)
         raise
     return {"directory": str(directory), "name": name, "spec": str(draft), **herdr, "linked": linked}
+
+
+def ledger_has_entry(ledger):
+    C, _, _ = herdr_modules()
+    try:
+        return bool((C.load_ledger(str(ledger)) or {}).get("created"))
+    except (OSError, ValueError, AttributeError):
+        return True
+
+
+def withdraw_start(root, name, directory):
+    import shutil
+    import investigation_links
+    try:
+        shutil.rmtree(directory)
+    except OSError:
+        return False
+    try:
+        investigation_links.drop_name(root, name)
+    except (OSError, ValueError):
+        pass
+    return True
 
 
 def spin_off(args, root):
@@ -482,7 +506,8 @@ def spin_off(args, root):
     with accepting(run_path(root, parent)):
         held = read_json(run_path(root, parent) / "status.json")
         investigation_tools.gate(parent, held, "split", name)
-        if investigation_tools.take(held, "split", name):
+        taken = investigation_tools.take(held, "split", name)
+        if taken:
             write_json(run_path(root, parent) / "status.json", held)
 
     identity = args.idea_row
@@ -500,7 +525,12 @@ def spin_off(args, root):
                 raise Refused(f"the main checkout does not hold the row: {landing.get('main_not_followed')}")
             if row_state is None:
                 row_state = records.row_states(root)[identity][0][0]
-        result = launch(root, name, identity, understanding, failures, choice, who, parent, words, row_state)
+        try:
+            result = launch(root, name, identity, understanding, failures, choice, who, parent, words, row_state)
+        except Exception:
+            if taken and not run_path(root, name).exists():
+                give_back_split(root, parent, name)
+            raise
     except Exception as exc:
         if summary is None or identity is None:
             raise
@@ -510,6 +540,17 @@ def spin_off(args, root):
                       f"with `--idea-row {identity}` in place of `--summary` once the main checkout holds the row: "
                       f"{exc}") from exc
     return {**result, "idea_row": identity, "message": investigation_links.link_message(parent, name)}
+
+
+def give_back_split(root, parent, name):
+    import investigation_tools
+    try:
+        with accepting(run_path(root, parent)):
+            held = read_json(run_path(root, parent) / "status.json")
+            investigation_tools.add(held, "split", name)
+            write_json(run_path(root, parent) / "status.json", held)
+    except (InvestigationEnding, OSError, ValueError):
+        pass
 
 
 @contextmanager

@@ -1,0 +1,5 @@
+{
+  "input": "b6e44d9f0a159cbf0739",
+  "answer": "The lane tests are made in _dev/explore/inv-timeout/lane-tests/, one or more for each Test: item of the Spec's Verification. 3 of 4 pass. listed-repositories-property fails in all three seeds for one real bug, which stays for the fixing reviewer: when lane work is registered in a repository that is listed but not on disk, every pass of the Supervisor runs a subprocess for it, git -C REPOSITORY rev-parse --path-format=absolute --git-common-dir, through Resident.read_files -> read_work -> lane_closed_on_main -> records.main_checkout. This breaks Change 1 ('A listed repository whose directory is not on disk is not read and runs no subprocess') and its Test item ('its interval pass starts no subprocess'). The owner, 2026-12-15, asked whether this is a bug to fix or outside the Spec: 「バグとして直す」. The queue read itself starts no subprocess for such a repository. With only this call excluded, all three seeds pass (a run of a scratch copy), so it hides no other failure. On main the same test fails earlier, at a backup request that enrolls an unlisted repository.",
+  "closed_at": "2026-12-15T11:42:48.794576+09:00"
+}

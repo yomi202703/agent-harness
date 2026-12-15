@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-2f736ce9f24bfa226643ec0028d3cd56",
+  "spec": "docs/specs/inv-timeout.md",
+  "status": "done",
+  "depends_on": [],
+  "reason": "Reconciliation d1ea5710fb2c651bdd1bb97560629a5dd142271b t-ah-2f736ce9f24bfa226643ec0028d3cd56 DONE: Landed lane 2f736ce9-1 at judged head d1ea5710fb2c651bdd1bb97560629a5dd142271b (lane 2f736ce9-1)",
+  "summary": "An investigation start failed because the Supervisor did not answer in time. On 2026-12-14 (started 2026-12-13T18:21Z), `main inv strip-comments-ivy` in ~/Projects/ivy ended with status \"failed\": \"spawn.py exited 2: {'code': 'supervisor_unanswered', 'message': 'the Supervisor did not answer the request for what the providers offer: timed out'}\". No agent started; the name strip-comments-ivy was then taken by the failed record, and the owner had to start it again under a new name (strip-ivy), which worked. The owner, 2026-12-14: 「deをideaにして」.",
+  "summary_date": "2026-12-14",
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude",
+  "note": "Reconciliation d1ea5710fb2c651bdd1bb97560629a5dd142271b t-ah-2f736ce9f24bfa226643ec0028d3cd56 DONE: Landed lane 2f736ce9-1 at judged head d1ea5710fb2c651bdd1bb97560629a5dd142271b (lane 2f736ce9-1)"
+}
