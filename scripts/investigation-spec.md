@@ -10,9 +10,7 @@
 
 ## Verification
 
-- Test: A property where one can be stated: a rule that holds for every
-  input of a kind, checked over many reproducibly generated inputs, with a
-  result that depends neither on chance nor on how fast the test runs.
+(Replace this line with the Verification, for example property-based tests, ARIA snapshot tests, metamorphic tests.)
 
 ## Preconditions
 
