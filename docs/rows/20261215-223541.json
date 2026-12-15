@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-83d1e51e3ed80934ed002b8c3685bea2",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "An agent's wait that matches its own command line (pgrep -f on a word the same command holds) never ends; whether a guard should refuse such a wait",
+  "summary_date": "2026-12-15"
+}
