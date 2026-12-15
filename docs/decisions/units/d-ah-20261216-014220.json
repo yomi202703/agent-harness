@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261216-014220",
+  "question": "Which implementation specification was adopted?",
+  "choice": "Adopt docs/specs/forum-fix.md as the implementation authority; SHA-256 58fc1257516b16cd658f378dc5d6660f5c8114641d55e7f2dd235ccb004e6c2a.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-12-16; actor=agent-harness; model=UNKNOWN; basis=investigation forum-fix, adopted on the owner's /inv adopt; note=forum-fix; kind=spec"
+}

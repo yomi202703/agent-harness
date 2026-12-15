@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261216-015148",
+  "question": "How is the adopted docs/specs/forum-fix.md changed while lane aa0bc092-1 works it?",
+  "choice": "Amend docs/specs/forum-fix.md on the owner's words 「はい、直して」; the amended text has SHA-256 af95721cd9cace6444c403c77be84a539972e944e26edef99f45ffd037f82e21.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's agreement.",
+  "retrigger": "The owner changes the adopted purpose or requirements again.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-12-16; actor=owner; model=UNKNOWN; basis=はい、直して; note=amendment of investigation forum-fix during lane aa0bc092-1; kind=spec"
+}
