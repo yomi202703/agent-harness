@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-e4f0eaf65464c0211fe677d50262736f",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Land the uncommitted \"Confirmation questions\" section of harness/global/CLAUDE.md on main, with harness/generated/AGENTS.md rendered from it.",
+  "summary_date": "2026-12-16"
+}
