@@ -129,6 +129,18 @@ def registered(session: dict | None) -> dict | None:
         return None
 
 
+def nudges(herdr: dict) -> int | None:
+    try:
+        if herdr.get("host_agent"):
+            sessions = registry_state()["sessions"].values()
+            record = next((s for s in sessions if s.get("hosted") == herdr["host_agent"]), None)
+        else:
+            record = registered(session_of(entry_of(herdr)))
+    except Exception:
+        return None
+    return (record or {}).get("nudges", 0) if record else None
+
+
 def moved_session(session: dict | None) -> bool:
     record = registered(session)
     if not record:

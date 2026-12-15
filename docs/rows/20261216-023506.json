@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-586a5f86504134f5ab9cdd78cb3d1ffc",
+  "spec": "docs/specs/idle-nudge.md",
+  "status": "done",
+  "depends_on": [],
+  "reason": "Reconciliation d4555d35bd47fef0fcc021b741fd68fe7a17bc03 t-ah-586a5f86504134f5ab9cdd78cb3d1ffc DONE: Landed lane 586a5f86-1 at judged head d4555d35bd47fef0fcc021b741fd68fe7a17bc03 (lane 586a5f86-1)",
+  "summary": "Have the Supervisor ask any agent that has stood still with no change for a set time to report its progress",
+  "summary_date": "2026-12-15",
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude",
+  "note": "Reconciliation d4555d35bd47fef0fcc021b741fd68fe7a17bc03 t-ah-586a5f86504134f5ab9cdd78cb3d1ffc DONE: Landed lane 586a5f86-1 at judged head d4555d35bd47fef0fcc021b741fd68fe7a17bc03 (lane 586a5f86-1)"
+}

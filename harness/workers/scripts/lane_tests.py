@@ -8,18 +8,15 @@ import shutil
 import signal
 import subprocess
 import sys
-import tempfile
 
-LIMIT_EACH_S = 600
-LIMIT_ALL_S = 1800
 OUTPUT_CAP = 4000
 COPY = Path("_dev/explore/lane-tests")
 REFERENCES = Path("_dev/explore/references")
 ROOT = Path(__file__).resolve().parents[3]
 GUARD = Path("harness/git-guard")
 sys.path.append(str(ROOT / "scripts"))
-import cpu_limit
 import run_marks
+import run_records
 
 
 def directory(main: Path, name: str) -> Path:
@@ -39,7 +36,7 @@ def load(main: Path, name: str) -> tuple[list[dict], str, list[str]]:
     tests, reason, problems = value["tests"], value.get("reason") or "", []
     if not tests and not (isinstance(reason, str) and reason.strip()):
         problems.append('a list with no test needs a "reason"')
-    seen, total = set(), 0
+    seen = set()
     for index, test in enumerate(tests, 1):
         label = f"test {index}"
         if not isinstance(test, dict):
@@ -54,13 +51,6 @@ def load(main: Path, name: str) -> tuple[list[dict], str, list[str]]:
             if identity in seen:
                 problems.append(f"{label}: the id is used twice")
             seen.add(identity)
-        limit = test.get("limit_seconds")
-        if type(limit) is not int or not 0 < limit <= LIMIT_EACH_S:
-            problems.append(f'{label}: "limit_seconds" is an integer from 1 to {LIMIT_EACH_S}')
-        else:
-            total += limit
-    if total > LIMIT_ALL_S:
-        problems.append(f"the time limits add up to {total} seconds; at most {LIMIT_ALL_S}")
     return ([] if problems else tests), reason, problems
 
 
@@ -149,26 +139,32 @@ def end_group(process: subprocess.Popen) -> None:
             continue
 
 
-def run_one(test: dict, worktree: Path, env: dict, repository: Path | None = None) -> dict:
+def run_one(test: dict, worktree: Path, env: dict, repository: Path | None = None, *, role: str = "round",
+            lane: str | None = None, investigation: str | None = None) -> dict:
     result = {k: test[k] for k in ("id", "ground", "expected", "command")}
     env = run_marks.mark_command(env)
-    with tempfile.TemporaryFile() as output:
+    main = repository or worktree
+    identity = run_records.new_id("lane-test")
+    output = run_records.output_path(main, identity)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with output.open("w+b") as stream:
         process = subprocess.Popen(test["command"], shell=True, cwd=worktree, stdin=subprocess.DEVNULL,
-                                   stdout=output, stderr=subprocess.STDOUT, start_new_session=True,
+                                   stdout=stream, stderr=subprocess.STDOUT, start_new_session=True,
                                    env=env)
+        record = run_records.register(main, identity, "lane-test", process, role=role, lane=lane,
+                                      investigation=investigation, test=test["id"], output=str(output),
+                                      command=test["command"])
         try:
-            ended = cpu_limit.wait(process, test["limit_seconds"])
+            code = process.wait()
         finally:
             left_running = run_marks.end_command(env, process, lambda: end_group(process),
-                                                 repository=repository or worktree, runner="lane test runner",
+                                                 repository=main, runner="lane test runner",
                                                  cwd=worktree, notify=False)
-        code, why = ended.code, ""
-        if ended.passed:
-            why = (f"it passed {ended.passed} and was stopped, {ended.wall_seconds:.0f} seconds after it "
-                   f"began, with {ended.cpu_seconds:.0f} seconds of CPU time read")
-        output.seek(0, os.SEEK_END)
-        output.seek(max(0, output.tell() - OUTPUT_CAP))
-        text = output.read().decode("utf-8", "replace")
+        why = run_records.stopped_text(record)
+        stream.seek(0, os.SEEK_END)
+        stream.seek(max(0, stream.tell() - OUTPUT_CAP))
+        text = stream.read().decode("utf-8", "replace")
+    run_records.forget(record)
     left = dirty(worktree)
     if left and not why:
         why = "the worktree was not clean after it: " + left[:500]
@@ -182,7 +178,7 @@ def run_one(test: dict, worktree: Path, env: dict, repository: Path | None = Non
     return result
 
 
-def run(main: Path, name: str, worktree: Path) -> list[dict]:
+def run(main: Path, name: str, worktree: Path, *, role: str = "round", lane: str | None = None) -> list[dict]:
     tests, _, problems = load(main, name)
     if problems:
         raise ValueError(", ".join(problems))
@@ -195,7 +191,7 @@ def run(main: Path, name: str, worktree: Path) -> list[dict]:
     for test in tests:
         try:
             results.append(run_one(test, worktree, environment() if earlier else session_environment(worktree),
-                                   main))
+                                   main, role=role, lane=lane, investigation=name))
         finally:
             restore(worktree)
     return results

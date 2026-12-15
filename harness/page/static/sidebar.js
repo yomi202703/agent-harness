@@ -27,11 +27,16 @@ function commandLine(command) {
   return parts.filter(Boolean).join(" ／ ");
 }
 
+/** The time the Supervisor last asked an agent to say where it stands. */
+function nudgeLine(agent) {
+  return agent && agent.nudged_at ? `進捗報告を促しました ${new Date(agent.nudged_at * 1000).toLocaleTimeString()}` : null;
+}
+
 function agentRow(kind, key, title, agent, repo) {
   return {
     key, kind, title, agent, repo: repo.path, repoName: repo.name, nested: false, lane: null,
     thread: agent ? threadId(agent) : null, state: (agent && AGENT_STATE[agent.state]) || null,
-    tooltip: ((agent && agent.commands) || []).map(commandLine),
+    tooltip: [nudgeLine(agent), ...((agent && agent.commands) || []).map(commandLine)].filter(Boolean),
   };
 }
 

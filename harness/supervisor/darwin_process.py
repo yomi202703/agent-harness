@@ -13,6 +13,7 @@ FDVNODEPATHINFO = 2
 NO_TERMINAL = 0xFFFFFFFF
 CTL_KERN, KERN_PROCARGS2, KERN_ARGMAX = 1, 49, 8
 SZOMB = 5
+RUSAGE_INFO_V2 = 2
 FIRST_LISTING = 4096
 
 
@@ -31,6 +32,14 @@ class TaskInfo(ctypes.Structure):
                 ('threads_system', ctypes.c_uint64), ('rest', ctypes.c_int32 * 12)]
 
 
+class RusageInfo(ctypes.Structure):
+    _fields_ = [('uuid', ctypes.c_uint8 * 16)] + [(name, ctypes.c_uint64) for name in (
+        'user_time', 'system_time', 'pkg_idle_wkups', 'interrupt_wkups', 'pageins', 'wired_size',
+        'resident_size', 'phys_footprint', 'proc_start_abstime', 'proc_exit_abstime', 'child_user_time',
+        'child_system_time', 'child_pkg_idle_wkups', 'child_interrupt_wkups', 'child_pageins',
+        'child_elapsed_abstime', 'diskio_bytesread', 'diskio_byteswritten')]
+
+
 class Timebase(ctypes.Structure):
     _fields_ = [('numer', ctypes.c_uint32), ('denom', ctypes.c_uint32)]
 
@@ -44,6 +53,8 @@ def library():
     found.proc_pidfdinfo.restype = ctypes.c_int
     found.proc_listallpids.argtypes = [ctypes.c_void_p, ctypes.c_int]
     found.proc_listallpids.restype = ctypes.c_int
+    found.proc_pid_rusage.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_void_p]
+    found.proc_pid_rusage.restype = ctypes.c_int
     return found
 
 
@@ -134,6 +145,15 @@ def processor_time(pid):
         return None
     numer, denom = timebase()
     return (found.user + found.system) * numer // denom
+
+
+def processor_time_with_children(pid):
+    found = RusageInfo()
+    if library().proc_pid_rusage(pid, RUSAGE_INFO_V2, ctypes.byref(found)):
+        return None
+    numer, denom = timebase()
+    used = found.user_time + found.system_time + found.child_user_time + found.child_system_time
+    return used * numer // denom
 
 
 def arguments(pid):

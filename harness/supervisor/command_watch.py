@@ -76,6 +76,7 @@ class System:
 
     arguments = staticmethod(darwin_process.arguments)
     processor_time = staticmethod(darwin_process.processor_time)
+    processor_time_with_children = staticmethod(darwin_process.processor_time_with_children)
     standard_output = staticmethod(darwin_process.standard_output)
     kill = staticmethod(os.kill)
     killpg = staticmethod(os.killpg)
@@ -433,8 +434,11 @@ class Driver:
                            clock=self.engine.clock)
         self.task = None
         self.last = None
+        from . import run_watch
+        self.runs = run_watch.Runs(self)
 
     def step(self):
+        self.runs.step()
         for runtime in RUNTIMES:
             if self.disabled(runtime):
                 self.watch.disable(runtime)
@@ -467,6 +471,7 @@ class Driver:
             readings = await asyncio.to_thread(read, self.system, self.agents())
             readings = [each for each in readings if not self.disabled(each.get('runtime', 'claude'))]
             self.watch.observe(readings)
+            self.runs.observe_commands(readings)
             self.watch.act(survivors=True)
             await self.tell()
             self.engine.fault('command watch', 'read')
@@ -476,20 +481,10 @@ class Driver:
         self.engine.registry.save()
 
     def hosted_harness(self, session):
-        hosted = self.resident.hosted
-        runtime = hosted and hosted.service.runtimes.get(session.get('hosted'))
-        return (runtime.agent.start.get('harness') or {}) if runtime else {}
+        return self.resident.hosted_harness(session)
 
     def lane_of(self, key):
-        session = self.engine.s['sessions'].get(key) or {}
-        work = self.engine.s['work'].get(session.get('worker'))
-        if work and (work.get('role') in ('writer', 'reviewer') or work.get('lane')):
-            return {field: work.get(field) for field in ('name', 'lane', 'role', 'origin', 'repository')}
-        harness = self.hosted_harness(session) if session.get('hosted') else {}
-        if harness.get('role') in ('writer', 'reviewer'):
-            return dict(name=harness.get('name'), lane=harness.get('lane'), role=harness['role'], origin=None,
-                        repository=harness.get('repository'))
-        return None
+        return self.resident.lane_of_session(key)
 
     def main_session(self, key):
         session = self.engine.s['sessions'].get(key)

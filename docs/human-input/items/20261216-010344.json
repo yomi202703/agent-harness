@@ -1,0 +1,22 @@
+{
+  "id": "b0bd27e54eb7a1f8575d",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-586a5f86504134f5ab9cdd78cb3d1ffc"
+  ],
+  "lane": "586a5f86-1",
+  "decision": "Lane 586a5f86-1 stopped for the correction of the Spec that was asked for, so run `python3 ~/harness/agent-harness/scripts/investigate.py amend --name idle-nudge --spec FILE --words TEXT` again and bring the lane tests into line before you answer.\n- Amendment: bring the lane tests into line, which means that when the lane has a `tests.json` (an empty list included), or the item is the request for lane tests, every `Test:` item an amendment adds or changes is checked by a lane test before the item is answered, a lane test is corrected when its `Test:` item changes and removed when the item is removed, and while the lane tests are not yet made they are made to the amended Spec\nRepository: ~/harness/agent-harness\nAnswer: `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id b0bd27e54eb7a1f8575d --text W`",
+  "evidence": {
+    "kind": "correction",
+    "resume": "lane",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/586a5f86-1/round-1.json",
+    "commit": "c1245a7eb545d7a5cd06217e44fbb0454eada4c6",
+    "starts_round": true
+  },
+  "created_at": "2026-12-16T01:03:44.961510+09:00",
+  "origin_writer": true,
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude",
+  "kept": "idle-nudge"
+}

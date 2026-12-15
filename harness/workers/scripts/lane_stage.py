@@ -198,7 +198,7 @@ def tested(args, record, main, data) -> None:
     with kept.locked(main, args.lane) as current:
         current["tests"], current["hold"], current["restore"] = "made", None, True
         early, current["early"] = bool(current.get("early")), False
-    results = T.run(main, name, Path(args.worktree))
+    results = T.run(main, name, Path(args.worktree), lane=args.lane)
     with kept.locked(main, args.lane) as current:
         current["restore"] = False
     record["lane_tests"] = [{k: r[k] for k in ("id", "passed", "exit")} for r in results]

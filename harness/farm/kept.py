@@ -137,12 +137,11 @@ def tests_form(main: Path, data: dict, earlier: bool) -> list[str]:
     return [f"Lane tests: property-based or end-to-end tests of what the owner's words and the Spec ask for, each "
             f"resting on {ground}",
             f"Lane tests: kept in {tests}/ and listed in its tests.json as "
-            "{\"tests\": [{\"id\", \"ground\", \"expected\", \"command\", \"limit_seconds\"}], \"reason\"}",
+            "{\"tests\": [{\"id\", \"ground\", \"expected\", \"command\"}], \"reason\"}",
             "Lane tests: commands run in the lane worktree, which holds a copy of that directory at "
             "_dev/explore/lane-tests/, and pass with exit status 0",
-            "Lane tests: a limit is the CPU seconds of all the test's processes summed over every core, a test is "
-            "stopped at 12 times its limit in wall-clock time, a limit is at most 600 seconds and all together at "
-            "most 1800, and an empty list needs a reason",
+            "Lane tests: a test has no time limit, an empty list needs a reason, and the Supervisor tells of a test that "
+            "runs long, which it may stop on its word",
             "Lane tests: a test gives the same result each run on one commit, leaves the worktree clean, and does "
             "nothing that cannot be undone",
             f"Lane tests: made, run and sorted as {ROOT / 'docs/specs/keep-investigate.md'} items 3 to 5 say",

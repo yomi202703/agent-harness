@@ -13,17 +13,15 @@ ROOT = HERE.parents[1]
 for _directory in (ROOT / "scripts", ROOT / "harness/workers/scripts"):
     if str(_directory) not in sys.path:
         sys.path.insert(0, str(_directory))
-import cpu_limit
 import investigate as I
 import investigation_states as S
 import land_records
 import records
 import repo_policy
 import run_marks
+import run_records
 import todo_v3 as V
 
-SCRIPT_SECONDS = 600
-CHECK_SECONDS = 3600
 FORBIDDEN = ("contracts/", "docs/specs/", "docs/failures/", *land_records.RECORD_PREFIXES)
 GIT_UNSET = ("AGENT_HARNESS_GIT_GUARD", "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")
 
@@ -61,27 +59,25 @@ def git(cwd: Path, *args: str, env=None, input: str | None = None) -> str:
     return done.stdout
 
 
-def run_group(argv, *, cwd: Path, env: dict, seconds: int, log: Path, shell: bool = False,
-              by_cpu: bool = False, marked: dict | None = None) -> tuple[int | None, str]:
+def run_group(argv, *, cwd: Path, env: dict, log: Path, kind: str, repository: Path, investigation: str,
+              shell: bool = False, marked: dict | None = None, **fields) -> tuple[int, str]:
+    identity = run_records.new_id(kind)
     with log.open("wb") as out:
         process = subprocess.Popen(argv, cwd=cwd, env=env, shell=shell, stdin=subprocess.DEVNULL,
                                    stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
-        code = None
+        record = run_records.register(repository, identity, kind, process, investigation=investigation,
+                                      output=str(log), **fields)
         try:
-            if by_cpu:
-                ended = cpu_limit.wait(process, seconds)
-                code, passed = ended.code, ended.passed
-            else:
-                code, passed = process.wait(timeout=seconds), ""
-        except subprocess.TimeoutExpired:
-            code, passed = None, f"its time limit of {seconds} seconds"
+            code = process.wait()
         finally:
             if marked is None:
                 V.end_group(process, V.KILL_GRACE_S)
             else:
                 run_marks.end_command(env, process, lambda: V.end_group(process, V.KILL_GRACE_S),
                                       cwd=cwd, **marked)
-    return code, passed
+    stopped = run_records.stopped_text(record)
+    run_records.forget(record)
+    return code, stopped
 
 
 def tail(log: Path, size: int = 1500) -> str:
@@ -305,10 +301,11 @@ def run_landing(root, name, status, config, items, branch, base, integrate, left
     for item, script in scripts:
         before = snapshot(copy)
         log = base / f"{item['id']}.log"
-        code, passed = run_group(["python3", str(script)], cwd=copy, env=for_script,
-                                 seconds=SCRIPT_SECONDS, log=log)
-        if code is None:
-            raise Refused(f"item {item['id']}: its script passed {passed} and was stopped")
+        code, stopped = run_group(["python3", str(script)], cwd=copy, env=for_script, log=log,
+                                  kind="narrow-script", repository=records.main_checkout(root),
+                                  investigation=name, item=item["id"])
+        if stopped:
+            raise Refused(f"item {item['id']}: its script ended, as {stopped}")
         if code:
             raise Refused(f"item {item['id']}: its script exited {code}: {tail(log)}")
         after = snapshot(copy)
@@ -346,11 +343,11 @@ def run_landing(root, name, status, config, items, branch, base, integrate, left
     head = git(tree, "rev-parse", "HEAD").strip()
     command = V.main_check_command(root, main)
     log = base / "check.log"
-    code, passed = run_group(command, cwd=tree, env=run_marks.mark_command(env), seconds=CHECK_SECONDS,
-                             log=log, shell=True, by_cpu=True,
-                             marked=dict(repository=records.main_checkout(root), runner="narrow-path check"))
-    if code is None:
-        raise Refused(f"the common check `{command}` passed {passed} and was stopped")
+    code, stopped = run_group(command, cwd=tree, env=run_marks.mark_command(env), log=log, shell=True,
+                              kind="narrow-gate", repository=records.main_checkout(root), investigation=name,
+                              marked=dict(repository=records.main_checkout(root), runner="narrow-path check"))
+    if stopped:
+        raise Refused(f"the common check `{command}` ended, as {stopped}")
     if code:
         raise Refused(f"the common check `{command}` failed on the items' change (exit status {code}): "
                       f"{tail(log)}")

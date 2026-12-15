@@ -1999,6 +1999,7 @@ class Resident:
         self.hosted = None
         self.page = None
         self.command_watch = None
+        self.idle_nudge = None
 
     @property
     def lists(self):
@@ -2158,7 +2159,51 @@ class Resident:
         except Exception as exc:
             self.serve_error(f'notice to {session["key"]} failed: {type(exc).__name__}: {exc}')
             return False
+        sent = self.engine.s['sessions'].get(session['key'])
+        if sent is not None:
+            sent['sent_at'] = self.engine.clock()
         return True
+
+    def hosted_harness(self, session):
+        hosted = self.hosted
+        runtime = hosted and hosted.service.runtimes.get(session.get('hosted'))
+        return (runtime.agent.start.get('harness') or {}) if runtime else {}
+
+    def lane_of_session(self, key):
+        session = self.engine.s['sessions'].get(key) or {}
+        work = self.engine.s['work'].get(session.get('worker'))
+        if work and (work.get('role') in ('writer', 'reviewer') or work.get('lane')):
+            return {field: work.get(field) for field in ('name', 'lane', 'role', 'origin', 'repository')}
+        harness = self.hosted_harness(session) if session.get('hosted') else {}
+        if harness.get('role') in ('writer', 'reviewer'):
+            return dict(name=harness.get('name'), lane=harness.get('lane'), role=harness['role'], origin=None,
+                        repository=harness.get('repository'))
+        return None
+
+    def waiter_ready(self, key):
+        directory = self.engine.directory
+        return waiter_running(directory, key) and not addressed_path(directory, key, '.notice').exists()
+
+    def start_idle_nudge(self):
+        spec = self.scheduled('idle_nudge', {})
+        if spec is None:
+            return
+        from harness.supervisor import idle_nudge
+        self.idle_nudge = idle_nudge.Nudges(self, route=wake_kind, waiter_ready=self.waiter_ready,
+                                            lane_of=self.lane_of_session)
+
+    async def stop_run(self, message, pid):
+        if self.command_watch is None:
+            raise ValueError('this Supervisor does not watch runs')
+        await self.hold_table()
+        try:
+            try:
+                by = self.engine.identify(pid)['key']
+            except ValueError:
+                by = 'a caller the Supervisor could not identify'
+        finally:
+            self.release_table()
+        return self.command_watch.runs.stop(str(message.get('id') or ''), by)
 
     def start_command_watch(self):
         spec = self.scheduled('command_watch', {})
@@ -2166,12 +2211,8 @@ class Resident:
             return
         from harness.supervisor import command_watch
 
-        def waiter_ready(key):
-            directory = self.engine.directory
-            return waiter_running(directory, key) and not addressed_path(directory, key, '.notice').exists()
-
         self.command_watch = command_watch.Driver(
-            self, command_watch.System(), route=wake_kind, waiter_ready=waiter_ready,
+            self, command_watch.System(), route=wake_kind, waiter_ready=self.waiter_ready,
             home=lambda path: queue_home(path) or str(Path(path).resolve()))
 
     def stop_farm(self):
@@ -2763,6 +2804,8 @@ class Resident:
                     result = await self.hosted.handle(message)
                 elif str(message.get('op', '')).startswith('page_'):
                     result = await self.page_request(message)
+                elif message.get('op') == 'stop_run':
+                    result = await self.stop_run(message, pid)
                 elif message.get('op') in NO_TABLE_OPS:
                     with self.stalls.part('handle'):
                         result = self.engine.handle(message, pid)
@@ -2944,6 +2987,7 @@ class Resident:
         self.start_agents(loop)
         self.start_page()
         self.start_command_watch()
+        self.start_idle_nudge()
         try:
             self.start_lock_watch()
             self.begin_pass('start')
@@ -3004,6 +3048,9 @@ class Resident:
                 if self.command_watch is not None:
                     with part('command_watch'):
                         self.command_watch.step()
+                if self.idle_nudge is not None:
+                    with part('idle_nudge'):
+                        self.idle_nudge.step()
                 with part('tick'):
                     e.tick(e.watching and not gap)
                 with part('schedule_monitor'):
@@ -3322,6 +3369,8 @@ def main(argv=None):
     reply.add_argument('--id', required=True)
     reply.add_argument('--text', required=True)
     commands.add_parser('wait')
+    stop = commands.add_parser('stop-run')
+    stop.add_argument('id')
     commands.add_parser('audit')
     commands.add_parser('whoami')
     show = commands.add_parser('show')
@@ -3346,6 +3395,17 @@ def main(argv=None):
     if args.op == 'wait':
         try:
             return wait(directory)
+        except (OSError, ValueError) as error:
+            print(f'Supervisor: {error}', file=sys.stderr)
+            return 1
+    if args.op == 'stop-run':
+        try:
+            done = rpc(dict(op='stop_run', id=args.id), directory, timeout=20)
+            print(f'{args.id}: stopped, {done["after_seconds"]} seconds after it began')
+            return 0
+        except Refused as error:
+            print(f'Supervisor refused: {error}', file=sys.stderr)
+            return 1
         except (OSError, ValueError) as error:
             print(f'Supervisor: {error}', file=sys.stderr)
             return 1
