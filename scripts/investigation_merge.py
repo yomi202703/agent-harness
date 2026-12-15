@@ -99,7 +99,7 @@ class Merge:
             shutil.copytree(self.other_dir / "references", target / "references", dirs_exist_ok=True)
             copied.append("references/")
         relative = target.relative_to(self.root).as_posix()
-        self.lines.append(f"- Copied into {relative}/: {', '.join(copied) or 'nothing, as OTHER held none of them'}.")
+        self.lines.append(f"- Copied into {relative}/: {', '.join(copied) or 'nothing'}")
 
     def step_rows(self):
         import todo_v3
@@ -120,10 +120,9 @@ class Merge:
 
         identity = todo_v3.merge_investigated(self.root, kept, merged, taken)
         text, failures = self.gain
-        line = (f"- Your idea row is now {identity}, merged from {kept} (yours) and {merged} ({self.other}'s); each "
-                f"of the two has ended, `Merged into {identity}`.")
+        line = f"- Your idea row: {identity}, merged from {kept} (yours) and {merged} ({self.other}'s)"
         if text:
-            line += f" It holds beyond what you knew of your row:\n\n{text}\n"
+            line += f", holding beyond what you knew of your row:\n\n{text}\n"
         if failures:
             named = states.row_message(self.root, self.name, identity, "", failures).split("\n\n", 1)[-1]
             line += f"\n{named}\n"
@@ -155,11 +154,11 @@ class Merge:
             except todo_v3.V3Error as error:
                 left.append(f"{entry['id']} ({self.row_standing(entry['id'])}: {error})")
         if entries:
-            self.lines.append(f"- The follow-up rows of {self.other} are now yours, each an item of your "
-                              f"`## Follow-ups`: {', '.join(e['id'] for e in entries)}. Bring into your Spec what they "
-                              "lean on." + (f" Left as they are: {'; '.join(left)}." if left else ""))
+            self.lines.append(f"- Follow-up rows now items of your `## Follow-ups`: {', '.join(e['id'] for e in entries)}")
+            if left:
+                self.lines.append(f"- Follow-up rows left as they are: {'; '.join(left)}")
         else:
-            self.lines.append(f"- {self.other} recorded no follow-up row.")
+            self.lines.append(f"- Follow-up rows of {self.other}: none")
 
     def row_standing(self, identity: str) -> str:
         row = next((r for r in records.current_rows(self.root) if r.get("id") == identity), {})
@@ -209,8 +208,8 @@ class Merge:
                     continue
                 states.add_message(directory, status, "merge", (
                     f"[merge] Investigation {self.other}{named}, linked with yours, was merged into investigation "
-                    f"{self.name}{named}. The link with {self.other} is now one with {self.name}. "
-                    f"`{states.do(other_name)} links` shows the linked investigations."))
+                    f"{self.name}{named}, so its link with yours is now one with {self.name}, as "
+                    f"`{states.do(other_name)} links` shows."))
                 I.write_json(directory / "status.json", status)
             states.hand_over_watch(where, other_name)
         said = []
@@ -218,8 +217,7 @@ class Merge:
             said.append(f"now linked with yours in its place: {', '.join(map(links.display, moved))}")
         if stayed:
             said.append(f"already linked with yours, which stays as it is: {', '.join(map(links.display, stayed))}")
-        self.lines.append(f"- Links of {self.other}: " + ("; ".join(said) if said else "none but yours, which goes")
-                          + ".")
+        self.lines.append(f"- Links of {self.other}: " + ("; ".join(said) if said else "none but yours"))
 
     def step_end(self):
         if self.other_dir.is_dir():
@@ -234,31 +232,30 @@ class Merge:
         if done.returncode or self.other_dir.exists():
             raise RuntimeError(f"row_material.py remove exited {done.returncode}: "
                                f"{(done.stdout + done.stderr).strip()[-1500:]}")
-        self.lines.append(f"- Investigation {self.other} has ended and its material is removed, as for a dropped "
-                          "row.")
+        self.lines.append(f"- Investigation {self.other}: ended, its material removed")
 
     def step_tell(self):
         who = states.origin(self.root, self.other_status)
         if not who:
-            self.lines.append(f"- {self.other} had no main session to tell.")
+            self.lines.append(f"- {self.other}'s main session: none to tell")
             return
         states.hand_over(dict(kind="notice", repository=str(self.root), text=(
-            f"Investigation {self.other} was merged into investigation {self.name}, on the owner's `/inv merge "
-            f"{self.other}` in the tab of {self.name}'s agent; {self.other} has ended."), **who))
-        self.lines.append(f"- {self.other}'s main session was told.")
+            f"Investigation {self.other} was merged into investigation {self.name} on the owner's `/inv merge "
+            f"{self.other}` in the tab of {self.name}'s agent, and {self.other} has ended."), **who))
+        self.lines.append(f"- {self.other}'s main session: told")
 
 
     def report(self, failed):
         if failed is None:
-            text = (f"[merge] Investigation {self.other} was merged into yours.\n" + "\n".join(self.lines)
-                    + f"\nWith the owner, bring into your Spec what of the copied draft belongs there.")
+            text = (f"[merge] Investigation {self.other} was merged into yours, so bring into your Spec with the "
+                    "owner what of the copied draft belongs there.\n" + "\n".join(self.lines))
         else:
             step, error = failed
             undone = [s for s in STEPS if s not in self.done]
-            text = (f"[merge] The merge of investigation {self.other} into yours stopped: the step to "
-                    f"{self.what(step)} failed: {error}\n"
-                    + ("Done:\n" + "\n".join(self.lines) + "\n" if self.lines else "Nothing was done.\n")
-                    + "Not done:\n" + "".join(f"- {self.what(s)}\n" for s in undone))
+            text = (f"[merge] The merge of investigation {self.other} into yours stopped at the step to "
+                    f"{self.what(step)}, so tell the owner.\nError: {error}\n"
+                    + ("Done:\n" + "\n".join(self.lines) + "\n" if self.lines else "Done: nothing\n")
+                    + "Not done:\n" + "\n".join(f"- {self.what(s)}" for s in undone))
         with I.accepting(self.directory):
             status = I.read_json(self.directory / "status.json")
             states.add_message(self.directory, status, "merge", text)

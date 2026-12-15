@@ -402,20 +402,16 @@ def links_command(name: str, script: Path | None = None) -> str:
 
 def link_message(name: str, other: str, repository: str | None = None) -> str:
     named = f"{other} of the repository {repository}" if repository else other
-    return (f"[link] Investigation {named} is linked with yours.\n"
-            "Read its Spec before you settle something it shares with yours, and change only your own. "
-            f"`{states.do(name)} links` shows the linked investigations, which of two lands first and where each "
-            "Spec stands" + (", with the repository of one of another repository." if repository else "."))
+    return (f"[link] Investigation {named} is linked with yours, so read its Spec, which `{states.do(name)} links` "
+            "shows, before you settle something the two share, and change only your own.")
 
 
 def landing_message(root: Path, name: str, landed, merge: str) -> str:
     command = f"{records.main_checkout(I.ROOT) / 'scripts/inv'} {name}"
     named = (f"{landed.name} of the repository {landed.root}" if isinstance(landed, Foreign) else landed)
-    return (f"[link] The Spec of investigation {named}, linked with yours, has landed in merge {merge}.\n"
-            "Check whether your Spec still agrees with main as it is now. Before its adoption, act on the landing "
-            "and tell the owner what you did; the owner's `/inv adopt` in this tab then starts the adoption. Once "
-            f"its adoption has begun, change it only through `{command} amend --spec FILE --words TEXT`, on the "
-            "owner's words.")
+    return (f"[link] The Spec of investigation {named}, linked with yours, has landed in merge {merge}, so check "
+            "whether your Spec still agrees with main, and before its adoption tell the owner what you did, or once "
+            f"it has begun change it only through `{command} amend --spec FILE --words TEXT` on the owner's words.")
 
 
 def worker_text(root: Path, name: str) -> str:

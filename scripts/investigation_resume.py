@@ -148,8 +148,8 @@ def confirm(entry: dict) -> str | None:
                 why = f"herdr shows the agent {status}"
             else:
                 why = "the Supervisor's registry and the process's file did not show the session in the pane"
-            return (f"the resume line was run in pane {pane}, but within {S.LAUNCH_OBSERVE_S:g} s {why}; "
-                    "no message was sent")
+            return (f"the resume line was run in pane {pane}, but within {S.LAUNCH_OBSERVE_S:g} s {why}, "
+                    "so no message was sent")
         C.sleep(S.LAUNCH_POLL_S)
 
 
@@ -172,8 +172,8 @@ def confirm_codex(entry: dict, session: dict) -> str | None:
                 why = f"herdr shows the pane's agent as {agent.get('agent')}, not codex"
             else:
                 why = f"herdr shows the agent {status}"
-            return (f"the resume line was run in pane {pane}, but within {S.LAUNCH_OBSERVE_S:g} s {why}; "
-                    "no message was sent")
+            return (f"the resume line was run in pane {pane}, but within {S.LAUNCH_OBSERVE_S:g} s {why}, "
+                    "so no message was sent")
         C.sleep(S.LAUNCH_POLL_S)
 
 
@@ -186,13 +186,13 @@ def bring_back(root: Path, name: str, entry: dict) -> str | None:
         idle, info = S.shell_idle(pane, entry["kind"])
         if not idle:
             busy = [p.get("argv0") or p.get("name") for p in info.get("foreground_processes") or []]
-            return f"the shell of pane {pane} is not idle (foreground {busy}); nothing was run"
+            return f"the shell of pane {pane} is not idle (foreground {busy}), so nothing was run"
         script = resume_script(entry)
         try:
             with work_marks.launching(work_marks.investigation_work(root, name)):
                 call = S.submit(pane, script)
         except work_marks.Ending as exc:
-            return f"{exc}; nothing was run"
+            return f"{exc}, so nothing was run"
         if call["exit"] != 0:
             return f"herdr did not run the resume line in pane {pane}: {call['json']}"
         return confirm(entry)

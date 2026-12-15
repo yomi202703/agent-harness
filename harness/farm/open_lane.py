@@ -57,8 +57,7 @@ def check_base(repo: Path, base_commit: str, acceptance: list) -> list[str]:
     halts = []
     temporary_parent = Path(tempfile.gettempdir()).resolve()
     if temporary_parent.is_relative_to(repo.resolve()):
-        return ["(base-check) temporary directory is inside the repository; "
-                "NEXT: set TMPDIR to a directory outside the repository"]
+        return ["(base-check) temporary directory is inside the repository, so set TMPDIR to a directory outside the repository"]
     with tempfile.TemporaryDirectory(prefix="farm-base-check-",
                                      dir=temporary_parent) as temporary:
         worktree = Path(temporary) / "worktree"
@@ -259,7 +258,7 @@ def main(argv: list[str] | None = None) -> int:
     unnamed = sorted(set(lanes) - set(args.independent_of))
     if unnamed:
         halts.append(
-            f"(independent-of) open but not named: {', '.join(unnamed)} ── name "
+            f"(independent-of) open but not named: {', '.join(unnamed)}, so name "
             "every open lane to state it was checked against, or do this "
             "sequentially")
 

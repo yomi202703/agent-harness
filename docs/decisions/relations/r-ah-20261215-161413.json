@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261215-161413",
+  "subject": "d-ah-20261215-161412",
+  "type": "supersedes",
+  "object": "d-ah-20260930-031753",
+  "description": "decision-unit pointers are no longer required in always-loaded files",
+  "extent": "partial",
+  "provenance": "date=2026-12-15; actor=owner; model=UNKNOWN; basis=docs/specs/text-trim.md Scope items 1 to 5; kind=spec"
+}

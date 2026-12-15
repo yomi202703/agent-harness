@@ -164,13 +164,11 @@ def handed_branch(args, previous=None):
 
 
 def branch_stop_text(found):
-    named = "\n".join(f"- {item['issue']}; the lane commits in base..head that touch it: "
-                      f"{', '.join(item['commits']) or 'none found'}" for item in found)
-    return ("The lane branch's content fails the check the round makes before any worker runs. It carries:\n"
-            f"{named}\n"
-            "No answer moves the lane until the branch no longer carries what was found. Find out why the branch "
-            "carries it and correct the branch. An answer given while the branch still carries it meets this stop "
-            "again, as a new item.")
+    named = "\n".join(f"- {item['issue']} (lane commits in base..head that touch it: "
+                      f"{', '.join(item['commits']) or 'none found'})" for item in found)
+    return ("The lane branch's content fails the check the round makes before any worker runs, so correct the "
+            "branch before you answer, as an answer while it still carries what was found meets this stop again.\n"
+            f"{named}")
 
 
 def assignment(args, previous=None):

@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -97,6 +98,26 @@ def render_spec(text, root, path, older=False):
             end = headers[index + 1][1] if index + 1 < len(headers) else len(text)
             return text[:start] + constraints + ("\n" + text[end:] if end < len(text) else "")
     return text
+
+
+def draft_lines(breaks, text, rendered):
+    from todo_v3 import heading_lines
+
+    def after_constraints(spec):
+        sections = [(number, line) for number, line in heading_lines(spec) if line.startswith("## ")]
+        index = next((n + 1 for n, (_, line) in enumerate(sections) if line == "## Constraints"), len(sections))
+        return sections[index][0] if index < len(sections) else None
+
+    old, new = after_constraints(text), after_constraints(rendered)
+    if old is None or new is None or old == new:
+        return list(breaks)
+
+    def line(found):
+        number = int(found.group(1))
+        return f"line {number - (new - old) if number >= new else number}"
+
+    return ["`".join(re.sub(r"\bline (\d+)\b", line, part) if index % 2 == 0 else part
+                     for index, part in enumerate(each.split("`"))) for each in breaks]
 
 
 def now():
@@ -261,7 +282,7 @@ def bind_session(ledger_path, attempt_id, rebind=True):
 
 def held_name(root, name, main):
     spec = f"docs/specs/{name}.md"
-    advice = "a change to landed work takes a Spec of its own under a new name"
+    advice = "give a change to landed work a Spec of its own under a new name"
 
     def holds(ref):
         return not subprocess.run(["git", "cat-file", "-e", f"{ref}:{spec}"], cwd=root,
@@ -274,11 +295,11 @@ def held_name(root, name, main):
         import kept
         data = kept.load(root, lane["lane"])
         if data and data["investigation"] == name:
-            return (f"{spec} is held by open lane {lane['lane']}; {advice}, and the Spec of this lane is "
+            return (f"{spec} is held by open lane {lane['lane']}, so {advice}, and the Spec of this lane is "
                     "corrected through its kept agent (`investigate.py amend`)")
         if not holds(main):
-            return f"{spec} is held by open lane {lane['lane']}; {advice}"
-    return f"{spec} is held by the selected main; {advice}" if holds(main) else None
+            return f"{spec} is held by open lane {lane['lane']}, so {advice}"
+    return f"{spec} is held by the selected main, so {advice}" if holds(main) else None
 
 
 def starting_session():
@@ -556,7 +577,7 @@ def give_back_split(root, parent, name):
 @contextmanager
 def accepting(directory):
     ending = directory / investigation_lock.ENDING
-    refusal = f"investigation {directory.name} is ending; a new one starts with the owner's /main inv"
+    refusal = f"investigation {directory.name} is ending, so a new one starts with the owner's /main inv"
     if ending.exists():
         raise InvestigationEnding(refusal)
     with investigation_lock.locked(directory):
@@ -677,9 +698,9 @@ def tool(args, root):
     return answer
 
 
-ADOPTION_STARTED = ("The adoption has started: the Supervisor lands the Spec's narrow-path items on main, admits the "
-                    "Spec and opens its lane. That the lane is open, or why the adoption was refused, comes to you as "
-                    "a message.")
+ADOPTION_STARTED = ("The adoption has started, and the Supervisor lands the Spec's narrow-path items on main, "
+                    "admits the Spec, opens its lane and tells you in a message that the lane is open or why the "
+                    "adoption was refused.")
 
 
 def lane_agent():

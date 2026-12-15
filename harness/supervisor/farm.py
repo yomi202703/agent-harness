@@ -94,6 +94,8 @@ def command_line(argv) -> str:
     return shlex.join(map(str, argv))
 
 
+NEXT_ROUND = "answer this item to start the next round of the lane"
+
 class Fatal(BaseException):
     pass
 
@@ -521,8 +523,8 @@ class Farm:
         except Exception:
             text = traceback.format_exc()
             self.err(f'farm: the launch id of entry {key} was not written:\n{text}')
-            self.escalate_no_exit(key, 'The launch id of the step was not written; its launch is held and watched. '
-                                       'The write raised:\n' + text[-CAP:])
+            self.escalate_no_exit(key, 'The launch id of the step was not written and its launch is held and watched, '
+                                       'as the write raised:\n' + text[-CAP:])
         if gone:
             self.process_ended(key)
 
@@ -710,8 +712,8 @@ class Farm:
                     break
                 occurrence += 1
             if item is None:
-                hint = (f"\n\nThis item belongs to the repository at {root}. Answer it with `cd {shlex.quote(str(root))}"
-                        f" && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id {identity} --text W`.")
+                hint = (f"\nRepository: {root}\nAnswer: `cd {shlex.quote(str(root))}"
+                        f" && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id {identity} --text W`")
                 item = dict(id=identity, type='ESCALATION', recipient='session', status='pending', rows=rows,
                             lane=lane, decision=shared(decision + hint), evidence=shared(evidence),
                             created_at=datetime.now().astimezone().isoformat(), origin_writer=True)
@@ -732,12 +734,13 @@ class Farm:
     def escalate_step(self, key, entry, code, why=None, resume='step', extra=None):
         argv = command_line(entry['argv'])
         status = 'none' if code is None else code
-        text = (f"Step {entry['name']} of lane {entry.get('lane') or '(none)'} "
-                f"{'ended with exit status ' + str(code) if code is not None else 'has no exit status'}: {argv}"
-                + (f"\n{why}" if why else '')
-                + ('\nThe step may still be running; look for its process first.' if code is None else '')
-                + f"\nIts output ends:\n{tail(self.out(key))}\nIts error output ends:\n{tail(self.err_file(key))}"
-                + '\nAnswering runs the step again; or drop the row.')
+        ended = f"ended with exit status {code}" if code is not None else "has no exit status"
+        first = "look for its process first and then " if code is None else ""
+        text = (f"Step {entry['name']} of lane {entry.get('lane') or '(none)'} {ended}, so {first}answer this item "
+                "to run it again or drop the row."
+                + f"\nCommand: {argv}"
+                + (f"\nReason: {why}" if why else '')
+                + f"\nOutput ends:\n{tail(self.out(key))}\nError output ends:\n{tail(self.err_file(key))}")
         evidence = dict(kind='step-failed', resume=resume, entry=key, step=entry['name'], argv=entry['argv'],
                         exit_code=code, output_file=str(self.out(key)), error_file=str(self.err_file(key)),
                         stdout=tail(self.out(key)), stderr=tail(self.err_file(key)), **(extra or {}))
@@ -800,8 +803,9 @@ class Farm:
                     and (other['repository'], other['investigation']) == (request['repository'], request['investigation'])):
                 self.store.delete('requests', key)
                 if origin:
-                    self.notify(origin, str(root), f"The adoption of {request['investigation']} was refused: an earlier "
-                                "adoption of it is still held and not finished.")
+                    self.notify(origin, str(root), f"The adoption of {request['investigation']} was refused as an earlier "
+                                "adoption of it is still held and not finished, so tell the owner to adopt again "
+                                "once it has finished.")
                 return
         step = self.make('adopt-check', [self.python, HERE.parent / 'farm/adopt.py', 'check', '--repo', root,
                                          '--investigation', request['investigation']],
@@ -825,7 +829,9 @@ class Farm:
         self.apply(remove=[key], delete_requests=[entry['request']],
                    add=[self.watch_entry(root, name)] if taken and not self.watched(root, name) else [])
         if origin and not taken:
-            self.notify(origin, request['repository'], f"The adoption of {request['investigation']} was refused: {reason}")
+            self.notify(origin, request['repository'], investigation_states.cause_sentence(
+                reason, f"The adoption of {name} was refused because {{cause}}, so tell the owner once that cause "
+                        "is gone."))
 
     def on_adopt_check(self, key, entry, code):
         request = self.request_of(entry)
@@ -879,7 +885,8 @@ class Farm:
             return self.apply(remove=[key])
         if code != 0:
             item = self.escalate(entry['repository'], entry['row'], entry['lane'], ['open-refused', code],
-                                 f"open_lane.py refused the start (exit status {code}): {command_line(entry['argv'])}",
+                                 f"open_lane.py refused the start with exit status {code}, so answer this item to "
+                                 f"run it again or drop the row.\nCommand: {command_line(entry['argv'])}",
                                  dict(kind=LANE_START, resume='step', entry=key, step='open-lane', exit_code=code,
                                       argv=entry['argv'],
                                       stdout=tail(self.out(key)), stderr=tail(self.err_file(key)),
@@ -984,7 +991,7 @@ class Farm:
 
     def lane_item(self, entry, record, path):
         stop = record['lane_stop']
-        text = (stop['text'] + '\nThe lane is stopped until this item is answered.')
+        text = stop['text']
         return self.escalate(entry['repository'], entry['row'], entry['lane'],
                              ['lane-stop', record['round'], record.get('gone_on', 0), stop['kind']], text,
                              dict(kind=stop['kind'], resume='lane', record=str(path), commit=stop['commit'],
@@ -1045,29 +1052,29 @@ class Farm:
             if record:
                 error = record.get('error') or {}
                 if 'exit_code' not in record:
-                    text = (f"Round {record['round']} of lane {lane} has no outcome: its driver was lost at "
-                            f"stage {record['stage']} before round.py recorded one.")
+                    text = (f"Round {record['round']} of lane {lane} has no outcome, as its driver was lost at "
+                            f"stage {record['stage']} before round.py recorded one, so {NEXT_ROUND}.")
                     condition = ['no-outcome', record['round']]
                 else:
                     text = (f"Round {record['round']} of lane {lane} stopped at stage {record['stage']} as "
-                            f"{record.get('stop_state')}: {error.get('code')}: {error.get('message')}")
+                            f"{record.get('stop_state')}, so {NEXT_ROUND}.\nError: {error.get('code')}: "
+                            f"{error.get('message')}")
                     condition = ['round-stop', record['round'], record.get('stop_state'), error.get('code')]
                 resume = 'terminal' if record.get('stop_state') == 'terminal' else 'stop'
             else:
                 refusal = stdout.get('error', stdout)
-                text = refusal.get('message', 'round refused without a matching record')
+                text = (f"The round of lane {lane} was refused without a matching record, so {NEXT_ROUND}.\n"
+                        f"Refusal: {refusal.get('message', 'none given')}")
                 condition = ['refusal', refusal.get('code', refusal)]
                 resume = 'stop' if refusal.get('code') == 'landing-preparation' else None
             refused = (record.get('error') if record else refusal) or {}
             if refused.get('code') == BRANCH_REFUSED:
                 if not record and '--resume' in entry['ctx'].get('flags', []):
                     resume = RESUME_ROUND
-                    text += ('\nThis stop came on the resume of a round stopped at its worker\'s question. '
-                             'Answering this item once the branch is corrected resumes that round, which keeps '
-                             'the answer already given to its worker.')
-            else:
-                text += ('\nThe lane is stopped until this item is answered; the answer starts its next round in '
-                         'the same round directory, and that round\'s workers are told this stop and the answer.')
+                    text = text.replace(f"so {NEXT_ROUND}", "so correct the branch and answer this item to resume "
+                                        "the round stopped at its worker's question", 1)
+                else:
+                    text = text.replace(f"so {NEXT_ROUND}", f"so correct the branch and then {NEXT_ROUND}", 1)
         evidence['resume'] = resume
         evidence['starts_round'] = True
         return self.escalate(entry['repository'], entry['row'], lane, condition, text, evidence)
@@ -1143,12 +1150,10 @@ class Farm:
             if (item.get('type') == 'ESCALATION' and item.get('lane') == lane and isinstance(evidence, dict)
                     and evidence.get('kind') == REVIEW and evidence.get('cycle') == cycle):
                 return item
-        decision = (f'Lane review: lane {lane} has run {cycle} cycles (rounds that ended with open items). '
-                    'Read its round records in the directories listed and look for a loop: whether the same '
-                    'point is being raised again; if so, which choice is right; whether the point, or the implementation '
-                    'itself, is needed at all. Record your judgment by answering this item; it reaches every later '
-                    "worker of the lane. If you want the owner's view, ask the owner yourself before you answer. "
-                    'The lane is stopped until this item is answered.')
+        decision = (f'Lane review: lane {lane} has run {cycle} cycles (rounds that ended with open items), so read '
+                    'its round records in the directories listed, look for a loop (the same point raised again, which '
+                    'choice is right, whether the point or the implementation is needed at all) and record your '
+                    'judgment by answering this item.')
         return self.escalate(root, entry['row'], lane, [REVIEW, cycle], decision,
                              dict(kind=REVIEW, cycle=cycle, resume='review', round_dirs=self.round_dirs(root, lane),
                                   starts_round=True))
@@ -1231,9 +1236,8 @@ class Farm:
         for path, data in zip((self.out(held), self.err_file(held)), outputs):
             path.write_bytes(data)
         landing = command_line(entry['argv'])
-        why = (f"The landing step `{landing}` exited {code} after the lane's PR merged: local main or the lane's "
-               "removal was not finished. This follow-main step holds its place, with the landing step's output "
-               "below; answering runs the follow again, which reads no PR journal.")
+        why = (f"The landing step `{landing}` exited {code} after the lane's PR merged, so local main or the lane's "
+               "removal was not finished and answering this item runs the follow again.")
         self.escalate_step(held, self.store.get('steps', held), code, why, extra=dict(rows=rows))
 
     def finish_lane(self, key, entry):
@@ -1257,7 +1261,7 @@ class Farm:
             origin = self.row_origin_of(Path(root), entry['row'], (request or {}).get('worktree'))
             self.apply(remove=[key], delete_requests=[entry['request']] if entry.get('request') else [])
             if origin:
-                self.notify(origin, root, f"The PR #{read['number']} of lane {lane} was closed without merging; the lane "
+                self.notify(origin, root, f"The PR #{read['number']} of lane {lane} was closed without merging, so the lane "
                             'stays open until the row is dropped.')
             return
         taken = entry['ctx'].get('taken')
@@ -1270,8 +1274,8 @@ class Farm:
     def unfinished_item(self, entry, number, taken):
         lane = entry['lane']
         when = datetime.fromtimestamp(taken).astimezone().isoformat(timespec='seconds')
-        text = (f"The service took the merge of PR #{number} of lane {lane} at {when} and the PR is still open. "
-                'Answering this judges the lane again and asks for its merge again; or drop the row.')
+        text = (f"The service took the merge of PR #{number} of lane {lane} at {when} and the PR is still open, so "
+                'answer this item to judge the lane again and ask for its merge again, or drop the row.')
         return self.escalate(entry['repository'], entry['row'], lane, [MERGE_UNFINISHED, number, taken], text,
                              dict(kind=MERGE_UNFINISHED, number=number, taken=taken), request=self.request_of(entry))
 
@@ -1324,10 +1328,8 @@ class Farm:
 
     def findings_item(self, root, lines):
         command = command_line(['python3', TOOLS / 'harness/farm/follow.py', 'check', '--repo', root])
-        text = (f"The check after a follow of main in {root} found what a landing left behind:\n"
-                + '\n'.join(lines)
-                + f"\nRun the check again with `{command}`. Answering this resumes nothing; a later follow "
-                  "withdraws it when it finds nothing and replaces it when it finds something else.")
+        text = (f"The check after a follow of main in {root} found what a landing left behind, so run it again "
+                f"with `{command}`.\n" + '\n'.join(f"- {line}" for line in lines))
         return self.escalate(root, None, None, [FINDINGS, lines], text,
                              dict(kind=FINDINGS, findings=lines, command=command))
 
@@ -1342,7 +1344,7 @@ class Farm:
         if code != 0 and not self.recorded_answer(text):
             item = self.escalate(entry['repository'], entry['row'], entry['lane'],
                                  ['answer-refused', ctx['question_key'], ctx['answer']],
-                                 f"deliver.py refused the answer to: {ctx['decision']}",
+                                 f"deliver.py refused the answer to the item below, so answer it again.\nItem: {ctx['decision']}",
                                  dict(exit_code=code, resume=12, answered=ctx['item'], starts_round=True,
                                       stdout=tail(self.out(key)),
                                       stderr=tail(self.err_file(key)), record=ctx['record']))
@@ -1435,16 +1437,12 @@ class Farm:
                     or held['kind'] == 'send' and held['source'] == 'rest'):
                 return
         status = 'unreadable (herdr could not show it)' if rest['status'] == 'unreadable' else rest['status']
-        text = (f"The {worker['role']} of round {worker['round']} of lane {worker['lane']} rests: it has not been "
-                f"seen working for 10 s and the round has accepted no report of it. Pane {worker['pane']}, status "
-                f"{status}."
-                + (f"\nIts screen is saved at {rest['screen']}." if rest.get('screen')
-                   else '\nIts screen could not be read.')
-                + (f"\nIts last status line: {rest['line']}" if rest.get('line') else '')
-                + '\nThe round is still waiting for this worker. This item is withdrawn by itself when the worker '
-                'goes on; an answer is sent to this same worker.'
-                + ('\nBefore the answer is sent, what its screen asks for is declined.'
-                   if rest['status'] == 'blocked' else ''))
+        text = (f"The {worker['role']} of round {worker['round']} of lane {worker['lane']} rests, as it has not been "
+                f"seen working for 10 s and the round has accepted no report of it, so answer this item to send an "
+                f"answer to this same worker or leave it to be withdrawn when the worker goes on."
+                f"\nPane: {worker['pane']}\nStatus: {status}"
+                + (f"\nScreen: saved at {rest['screen']}" if rest.get('screen') else '\nScreen: could not be read')
+                + (f"\nLast status line: {rest['line']}" if rest.get('line') else ''))
         item = self.escalate(worker['repository'], worker['row'], worker['lane'],
                              [WORKER_REST, worker['round'], worker['attempt'], rest['episode']], text,
                              dict(self.worker_evidence(worker, WORKER_REST), episode=rest['episode'],
@@ -1453,13 +1451,11 @@ class Farm:
 
     def tell_texts(self, worker, source, texts):
         text = (f"Text for the {worker['role']} of round {worker['round']} of lane {worker['lane']}, pane "
-                f"{worker['pane']}, failed to be delivered; the round goes on waiting for this worker.")
+                f"{worker['pane']}, failed to be delivered, so answer this item to send an answer to this same "
+                "worker, or leave it if the text has arrived.")
         for failed in texts:
-            arrived = 'Nothing was sent.' if failed['nothing_sent'] else 'It may have arrived.'
-            text += f"\n\nReason: {failed['reason']}\n{arrived}\nText:\n{failed['text']}"
-        text += ('\n\nAn answer to this item is sent to this same worker; none is needed when the text has arrived. '
-                 "This item stays, also when the worker goes on, until it is answered or the round's wait for this "
-                 'worker ends.')
+            arrived = 'nothing sent' if failed['nothing_sent'] else 'may have arrived'
+            text += f"\n\nReason: {failed['reason']}\nSent: {arrived}\nText:\n{failed['text']}"
         item = self.escalate(worker['repository'], worker['row'], worker['lane'],
                              [WORKER_TEXT, worker['round'], worker['attempt'], source], text,
                              dict(self.worker_evidence(worker, WORKER_TEXT), texts=texts))
@@ -1514,7 +1510,7 @@ class Farm:
         origin = self.origin_of_item(item) if item else None
         if origin:
             self.notify(origin, send['repository'],
-                        f"The answer to item {send['item']} was not sent to the {send['role']}: {why}.")
+                        f"The answer to item {send['item']} was not sent to the {send['role']} because {why}.")
 
     def on_send_text(self, key, entry, code):
         send = self.store.get('workers', entry['ctx']['send'])
@@ -1527,7 +1523,7 @@ class Farm:
             reason = f"{error.get('code')}: {error.get('message')}"
             nothing = error.get('nothing_sent') is True
             if error.get('code') == 'wait_ended' or R.wait_ended(send['run'], send['attempt']):
-                self.tell_not_sent(send, reason if nothing else f'{reason}; part of it may have arrived')
+                self.tell_not_sent(send, reason if nothing else f'{reason}, and part of it may have arrived')
             else:
                 self.tell_texts({k: send[k] for k in ('repository', 'lane', 'row', 'run', 'attempt', 'round',
                                                       'role', 'pane')}, f"answer:{send['item']}",
@@ -1630,14 +1626,15 @@ class Farm:
         self.apply(remove=[k for k, _ in entries], add=[step], delete_requests=[k for k, _ in requests])
         origin = self.row_origin(record) if record.get('session') else None
         if origin:
-            text = f'Row {row} is dropped; its steps are stopped and its material is being removed.'
+            text = f'Row {row} is dropped, its steps are stopped and its material is being removed.'
             if unknown:
-                text += ' Steps taken over without an id, which may still be running: ' + '; '.join(unknown)
+                text += '\nSteps taken over without an id, which may still be running: ' + '; '.join(unknown)
             self.notify(origin, root, text)
 
     def drop_raised(self, root, record, text):
         self.escalate(root, record['id'], None, ['drop-failed', record['id']],
-                             f"Serving the drop of row {record['id']} raised:\n{text[-CAP:]}\nAnswering serves it again.",
+                             f"Serving the drop of row {record['id']} raised, so answer this item to serve it again."
+                             f"\nError:\n{text[-CAP:]}",
                              dict(kind='drop-failed', resume='drop', record=record))
 
 
@@ -1659,7 +1656,7 @@ class Farm:
                 testing = kept.holds_answer(root, item)
             if testing:
                 return self.refuse_answer(key, item, root,
-                                          'a run of the lane tests goes on; answer when the run has ended')
+                                          'a run of the lane tests goes on, so answer when the run has ended')
             try:
                 self.record_answer(root, item, request['text'])
             except V.V3Error:
@@ -1676,7 +1673,7 @@ class Farm:
         origin = self.origin_of_item(item)
         self.store.delete('requests', key)
         if origin:
-            self.notify(origin, str(root), f"The answer to item {item['id']} was refused: {why}.")
+            self.notify(origin, str(root), f"The answer to item {item['id']} was refused because {why}.")
 
     def end_kept_item(self, root, item):
         if not item.get('lane'):
@@ -1691,8 +1688,8 @@ class Farm:
         if item is None or item.get('status') == 'pending':
             return self.refuse(key, request, text)
         self.escalate(root, (item.get('rows') or [None])[0], item.get('lane'), ['answer-raised', item['id']],
-                      f"Serving the answer to item {item['id']} raised after it was recorded:\n{text[-CAP:]}\n"
-                      'Answering this resumes the lane from the answer already recorded.',
+                      f"Serving the answer to item {item['id']} raised after it was recorded, so answer this item "
+                      f"to resume the lane from the answer already recorded.\nError:\n{text[-CAP:]}",
                       dict(kind='answer-raised', resume='answered', answered=item['id']))
         self.store.delete('requests', key)
 

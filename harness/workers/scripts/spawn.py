@@ -183,7 +183,7 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
             C.emit_error(
                 VERB,
                 "model_unsupported",
-                f"--kind {args.kind} has no model flag here; pass that agent's argv after --",
+                f"--kind {args.kind} has no model flag here, so pass that agent's argv after --",
                 exit_code=2,
             )
         if not args.model or not args.effort:
@@ -215,14 +215,14 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
         configuration = hashlib.sha256(json.dumps([cwd, args.kind, agent_args, args.write,
             args.worktree, args.report, environment], sort_keys=True).encode()).hexdigest()
         if ledger.get("cleaned_at"):
-            C.emit_error(VERB, "report_in_use", "ledger was cleaned; start a new run ledger", exit_code=2)
+            C.emit_error(VERB, "report_in_use", "ledger was cleaned, so start a new run ledger", exit_code=2)
         intent = ledger.setdefault("dispatches", {}).get(dispatch_id)
         if intent:
             if intent["configuration"] != configuration:
                 C.emit_error(VERB, "dispatch_conflict", "dispatch identity reused with different settings", exit_code=2)
             prior = next((e for e in ledger["created"] if e.get("dispatch_id") == dispatch_id), None)
             if prior and P.predates_reboot(prior):
-                C.emit_error(VERB, "reboot_recovery", "dispatch predates a reboot; recover its round; nothing started",
+                C.emit_error(VERB, "reboot_recovery", "dispatch predates a reboot, so recover its round",
                              exit_code=2, extra=F.fields(F.INFRASTRUCTURE_HELD))
             if prior and prior.get("spawn_state") in ("deferred", "running"):
                 C.emit_result(VERB, {**prior, "deferred": prior["spawn_state"] == "deferred", "reused": True})
@@ -236,7 +236,7 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
         channels = {args.report, os.path.realpath(args.report + ".status")}
         if any(os.path.lexists(args.report + suffix) for suffix in
                ("", ".tmp", ".status", ".identity.json", ".ready.json", ".final.json", ".settled.json")):
-            C.emit_error(VERB, "report_in_use", "report channel already has attempt evidence; allocate a fresh channel", exit_code=2)
+            C.emit_error(VERB, "report_in_use", "report channel already has attempt evidence, so allocate a fresh channel", exit_code=2)
         for previous in ledger.get("created", []):
             prior_report = previous.get("report")
             if prior_report and channels & {os.path.realpath(prior_report), os.path.realpath(
@@ -262,7 +262,7 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
             if work is not None:
                 launch_hold.enter_context(work_marks.launching(work))
         except work_marks.Ending as exc:
-            C.emit_error(VERB, "work_ending", f"{exc}; nothing started", exit_code=2,
+            C.emit_error(VERB, "work_ending", f"{exc}, so nothing was started", exit_code=2,
                          extra=F.fields(F.TERMINAL_REFUSAL))
 
         if existing_ledger is None:
@@ -368,7 +368,7 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
         if work is not None and work.value and immediate and args.kind != "codex":
             environment = {**environment, work_marks.VARIABLE: work.value}
         if environment and not export_environment(pane_id, environment):
-            C.emit_error(VERB, "env_unconfirmed", "worker environment export was not confirmed; agent was not started",
+            C.emit_error(VERB, "env_unconfirmed", "worker environment export was not confirmed, so the agent was not started",
                          extra={"env_keys": list(environment), **F.fields(F.TRANSIENT_FAILURE)})
 
         if args.kind in S.ARGV_PROMPT_KINDS and not args.start_now:

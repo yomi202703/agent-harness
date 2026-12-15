@@ -199,8 +199,7 @@ def answer(root: Path, name: str, words: list[str], caller: str | None, accepts,
             if caller is not None and agent is not None and in_background(caller):
                 why = ("this conversation was moved to a background session the Supervisor could not link to the "
                        f"agent's, so {why}")
-            return answered(f"Refused: {why}. Only the investigation's agent is answered, for the owner's `/inv` line "
-                            "in its tab.", True)
+            return answered(f"Refused: {why}, so the owner types `/inv` in the investigation agent's tab.", True)
         tool, rest = (words[0], list(words[1:])) if words else (None, [])
         if not under(status) and tool not in UNRECORDED:
             return answered(f"Refused: investigation {name} was started before `/inv`, so `/inv` records nothing for "
@@ -208,7 +207,8 @@ def answer(root: Path, name: str, words: list[str], caller: str | None, accepts,
         if tool is None:
             return answered(listing())
         if tool not in TOOLS:
-            return answered(f"Refused: `{tool}` is no tool.\n\n{listing()}", True)
+            return answered(f"Refused: `{tool}` is no tool, so use one of these.\n"
+                            + "\n".join(f"- {each}" for each in WHAT), True)
         now = states.current(root, name, status)
         allowed = ("discussing", "adopting", "adopted") if tool in UNTIL_ENDED else ("discussing",)
         if now not in allowed:

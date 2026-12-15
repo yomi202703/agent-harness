@@ -162,10 +162,10 @@ def lane_send(args, root: Path) -> dict:
             status = I.read_json(directory / "status.json")
             if T.under(status):
                 T.add(status, "send", f"lane {lane}")
-            reasons = "".join(f"- {each}\n" for each in missed) or "- the lane has no worker its round waits for\n"
+            reasons = "\n".join(f"- {each}" for each in missed) or "- the lane has no worker its round waits for"
             states.add_message(directory, status, "send", (
-                f"[send] Your message to lane {lane} reached no worker, and the owner's `/inv send lane {lane}` "
-                f"still allows it:\n{reasons}The message is in {path}."))
+                f"[send] Your message to lane {lane}, kept in {path}, reached no worker, so send it again while the "
+                f"owner's `/inv send lane {lane}` still allows it.\n{reasons}"))
             states.hand_over_watch(root, name)
             I.write_json(directory / "status.json", status)
     return {"name": name, "lane": lane, "sent": sent, "missed": missed}

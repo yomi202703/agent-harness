@@ -1,0 +1,11 @@
+{
+  "lane": "9c26c4c8-1",
+  "worktree": "~/harness/investigate-text-trim",
+  "contract": "contracts/9c26c4c8-1.toml",
+  "contract_sha256": "8d0e53a1bfc92862fb9408f8d5777d46ea3195a0d40d184e0777d9fb745a8318",
+  "base_commit": "09f07d69ec2efb6aae9259751f13b4622a71a4b4",
+  "opened_at": "2026-12-15T07:05:56Z",
+  "row_id": "t-ah-9c26c4c8250f2a0d7a1f44331a94936b",
+  "spec": "docs/specs/text-trim.md",
+  "admitted": "c2197d8c7539da62d63c582c2f1b7560494e5ec6"
+}

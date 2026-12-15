@@ -44,7 +44,7 @@ def send_prompt(target: str, text: str, timeout_ms: int, entry: dict | None = No
         if not entry.get("codex_thread"):
             raise F.WorkerFailure(
                 F.TRANSIENT_FAILURE,
-                f"codex worker {target} is undeliverable without its thread id; no prompt sent",
+                f"codex worker {target} is undeliverable without its thread id, so no prompt was sent",
                 code="codex_thread_missing",
             )
         call = S.queue(entry["codex_thread"], text, timeout_ms)
@@ -54,7 +54,7 @@ def send_prompt(target: str, text: str, timeout_ms: int, entry: dict | None = No
             if event in (F.WORKER_GONE, F.WORKER_BLOCKED):
                 call["untold"] = C.error_code(call) in UNTOLD_CODES
                 call["json"] = {"error": {"code": F.diagnostic_code(event),
-                                          "message": f"{call['json']['error']['message']}; agent get: {observed['json']}"}}
+                                          "message": f"{call['json']['error']['message']}, and agent get: {observed['json']}"}}
                 call["failure_event"] = event
         return call
     return C.run_herdr(["agent", "prompt", target, text], timeout_ms / 1000)
@@ -79,7 +79,7 @@ def unblock(observed: dict, target: str, delivery: "Delivery", timeout_ms: int) 
             return observed
         if time.monotonic() >= end:
             delivery.held = "dialog"
-            delivery.error("worker_blocked", "herdr still shows the worker blocked after esc; the text was not sent",
+            delivery.error("worker_blocked", "herdr still shows the worker blocked after esc, so the text was not sent",
                            event=F.WORKER_BLOCKED)
         C.sleep(0.5)
 
@@ -130,7 +130,7 @@ def _launch(args, selected: dict, text: str, delivery: "Delivery", measure: dict
         line = S.bootstrap(brief_path)
         script = S.script_file(brief_path, args.attempt_id)
         if not (S.argv_safe(line) and S.argv_safe(S.launch_command(script))):
-            error("agent_start_failed", f"brief path {brief_path!r} cannot go on a command line; nothing sent",
+            error("agent_start_failed", f"brief path {brief_path!r} cannot go on a command line, so nothing was sent",
                   exit_code=2, extra=measure)
         os.makedirs(os.path.dirname(brief_path), exist_ok=True)
         with open(brief_path + ".tmp", "w", encoding="utf-8") as fh:
@@ -141,7 +141,7 @@ def _launch(args, selected: dict, text: str, delivery: "Delivery", measure: dict
             idle, info = S.shell_idle(pane, kind)
         if not idle:
             busy = [p.get("argv0") or p.get("name") for p in info.get("foreground_processes") or []]
-            error("occupied", f"pane {pane}'s shell is not idle (foreground {busy}); nothing sent, "
+            error("occupied", f"pane {pane}'s shell is not idle (foreground {busy}), so nothing was sent, "
                   "the entry stays deferred, so deliver can be rerun", event=F.TRANSIENT_FAILURE, extra=measure)
         work = work_marks.Work.from_json(selected["work"]) if selected.get("work") else None
         launch_hold = contextlib.ExitStack()
@@ -149,16 +149,16 @@ def _launch(args, selected: dict, text: str, delivery: "Delivery", measure: dict
             try:
                 launch_hold.enter_context(work_marks.launching(work))
             except work_marks.Ending as exc:
-                error("work_ending", f"{exc}; nothing sent", exit_code=2, extra=measure)
+                error("work_ending", f"{exc}, so nothing was sent", exit_code=2, extra=measure)
         try:
             S.write_script(script, work_marks.launch_argv(
                 kind, providers.get(kind).executable, selected.get("agent_argv", []),
                 work.value if work else None, line))
         except FileExistsError:
-            error("launch_script_exists", f"{script} already exists for a deferred entry; nothing sent",
+            error("launch_script_exists", f"{script} already exists for a deferred entry, so nothing was sent",
                   exit_code=2, extra=measure)
         except ValueError as exc:
-            error("agent_start_failed", f"{exc}; nothing sent", exit_code=2, extra=measure)
+            error("agent_start_failed", f"{exc}, so nothing was sent", exit_code=2, extra=measure)
         intent = {"spawn_state": "submitted", "launch_script": script, "launch_line": line,
                   "brief_file": brief_path, "submitted_at": C.now_iso(), "submitted_epoch": time.time() - 2,
                   "report_at_submit": report_stamp(own_report)}
@@ -219,14 +219,14 @@ def _launch(args, selected: dict, text: str, delivery: "Delivery", measure: dict
     record_start(args.created_file, args.attempt_id, launch_state=seen["state"],
                  **({"launch_reason": seen["reason"]} if "reason" in seen else {}))
     if seen["state"] in ("blocked", "gone"):
-        delivery.check(seen["call"], f"the launched worker is {seen['state']}; the launch is not re-sent",
+        delivery.check(seen["call"], f"the launched worker is {seen['state']}, so the launch is not re-sent",
                        extra=measure)
     if seen["state"] == "launched_unregistered":
         error("launched_unregistered", f"the worker's process holds this launch, but {seen['reason']}; "
               "the launch is not re-sent, and its report can still complete it",
               event=F.TRANSIENT_FAILURE, extra=measure)
     error("launch_unconfirmed", f"no {kind} process holding this launch's line appeared in {pane} within "
-          f"{S.LAUNCH_OBSERVE_S:g} s and no fresh report exists; the launch is not re-sent",
+          f"{S.LAUNCH_OBSERVE_S:g} s and no fresh report exists, so the launch is not re-sent",
           event=F.TRANSIENT_FAILURE, extra=measure)
 
 
@@ -253,7 +253,7 @@ class Delivery:
         if self.waited:
             reason = R.wait_ended(*self.waited)
             if reason:
-                self.error("wait_ended", f"{reason}; nothing sent")
+                self.error("wait_ended", f"{reason}, so nothing was sent")
 
     def check(self, call, context, *, bound=True, fallback="error", allow=(), extra=None):
         event = F.observation(call, bound=bound)
@@ -375,7 +375,7 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
             error("question_not_found", "target/report must identify one ledger attempt", exit_code=2)
         selected = entries[0]
         if P.predates_reboot(selected) and not P.complete(selected):
-            error("reboot_recovery", "the worker predates a reboot; recover its round before delivery; nothing sent",
+            error("reboot_recovery", "the worker predates a reboot, so recover its round before delivery",
                   event=F.INFRASTRUCTURE_HELD, exit_code=2)
         args.attempt_id = R.attempt(selected)
         if args.task_file and not args.report:
@@ -474,7 +474,7 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
         agent = ((observed.get("json") or {}).get("result") or {}).get("agent")
         if (selected and selected.get("restored_session") and not P.matches_agent(selected, agent)
                 and not P.held_by_process(selected, agent)):
-            error("reboot_recovery", "the restored pane no longer holds this worker's session; no further prompt sent",
+            error("reboot_recovery", "the restored pane no longer holds this worker's session, so no further prompt was sent",
                   event=F.INFRASTRUCTURE_HELD, exit_code=2)
     def completed_replay(prompts=0):
         if replaying and selected and P.prepared(selected):
@@ -486,7 +486,7 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
         delivery.waited = (R.run_dir(args.created_file), args.attempt_id)
         delivery.still_waited()
         if P.complete(selected):
-            error("wait_ended", "the worker's report is final; nothing sent")
+            error("wait_ended", "the worker's report is final, so nothing was sent")
     if selected and P.complete(selected):
         C.emit_result(VERB, {"prompts": 0, "confirmed_by": "worker_report", **delivery.resolution})
     lifecycle = selected.get("spawn_state") if selected else None
@@ -524,10 +524,10 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
         delivery.still_waited()
         prior = unblock(prior, args.target, delivery, args.timeout_ms)
     prior_status = (((prior["json"].get("result") or {}).get("agent") or {}).get("agent_status"))
-    delivery.check(prior, "cannot establish prior agent status; no prompt sent",
+    delivery.check(prior, "cannot establish prior agent status, so no prompt was sent",
                    bound=selected is not None, fallback="delivery_unconfirmed")
     if prior_status is None:
-        error("delivery_unconfirmed", "cannot establish prior agent status; no prompt sent",
+        error("delivery_unconfirmed", "cannot establish prior agent status, so no prompt was sent",
               event=F.TRANSIENT_FAILURE)
     if prior_status != "working":
         prior_seq = (prior["json"]["result"].get("agent") or {}).get("state_change_seq")
@@ -600,7 +600,7 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
                         break
                     C.sleep(DONE_POLL_S)
             delivery.check(observed, "delivery observation failed", fallback="delivery_unconfirmed")
-            unconfirmed(f"the done agent was not seen to start within {args.timeout_ms} ms; no re-prompt sent")
+            unconfirmed(f"the done agent was not seen to start within {args.timeout_ms} ms, so no re-prompt was sent")
         with C.stage("wait_working", round=round_no):
             waited = wait_working(args.target, args.timeout_ms)
         completed_replay(prompts)
@@ -627,12 +627,12 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
                 delivered("state_change")
             if status in ("idle", "ready"):
                 if args.only_working:
-                    unconfirmed(f"agent get observed {status!r} after the prompt; not sent again")
+                    unconfirmed(f"agent get observed {status!r} after the prompt, so it was not sent again")
                 if round_no == 1:
                     restored(observed)
                     continue
             else:
-                unconfirmed(f"agent get observed {status!r}; no re-prompt sent")
+                unconfirmed(f"agent get observed {status!r}, so no re-prompt was sent")
         if round_no == 2:
             error(
                 "agent_prompt_stalled",
