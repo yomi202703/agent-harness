@@ -1,0 +1,22 @@
+{
+  "id": "78b8801091a459170ebc",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-586a5f86504134f5ab9cdd78cb3d1ffc"
+  ],
+  "lane": "586a5f86-1",
+  "decision": "Lane 586a5f86-1 stopped before its PR opens, at commit d4555d35bd47, so show the owner the work from the lane worktree ~/harness/investigate-idle-nudge beside the references, end what you started, and run `python3 ~/harness/agent-harness/scripts/investigate.py accept --name idle-nudge --words TEXT` with the owner's words when the owner accepts it before you answer.\nReason: commit d4555d35bd47 since the last accepted one changes the work\nRepository: ~/harness/agent-harness\nAnswer: `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id 78b8801091a459170ebc --text W`",
+  "evidence": {
+    "kind": "lane-look",
+    "resume": "lane",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/586a5f86-1/round-4.json",
+    "commit": "d4555d35bd47fef0fcc021b741fd68fe7a17bc03",
+    "starts_round": true
+  },
+  "created_at": "2026-12-16T02:26:22.900397+09:00",
+  "origin_writer": true,
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude",
+  "kept": "idle-nudge"
+}

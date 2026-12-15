@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261216-010357",
+  "question": "How is the adopted docs/specs/idle-nudge.md changed while lane 586a5f86-1 works it?",
+  "choice": "Amend docs/specs/idle-nudge.md on the owner's words 「はい (2026-12-16: the real run with a real Claude Code in herdr becomes an Owner: item checked by the owner after landing, not a lane test)」; the amended text has SHA-256 0d7ae876cd2352dd19b09ddc31b11406558e11ecebb5488a4ec3aef1875943b1.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's agreement.",
+  "retrigger": "The owner changes the adopted purpose or requirements again.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-12-16; actor=owner; model=UNKNOWN; basis=はい (2026-12-16: the real run with a real Claude Code in herdr becomes an Owner: item checked by the owner after landing, not a lane test); note=amendment of investigation idle-nudge during lane 586a5f86-1; kind=spec"
+}

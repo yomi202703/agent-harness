@@ -294,17 +294,27 @@ def idle_commands(engine):
     return found
 
 
+def agent_rows(engine, shown, hosted):
+    held = {s['hosted']: key for key, s in engine.s['sessions'].items() if s.get('hosted')}
+    rows = [a for repo in shown for a in (*repo['mains'], *repo['others'],
+            *(i['agent'] for i in repo['investigations']), *(a for lane in repo['lanes'] for a in lane['agents']))]
+    return [(row, held.get(row['id']) if row['id'] else row.get('slot')) for row in (*rows, *hosted)]
+
+
+def place_nudges(engine, shown, hosted):
+    for row, key in agent_rows(engine, shown, hosted):
+        nudge = (engine.s['sessions'].get(key) or {}).get('nudge')
+        if nudge:
+            row['nudged_at'] = nudge['at']
+
+
 def place_commands(engine, shown, hosted):
     found = idle_commands(engine)
     if not found:
         return
     sessions = engine.s['sessions']
-    held = {s['hosted']: key for key, s in sessions.items() if s.get('hosted')}
-    rows = [a for repo in shown for a in (*repo['mains'], *repo['others'],
-            *(i['agent'] for i in repo['investigations']), *(a for lane in repo['lanes'] for a in lane['agents']))]
     placed = set()
-    for row in (*rows, *hosted):
-        key = held.get(row['id']) if row['id'] else row.get('slot')
+    for row, key in agent_rows(engine, shown, hosted):
         if key in found:
             row['commands'] = found[key]
             placed.add(key)
@@ -410,4 +420,5 @@ def view(resident):
         shown.append(dict(path=root, name=Path(root).name, home=root == home, startable=startable, mains=mains,
                           investigations=found_investigations, lanes=found_lanes, others=others))
     place_commands(engine, shown, hosted)
+    place_nudges(engine, shown, hosted)
     return dict(repositories=shown, notices=notices(resident, hosted), agents=hosted)

@@ -1,0 +1,5 @@
+{
+  "input": "b0bd27e54eb7a1f8575d",
+  "answer": "Amended (ce4e97b9e): the real-run Verification item is now an Owner: item, on the owner's word. No Test: item was added or changed; the removed one had no lane test, and the 9 lane tests (already made) cover all 7 remaining Test: items; only the tests.json reason was updated to say so.",
+  "closed_at": "2026-12-16T01:04:40.746027+09:00"
+}

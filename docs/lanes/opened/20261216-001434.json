@@ -1,0 +1,11 @@
+{
+  "lane": "586a5f86-1",
+  "worktree": "~/harness/investigate-idle-nudge",
+  "contract": "contracts/586a5f86-1.toml",
+  "contract_sha256": "1df89c8989caf67234fb8df204303467d3e7076163dfd2f89d4eec45991c1284",
+  "base_commit": "bb667eb3842700ed9a38048b07caa3a4e688fcea",
+  "opened_at": "2026-12-15T15:14:33Z",
+  "row_id": "t-ah-586a5f86504134f5ab9cdd78cb3d1ffc",
+  "spec": "docs/specs/idle-nudge.md",
+  "admitted": "4b7794b0f5a6e212c550489b3bcd88e8a50ae8ee"
+}
