@@ -1,15 +1,19 @@
 from __future__ import annotations
 
 import ctypes
+import errno
 import functools
 import os
 import stat
 import struct
+from pathlib import PurePath
 
 PIDTBSDINFO, PIDTASKINFO = 3, 4
 FDVNODEPATHINFO = 2
 NO_TERMINAL = 0xFFFFFFFF
 CTL_KERN, KERN_PROCARGS2, KERN_ARGMAX = 1, 49, 8
+SZOMB = 5
+FIRST_LISTING = 4096
 
 
 class BSDInfo(ctypes.Structure):
@@ -38,6 +42,8 @@ def library():
     found.proc_pidinfo.restype = ctypes.c_int
     found.proc_pidfdinfo.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_void_p, ctypes.c_int]
     found.proc_pidfdinfo.restype = ctypes.c_int
+    found.proc_listallpids.argtypes = [ctypes.c_void_p, ctypes.c_int]
+    found.proc_listallpids.restype = ctypes.c_int
     return found
 
 
@@ -67,6 +73,59 @@ def bsd_info(pid):
         return None
     return dict(start=f'{found.seconds}.{found.microseconds:06d}',
                 terminal=None if found.tdev == NO_TERMINAL else found.tdev)
+
+
+def process_ids():
+    capacity = FIRST_LISTING
+    while True:
+        buffer = (ctypes.c_int * capacity)()
+        count = library().proc_listallpids(buffer, ctypes.sizeof(buffer))
+        if count <= 0:
+            code = ctypes.get_errno()
+            raise OSError(code, f'proc_listallpids failed: {os.strerror(code) if code else "returned " + str(count)}')
+        if count < capacity:
+            return list(buffer[:count])
+        capacity *= 2
+
+
+def read_bsd_info(pid):
+    found = BSDInfo()
+    size = ctypes.sizeof(found)
+    ctypes.set_errno(0)
+    if library().proc_pidinfo(pid, PIDTBSDINFO, 1, ctypes.byref(found), size) != size:
+        return None, ctypes.get_errno() or errno.EPERM
+    return found, None
+
+
+def text_of(raw):
+    return raw.decode('utf-8', 'replace')
+
+
+def process_table():
+    table = {}
+    for pid in process_ids():
+        info, code = read_bsd_info(pid)
+        if info is None:
+            if code != errno.ESRCH:
+                table[pid] = dict(pid=pid, parent=None, start=None, name=None)
+            continue
+        if info.status == SZOMB:
+            continue
+        words = arguments(pid)
+        name = PurePath(words[0]).name if words and words[0] else f'({text_of(info.comm)})'
+        table[pid] = dict(pid=pid, parent=info.ppid, start=f'{info.seconds}.{info.microseconds:06d}', name=name)
+    return table
+
+
+def command_table():
+    table = {}
+    for pid in process_ids():
+        info, _ = read_bsd_info(pid)
+        if info is None:
+            continue
+        name = text_of(info.name).strip() or text_of(info.comm)
+        table[pid] = (info.ppid, info.pgid, info.status == SZOMB, name[:16].strip())
+    return table
 
 
 def processor_time(pid):

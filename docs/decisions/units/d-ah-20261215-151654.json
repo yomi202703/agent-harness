@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261215-151654",
+  "question": "Which implementation specification was adopted?",
+  "choice": "Adopt docs/specs/test-debris.md as the implementation authority; SHA-256 12d47eff5ae2f0737f231543d70d97d17b00550da05d6bae5fd4c6575bc346f6.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-12-15; actor=agent-harness; model=UNKNOWN; basis=investigation test-debris, adopted on the owner's /inv adopt; note=test-debris; kind=spec"
+}
