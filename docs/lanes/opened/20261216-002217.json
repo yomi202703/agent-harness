@@ -1,0 +1,11 @@
+{
+  "lane": "8aae3c07-1",
+  "worktree": "~/harness/investigate-merge-check",
+  "contract": "contracts/8aae3c07-1.toml",
+  "contract_sha256": "f7f257d9704f8957f8dcff464ce5cfec99b1fd56499c3e43660b2f58874b0064",
+  "base_commit": "99b245da8931cd9a4e08f8ca6302dc4d6d64c151",
+  "opened_at": "2026-12-15T15:22:17Z",
+  "row_id": "t-ah-8aae3c076ef3a45cc09490aa8b48b70f",
+  "spec": "docs/specs/merge-check.md",
+  "admitted": "ce6065bb3d6d5cf472704c09360bc18780166f38"
+}

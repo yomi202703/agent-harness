@@ -1,0 +1,5 @@
+{
+  "input": "1c43e831d4b3aa086e18",
+  "answer": "Sorted: both first-run failures (v1-publish 'no lane branch is pushed', v2-publish 'no PR') were the lane test's own fault, not the lane's. The fixture's remote_lane() and the stand-in GitHub's source-commit read used 'git rev-parse REF', which prints the ref name itself when the branch is missing, so a missing lane branch read as pushed; integrate.py's check_landing_tree runs the gate before any push. Corrected to 'git rev-parse --verify --quiet REF^{commit}' in _dev/explore/merge-check/lane-tests/common.py. The run after the correction: 8 of 8 passed at fd7cb3ccaa92. No real bug; the lane may go on to its PR.",
+  "closed_at": "2026-12-16T01:13:59.877476+09:00"
+}

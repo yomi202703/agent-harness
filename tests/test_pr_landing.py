@@ -57,3 +57,12 @@ def test_collaborator_push_drops_identities_the_remote_already_holds(repo, monke
     stage(repo, 'b.txt', 'plain content\n')
     commit(repo)
     P.publication_scan(repo, ['HEAD'])
+
+
+def test_main_moving_a_file_into_docs_remakes_the_pr_head(repo):
+    write(repo, 'harness/tool.py', ''.join(f'{n}\n' for n in range(50)))
+    base = commit(repo)
+    pushed = git(repo, 'commit-tree', git(repo, 'rev-parse', 'HEAD^{tree}'), '-p', base, '-m', 'PR head')
+    git(repo, 'mv', 'harness/tool.py', 'docs/tool.py')
+    main = commit(repo)
+    assert load_integrate().moved_beyond_records(repo, pushed, main)
