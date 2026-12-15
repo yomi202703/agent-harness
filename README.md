@@ -69,14 +69,6 @@ The farm merges a ready lane PR, on GitHub, Bitbucket or local Git, without the
 owner. It keeps the checks and merge results of local PRs under
 `agent-harness-local-prs/` in the common Git directory.
 
-For a local session PR, run `python3 AGENT_HARNESS/scripts/open_pr.py open`
-in the repository's worktree on the source branch after preparing its body
-with `open_pr.py draft` there. The owner reviews the reported head and, with
-main checked out in the main worktree, runs
-`python3 AGENT_HARNESS/scripts/open_pr.py merge NUMBER --head COMMIT` in the
-repository. The merge runs the repository's common check on the local PR
-candidate. If main has advanced, run `open` again from the source branch.
-
 A worktree gets gitignored paths of the main checkout linked in each time a
 writing agent is spawned into it, a lane's writer and reviewer among them. An
 investigation works in the main checkout and gets no links at its start; the

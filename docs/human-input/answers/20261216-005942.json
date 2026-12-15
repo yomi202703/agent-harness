@@ -1,0 +1,5 @@
+{
+  "input": "21cbb3857ec4052fe4ee",
+  "answer": "Amended docs/specs/main-route.md on the owner's words 「はい」 (commit 3a99998c7, decision d-ah-20261216-005226): Verification item 4 now exempts _dev/archive/ and the test ledgers from the name search, adds that row_material.py closed-lanes is refused, and compares remove and retry with the pre-work row_material.py instead of naming existing tests, which there are none of. The lane tests are in line: tests.json quotes all five amended Test: items verbatim; removed-names checks the amended item 4; all five pass on HEAD 3a99998c7 with the worktree left clean; lane-tests --made has been run.",
+  "closed_at": "2026-12-16T00:59:42.707414+09:00"
+}

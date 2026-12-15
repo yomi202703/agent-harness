@@ -1,7 +1,6 @@
 import argparse
 import json
 from pathlib import Path
-import subprocess
 import sys
 
 import pytest
@@ -10,8 +9,6 @@ ROOT = next(path for path in Path(__file__).resolve().parents if (path / "AGENTS
 sys.path.insert(0, str(ROOT / "tests"))
 from git_fixtures import isolate_git, reached_without_mark
 from pr_landing_support import commit, git, load_integrate, write
-
-import open_pr
 
 
 ROW = "t-ah-20261120-100000"
@@ -131,33 +128,3 @@ def test_foreign_claude_project_leaves_landed_cleanup_free(local_repo, monkeypat
     assert not runtime.exists()
     assert not journal.exists()
     assert not git(repo, "ls-remote", "origin", f"refs/heads/{BRANCH}")
-
-
-def test_owner_merges_reviewed_non_record_local_session_pr(local_repo, monkeypatch, tmp_path):
-    repo, _ = local_repo
-    base = commit(repo)
-    worktree = tmp_path / "session"
-    git(repo, "worktree", "add", "-qb", "session/fix", str(worktree))
-    write(worktree, "fix.py", "value = 1\n")
-    head = commit(worktree)
-    with monkeypatch.context() as script:
-        reached_without_mark(script)
-        open_pr.draft(worktree)
-        pr = open_pr.open_pr(worktree)
-    assert git(repo, "rev-parse", "main") == base
-    assert git(repo, "remote") == ""
-
-    def merge(approved_head):
-        return subprocess.run(
-            [sys.executable, str(ROOT / "scripts/open_pr.py"), "merge", str(pr["number"]),
-             "--head", approved_head, "--root", str(repo)],
-            capture_output=True, text=True,
-        )
-
-    assert merge(base).returncode != 0
-    assert git(repo, "rev-parse", "main") == base
-    result = merge(head)
-    assert result.returncode == 0, result.stderr
-    assert json.loads(result.stdout)["merged"] is True
-    assert git(repo, "show", "-s", "--format=%P", "main").split() == [base, head]
-    assert (repo / "fix.py").read_text() == "value = 1\n"

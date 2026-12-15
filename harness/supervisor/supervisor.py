@@ -491,7 +491,7 @@ class Registry:
         data = self.store.read_state()
         self.changes = Changes()
         self.state = tracked(json.loads(data) if data else {name: {} for name in
-            ('sessions', 'work', 'notices', 'deliveries', 'attempts', 'faults', 'migrations', 'launches', 'events', 'usage', 'parts')},
+            ('sessions', 'work', 'notices', 'deliveries', 'attempts', 'faults', 'migrations', 'events', 'usage', 'parts')},
             self.changes)
         self.state.setdefault('starts', [])
         self.stored = data if data else None
@@ -652,26 +652,12 @@ class Supervisor:
             known = table.get(prior.get('pid'))
             if known and known.get('start') == prior.get('start'):
                 process = known
-        token = message.get('token')
-        if token and (self.s['launches'].get(token) or {}).get('session') == key:
-            token = None
         stamp = message.get('observed_at', self.clock())
         if prior.get('registered_at', 0) > stamp:
             return {'ignored': 'old registration'}
         current = dict(prior, key=key, runtime=runtime, native=message['session_id'])
         if runtime == 'claude' and 'config_dir' in message:
             current['config_dir'] = str(claude_sessions.directory(message['config_dir']))
-        refused = None
-        if token:
-            launch = self.s['launches'].get(token)
-            if not launch or launch.get('session') or not process:
-                refused = 'missing, foreign, reused or unverifiable launch token'
-            elif launch.get('runtime') != runtime:
-                refused = 'foreign launch token'
-            else:
-                current['pending_token'] = token
-        if refused:
-            self.fault(key, 'registration', refused)
         if process:
             old = table.get(prior.get('pid'))
             if old and old.get('start') == prior.get('start') and prior.get('pid') != process['pid']:
@@ -697,8 +683,6 @@ class Supervisor:
         self.link_background(key)
         self.attach_workers()
         result = {'session': key, 'identity': current['identity']}
-        if refused:
-            result['token_refused'] = refused
         return result
 
     def register_hosted(self, key, runtime, native, process, *, agent_id, repository, name=None, queues_input=False):
@@ -868,20 +852,6 @@ class Supervisor:
         if not Path(root).is_dir():
             self.fault(root, 'queue', NOT_ON_DISK)
 
-    def join_launch(self, session):
-        token = session.get('pending_token')
-        if not token:
-            return
-        launch = self.s['launches'].get(token)
-        facts = session.get('observation', {})
-        if (not launch or launch.get('session') or session.get('identity') != 'confirmed'
-                or not facts.get('ready') or facts.get('pane') != launch.get('pane')
-                or facts.get('pid') != session.get('pid') or facts.get('start') != session.get('start')):
-            return
-        launch['session'] = session['key']
-        session.update(opener=launch['opener'], name=launch.get('name'), tab=launch.get('tab'))
-        session.pop('pending_token', None)
-
     def attach_workers(self):
         for work in self.s['work'].values():
             if work.get('kind') != 'worker':
@@ -1033,7 +1003,6 @@ class Supervisor:
                     attempt.update(phase='ended', ended_at=self.clock())
                 else:
                     attempt['turn_ended_at'] = self.clock()
-        self.join_launch(session)
         self.check_waiter(session)
 
     def check_waiter(self, session):
@@ -1489,10 +1458,8 @@ class Supervisor:
             for field in ('name', 'role', 'lane', 'row', 'round', 'loop_round'):
                 label = {'round': 'round (round directory)', 'loop_round': 'loop_round (finding ids)'}.get(field, field)
                 lines.append(f'{label}: {value(worker.get(field))}')
-        links = {'opener': [session.get('opener')],
-                 'run_started_by': [worker.get('started_by') if worker else None],
+        links = {'run_started_by': [worker.get('started_by') if worker else None],
                  'work_origin': ([worker.get('origin')] if worker else [w.get('origin') for w in self.s['work'].values() if w.get('session') == session['key']]),
-                 'opened_session': [s['key'] for s in self.s['sessions'].values() if s.get('opener') == session['key']],
                  'started_worker': [w.get('session') for w in self.s['work'].values()
                                      if w.get('kind') == 'worker' and w.get('started_by') == session['key']]}
         for label, keys in links.items():
@@ -1730,16 +1697,6 @@ class Supervisor:
             self.drop_work(message.get('ids') or [])
         elif op == 'deliver_main':
             self.deliver_main(message['repository'], message['id'])
-        elif op == 'launch':
-            opener = self.identify(pid)['key']
-            token = uuid.uuid4().hex
-            self.s['launches'][token] = dict(opener=opener, runtime='claude', **message.get('record', {}))
-            result = dict(token=token)
-        elif op == 'launch_target':
-            launch = self.s['launches'][message['token']]
-            if self.identify(pid)['key'] != launch['opener'] or launch.get('session'):
-                raise ValueError('launch does not belong to caller')
-            launch.update(message['target'])
         elif op == 'backup':
             try:
                 s = self.identify(pid)
@@ -3144,7 +3101,6 @@ def audit_sections(state, directory):
             for w in state.get('work', {}).values() if w.get('kind') == 'lane' and w.get('origin') in closed
             and w.get('status') not in {'closed', 'done', 'stopped'}],
         invalid_origins=[n['key'] for n in notices.values() if not n.get('origin') and not n.get('legacy')],
-        incomplete_launches={k: v for k, v in state.get('launches', {}).items() if not v.get('session')},
         cannot_wake={k: s['cannot_wake'] for k, s in sessions.items() if s.get('cannot_wake')},
         usage_limit_holds=[dict(session=d['session'], notice=d['notice'], reset_at=d.get('reset_at'))
             for d in deliveries.values() if d.get('reset_at') and not d['confirmed']],
