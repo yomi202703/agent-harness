@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261216-030921",
+  "subject": "d-ah-20261216-025835",
+  "type": "supersedes",
+  "object": "d-ah-20261210-003837",
+  "description": "An investigation started by the owner's `/main narrow` is adopted on its agent's own start of the adoption, which the owner's `/main narrow` stands for, not on the owner's `/inv adopt` alone; every other investigation stays as d-ah-20261210-003837 holds.",
+  "extent": "partial",
+  "provenance": "date=2026-12-16; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-16 in investigation narrow-now 「あとadopt不要にはできないのかい？autoadoptみたいな感じ。fullautoはそうだよね？」; note=left out of the run that filed d-ah-20261216-025835 and filed apart; kind=owner-choice"
+}
