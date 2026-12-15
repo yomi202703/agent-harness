@@ -1,0 +1,11 @@
+{
+  "id": "t-ah-46628699240e7ff57ccdda9f0073720d",
+  "spec": "docs/specs/trial-once.md",
+  "status": "open",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Stop investigations re-making their trial again and again; run it once, before adoption, and show it to the owner.",
+  "summary_date": "2026-12-14",
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude"
+}

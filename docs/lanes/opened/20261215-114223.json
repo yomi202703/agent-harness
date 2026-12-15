@@ -1,0 +1,11 @@
+{
+  "lane": "46628699-1",
+  "worktree": "~/harness/investigate-trial-once",
+  "contract": "contracts/46628699-1.toml",
+  "contract_sha256": "d072d60070eb76114942de75164494ed9b994d85ea8d6a3d7108645c6c44cc0e",
+  "base_commit": "cac9e6fc878fc6d3084a4bb57e761997abf07d24",
+  "opened_at": "2026-12-15T02:42:23Z",
+  "row_id": "t-ah-46628699240e7ff57ccdda9f0073720d",
+  "spec": "docs/specs/trial-once.md",
+  "admitted": "14ba8ef6ddd81456d09a0443904cf5bfcd2ba410"
+}
