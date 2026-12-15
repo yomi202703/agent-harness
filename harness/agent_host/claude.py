@@ -114,7 +114,7 @@ class ClaudeAdapter(Adapter):
 
     def new_state(self):
         state = super().new_state()
-        state.update(waiters={}, reset_from=None, info={}, background=[], title=None, withdrawing={})
+        state.update(waiters={}, reset_from=None, info={}, background=[], title=None, withdrawing={}, modes_asked={})
         return state
 
     def new_process(self, state):
@@ -153,7 +153,7 @@ class ClaudeAdapter(Adapter):
                 if request.get('subtype') == 'set_model':
                     changed['model'] = request.get('model') or 'default'
                 elif request.get('subtype') == 'set_permission_mode':
-                    changed['permission_mode'] = request.get('mode')
+                    state['modes_asked'][message.get('request_id')] = request.get('mode')
                 elif request.get('subtype') == 'apply_flag_settings' and 'effortLevel' in (request.get('settings') or {}):
                     changed['effort'] = request['settings']['effortLevel']
                 events.extend(self.learned(state, changed))
@@ -182,6 +182,9 @@ class ClaudeAdapter(Adapter):
             events.append(dict(kind='suggestion', text=str(message.get('suggestion') or '')))
         elif kind == 'control_response':
             response = message.get('response') or {}
+            mode = state['modes_asked'].pop(response.get('request_id'), None)
+            if mode and response.get('subtype') == 'success':
+                events.extend(self.learned(state, dict(permission_mode=mode)))
             withdrawn = state['withdrawing'].pop(response.get('request_id'), None)
             if withdrawn and (response.get('response') or {}).get('cancelled'):
                 events.append(dict(kind='input_withdrawn', uuid=withdrawn))
@@ -412,7 +415,12 @@ class ClaudeAdapter(Adapter):
         elif op == 'set_permission_mode':
             if arguments['mode'] not in PERMISSION_MODES:
                 raise Refused(f'permission mode {arguments["mode"]} is not one an agent is given')
-            await client.set_permission_mode(arguments['mode'])
+            try:
+                await client.set_permission_mode(arguments['mode'])
+            except Refused:
+                raise
+            except Exception as error:
+                raise Refused(f'Claude Code refused permission mode {arguments["mode"]}: {error}') from error
         elif op == 'answer':
             await self.answer(link, state, arguments)
         return {}

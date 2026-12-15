@@ -1,0 +1,28 @@
+{
+  "id": "b4bb4a02414efa6faee4",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-38a3706965f0d1c2884d3f2eef3d94bc"
+  ],
+  "lane": "38a37069-1",
+  "decision": "the check `export PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1; python=\"$(python3 harness/agent_host/environment.py)\" && \"$python\" -m ruff check --isolated --select F821,F822,F823,F632,F701,F702,F704,F706,F707 --extend-exclude _dev --extend-exclude skills/xlsx-router/converter . && python3 scripts/check_test_evidence.py && \"$python\" -m pytest -q -p no:cacheprovider -rfEs tests || [ $? -eq 5 ]` fails at 8413e94f3f70:         else:             with (tmp_path / 'killed.log').open('w') as log:                 run = subprocess.Popen(command, cwd=worktree, env=environment, stdout=log, stderr=log)             eventually(ready.exists)             run.kill()             run.wait() >           assert still_running(recorded(record)), 'nothing was left to sweep' E           AssertionError: nothing was left to sweep E           assert [] E            +  where [] = still_running([(18933, 1797245285.392422), (19324, 1797245292.236264), (19383, 1797245293.572915), (19428, 1797245294.364447), (19560, 1797245297.534188), (19579, 1797245298.020309)]) E            +    where [(18933, 1797245285.392422), (19324, 1797245292.236264), (19383, 1797245293.572915), (19428, 1797245294.364447), (19560, 1797245297.534188), (19579, 1797245298.020309)] = recorded(PosixPath('/private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/pytest-of-ivymee/pytest-15391/test_a_run_with_a_supervisor_a2/processes'))  tests/test_run_leftovers.py:114: AssertionError =========================== short test summary info ============================ FAILED tests/test_run_leftovers.py::test_a_run_with_a_supervisor_and_an_agent_host_leaves_none_of_them[its pytest process is killed] SKIPPED [1] tests/test_agent_host_live.py:71: live: AGENT_HARNESS_LIVE=1 makes real model calls SKIPPED [1] tests/test_agent_host_live.py:122: live: AGENT_HARNESS_LIVE=1 makes real model calls SKIPPED [1] tests/test_command_watch_live.py:180: live: AGENT_HARNESS_LIVE=1 makes real model calls (macOS and tmux) SKIPPED [1] tests/test_page_tree.py:111: the reference trees are not linked into this checkout 1 failed, 1420 passed, 4 skipped in 3059.01s (0:50:59)\nThe lane is stopped until this item is answered; the answer starts its next round in the same round directory, and that round's workers are told this stop and the answer.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id b4bb4a02414efa6faee4 --text W`.",
+  "evidence": {
+    "exit_code": 2,
+    "stop_state": null,
+    "refusal": {
+      "id": "herdr-ops:round",
+      "error": {
+        "code": "landing_input",
+        "message": "the check `export PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1; python=\"$(python3 harness/agent_host/environment.py)\" && \"$python\" -m ruff check --isolated --select F821,F822,F823,F632,F701,F702,F704,F706,F707 --extend-exclude _dev --extend-exclude skills/xlsx-router/converter . && python3 scripts/check_test_evidence.py && \"$python\" -m pytest -q -p no:cacheprovider -rfEs tests || [ $? -eq 5 ]` fails at 8413e94f3f70:         else:             with (tmp_path / 'killed.log').open('w') as log:                 run = subprocess.Popen(command, cwd=worktree, env=environment, stdout=log, stderr=log)             eventually(ready.exists)             run.kill()             run.wait() >           assert still_running(recorded(record)), 'nothing was left to sweep' E           AssertionError: nothing was left to sweep E           assert [] E            +  where [] = still_running([(18933, 1797245285.392422), (19324, 1797245292.236264), (19383, 1797245293.572915), (19428, 1797245294.364447), (19560, 1797245297.534188), (19579, 1797245298.020309)]) E            +    where [(18933, 1797245285.392422), (19324, 1797245292.236264), (19383, 1797245293.572915), (19428, 1797245294.364447), (19560, 1797245297.534188), (19579, 1797245298.020309)] = recorded(PosixPath('/private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/pytest-of-ivymee/pytest-15391/test_a_run_with_a_supervisor_a2/processes'))  tests/test_run_leftovers.py:114: AssertionError =========================== short test summary info ============================ FAILED tests/test_run_leftovers.py::test_a_run_with_a_supervisor_and_an_agent_host_leaves_none_of_them[its pytest process is killed] SKIPPED [1] tests/test_agent_host_live.py:71: live: AGENT_HARNESS_LIVE=1 makes real model calls SKIPPED [1] tests/test_agent_host_live.py:122: live: AGENT_HARNESS_LIVE=1 makes real model calls SKIPPED [1] tests/test_command_watch_live.py:180: live: AGENT_HARNESS_LIVE=1 makes real model calls (macOS and tmux) SKIPPED [1] tests/test_page_tree.py:111: the reference trees are not linked into this checkout 1 failed, 1420 passed, 4 skipped in 3059.01s (0:50:59)",
+        "stop_state": "died"
+      }
+    },
+    "resume": null,
+    "starts_round": true
+  },
+  "created_at": "2026-12-14T19:54:12.504476+09:00",
+  "origin_writer": true,
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude"
+}

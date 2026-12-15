@@ -17,7 +17,22 @@ The URL carries a code that opens the page once, within ten minutes. Each start
 of the page's process makes a new key, after which a page left open says it was
 refused; run the command again.
 
-Keys are herdr 0.9.0's defaults after `ctrl+b`; `ctrl+b ?` lists them.
+## What it shows
+
+The sidebar lists the main sessions (those started in agent-harness's main
+checkout), then each repository's threads: investigations with the lanes that
+implement their Spec under them, other sessions, and the remaining lanes. An
+agent running in herdr is read from its vendor's own record
+(`transcripts.py`); the page does one thing to it, `herdr agent prompt` with a
+plain message.
+
+Keys are the ones t3code binds, for the functions this page has
+(docs/specs/ui-tune.md): among them `⌘B` sidebar, `⌘N` new thread, `⌘F` find,
+`⌘1`–`⌘9` the Nth thread, `Esc` stop the running turn.
+
+The font files (Inter and Noto Sans JP, each with its OFL text) are in
+`static/fonts/`; the icons are Lucide's, kept in `static/icons.js` with the
+licence. The page is dark whatever the system says.
 
 ## The process
 
@@ -50,12 +65,12 @@ exactly `127.0.0.1:PORT`.
 | a browser opening the page | the code of the URL, sent once by `POST /api/open` | a cookie its script cannot read, and a token for its own origin |
 | the opened page | the cookie and the token together; a write also needs `Origin` to be the page's own and a JSON body | everything the page does |
 | a program of the owner's | the key in the request header `X-Agent-Harness-Key`, with neither `Origin` nor `Sec-Fetch-Site` | `GET /api/native`: a one-use code with the URL it opens, and the agents with their state; nothing else |
-| anyone else | | the page's four static files, which hold nothing of an agent |
+| anyone else | | the page's static files, which hold nothing of an agent |
 
 The key is in the key file, readable by the owner alone. It is in no URL, no
 cookie and nothing a script of the page can read. The page sends no CORS header,
-may not be framed, runs no script but its own two files, and shows what an agent
-wrote as text: no string of an agent's becomes markup.
+may not be framed, runs no script but its own files, loads nothing from outside
+its origin, and shows what an agent wrote as text: no string of an agent's becomes markup.
 
 A program that opens the page for the owner asks `/api/native` and opens the
 `url` it answers:
@@ -67,15 +82,16 @@ curl --noproxy '*' -H "X-Agent-Harness-Key: $(cat ~/harness/agent-harness/output
 
 ## Commands
 
-The page holds back nothing typed into it. A Claude Code agent gets each line as
+The page holds back nothing typed into a thread it can drive. A Claude Code agent gets each line as
 typed, `/` and `!` lines included, and the page shows what it answers, a refusal
 included. Completion lists the commands the vendor reports.
 
-What only the vendor's terminal screen draws is behind the page's buttons and
-its `機能` menu, which ask for it through the vendor's protocol
+What only the vendor's terminal screen draws is behind the page's controls and
+the menu `/` opens in the box, which ask for it through the vendor's protocol
 (`functions.py`). A Codex app-server reads no command, so a command of Codex's
 own list is carried out the same way when typed; any other line goes to Codex as
-typed.
+typed. Codex keeps no queue of its own: what is sent while its turn runs waits
+in the open page and goes when the turn ends.
 
 ## Guards and skills
 

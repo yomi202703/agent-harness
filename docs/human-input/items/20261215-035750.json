@@ -1,0 +1,22 @@
+{
+  "id": "227dc7ec8e860b72e6b1",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-38a3706965f0d1c2884d3f2eef3d94bc"
+  ],
+  "lane": "38a37069-1",
+  "decision": "Lane 38a37069-1 stopped before its PR opens, at commit 5d6aa141689a: a failed lane test the reviewer returned is to be sorted.\nthe reviewer returned sidebar-mutation: mutation.py also runs tests/test_page_ui.py, a Spec-grounded test the lane deleted after main's test-prune that may not be brought back. With the reference-tree test alone, 21 alterations ran and 8 went unnoticed. They are listed in the Execution notes (5d6aa1416).\n9 of 10 lane tests passed.\nFAILED sidebar-mutation\n  ground: Spec Verification: \"Test: Mutation testing of the code that orders and nests the sidebar's rows; the item says which alterations no test noticed.\"\n  expected: In a copy of the worktree's tracked files and references, the unaltered copy passes this lane's reference-tree test in the states that show the whole sidebar and the worktree's sidebar test; each of 21 one-point alterations of harness/page/static/sidebar.js applies and is run against them one at a time; the run prints each with noticed or UNNOTICED and the list of those no test noticed, and exits 0 when every alteration applied and ran.\n  command: python3 -B _dev/explore/lane-tests/mutation.py\n  output:\nthe unaltered copy fails its tests:\n\nno tests ran in 0.49s\nERROR: file or directory not found: /var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/ui-tune-mutation-hk08mo1a/tree/tests/test_page_ui.py\n\n\n\nThe lane tests are in _dev/explore/ui-tune/lane-tests/ of the main checkout; run them with `python3 ~/harness/agent-harness/scripts/investigate.py lane-tests --name ui-tune` and sort each failure before you answer. Every `Test:` item of the Spec's `## Verification` is checked by at least one lane test, where the item says, and each lane test has such an item as its ground, quoted; a Spec with no `Test:` item gets an empty list with that as its reason. A lane test runs in an agent session's environment: the mark `AGENT_HARNESS_GIT_GUARD=1` is set and the git guard of the lane's worktree is the first `git` on PATH. A repository a lane test makes for a harness script to work in holds `.agent-harness.json` at the top of its main worktree, and the git that sets that repository up is run with the mark removed. A session that has this item in the agent's place asks the owner whether to make the tests there or to open the PR without them, and tells the owner which `Test:` items would then be checked by no lane test; when the owner chooses to go without, it leaves an empty list in tests.json with the owner's choice as its reason, and otherwise it leaves the tests made as asked.\nThe lane is stopped until this item is answered.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id 227dc7ec8e860b72e6b1 --text W`.",
+  "evidence": {
+    "kind": "lane-tests",
+    "resume": "lane",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/38a37069-1/round-7.json",
+    "commit": "5d6aa141689adbaaec508b98251d586f971ef311",
+    "starts_round": true
+  },
+  "created_at": "2026-12-15T03:57:50.989323+09:00",
+  "origin_writer": true,
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude",
+  "kept": "ui-tune"
+}

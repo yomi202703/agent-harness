@@ -105,6 +105,16 @@ class Conversation:
                 action=params.get('action'))
 
 
+def window(events, after=-1, before=None):
+    total = len(events)
+    if before is not None:
+        end = max(0, min(before, total))
+        first = max(0, end - FIRST_LOAD)
+        return dict(first=first, total=total, events=events[first:end], reread=False)
+    first = max(0, total - FIRST_LOAD) if after < 0 or after > total else after
+    return dict(first=first, total=total, events=events[first:], reread=after > total)
+
+
 class Conversations:
     def __init__(self, root):
         self.root = root
@@ -129,17 +139,17 @@ class Conversations:
             held.read_on()
             return held
 
-    def page(self, agent_id, after=-1):
+    def page(self, agent_id, after=-1, before=None):
         held = self.get(agent_id)
         if held is None:
             return None
-        total = len(held.events)
-        first = max(0, total - FIRST_LOAD) if after < 0 or after > total else after
         start = held.agent.start
         harness = start.get('harness') or {}
         state = held.state
+        modes = {key: start[key] for key in ('permission_mode', 'sandbox', 'model', 'effort') if start.get(key)}
         return dict(
-            first=first, total=total, events=held.events[first:], reread=after > total,
+            **window(held.events, after, before),
+            started=modes,
             agent=dict(id=agent_id, vendor=start.get('vendor'), role=harness.get('role') or start.get('role'),
                        name=harness.get('name') or state.get('title') or agent_id, cwd=start.get('cwd'),
                        repository=harness.get('repository') or start.get('cwd')),

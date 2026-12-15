@@ -1,0 +1,22 @@
+{
+  "id": "e9a4c331dbee6a6b7395",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-38a3706965f0d1c2884d3f2eef3d94bc"
+  ],
+  "lane": "38a37069-1",
+  "decision": "Lane 38a37069-1 stopped before its PR opens, at commit 536ac77c06bb: commit 536ac77c06bb since the last accepted one changes the work\nShow the owner the work from the lane worktree ~/harness/investigate-ui-tune, beside the references, and end what you started. When the owner accepts it, run `python3 ~/harness/agent-harness/scripts/investigate.py accept --name ui-tune --words TEXT`, TEXT being the owner's words, then answer.\nThe lane is stopped until this item is answered.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id e9a4c331dbee6a6b7395 --text W`.",
+  "evidence": {
+    "kind": "lane-look",
+    "resume": "lane",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/38a37069-1/round-4.json",
+    "commit": "536ac77c06bbe320b25b4c77a45fd3dff976997e",
+    "starts_round": true
+  },
+  "created_at": "2026-12-14T18:45:40.200431+09:00",
+  "origin_writer": true,
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude",
+  "kept": "ui-tune"
+}

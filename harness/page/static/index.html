@@ -5,9 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>agent-harness</title>
 <link rel="icon" href="data:,">
+<link rel="stylesheet" href="/fonts.css">
 <link rel="stylesheet" href="/style.css">
+<script src="/icons.js" defer></script>
+<script src="/sidebar.js" defer></script>
+<script src="/thread.js" defer></script>
+<script src="/composer.js" defer></script>
 <script src="/app.js" defer></script>
-<script src="/keys.js" defer></script>
 </head>
 <body>
 <div id="refused" hidden>
@@ -17,63 +21,23 @@
   <pre>python3 ~/harness/agent-harness/harness/supervisor/supervisor.py page</pre>
 </div>
 <div id="app">
-  <aside id="side">
-    <header id="brand"><span class="name">agent-harness</span></header>
-    <section id="notices"></section>
-    <nav id="tree" aria-label="エージェント"></nav>
-    <footer id="side-foot"><span id="conn" class="dot"></span><span id="conn-text">…</span></footer>
-  </aside>
-  <main id="main">
-    <header id="head">
-      <h1 id="head-title">エージェントを選んでください</h1>
-      <span id="head-state" class="chip" hidden></span>
-      <div id="tools" hidden>
-        <button type="button" id="b-stop">中断</button>
-        <button type="button" id="b-model">モデル</button>
-        <button type="button" id="b-effort">Effort</button>
-        <button type="button" id="b-mode">権限</button>
-        <button type="button" id="b-tasks">裏の作業</button>
-        <button type="button" id="b-detail">詳細</button>
-        <button type="button" id="b-help">機能</button>
-        <button type="button" id="b-close">終了</button>
-      </div>
-    </header>
-    <div id="down" hidden>Supervisor が止まっています。会話はそのまま読めます。送信は Supervisor が戻るまで待ちます。</div>
-    <section id="log" aria-live="polite"></section>
-    <div id="checklist" title="クリックで畳む / 開く" hidden></div>
-    <form id="composer" autocomplete="off" hidden>
-      <ul id="complete" hidden></ul>
-      <div id="attached"></div>
-      <textarea id="input" rows="3" placeholder="メッセージ。/ でコマンド、! でシェル、@ でファイル"></textarea>
-      <div id="composer-bar">
-        <span id="composer-note"></span>
-        <label class="opt"><input type="checkbox" id="now"> 今すぐ割り込む</label>
-        <button type="button" id="b-search">履歴を検索</button>
-        <button type="button" id="b-stash">下書きを退避</button>
-        <label class="file">画像<input type="file" id="file" accept="image/*" multiple></label>
-        <button type="submit" id="send">送信 ⌘↩</button>
-      </div>
-    </form>
-  </main>
-</div>
-<div id="overlay" hidden>
-  <div id="picker">
-    <input id="picker-q" autocomplete="off">
-    <div id="picker-filter"></div>
-    <ol id="picker-list"></ol>
+  <div id="chrome">
+    <button type="button" id="b-side"></button>
+    <button type="button" id="b-back" disabled></button>
+    <button type="button" id="b-forward" disabled></button>
   </div>
-  <div id="help" hidden></div>
-  <form id="start" hidden>
-    <h3 id="start-title">メインセッションを始める</h3>
-    <label>エージェント
-      <select id="start-vendor"><option value="claude">Claude Code</option><option value="codex">Codex</option></select>
-    </label>
-    <label>モデル（空なら既定）<input id="start-model" autocomplete="off"></label>
-    <label>Effort（空なら既定）<input id="start-effort" autocomplete="off"></label>
-    <div class="row"><button type="button" id="start-cancel">やめる</button><button type="submit" id="start-go">始める</button></div>
-    <p id="start-error" class="error"></p>
-  </form>
+  <aside id="side">
+    <button type="button" id="b-new"></button>
+    <button type="button" id="b-filter"></button>
+    <ul id="filter" hidden></ul>
+    <nav id="tree" aria-label="スレッド"></nav>
+    <div id="notice" hidden></div>
+    <div id="conn"><span class="light"></span><span id="conn-text">…</span></div>
+  </aside>
+  <div id="column">
+    <div id="down" hidden>Supervisor が止まっています。会話はそのまま読めます。送信は Supervisor が戻るまで待ちます。</div>
+    <main id="main"></main>
+  </div>
 </div>
-<div id="prefix-ind" hidden>ctrl+b</div>
 </body>
 </html>

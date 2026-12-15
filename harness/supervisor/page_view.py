@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import functools
 import json
 from pathlib import Path
+import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -16,9 +18,29 @@ def read_json(path, default=None):
         return default
 
 
+@functools.lru_cache(maxsize=1024)
+def checkout_of(directory):
+    try:
+        done = subprocess.run(['git', '-C', directory, 'rev-parse', '--path-format=absolute', '--show-toplevel',
+                               '--git-common-dir'], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None, None
+    lines = done.stdout.splitlines()
+    if done.returncode or len(lines) != 2:
+        return None, None
+    return str(Path(lines[0]).resolve()), str(Path(lines[1]).parent.resolve())
+
+
+def home_checkout(config):
+    named = (config.get('page') or {}).get('home')
+    return str(Path(named).resolve()) if named else checkout_of(str(ROOT))[1]
+
+
 def agent_state(runtime):
-    if runtime.status in ('closed', 'ended'):
+    if runtime.status == 'closed':
         return 'ended'
+    if runtime.status == 'ended':
+        return 'failed'
     if runtime.status != 'attached':
         return 'unknown'
     if runtime.state['requests']:
@@ -43,13 +65,14 @@ def hosted_row(runtime):
                 role=harness.get('role') or start.get('role'), vendor=start.get('vendor'), state=agent_state(runtime),
                 status=runtime.status, created=start.get('created'), lane=harness.get('lane'),
                 round=harness.get('round'), investigation=harness.get('investigation'),
-                repository=harness.get('repository') or start.get('cwd'), title=runtime.state.get('title'))
+                repository=harness.get('repository') or (checkout_of(start['cwd'])[1] if start.get('cwd') else None),
+                title=runtime.state.get('title'))
 
 
-def repositories(resident, hosted):
+def repositories(resident, hosted, others):
     found = set(resident.engine.s.get('queues', {}))
     found.update(str(Path(each).resolve()) for each in resident.config.get('queues', []))
-    found.update(row['repository'] for row in hosted if row['repository'])
+    found.update(row['repository'] for row in (*hosted, *others) if row['repository'])
     if not resident.config:
         try:
             sys.path.append(str(ROOT / 'harness/farm'))
@@ -63,7 +86,67 @@ def repositories(resident, hosted):
     return sorted((path for path in found if Path(path).is_dir()), key=lambda p: (Path(p).name, p))
 
 
+LEDGERS = {}
+
+
+def ledger_sessions(roots):
+    from harness.supervisor.supervisor import session_key
+    held = set()
+    for root in roots:
+        for path in Path(root).glob('_dev/explore/*/herdr/ledger.json'):
+            try:
+                stamp = path.stat().st_mtime_ns
+                if LEDGERS.get(path, (None,))[0] != stamp:
+                    keys = set()
+                    for entry in read_json(path, {}).get('created', []):
+                        session = entry.get('agent_session') or {}
+                        try:
+                            keys.add(session_key(session.get('agent') or entry.get('kind'), session.get('value')))
+                        except ValueError:
+                            pass
+                    LEDGERS[path] = stamp, keys
+                held.update(LEDGERS[path][1])
+            except (OSError, AttributeError, TypeError):
+                continue
+    return held
+
+
+TITLES = None
+
+
+def session_title(session):
+    global TITLES
+    from harness.page import transcripts
+    if TITLES is None:
+        TITLES = transcripts.Titles()
+    return TITLES.get(session.get('runtime'), session.get('native'), session.get('config_dir'))
+
+
+def herdr_sessions(engine):
+    workers = {work.get('session') for work in engine.s['work'].values()}
+    rows = []
+    for key, session in engine.s['sessions'].items():
+        if session.get('hosted') or session.get('worker') or key in workers or not session.get('pane') \
+                or session.get('liveness') != 'open' or session.get('identity') != 'confirmed' \
+                or not session.get('repository'):
+            continue
+        checkout, repository = checkout_of(session['repository'])
+        if repository:
+            rows.append(dict(id=None, slot=key, native=session.get('native'), name=session.get('name'),
+                             vendor=session.get('runtime'), state=session_state(session), where='herdr',
+                             repository=repository, checkout=checkout))
+    return rows
+
+
+def session_in_herdr(engine, slot):
+    session = engine.s['sessions'].get(slot)
+    if not session or session.get('hosted') or session.get('runtime') not in ('claude', 'codex'):
+        raise ValueError('herdr で動いているその会話はありません')
+    return dict(session)
+
+
 def investigations(engine, root, hosted):
+    from harness.supervisor.supervisor import session_key
     rows = []
     for path in sorted(Path(root).glob('_dev/explore/*/status.json')):
         status = read_json(path, {})
@@ -72,18 +155,25 @@ def investigations(engine, root, hosted):
             continue
         herdr = status.get('herdr') or {}
         agent = next((a for a in hosted if a['id'] == herdr.get('host_agent')), None)
+        if herdr.get('host_agent') and (agent is None or agent['status'] == 'closed'):
+            continue
         if agent is None:
-            session = None
+            key = session = None
             ledger = read_json(herdr.get('ledger'), {}) if herdr.get('ledger') else {}
             for entry in ledger.get('created', []):
                 value = (entry.get('agent_session') or {}).get('value')
                 if entry.get('attempt_id') == herdr.get('attempt_id') and value:
-                    session = engine.s['sessions'].get(f"{entry['agent_session'].get('agent')}:{value}")
+                    try:
+                        key = session_key(entry['agent_session'].get('agent') or entry.get('kind'), value)
+                    except ValueError:
+                        continue
+                    session = engine.s['sessions'].get(key)
             agent = dict(id=None, name=name, role='investigate', vendor=status.get('provider'),
-                         state='ended' if herdr.get('host_agent') else session_state(session),
-                         where='ended' if herdr.get('host_agent') else 'herdr',
-                         slot=(session or {}).get('key'))
-        rows.append(dict(name=name, state=status.get('agent_state'), agent=dict(agent, name=name)))
+                         state=session_state(session), where='herdr', slot=key)
+        row = dict(name=name, state=status.get('agent_state'), agent=dict(agent, name=name))
+        if status.get('spec'):
+            row['spec'] = status['spec']
+        rows.append(row)
     return rows
 
 
@@ -160,13 +250,16 @@ def lanes(engine, root, hosted):
     try:
         sys.path.append(str(ROOT / 'scripts'))
         import records
-        opened = [each for each in records.lanes(Path(root)) if not each.get('closed_at') and each.get('lane')]
+        recorded = [each for each in records.lanes(Path(root)) if each.get('lane')]
     except Exception:
-        opened = []
+        recorded = []
+    opened = [each for each in recorded if not each.get('closed_at')]
+    closed = {each['lane'] for each in recorded if each.get('closed_at')}
+    hosted = [a for a in hosted if a['status'] != 'closed']
     workers = [w for w in engine.s['work'].values() if w.get('kind') == 'worker']
     named = {each['lane']: each for each in opened}
     for agent in hosted:
-        if agent['repository'] == root and agent['lane']:
+        if agent['repository'] == root and agent['lane'] and agent['lane'] not in closed:
             named.setdefault(agent['lane'], dict(lane=agent['lane']))
     rows = []
     for lane, opened_record in sorted(named.items()):
@@ -182,7 +275,8 @@ def lanes(engine, root, hosted):
                                round=worker.get('loop_round') or worker.get('round'), where='herdr',
                                vendor=(session or {}).get('runtime'), state=session_state(session),
                                slot=worker['session']))
-        rows.append(dict(lane=lane, row=opened_record.get('row'), round=record.get('round'), stage=record.get('stage'),
+        rows.append(dict(lane=lane, row=opened_record.get('row'), spec=opened_record.get('spec'),
+                         round=record.get('round'), stage=record.get('stage'),
                          stop_state=record.get('stop_state'), reason=stop_reason(engine, root, lane, record),
                          waits=waits(root, lane),
                          agents=sorted(agents, key=lambda a: (str(a.get('round')), str(a.get('role'))))))
@@ -215,14 +309,19 @@ def place_commands(engine, shown, hosted):
             placed.add(key)
     for key in sorted(set(found) - placed):
         session = sessions.get(key) or {}
+        if session.get('hosted'):
+            continue
         work = engine.s['work'].get(session.get('worker')) or {}
-        repository = str(Path(work.get('repository') or session.get('repository') or '/').resolve())
+        where = work.get('repository') or session.get('repository')
+        repository = checkout_of(str(where))[1] if where else None
+        if repository is None:
+            continue
         repo = next((r for r in shown if r['path'] == repository), None)
         if repo is None:
-            repo = dict(path=repository, name=Path(repository).name, startable=False, mains=[], investigations=[],
-                        lanes=[], others=[])
+            repo = dict(path=repository, name=Path(repository).name, home=False, startable=False, mains=[],
+                        investigations=[], lanes=[], others=[])
             shown.append(repo)
-        repo['others' if work else 'mains'].append(dict(
+        repo['others'].append(dict(
             id=None, slot=key, name=work.get('name') or session.get('name') or key[:20], role=work.get('role'),
             vendor=session.get('runtime'), state=session_state(session), where='herdr', commands=found[key]))
 
@@ -275,21 +374,37 @@ def notices(resident, hosted):
 
 
 def view(resident):
+    engine = resident.engine
     runtimes = list(resident.agents.runtimes.values()) if resident.agents is not None else []
     hosted = [hosted_row(r) for r in runtimes]
+    herdr = herdr_sessions(engine)
+    home = home_checkout(resident.config)
+    roots = repositories(resident, hosted, herdr)
+    bound = ledger_sessions(roots)
     shown = []
-    for root in repositories(resident, hosted):
-        mine = [a for a in hosted if a['repository'] == root]
-        found_investigations = investigations(resident.engine, root, hosted)
-        found_lanes = lanes(resident.engine, root, hosted)
+    for root in roots:
+        mine = [a for a in hosted if a['repository'] == root and a['status'] != 'closed']
+        found_investigations = investigations(engine, root, hosted)
+        found_lanes = lanes(engine, root, hosted)
         placed = {i['agent']['id'] for i in found_investigations if i['agent']['id']}
         placed.update(a['id'] for lane in found_lanes for a in lane['agents'] if a['id'])
-        mains = [a for a in mine if a['role'] == 'main' and a['status'] != 'closed']
-        others = [a for a in mine if a['id'] not in placed and a['role'] != 'main' and a['status'] != 'closed']
+        mains = [a for a in mine if a['role'] == 'main' and root == home]
+        listed = {a['id'] for a in mains} | placed
+        others = [a for a in mine if a['id'] not in listed]
+        slots = {i['agent'].get('slot') for i in found_investigations}
+        for row in herdr:
+            if row['repository'] != root or row['slot'] in bound or row['slot'] in slots:
+                continue
+            shaped = {k: v for k, v in row.items() if k != 'checkout'}
+            title = session_title(engine.s['sessions'][row['slot']])
+            if row['checkout'] == home:
+                mains.append(dict(shaped, role='main', name=row['name'] or 'main', title=title))
+            else:
+                others.append(dict(shaped, role=None, name=row['name'] or row['slot'][:20], title=title))
         startable = (Path(root) / MARKER).is_file()
-        if not (startable or mine or found_investigations or found_lanes):
+        if not (startable or mine or mains or others or found_investigations or found_lanes):
             continue
-        shown.append(dict(path=root, name=Path(root).name, startable=startable, mains=mains,
+        shown.append(dict(path=root, name=Path(root).name, home=root == home, startable=startable, mains=mains,
                           investigations=found_investigations, lanes=found_lanes, others=others))
-    place_commands(resident.engine, shown, hosted)
+    place_commands(engine, shown, hosted)
     return dict(repositories=shown, notices=notices(resident, hosted), agents=hosted)

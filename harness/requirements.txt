@@ -1,6 +1,6 @@
 # Every outside package the Supervisor, the checks and the kept tests import or run, pinned with ==
 # (docs/specs/agent-host.md item 5). The direct ones are claude-agent-sdk, hypothesis, openpyxl (the
-# xlsx-router skill's scripts), psutil (scripts/process_reader.py), pytest, PyYAML and ruff (the lint step of .agent-harness-check,
+# xlsx-router skill's scripts), playwright (the browser of the page's Spec tests), psutil (scripts/process_reader.py), pytest, PyYAML and ruff (the lint step of .agent-harness-check,
 # docs/specs/test-kinds.md); the rest are what they need, pinned so that two trees with this file
 # share one environment, which is made at ~/.cache/agent-harness/venv/<key>/ by
 # harness/agent_host/environment.py.
@@ -12,6 +12,7 @@ claude-agent-sdk==0.2.190
 click==8.5.1
 cryptography==51.0.1
 et_xmlfile==2.0.0
+greenlet==3.5.4
 h11==0.16.0
 httpcore2==2.18.1
 httpx2==2.18.1
@@ -25,11 +26,13 @@ mcp==2.3.0
 openpyxl==3.1.5
 opentelemetry-api==1.46.1
 packaging==26.4
+playwright==1.62.0
 pluggy==1.7.0
 psutil==7.2.2
 pycparser==3.12
 pydantic==2.14.4
 pydantic_core==2.50.5
+pyee==13.0.1
 Pygments==2.21.0
 PyJWT==2.15.1
 pytest==9.1.0

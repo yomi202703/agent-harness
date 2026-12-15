@@ -26,7 +26,7 @@ def wake(target):
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         return dict(result='nothing_sent', accepted=False, reason=str(error))
     try:
-        answer = module.herdr_call('agent', 'prompt', target['agent'], target['text'])
+        answer = module.herdr_call('agent', 'prompt', target.get('agent') or target['pane'], target['text'])
         return dict(result='submitted', accepted=True, observation=answer)
     except FileNotFoundError:
         return dict(result='nothing_sent', accepted=False, reason='herdr executable unavailable')

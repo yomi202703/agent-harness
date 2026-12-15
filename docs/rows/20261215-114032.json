@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-38a3706965f0d1c2884d3f2eef3d94bc",
+  "spec": "docs/specs/ui-tune.md",
+  "status": "done",
+  "depends_on": [],
+  "reason": "Reconciliation 5d6aa141689adbaaec508b98251d586f971ef311 t-ah-38a3706965f0d1c2884d3f2eef3d94bc DONE: Landed lane 38a37069-1 at judged head 5d6aa141689adbaaec508b98251d586f971ef311 (lane 38a37069-1)",
+  "summary": "Rework agent-harness's chat page (harness/page/static/, harness/supervisor/page_view.py), which kotodane opens, to t3code's layout and behaviour with main sessions always shown and investigations and lanes chosen per repository.",
+  "summary_date": "2026-12-13",
+  "session": "3372834c-fb08-4a57-bdb9-3d0bc1a4c1ce",
+  "runtime": "claude",
+  "note": "Reconciliation 5d6aa141689adbaaec508b98251d586f971ef311 t-ah-38a3706965f0d1c2884d3f2eef3d94bc DONE: Landed lane 38a37069-1 at judged head 5d6aa141689adbaaec508b98251d586f971ef311 (lane 38a37069-1)"
+}

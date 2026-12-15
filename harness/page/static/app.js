@@ -3,6 +3,7 @@
 // hands over becomes markup. Text reaches the document through textContent alone.
 
 const $ = (selector) => document.querySelector(selector);
+
 function el(tag, cls, text) {
   const node = document.createElement(tag);
   if (cls) node.className = cls;
@@ -10,17 +11,38 @@ function el(tag, cls, text) {
   return node;
 }
 
-const STATE_JA = { working: "作業中", waiting: "入力待ち", asking: "回答待ち", limit: "利用上限", ended: "終了", unknown: "不明" };
-const OUTCOME_JA = { completed: "ターン終了", interrupted: "中断しました", failed: "失敗しました", usage_limit: "利用上限で止まりました", cut_off: "途中で途切れました" };
+function button(label, cls, action) {
+  const node = el("button", cls, label);
+  node.type = "button";
+  node.addEventListener("click", action);
+  return node;
+}
 
-const app = { view: { repositories: [], notices: [], agents: [] }, read: new Set(), supervisor: true, selected: null, conv: null, refused: false, wanted: null, drafts: new Map(), stash: new Map(), sideShown: "" };
+function stored(key, fallback) {
+  try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
+}
+
+function store(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* the browser keeps what it had */ }
+}
+
+const tilde = (path) => path.replace(/^(\/Users|\/home)\/[^/]+/, "~");
+const MAC = /Mac/.test(navigator.platform);
+const NEW_PLACEHOLDER = "何でも聞いてください。@ でファイル、/ でコマンド、! でシェル";
+const HERDR_PLACEHOLDER = "メッセージを送る";
+
+const app = {
+  view: { repositories: [], notices: [], agents: [] }, read: new Set(), providers: {}, supervisor: true, refused: false,
+  selected: null, conv: null, composer: null, wanted: null, drafts: new Map(), sideShown: "", raw: false, focus: false,
+  trail: [], at: -1, chosen: new Set(stored("ah-filter", [])), folded: new Set(stored("ah-folded", [])),
+  held: new Map(stored("ah-held", [])), dismissed: new Set(), panel: false, filterOpen: false,
+};
 let token = localStorage.getItem("ah-token");
 
 function refused() {
   app.refused = true;
   $("#refused").hidden = false;
   $("#app").hidden = true;
-  $("#overlay").hidden = true;
 }
 
 async function api(path, body) {
@@ -53,504 +75,554 @@ window.addEventListener("hashchange", () => { if (location.hash.startsWith("#cod
 
 // ---- the sidebar ----------------------------------------------------------------------------
 
-/** Every agent in the order the sidebar shows it, each with its repository. */
-function listed() {
-  const found = [];
-  for (const repo of app.view.repositories) {
-    const add = (agent, name, key) => found.push({ ...agent, name, key: agent.id || key, repo: repo.path, repoName: repo.name });
-    for (const a of repo.mains) add(a, a.name, `${repo.path}#session:${a.slot}`);
-    for (const i of repo.investigations) add(i.agent, i.name, `${repo.path}#inv:${i.name}`);
-    for (const lane of repo.lanes) {
-      lane.agents.forEach((a, n) => add(a, `${lane.lane} ${a.round ? "r" + a.round + " " : ""}${a.role || ""}`, `${repo.path}#lane:${lane.lane}:${n}`));
-    }
-    for (const a of repo.others) add(a, a.name, `${repo.path}#session:${a.slot}`);
-  }
-  return found;
+function stateMark(state) {
+  const mark = el("span", `state s-${state}`);
+  mark.setAttribute("role", "img");
+  mark.setAttribute("aria-label", STATE_JA[state]);
+  mark.title = STATE_JA[state];
+  mark.append(icon({ working: "loader-circle", done: "circle-check", approval: "shield-alert", limit: "gauge", stopped: "circle-alert", failed: "circle-x" }[state]));
+  return mark;
 }
 
-function row(entry, label) {
-  const button = el("button", `agent s-${entry.state}` + (entry.key === app.selected ? " sel" : ""));
-  button.type = "button";
-  button.dataset.key = entry.key;
-  button.append(el("span", "t", label || entry.name), el("span", "st", STATE_JA[entry.state] || entry.state));
-  for (const command of entry.commands || []) button.append(idleCommand(command));
-  button.addEventListener("click", () => select(entry.key));
-  return button;
+function threadRow(row) {
+  const node = button(null, `row k-${row.kind}` + (row.nested ? " nested" : "") + (row.key === app.selected ? " sel" : "")
+    + (!row.state && row.kind !== "main" ? " quiet" : ""), () => select(row.key));
+  const kind = el("span", "kind");
+  kind.setAttribute("role", "img");
+  kind.setAttribute("aria-label", KIND_JA[row.kind]);
+  kind.title = KIND_JA[row.kind];
+  kind.append(icon({ main: "pin", session: "message-square", investigate: "telescope", lane: "git-branch" }[row.kind]));
+  node.append(kind, el("span", "title", row.title));
+  if (row.state) node.append(stateMark(row.state));
+  if (row.tooltip.length) node.title = row.tooltip.join("\n");
+  return node;
 }
 
-/** A Bash command of the agent's that waits idle. */
-function idleCommand(command) {
-  const parts = [`待機 ${command.minutes}分: ${command.command}`, command.processes.join(", ")];
-  if (command.survivors.length) parts.push(`停止できないプロセス: ${command.survivors.join(", ")}`);
-  else if (command.stop_at) parts.push(`${new Date(command.stop_at * 1000).toLocaleTimeString()} に停止`);
-  const line = el("span", "cmd", parts.join(" ／ "));
-  line.title = line.textContent;
-  return line;
+function group(found) {
+  const box = el("div", "group");
+  const head = el("div", "group-head");
+  const toggle = button(null, "group-name", () => {
+    if (!app.folded.delete(found.path)) app.folded.add(found.path);
+    store("ah-folded", [...app.folded]);
+    renderSide();
+  });
+  toggle.append(icon("folder"), el("span", "name", found.name));
+  if (found.wants) {
+    const dot = el("span", "dot");
+    dot.setAttribute("aria-label", "対応が必要なスレッドがあります");
+    toggle.append(dot);
+  }
+  toggle.append(el("span", "count", String(found.count)), icon(app.folded.has(found.path) ? "chevron-right" : "chevron-down"));
+  head.append(toggle);
+  if (found.startable) head.append(iconButton("square-pen", "新しいスレッド", "plain start", () => openNew(found.path)));
+  box.append(head);
+  if (!app.folded.has(found.path)) box.append(...found.rows.map(threadRow));
+  return box;
 }
 
-function renderSide() {
-  const shown = JSON.stringify([app.view, [...app.read], app.selected]);
-  if (shown === app.sideShown) return;
-  app.sideShown = shown;
+function drawFilter() {
+  const list = $("#filter");
+  list.hidden = !app.filterOpen;
+  const item = (text, on, action) => {
+    const line = el("li", on ? "on" : "", text);
+    if (on) line.append(icon("check"));
+    line.addEventListener("click", action);
+    return line;
+  };
+  const keep = () => { store("ah-filter", [...app.chosen]); renderSide(); };
+  list.replaceChildren(
+    item("すべてのプロジェクト", !app.chosen.size, () => { app.chosen.clear(); keep(); }),
+    el("li", "separator"),
+    ...app.view.repositories.map((r) => item(r.name, app.chosen.has(r.path), () => {
+      if (!app.chosen.delete(r.path)) app.chosen.add(r.path);
+      keep();
+    })));
+}
 
-  const notices = $("#notices");
-  notices.replaceChildren();
-  const ordered = [...app.view.notices].sort((a, b) => app.read.has(a.id) - app.read.has(b.id));
-  for (const n of ordered.slice(0, 30)) {
-    const button = el("button", "notice" + (app.read.has(n.id) ? " read" : ""));
-    button.type = "button";
-    const repo = n.repository ? n.repository.split("/").pop() : "";
-    button.append(el("span", "mark"), el("span", "t", [repo, n.lane, n.text].filter(Boolean).join(" · ")));
-    button.title = n.text || "";
-    button.addEventListener("click", () => openNotice(n));
-    notices.append(button);
-  }
+function drawNotice() {
+  const unread = app.view.notices.filter((n) => !app.read.has(n.id));
+  const pill = $("#notice");
+  pill.hidden = !unread.length;
+  pill.replaceChildren();
+  if (!unread.length) return;
+  const newest = unread[0];
+  const repo = newest.repository ? newest.repository.split("/").pop() : "";
+  const text = [repo, newest.lane, newest.text].filter(Boolean).join(" · ");
+  const open = button(unread.length > 1 ? `${text}（ほか ${unread.length - 1} 件）` : text, "notice-text", () => openNotice(newest));
+  open.title = newest.text || "";
+  pill.append(icon("circle-alert"), open, iconButton("x", "通知を閉じる", "plain", () => readNotice(newest)));
+}
 
-  const entries = new Map(listed().map((e) => [e.key, e]));
-  const tree = $("#tree");
-  const scrolled = tree.scrollTop;
-  tree.replaceChildren();
-  for (const repo of app.view.repositories) {
-    const box = el("div", "repo");
-    const head = el("div", "repo-head");
-    head.append(el("span", "repo-name", repo.name));
-    if (repo.startable) {
-      const start = el("button", null, "＋ メイン");
-      start.type = "button";
-      start.addEventListener("click", () => openStart(repo));
-      head.append(start);
-    }
-    box.append(head);
-    if (repo.mains.length) box.append(el("div", "group", "メイン"), ...repo.mains.map((a) => row(entries.get(a.id || `${repo.path}#session:${a.slot}`))));
-    if (repo.investigations.length) {
-      box.append(el("div", "group", "調査"));
-      for (const i of repo.investigations) box.append(row(entries.get(i.agent.id || `${repo.path}#inv:${i.name}`), i.name));
-    }
-    if (repo.lanes.length) {
-      box.append(el("div", "group", "レーン"));
-      for (const lane of repo.lanes) {
-        const info = el("div", "lane");
-        const where = [lane.round ? `round ${lane.round}` : null, lane.stage, lane.stop_state].filter(Boolean).join(" · ");
-        info.append(el("b", null, lane.lane), el("span", null, " " + where));
-        if (lane.reason) info.append(el("span", "reason", lane.reason));
-        for (const waits of lane.waits || []) info.append(el("span", "reason", waits));
-        box.append(info);
-        lane.agents.forEach((a, n) => {
-          const entry = entries.get(a.id || `${repo.path}#lane:${lane.lane}:${n}`);
-          box.append(row(entry, `${a.round ? "r" + a.round + " " : ""}${a.role || a.name}`));
-        });
-      }
-    }
-    if (repo.others.length) box.append(el("div", "group", "その他"), ...repo.others.map((a) => row(entries.get(a.id || `${repo.path}#session:${a.slot}`))));
-    tree.append(box);
-  }
-  tree.scrollTop = scrolled;
+function readNotice(notice) {
+  app.read.add(notice.id);
+  api("/api/read", { ids: [notice.id] }).catch(() => {});
+  renderSide();
 }
 
 function openNotice(notice) {
-  app.read.add(notice.id);
-  api("/api/read", { ids: [notice.id] }).catch(() => {});
-  if (notice.agent) select(notice.agent);
-  else card("通知", notice.text);
-  renderSide();
+  readNotice(notice);
+  if (notice.agent) {
+    const row = rowOf(app.view, notice.agent);
+    select(row ? row.key : `agent:${notice.agent}`);
+  } else {
+    dialog(notice.text || "通知", [["閉じる", "primary", () => {}]]);
+  }
 }
 
-// ---- the conversation -----------------------------------------------------------------------
+/** The rows as they are seen, top to bottom. */
+function shownRows() {
+  const found = sidebarModel(app.view, app.chosen);
+  return [...found.mains, ...found.groups.filter((g) => !app.folded.has(g.path)).flatMap((g) => g.rows)];
+}
 
-function select(key) {
-  const input = $("#input");
-  if (app.selected) app.drafts.set(app.selected, input.value);
-  app.selected = key;
-  const entry = listed().find((e) => e.key === key);
-  const id = entry ? entry.id : key;
-  app.conv = id ? { id, after: -1, cards: new Map(), open: new Set(), history: [], earlier: [], sent: new Map(), queued: new Map(), vendor: entry && entry.vendor, turnOpen: false, spoke: false, commands: null, images: [] } : null;
-  input.value = app.drafts.get(key) || "";
-  $("#log").replaceChildren();
-  $("#checklist").hidden = true;
-  $("#attached").replaceChildren();
-  $("#complete").hidden = true;
-  $("#composer").hidden = !id;
-  $("#tools").hidden = !id;
-  $("#head-title").textContent = entry ? entry.name : key;
-  if (!id) {
-    $("#log").append(el("div", "empty", entry && entry.where === "ended" ? "このエージェントは終了しています。" : "このエージェントは herdr で動いています。会話はここには出ません。"));
+function renderSide() {
+  const shown = JSON.stringify([app.view, [...app.read], app.selected, [...app.chosen], [...app.folded], app.filterOpen]);
+  if (shown === app.sideShown) return;
+  app.sideShown = shown;
+  const found = sidebarModel(app.view, app.chosen);
+  const tree = $("#tree");
+  const scrolled = tree.scrollTop;
+  tree.replaceChildren(el("div", "section", "メイン"));
+  if (found.mains.length) tree.append(...found.mains.map(threadRow));
+  else if (found.home && found.home.startable) tree.append(button("メインを始める", "plain start-main", () => openNew(found.home.path)));
+  if (found.groups.length) tree.append(el("div", "section", "スレッド"), ...found.groups.map(group));
+  tree.scrollTop = scrolled;
+  drawFilter();
+  drawNotice();
+}
+
+function toggleSidebar() {
+  const side = $("#side");
+  side.hidden = !side.hidden;
+  $("#app").classList.toggle("closed", side.hidden);
+  store("ah-side-closed", side.hidden);
+}
+
+// ---- menus and dialogs ----------------------------------------------------------------------
+
+function openMenus() {
+  return [...document.querySelectorAll(".menu, .title-menu, .stash-list, .complete, .picker")].filter((node) => !node.hidden);
+}
+
+function closeMenus(except) {
+  let closed = false;
+  for (const node of openMenus()) {
+    if (except && (node.contains(except) || node.previousElementSibling === except)) continue;
+    node.hidden = true;
+    closed = true;
   }
-  renderHead(entry ? entry.state : "unknown");
-  renderSide();
-  offerSuggestion(null);
-  $("#composer-note").textContent = "";
+  if (app.filterOpen && !(except && ($("#filter").contains(except) || $("#b-filter") === except))) {
+    app.filterOpen = false;
+    closed = true;
+    renderSide();
+  }
+  return closed;
+}
+
+function toggleMenu(menu) {
+  const open = menu.hidden;
+  closeMenus();
+  menu.hidden = !open;
+}
+
+document.addEventListener("mousedown", (e) => {
+  const holder = e.target.closest(".menu, .title-menu, .stash-list, .complete, .picker, #filter");
+  if (holder) return;
+  const opener = e.target.closest("button, textarea");
+  for (const node of openMenus()) {
+    // Its own opener closes a menu by being clicked.
+    if (opener && (node.previousElementSibling === opener || (node.classList.contains("stash-list") && opener.classList.contains("stash-tab")) || (node.classList.contains("complete") && opener.id === "input"))) continue;
+    node.hidden = true;
+  }
+  if (app.filterOpen && opener !== $("#b-filter")) { app.filterOpen = false; renderSide(); }
+});
+
+function dialog(text, choices) {
+  const veil = el("div", "veil");
+  const box = el("div", "dialog");
+  box.setAttribute("role", "dialog");
+  const actions = el("div", "actions");
+  for (const [label, cls, action] of choices) actions.append(button(label, cls, () => { veil.remove(); action(); }));
+  box.append(el("p", null, text), actions);
+  veil.append(box);
+  document.body.append(veil);
+  actions.lastElementChild.focus();
+}
+
+// ---- the thread shown -----------------------------------------------------------------------
+
+function agentOf(id) {
+  return app.view.agents.find((a) => a.id === id) || null;
+}
+
+/** What the sidebar and the view say of the thread shown, brought onto the page. */
+function updateHead() {
   const conv = app.conv;
-  if (conv) api(`/api/history?id=${encodeURIComponent(conv.id)}`).then((found) => { conv.earlier = found.prompts; }).catch(() => {});
-  pollEventsNow();
-}
-
-function renderHead(state) {
-  const chip = $("#head-state");
-  chip.hidden = !app.selected;
-  chip.className = `chip s-${state}`;
-  chip.textContent = STATE_JA[state] || state;
-}
-
-function atBottom() {
-  const log = $("#log");
-  return log.scrollHeight - log.scrollTop - log.clientHeight < 80;
-}
-
-function put(node) {
-  const follow = atBottom();
-  $("#log").append(node);
-  if (follow) $("#log").scrollTop = $("#log").scrollHeight;
-  return node;
-}
-
-/** A small reading of Markdown into elements: fenced code, headings, lists, bold and inline code. Links stay text. */
-function markdown(text) {
-  const box = el("div", "md");
-  const inline = (parent, line) => {
-    for (const part of line.split(/(`[^`]+`|\*\*[^*]+\*\*)/)) {
-      if (!part) continue;
-      if (part.startsWith("`") && part.endsWith("`") && part.length > 2) parent.append(el("code", null, part.slice(1, -1)));
-      else if (part.startsWith("**") && part.endsWith("**") && part.length > 4) parent.append(el("strong", null, part.slice(2, -2)));
-      else parent.append(document.createTextNode(part));
-    }
-  };
-  let code = null, list = null, paragraph = null;
-  for (const line of text.split("\n")) {
-    if (line.trimStart().startsWith("```")) {
-      if (code) code = null;
-      else { code = el("pre", null, ""); box.append(code); }
-      list = paragraph = null;
-    } else if (code) {
-      code.textContent += line + "\n";
-    } else if (/^#{1,6} /.test(line)) {
-      const heading = el("h3");
-      inline(heading, line.replace(/^#+ /, ""));
-      box.append(heading);
-      list = paragraph = null;
-    } else if (/^\s*([-*]|\d+\.) /.test(line)) {
-      if (!list) { list = el("ul"); box.append(list); }
-      const item = el("li");
-      inline(item, line.replace(/^\s*([-*]|\d+\.) /, ""));
-      list.append(item);
-      paragraph = null;
-    } else if (!line.trim()) {
-      list = paragraph = null;
-    } else {
-      if (!paragraph) { paragraph = el("p"); box.append(paragraph); }
-      else paragraph.append(document.createTextNode("\n"));
-      inline(paragraph, line);
-      list = null;
+  if (!app.selected || app.selected === "new") return;
+  const row = rowByKey(app.view, app.selected);
+  const crumb = $("#crumb"), title = $("#title");
+  crumb.textContent = row ? `${row.repoName} /` : "";
+  crumb.hidden = !row;
+  const name = !row ? (conv && conv.name) || app.selected.replace(/^(agent|lane|inv):/, "")
+    : row.kind === "lane" ? laneTitle(row.lane, row.agent) : row.title;
+  if (title.textContent !== name) title.textContent = name;
+  const lane = row && row.lane;
+  const stopped = lane && lane.reason && !app.dismissed.has(`${lane.lane}\n${lane.reason}`);
+  const band = $("#band");
+  band.hidden = !stopped;
+  const shown = stopped ? `${lane.lane}\n${lane.reason}` : "";
+  if (band.dataset.shown !== shown) {
+    band.dataset.shown = shown;
+    band.replaceChildren();
+    band.classList.remove("whole");
+    if (stopped) {
+      const head = el("div", "band-title");
+      head.append(icon("circle-alert"), document.createTextNode(`レーン ${lane.lane} は止まっています`));
+      band.append(head, el("div", "reason", lane.reason),
+        button("詳細を表示", "plain whole-button", () => band.classList.toggle("whole")),
+        iconButton("x", "閉じる", "plain dismiss", () => { app.dismissed.add(shown); updateHead(); }));
     }
   }
-  return box;
-}
-
-function message(cls, who, body) {
-  const box = el("div", `msg ${cls}`);
-  box.append(el("div", "who", who), body);
-  return box;
-}
-
-function short(value) {
-  if (value === null || value === undefined) return "";
-  if (typeof value === "string") return value;
-  return value.command || value.file_path || value.path || value.pattern || value.description || value.prompt || value.url || JSON.stringify(value);
-}
-
-function pretty(value) {
-  return typeof value === "string" ? value : JSON.stringify(value, null, 2);
-}
-
-function fold(cls, label, head, body) {
-  const box = el("details", cls);
-  if ($("#log").classList.contains("detail")) box.open = true;
-  const summary = el("summary");
-  summary.append(el("b", null, label), document.createTextNode("  " + String(head).split("\n")[0].slice(0, 200)));
-  box.append(summary, el("pre", null, body));
-  return box;
-}
-
-function renderEvent(event) {
-  const conv = app.conv;
-  switch (event.kind) {
-    case "message":
-      if (event.role === "assistant") {
-        conv.spoke = true;
-        const body = $("#log").classList.contains("raw") ? el("div", "body raw", event.text) : el("div", "body");
-        if (!$("#log").classList.contains("raw")) body.append(markdown(event.text));
-        put(message("assistant", "エージェント", body));
-      } else if (event.composed) {
-        put(message("harness", event.note ? "ハーネス（ターンを始めずに渡した）" : "ハーネス", el("div", "body", event.text)));
-      } else {
-        conv.spoke = false;
-        conv.history.push(event.text);
-        offerSuggestion(null);
-        const node = put(message("owner", "あなた" + (event.images ? `（画像 ${event.images} 枚）` : ""), el("div", "body", event.text)));
-        // Claude Code keeps a message it has not started on in its queue, from which it can be taken back.
-        if (event.uuid && conv.vendor === "claude") {
-          conv.sent.set(event.uuid, node);
-          conv.queued.set(event.uuid, event.text);
-        }
-      }
-      break;
-    case "input_taken":
-      conv.queued.delete(event.uuid);
-      break;
-    case "input_withdrawn": {
-      conv.queued.delete(event.uuid);
-      const node = conv.sent.get(event.uuid);
-      if (node) { node.classList.add("withdrawn"); node.append(el("div", "who", "取り戻しました（エージェントには渡っていません）")); }
-      break;
-    }
-    case "suggestion":
-      offerSuggestion(event.text);
-      break;
-    case "thinking":
-      put(el("div", "thinking", event.text));
-      break;
-    case "tool_use":
-      put(fold("tool", event.name || "tool", short(event.input), pretty(event.input)));
-      break;
-    case "tool_result":
-      put(fold("output" + (event.is_error ? " err" : ""), event.is_error ? "出力（エラー）" : "出力", event.text, event.text));
-      break;
-    case "approval_asked":
-      conv.cards.set(String(event.request_id), put(approvalCard(event)));
-      break;
-    case "question_asked":
-      conv.cards.set(String(event.request_id), put(questionCard(event)));
-      break;
-    case "request_closed": {
-      const box = conv.cards.get(String(event.request_id));
-      if (box) closeAsk(box, event.how === "withdrawn" ? "取り下げられました" : "回答しました");
-      break;
-    }
-    case "turn_ended": {
-      conv.commands = null; // the vendor says its commands anew with each turn
-      // A command the CLI answers by itself says it only in the turn's result.
-      if (!conv.spoke && event.text && event.outcome === "completed") put(message("assistant", "エージェント", el("div", "body raw", event.text)));
-      conv.spoke = false;
-      let line = OUTCOME_JA[event.outcome] || event.outcome;
-      if (event.outcome === "failed" && event.text) line += `: ${event.text}`;
-      if (event.reset_at) line += `（リセット ${new Date(event.reset_at * 1000).toLocaleString()}）`;
-      put(el("div", "turn-end", line));
-      break;
-    }
-    case "process_ended":
-      put(el("div", "turn-end", "エージェントのプロセスが終了しました"));
-      break;
-    case "session_reset":
-      conv.commands = null;
-      conv.queued.clear();
-      offerSuggestion(null);
-      $("#checklist").hidden = true;
-      put(el("div", "turn-end", "ここから新しい会話です"));
-      break;
-    case "checklist": {
-      const box = $("#checklist");
-      box.replaceChildren(...(event.items || []).map((i) => el("div", i.status, `${i.status === "completed" ? "☑" : i.status === "in_progress" || i.status === "inProgress" ? "▶" : "☐"} ${i.text}`)));
-      box.hidden = !event.items || !event.items.length || event.items.every((i) => i.status === "completed");
-      break;
-    }
+  const waits = $("#waits");
+  const lines = lane ? [...(lane.waits || [])] : [];
+  if (waits.dataset.shown !== JSON.stringify(lines)) {
+    waits.dataset.shown = JSON.stringify(lines);
+    waits.replaceChildren(...lines.map((line) => el("p", null, line)));
+  }
+  waits.hidden = !lines.length;
+  const stages = $("#stages");
+  if (stages) stages.textContent = lane ? laneStages(lane) : "";
+  if (conv) {
+    conv.agentState = row && row.agent ? row.agent.state : (agentOf(conv.id) || {}).state || null;
+    conv.commandsIdle = (row && row.agent && row.agent.commands) || [];
+    if (!conv.cwd && row) conv.cwd = row.repo;
+    drawBackground(conv);
+    app.composer.update();
   }
 }
 
-function closeAsk(box, how) {
-  if (box.classList.contains("closed")) return;
-  box.classList.add("closed");
-  for (const control of box.querySelectorAll("button, input, textarea")) control.disabled = true;
-  box.append(el("div", "who", how));
-}
-
-async function answer(requestId, fields, box) {
-  try {
-    await api("/api/answer", { id: app.conv.id, request_id: requestId, ...fields });
-    closeAsk(box, "回答しました");
-  } catch (error) {
-    card("回答を送れませんでした", error.message, "error");
+/** The line of background work at the end of the conversation, with any command that waits idle. */
+function drawBackground(conv) {
+  const end = $("#log-end");
+  const tasks = conv.background || [], idle = conv.commandsIdle || [];
+  const shown = JSON.stringify([tasks.length, idle.map(commandLine), conv.herdr]);
+  if (end.dataset.shown === shown) return;
+  end.dataset.shown = shown;
+  end.replaceChildren();
+  if (tasks.length) {
+    const line = el("div", "background");
+    line.append(el("span", null, `バックグラウンドの作業 ${tasks.length} 件`));
+    if (!conv.herdr) {
+      line.append(button("詳細", "plain", () => command(conv.vendor === "codex" ? "/ps" : "/tasks")),
+        button("停止", "plain", () => command(conv.vendor === "codex" ? "/stop" : "/tasks stop-all")));
+    }
+    end.append(line);
   }
+  for (const each of idle) end.append(el("div", "background idle", commandLine(each)));
 }
 
-function button(label, cls, action) {
-  const node = el("button", cls, label);
-  node.type = "button";
-  node.addEventListener("click", action);
-  return node;
+function drawDetails() {
+  const aside = $("#details");
+  if (!aside) return;
+  aside.hidden = !app.panel;
+  const items = app.conv.checklist;
+  const shown = JSON.stringify(items);
+  if (aside.dataset.shown === shown) return;
+  aside.dataset.shown = shown;
+  aside.replaceChildren(el("div", "label", "タスク"), ...(items.length ? items.map((item) => {
+    const line = el("div", `task ${item.status}`);
+    line.append(el("span", "status", CHECK_JA[item.status] || item.status), el("span", null, item.text));
+    return line;
+  }) : [el("div", "empty", "タスクはありません")]));
 }
 
-function approvalCard(event) {
-  const box = el("div", "ask");
-  const plan = event.tool === "ExitPlanMode" && event.input && event.input.plan;
-  box.append(el("h4", null, plan ? "このプランで進めてよいですか" : `許可の確認: ${event.tool}`));
-  box.append(el("pre", null, plan ? event.input.plan : pretty(event.input)));
-  const reason = el("input");
-  reason.type = "text";
-  reason.placeholder = "コメント（任意。許可でも拒否でもエージェントに伝わります）";
-  const buttons = el("div", "row");
-  buttons.append(
-    button("許可", "yes", () => answer(event.request_id, { allow: true, message: reason.value || undefined }, box)),
-    button("今後も許可", "", () => answer(event.request_id, { allow: true, always: true, message: reason.value || undefined }, box)),
-    button("拒否", "", () => answer(event.request_id, { allow: false, message: reason.value || undefined }, box)));
-  box.append(reason, buttons);
-  return box;
-}
-
-function questionCard(event) {
-  const box = el("div", "ask");
-  const input = event.input || {};
-  const buttons = el("div", "row");
-  if (!Array.isArray(input.questions)) {
-    // A question of an MCP server's: its text, the shape it asks for, and the answer as JSON.
-    box.append(el("h4", null, input.message || "質問があります"));
-    if (input.url) box.append(el("pre", null, input.url));
-    const schema = input.requestedSchema || input.requested_schema;
-    if (schema) box.append(el("pre", null, pretty(schema)));
-    const content = el("textarea");
-    content.placeholder = "回答（JSON）";
-    buttons.append(
-      button("回答する", "yes", () => {
-        let value = null;
-        try { value = content.value.trim() ? JSON.parse(content.value) : {}; } catch { return card("回答が JSON ではありません", content.value, "error"); }
-        answer(event.request_id, { allow: true, content: value }, box);
-      }),
-      button("断る", "", () => answer(event.request_id, { allow: false }, box)));
-    box.append(content, buttons);
-    return box;
-  }
-  box.append(el("h4", null, "質問があります"));
-  const fields = input.questions.map((q, n) => {
-    const set = el("fieldset");
-    set.append(el("legend", null, q.question));
-    const picks = [];
-    for (const option of q.options || []) {
-      const label = el("label");
-      const pick = el("input");
-      pick.type = q.multiSelect ? "checkbox" : "radio";
-      pick.name = `q-${event.request_id}-${n}`;
-      pick.value = option.label;
-      label.append(pick, document.createTextNode(` ${option.label}${option.description ? " — " + option.description : ""}`));
-      set.append(label);
-      picks.push(pick);
-    }
-    const other = el("input");
-    other.type = q.isSecret ? "password" : "text";
-    other.placeholder = "ほかの答え";
-    set.append(other);
-    box.append(set);
-    return { q, chosen: () => { const list = picks.filter((p) => p.checked).map((p) => p.value); if (other.value.trim()) list.push(other.value.trim()); return list; } };
-  });
-  const codex = app.conv.vendor === "codex";
-  buttons.append(
-    button("回答する", "yes", () => {
-      if (fields.some((f) => !f.chosen().length)) return card("未回答の質問があります", "", "error");
-      if (codex) {
-        const answers = Object.fromEntries(fields.map((f) => [f.q.id, { answers: f.chosen() }]));
-        answer(event.request_id, { answers }, box);
-      } else {
-        const answers = Object.fromEntries(fields.map((f) => [f.q.question, f.chosen().join(", ")]));
-        answer(event.request_id, { allow: true, updated_input: { ...input, answers } }, box);
-      }
-    }),
-    button("答えない", "", () => answer(event.request_id, codex ? { answers: {} } : { allow: false }, box)));
-  box.append(buttons);
-  return box;
-}
-
-// ---- what a command answers -----------------------------------------------------------------
-
-function card(title, text, cls) {
-  const box = el("div", "card" + (cls ? " " + cls : ""));
-  box.append(el("h4", null, title));
-  if (text) box.append(el("pre", null, text));
-  put(box);
-  $("#log").scrollTop = $("#log").scrollHeight;
-  return box;
-}
-
-function show(result) {
-  switch (result.kind) {
-    case "note":
-      card(result.text);
-      break;
-    case "data":
-      card(result.title, pretty(result.data));
-      if (result.then) show(result.then);
-      break;
-    case "ask": {
-      const row = el("form", "row");
-      const words = el("input");
-      words.type = "text";
-      const go = el("button", "", "実行する");
-      row.append(words, go);
-      row.addEventListener("submit", (e) => { e.preventDefault(); if (words.value.trim()) command(result.command + words.value.trim()); });
-      card(result.title).append(row);
-      words.focus();
-      break;
-    }
-    case "choose": {
-      const box = card(result.title, result.data ? pretty(result.data) : "");
-      const choices = el("div", "choices");
-      for (const choice of result.choices) {
-        const pick = button(choice.label, "", () => command(choice.command));
-        if (choice.note) pick.append(el("small", null, choice.note));
-        choices.append(pick);
-      }
-      box.append(choices);
-      break;
-    }
-    case "copy":
-      navigator.clipboard.writeText(result.text).then(() => card("コピーしました", result.text), () => card("コピーできませんでした。ここから選んでください", result.text));
-      break;
-    case "download": {
-      const link = el("a", null, `保存: ${result.name}`);
-      link.href = URL.createObjectURL(new Blob([result.text], { type: "text/plain" }));
-      link.download = result.name.split("/").pop();
-      card("書き出し").append(link);
-      link.click();
-      break;
-    }
-    case "client":
-      if (result.action === "focus") $("#log").classList.toggle("focus");
-      if (result.action === "raw") { $("#log").classList.toggle("raw"); select(app.selected); }
-      if (result.action === "insert") { $("#input").value += result.text; $("#input").focus(); }
-      break;
-    case "switch":
-      app.wanted = result.id;
-      break;
-  }
-}
-
-async function command(text) {
+function togglePanel() {
   if (!app.conv) return;
-  try {
-    show(await api("/api/send", { id: app.conv.id, text, page: true }));
-  } catch (error) {
-    card(`${text} を実行できませんでした`, error.message, "error");
+  app.panel = !app.panel;
+  drawDetails();
+}
+
+function header(thread) {
+  const head = el("header", "head");
+  const crumb = el("span", "crumb");
+  crumb.id = "crumb";
+  const title = el("h1");
+  title.id = "title";
+  head.append(crumb, title);
+  if (thread) {
+    const more = iconButton("ellipsis", "スレッドのメニュー", "plain", () => toggleMenu(menu));
+    const menu = el("ul", "title-menu");
+    menu.hidden = true;
+    const end = el("li", null, app.conv.herdr ? "終了は herdr で行います" : "エージェントを終了…");
+    if (!app.conv.herdr) {
+      end.addEventListener("click", () => {
+        menu.hidden = true;
+        const id = app.conv.id;
+        dialog("このエージェントを終了しますか", [["やめる", "plain", () => {}],
+          ["終了する", "primary", () => api("/api/close", { id }).catch((error) => card("終了できませんでした", error.message, "error"))]]);
+      });
+    }
+    menu.append(end);
+    const anchor = el("span", "anchor");
+    anchor.append(more, menu);
+    head.append(anchor, iconButton("panel-right", "スレッドの詳細パネルの切り替え", "plain panel", togglePanel));
   }
+  return head;
+}
+
+/** Where the lane or the investigation selected now has its agent; null when it has none. */
+function threadOf(key) {
+  const row = rowByKey(app.view, key);
+  if (row) return row.thread;
+  return key.startsWith("agent:") ? key.slice("agent:".length) : null;
+}
+
+/** Shows the thread a row names, or `again` the one already shown when its agent changed. */
+function select(key, again, walking) {
+  if (app.composer && app.selected) app.drafts.set(app.selected, app.composer.input.value);
+  if (!again && !walking && key !== app.selected) {
+    app.trail = [...app.trail.slice(0, app.at + 1), key];
+    app.at = app.trail.length - 1;
+  }
+  app.selected = key;
+  const id = threadOf(key);
+  const row = rowByKey(app.view, key);
+  closeFind();
+  app.composer = null;
+  app.conv = id ? {
+    id, herdr: id.startsWith("herdr:"), vendor: row && row.agent ? row.agent.vendor : null, first: 0, after: -1, info: {}, started: {},
+    cwd: "", name: "", ended: false, turnOpen: false, agentState: null, background: [], commandsIdle: [], cards: new Map(), history: [],
+    earlier: [], suggestion: null, queued: new Map(), checklist: [], recall: null, images: [], commands: null, functions: [],
+    flow: { open: false, spoke: false }, loading: false, sending: false,
+  } : null;
+  const main = $("#main");
+  main.replaceChildren(header(!!id), banner("band"), waitsBox());
+  if (app.conv) {
+    const log = el("div");
+    log.id = "log";
+    log.tabIndex = -1;
+    const earlier = button("以前のターンを読み込む", "earlier", loadEarlier);
+    earlier.id = "earlier";
+    earlier.hidden = true;
+    const loading = el("div", "earlier", "以前のターンを読み込んでいます…");
+    loading.id = "loading";
+    loading.hidden = true;
+    const end = el("div");
+    end.id = "log-end";
+    log.append(earlier, loading, end);
+    log.addEventListener("scroll", () => { if (log.scrollTop < 40) loadEarlier(); });
+    const details = el("aside");
+    details.id = "details";
+    details.hidden = true;
+    app.composer = buildComposer(app.conv);
+    app.composer.input.value = app.drafts.get(key) || "";
+    main.append(log, details, app.composer.box);
+    const conv = app.conv;
+    api(`/api/history?id=${encodeURIComponent(id)}`).then((found) => { conv.earlier = found.prompts; }).catch(() => {});
+    drawDetails();
+  } else if (row && row.lane) {
+    const stages = el("p");
+    stages.id = "stages";
+    main.append(stages);
+  }
+  drawTrail();
+  updateHead();
+  renderSide();
+  pollEvents();
+}
+
+function banner(id) {
+  const node = el("div", "band");
+  node.id = id;
+  node.setAttribute("role", "alert");
+  node.hidden = true;
+  return node;
+}
+
+function waitsBox() {
+  const node = el("div", "waits");
+  node.id = "waits";
+  node.hidden = true;
+  return node;
+}
+
+function drawTrail() {
+  $("#b-back").disabled = app.at <= 0 && app.selected !== "new";
+  if (app.selected === "new") $("#b-back").disabled = app.at < 0;
+  $("#b-forward").disabled = app.at >= app.trail.length - 1;
+}
+
+function walk(step) {
+  const at = app.selected === "new" && step < 0 ? app.at : app.at + step;
+  if (at < 0 || at >= app.trail.length) return;
+  app.at = at;
+  select(app.trail[at], false, true);
+}
+
+// ---- a new thread ---------------------------------------------------------------------------
+
+function startable() {
+  return app.view.repositories.filter((r) => r.startable);
+}
+
+/** The page a new thread starts from, in the repository asked for, else the one narrowed to, else the last used. */
+function openNew(path) {
+  const repos = startable();
+  if (!repos.length) return;
+  const narrowed = repos.find((r) => app.chosen.has(r.path));
+  const last = repos.find((r) => r.path === stored("ah-last-repo", null));
+  let repo = repos.find((r) => r.path === path) || narrowed || last || repos[0];
+  if (app.composer && app.selected) app.drafts.set(app.selected, app.composer.input.value);
+  app.selected = "new";
+  closeFind();
+  const conv = {
+    id: null, herdr: false, pick: stored("ah-pick", { vendor: "claude", model: "", effort: "" }), permission: null, cwd: repo.path,
+    turnOpen: false, queued: new Map(), images: [], suggestion: null, started: {}, info: {}, recall: null, history: [], earlier: [],
+    commands: null, functions: [], ended: false, agentState: null,
+  };
+  app.conv = null;
+  app.composer = buildComposer(conv);
+  conv.repository = repo.path;
+  app.composer.input.value = app.drafts.get("new") || "";
+  const head = header(false);
+  const heading = el("h2");
+  const menu = el("ul", "menu repos");
+  menu.hidden = true;
+  const pick = button(null, "repo", () => toggleMenu(menu));
+  const name = el("span", null, repo.name);
+  pick.append(name, icon("chevron-down"));
+  heading.append(pick, document.createTextNode("で何を作りますか？"));
+  menu.append(...repos.map((r) => {
+    const line = el("li", null, r.name);
+    line.addEventListener("click", () => {
+      menu.hidden = true;
+      repo = r;
+      conv.repository = conv.cwd = r.path;
+      name.textContent = r.name;
+      app.composer.update();
+    });
+    return line;
+  }));
+  const body = el("div", "new");
+  body.append(heading, menu, app.composer.box);
+  $("#main").replaceChildren(head, body);
+  $("#crumb").hidden = true;
+  $("#title").textContent = "新しいスレッド";
+  app.fresh = conv;
+  app.composer.update();
+  app.composer.input.focus();
+  drawTrail();
+  renderSide();
+}
+
+async function startThread(conv) {
+  if (conv.sending) return;
+  conv.sending = true;
+  const ui = app.composer, text = ui.input.value, images = conv.images;
+  const { vendor, model, effort } = conv.pick;
+  try {
+    const started = await api("/api/start", { repository: conv.repository, vendor, model, effort, text, images, permission: conv.permission });
+    store("ah-last-repo", conv.repository);
+    app.drafts.delete("new");
+    if (app.composer === ui) {
+      ui.input.value = "";
+      const key = `agent:${started.id}`;
+      if (started.unsent) app.drafts.set(key, text);
+      await readState();
+      select(key);
+      if (started.refused) card(started.unsent ? "送れませんでした（下書きは残っています）" : "権限を切り替えられませんでした", started.refused, "error");
+    }
+  } catch (error) {
+    card("始められませんでした", error.message, "error");
+    if (app.composer === ui && !$("#log")) dialog(`始められませんでした: ${error.message}`, [["閉じる", "primary", () => {}]]);
+  }
+  conv.sending = false;
 }
 
 // ---- polling --------------------------------------------------------------------------------
 
+async function readState() {
+  const state = await api("/api/state");
+  app.view = state.view;
+  app.read = new Set(state.read);
+  app.providers = state.providers || {};
+  app.supervisor = state.supervisor;
+  $("#down").hidden = state.supervisor;
+  $("#conn").classList.toggle("down", !state.supervisor);
+  $("#conn-text").textContent = state.supervisor ? "接続中" : "Supervisor 停止中（送信は待ち）";
+  renderSide();
+}
+
+/** Sends the next message held for a Codex agent whose turn has ended. */
+async function release() {
+  for (const [id, items] of [...app.held]) {
+    const row = rowOf(app.view, id);
+    const idle = app.conv && app.conv.id === id ? app.conv.after >= 0 && !app.conv.turnOpen : row && row.agent && ["waiting", "limit"].includes(row.agent.state);
+    if (!idle || !items.length || !app.supervisor) continue;
+    const [next, ...rest] = items;
+    hold(id, rest);
+    try { await api("/api/send", { id, text: next.text, images: next.images }); }
+    catch { hold(id, [next, ...(app.held.get(id) || [])]); }
+  }
+}
+
 async function pollState() {
   try {
-    const state = await api("/api/state");
-    app.view = state.view;
-    app.read = new Set(state.read);
-    app.supervisor = state.supervisor;
-    $("#down").hidden = state.supervisor;
-    $("#send").disabled = !state.supervisor;
-    $("#composer-note").textContent = state.supervisor ? "" : "送信は待ちです";
-    $("#conn").className = "dot " + (state.supervisor ? "up" : "down");
-    $("#conn-text").textContent = state.supervisor ? "接続中" : "Supervisor 停止中（送信は待ち）";
-    renderSide();
-    if (app.wanted && listed().some((e) => e.id === app.wanted)) { const id = app.wanted; app.wanted = null; select(id); }
-    const asking = listed().filter((e) => e.state === "asking").length;
+    await readState();
+    if (app.wanted) { const id = app.wanted; app.wanted = null; select(`agent:${id}`); }
+    // A lane's next worker, or an agent taken up anew, is followed.
+    if (app.selected && app.selected !== "new" && (app.conv ? app.conv.id : null) !== threadOf(app.selected)) select(app.selected, true);
+    else if (app.selected && app.selected !== "new") updateHead();
+    else if (app.composer && app.fresh) app.composer.update();
+    await release();
+    const asking = shownRows().filter((row) => row.state === "approval").length;
     document.title = asking ? `(${asking}) agent-harness` : "agent-harness";
   } catch (error) {
-    $("#conn").className = "dot down";
+    $("#conn").classList.add("down");
     $("#conn-text").textContent = "ページのプロセスに届きません";
   }
   if (!app.refused) setTimeout(pollState, 1200);
+}
+
+/** Draws events into the log: at its end, or `past` ones above those shown, the reading position kept. */
+function drawEvents(conv, events, past) {
+  const log = $("#log");
+  const part = document.createDocumentFragment();
+  const flow = past ? { open: false, spoke: false } : conv.flow;
+  const follow = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  for (const event of events) renderEvent(event, conv, part, flow, past);
+  if (past) {
+    const height = log.scrollHeight;
+    $("#loading").after(part);
+    log.scrollTop += log.scrollHeight - height;
+  } else {
+    log.insertBefore(part, $("#log-end"));
+    if (follow) log.scrollTop = log.scrollHeight;
+  }
+}
+
+async function loadEarlier() {
+  const conv = app.conv;
+  if (!conv || conv.loading || conv.first <= 0) return;
+  conv.loading = true;
+  $("#earlier").hidden = true;
+  $("#loading").hidden = false;
+  try {
+    const found = await api(`/api/events?id=${encodeURIComponent(conv.id)}&before=${conv.first}`);
+    if (conv !== app.conv) return;
+    $("#loading").hidden = true;
+    drawEvents(conv, found.events, true);
+    conv.first = found.first;
+    return true;
+  } catch (error) {
+    if (conv === app.conv) card("以前のターンを読み込めませんでした", error.message, "error");
+  } finally {
+    conv.loading = false;
+    if (conv === app.conv) {
+      $("#loading").hidden = true;
+      $("#earlier").hidden = conv.first <= 0;
+    }
+  }
 }
 
 let eventsTimer = null, eventsBusy = false, eventsAgain = false;
@@ -563,20 +635,25 @@ async function pollEvents() {
     if (conv) {
       const found = await api(`/api/events?id=${encodeURIComponent(conv.id)}&after=${conv.after}`);
       if (conv === app.conv) {
-        if (conv.after < 0 && found.first > 0) put(el("div", "turn-end", `これより前の ${found.first} 件は省いています`));
-        conv.vendor = found.agent.vendor;
-        for (const event of found.events) renderEvent(event);
-        const first = conv.after < 0;
-        conv.after = found.total;
-        conv.turnOpen = found.turn_open;
-        if (first) $("#log").scrollTop = $("#log").scrollHeight;
-        for (const [id, box] of conv.cards) if (!found.requests.includes(id)) closeAsk(box, "閉じました");
-        const state = found.ended ? "ended" : found.requests.length ? "asking" : found.turn_open ? "working" : found.limit ? "limit" : "waiting";
-        renderHead(state);
-        $("#b-stop").disabled = !found.turn_open;
-        $("#b-tasks").textContent = found.background.length ? `裏の作業 ${found.background.length}` : "裏の作業";
-        $("#b-model").textContent = found.info.model ? `モデル: ${found.info.model}` : "モデル";
-        $("#b-mode").textContent = found.info.permission_mode ? `権限: ${found.info.permission_mode}` : "権限";
+        if (found.reread) {
+          select(app.selected, true);
+        } else {
+          const first = conv.after < 0;
+          conv.vendor = found.agent.vendor;
+          conv.name = found.agent.name;
+          conv.cwd = found.agent.cwd || conv.cwd;
+          conv.info = found.info || {};
+          conv.started = found.started || {};
+          conv.background = found.background || [];
+          conv.ended = !!found.ended;
+          drawEvents(conv, found.events, false);
+          conv.turnOpen = found.turn_open;
+          if (first) { conv.first = found.first; $("#earlier").hidden = !found.first; $("#log").scrollTop = $("#log").scrollHeight; }
+          conv.after = found.total;
+          for (const [id, box] of conv.cards) if (!found.requests.includes(id)) closeAsk(box, "閉じました");
+          updateHead();
+          drawDetails();
+        }
       }
     }
   } catch (error) {
@@ -586,241 +663,187 @@ async function pollEvents() {
   if (eventsAgain) { eventsAgain = false; return pollEvents(); }
   if (!app.refused) eventsTimer = setTimeout(pollEvents, 700);
 }
-function pollEventsNow() { pollEvents(); }
 
-// ---- the composer ---------------------------------------------------------------------------
-
-function renderAttached() {
-  const box = $("#attached");
-  box.replaceChildren();
-  for (const image of app.conv.images) {
-    const preview = el("img");
-    preview.src = `data:${image.media_type};base64,${image.data}`;
-    preview.alt = "添付する画像";
-    preview.title = "クリックで外す";
-    preview.addEventListener("click", () => { app.conv.images = app.conv.images.filter((i) => i !== image); renderAttached(); });
-    box.append(preview);
-  }
-}
-
-function attach(files) {
-  for (const file of files) {
-    if (!file || !file.type.startsWith("image/")) continue;
-    const reader = new FileReader();
-    reader.onload = () => { app.conv.images.push({ media_type: file.type, data: String(reader.result).split(",")[1] }); renderAttached(); };
-    reader.readAsDataURL(file);
-  }
-}
-
-async function send(event) {
-  if (event) event.preventDefault();
-  const conv = app.conv, input = $("#input"), text = input.value;
-  if (!conv || (!text.trim() && !conv.images.length)) return;
-  if (!app.supervisor) { card("まだ送れません", "Supervisor が戻るまで、下書きはここに残ります。"); return; }
-  $("#send").disabled = true;
+async function command(text) {
+  const conv = app.conv;
+  if (!conv) return;
   try {
-    const result = await api("/api/send", { id: conv.id, text, images: conv.images, now: $("#now").checked });
-    input.value = "";
-    conv.images = [];
-    conv.recall = null;
-    conv.search = null;
-    $("#composer-note").textContent = "";
-    renderAttached();
-    $("#complete").hidden = true;
-    show(result);
-    pollEventsNow();
+    show(await api("/api/send", { id: conv.id, text, page: true }));
+    pollEvents();
   } catch (error) {
-    card("送れませんでした（下書きは残っています）", error.message, "error");
-  }
-  $("#send").disabled = !app.supervisor;
-}
-
-function offer(items, take) {
-  const list = $("#complete");
-  list.replaceChildren(...items.map((item, n) => {
-    const line = el("li", n === 0 ? "cur" : "", item);
-    line.addEventListener("mousedown", (e) => { e.preventDefault(); take(item); });
-    return line;
-  }));
-  list.hidden = !items.length;
-}
-
-let completeTimer = null;
-function complete() {
-  const conv = app.conv, input = $("#input"), value = input.value;
-  clearTimeout(completeTimer);
-  if (conv.search) return matches();
-  const before = value.slice(0, input.selectionStart);
-  // A command at the start of the message, or one named partway through it after a space.
-  const slash = value.match(/^\/(\S*)$/) || before.match(/\s\/([A-Za-z0-9:_-]*)$/);
-  const mention = before.match(/(^|\s)@(\S*)$/);
-  if (slash) {
-    const take = (item) => {
-      const at = input.selectionStart - slash[1].length - 1;
-      input.value = input.value.slice(0, at) + item + " " + input.value.slice(input.selectionStart);
-      $("#complete").hidden = true;
-    };
-    const offerCommands = () => offer(conv.commands.filter((c) => c.startsWith(slash[1]) || c.split(":").pop().startsWith(slash[1])).map((c) => "/" + c), take);
-    if (conv.commands) return offerCommands();
-    api(`/api/info?id=${encodeURIComponent(conv.id)}`).then((info) => {
-      conv.commands = info.commands;
-      offerCommands();
-    }).catch(() => {});
-  } else if (mention) {
-    completeTimer = setTimeout(() => api("/api/complete", { id: conv.id, query: mention[2] }).then((found) => {
-      offer(found.paths, (path) => {
-        const at = input.selectionStart - mention[2].length;
-        input.value = input.value.slice(0, at) + path + " " + input.value.slice(input.selectionStart);
-        $("#complete").hidden = true;
-      });
-    }).catch(() => {}), 200);
-  } else {
-    $("#complete").hidden = true;
+    card(`${text} を実行できませんでした`, error.message, "error");
   }
 }
 
-/** What the owner sent here before: to the agents that ran in the same directory first, then to this one. */
-function prompts() {
-  return [...app.conv.earlier, ...app.conv.history].filter((text, n, all) => text !== all[n - 1]);
-}
+// ---- finding in the thread ------------------------------------------------------------------
 
-function recall(step) {
-  const conv = app.conv, input = $("#input"), all = prompts();
-  if (!all.length) return;
-  const at = conv.recall === null || conv.recall === undefined ? all.length : conv.recall;
-  conv.recall = Math.max(0, Math.min(all.length, at + step));
-  input.value = all[conv.recall] || "";
-}
+const find = { bar: null, ranges: [], at: 0 };
 
-function highlight(step) {
-  const lines = [...$("#complete").children];
-  const at = lines.findIndex((line) => line.classList.contains("cur"));
-  const next = Math.max(0, Math.min(lines.length - 1, at + step));
-  lines.forEach((line, n) => line.classList.toggle("cur", n === next));
-  if (lines[next]) lines[next].scrollIntoView({ block: "nearest" });
-}
-
-/** Search back through what was sent, newest first; the box holds the words searched for meanwhile. */
-function search() {
-  const conv = app.conv, input = $("#input");
-  if (conv.search) return highlight(1);
-  conv.search = { before: input.value };
-  input.value = "";
+async function openFind() {
+  const conv = app.conv;
+  if (!conv) return;
+  if (!find.bar) {
+    const bar = el("div", "find");
+    const input = el("input");
+    input.type = "text";
+    input.placeholder = "スレッド内を検索";
+    const count = el("span", "count");
+    input.addEventListener("input", search);
+    input.addEventListener("keydown", (e) => {
+      if (e.isComposing || e.keyCode === 229 || e.key !== "Enter") return;
+      e.preventDefault();
+      stepFind(e.shiftKey ? -1 : 1);
+    });
+    bar.append(icon("search"), input, count, iconButton("chevron-up", "前へ", "plain", () => stepFind(-1)),
+      iconButton("chevron-down", "次へ", "plain", () => stepFind(1)), iconButton("x", "検索を閉じる", "plain", closeFind));
+    find.bar = bar;
+  }
+  $("#main").append(find.bar);
+  const input = find.bar.querySelector("input");
   input.focus();
-  $("#composer-note").textContent = "送った内容を検索中: ctrl+r で古い方へ、Enter か Tab で入力欄へ、Esc でやめる";
-  matches();
-}
-
-function matches() {
-  const wanted = $("#input").value.toLowerCase();
-  offer([...new Set(prompts().reverse())].filter((text) => text.toLowerCase().includes(wanted)).slice(0, 30), endSearch);
-}
-
-function endSearch(text) {
-  app.conv.search = null;
-  $("#input").value = text;
-  $("#complete").hidden = true;
-  $("#composer-note").textContent = "";
-}
-
-/** The queued messages come back into the box, ahead of what is typed there. */
-async function takeBack() {
-  const conv = app.conv, input = $("#input");
-  const queued = [...conv.queued];
-  conv.queued.clear();
-  try {
-    const { taken } = await api("/api/take_back", { id: conv.id, uuids: queued.map(([uuid]) => uuid) });
-    const texts = queued.filter(([uuid]) => taken.includes(uuid)).map(([, text]) => text);
-    if (texts.length) input.value = [...texts, input.value].filter(Boolean).join("\n");
-    else recall(-1);
-    pollEventsNow();
-  } catch (error) {
-    card("順番待ちを取り戻せませんでした", error.message, "error");
+  input.select();
+  // The whole thread is searched, so what was not loaded yet is brought first.
+  while (conv === app.conv && conv.first > 0) {
+    if (conv.loading) await new Promise((done) => setTimeout(done, 100));
+    else if (!(await loadEarlier())) break;
   }
+  if (conv === app.conv && find.bar.isConnected) search();
 }
 
-/** The next message the vendor suggests, shown faintly in the empty box. */
-function offerSuggestion(text) {
-  const input = $("#input");
-  if (!input.dataset.plain) input.dataset.plain = input.placeholder;
-  if (app.conv) app.conv.suggestion = text;
-  input.placeholder = text ? `${text}  （Tab か → で入力欄へ）` : input.dataset.plain;
-}
-
-function interrupt() {
-  if (app.conv) api("/api/interrupt", { id: app.conv.id }).catch((error) => card("中断できませんでした", error.message, "error"));
-}
-
-$("#composer").addEventListener("submit", send);
-$("#input").addEventListener("input", complete);
-$("#input").addEventListener("keydown", (e) => {
-  if (e.isComposing || e.keyCode === 229) return; // never take a key from the IME
-  const conv = app.conv, input = e.target, choosing = !$("#complete").hidden;
-  const recalling = conv.recall !== null && conv.recall !== undefined;
-  const pick = () => $("#complete li.cur").dispatchEvent(new MouseEvent("mousedown"));
-  if (e.key === "r" && e.ctrlKey && !e.metaKey) { e.preventDefault(); search(); }
-  else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send(e);
-  else if (conv.search && e.key === "Escape") { e.preventDefault(); endSearch(conv.search.before); }
-  else if (conv.search && e.key === "Enter") { e.preventDefault(); if (choosing) pick(); }
-  else if (e.key === "Escape") { if (choosing) $("#complete").hidden = true; else if (conv.turnOpen) interrupt(); }
-  else if (e.key === "Tab" && choosing) { e.preventDefault(); pick(); }
-  else if (choosing && (e.key === "ArrowUp" || e.key === "ArrowDown")) { e.preventDefault(); highlight(e.key === "ArrowDown" ? 1 : -1); }
-  else if ((e.key === "Tab" || e.key === "ArrowRight") && conv.suggestion && input.value === "") { e.preventDefault(); input.value = conv.suggestion; offerSuggestion(null); }
-  else if (e.key === "ArrowUp" && conv.turnOpen && conv.queued.size && !input.value.slice(0, input.selectionStart).includes("\n")) { e.preventDefault(); takeBack(); }
-  else if (e.key === "ArrowUp" && (input.value === "" || recalling)) { e.preventDefault(); recall(-1); }
-  else if (e.key === "ArrowDown" && recalling) { e.preventDefault(); recall(1); }
-});
-$("#b-search").addEventListener("click", search);
-$("#checklist").addEventListener("click", () => $("#checklist").classList.toggle("folded"));
-$("#input").addEventListener("paste", (e) => attach([...e.clipboardData.items].filter((i) => i.kind === "file").map((i) => i.getAsFile())));
-$("#file").addEventListener("change", (e) => { attach(e.target.files); e.target.value = ""; });
-$("#b-stash").addEventListener("click", () => {
-  const input = $("#input");
-  if (input.value) { app.stash.set(app.selected, input.value); input.value = ""; $("#composer-note").textContent = "下書きを退避しました。空のままもう一度押すと戻ります"; }
-  else input.value = app.stash.get(app.selected) || "";
-});
-$("#b-stop").addEventListener("click", interrupt);
-$("#b-model").addEventListener("click", () => command("/model"));
-$("#b-effort").addEventListener("click", () => command("/effort"));
-$("#b-mode").addEventListener("click", () => command(app.conv.vendor === "codex" ? "/permissions" : "/mode"));
-$("#b-tasks").addEventListener("click", () => command(app.conv.vendor === "codex" ? "/ps" : "/tasks"));
-$("#b-help").addEventListener("click", () => command("/help"));
-$("#b-detail").addEventListener("click", () => {
-  const on = $("#log").classList.toggle("detail");
-  for (const box of $("#log").querySelectorAll("details")) box.open = on;
-});
-$("#b-close").addEventListener("click", () => {
-  const box = card("このエージェントを終了しますか");
-  const id = app.conv.id;
-  box.append(button("終了する", "", () => api("/api/close", { id }).catch((error) => card("終了できませんでした", error.message, "error"))));
-});
-
-// ---- starting a main session ----------------------------------------------------------------
-
-let startIn = null;
-function openStart(repo) {
-  startIn = repo;
-  $("#start-title").textContent = `${repo.name} のメインセッションを始める`;
-  $("#start-error").textContent = "";
-  $("#overlay").hidden = false;
-  $("#picker").hidden = true;
-  $("#help").hidden = true;
-  $("#start").hidden = false;
-}
-function closeStart() { $("#start").hidden = true; $("#overlay").hidden = true; }
-$("#start-cancel").addEventListener("click", closeStart);
-$("#start").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  $("#start-go").disabled = true;
-  $("#start-error").textContent = "";
-  try {
-    const started = await api("/api/start", { repository: startIn.path, vendor: $("#start-vendor").value, model: $("#start-model").value.trim(), effort: $("#start-effort").value.trim() });
-    app.wanted = started.id;
-    closeStart();
-  } catch (error) {
-    $("#start-error").textContent = error.message;
+function search() {
+  find.ranges = [];
+  find.at = 0;
+  const wanted = find.bar.querySelector("input").value.toLowerCase();
+  if (wanted) {
+    const walker = document.createTreeWalker($("#log"), NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = node.textContent.toLowerCase();
+      // A fold's first line repeats its body, which is where a match is shown.
+      if (node.parentElement.closest("summary, button, [hidden]")) continue;
+      for (let at = text.indexOf(wanted); at >= 0; at = text.indexOf(wanted, at + wanted.length)) {
+        const range = document.createRange();
+        range.setStart(node, at);
+        range.setEnd(node, at + wanted.length);
+        find.ranges.push(range);
+      }
+    }
+    // The newest match is the one come to first.
+    find.at = find.ranges.length - 1;
   }
-  $("#start-go").disabled = false;
-});
+  markFind();
+}
 
-openWithCode().then(() => { pollState(); pollEvents(); });
+function markFind() {
+  const current = find.ranges[find.at];
+  if (window.CSS && CSS.highlights) {
+    CSS.highlights.set("found", new Highlight(...find.ranges));
+    CSS.highlights.set("found-now", new Highlight(...(current ? [current] : [])));
+  }
+  find.bar.querySelector(".count").textContent = find.ranges.length ? `${find.at + 1} / ${find.ranges.length}` : "0 件";
+  if (!current) return;
+  const fold = current.startContainer.parentElement.closest("details");
+  if (fold) fold.open = true;
+  current.startContainer.parentElement.scrollIntoView({ block: "center" });
+}
+
+function stepFind(step) {
+  if (!find.ranges.length) return;
+  find.at = (find.at + step + find.ranges.length) % find.ranges.length;
+  markFind();
+}
+
+function closeFind() {
+  if (!find.bar || !find.bar.isConnected) return false;
+  find.bar.remove();
+  find.ranges = [];
+  if (window.CSS && CSS.highlights) { CSS.highlights.delete("found"); CSS.highlights.delete("found-now"); }
+  return true;
+}
+
+// ---- keys -----------------------------------------------------------------------------------
+// The page's bindings, as t3code binds them; the box's own keys (Enter, the arrows, Tab) are in composer.js.
+
+function stepThread(step) {
+  const rows = shownRows();
+  if (!rows.length) return;
+  const at = rows.findIndex((row) => row.key === app.selected);
+  const next = at < 0 ? (step > 0 ? 0 : rows.length - 1) : (at + step + rows.length) % rows.length;
+  select(rows[next].key);
+}
+
+function onKey(e) {
+  if (e.isComposing || e.keyCode === 229) return; // the input method's, never Escape's nor Enter's
+  const composer = app.composer;
+  const box = composer && composer.input;
+  const inBox = !!box && e.target === box;
+  const editable = e.target.matches && e.target.matches("input, textarea, [contenteditable]");
+  const conv = app.conv;
+  const running = !!conv && !conv.herdr && conv.turnOpen;
+  const take = () => e.preventDefault();
+
+  if (e.key === "Escape" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+    const veil = $(".veil");
+    if (veil) { take(); veil.remove(); return; }
+    if (closeMenus() || closeFind()) return take();
+    if (running && (!editable || (inBox && box.value === ""))) { take(); interrupt(conv); }
+    return;
+  }
+  const picking = !!composer && !composer.picker.hidden;
+  // Elsewhere than macOS ctrl is mod too: in a box with text it sends into the turn, as mod+Enter below.
+  if (e.key === "Enter" && e.ctrlKey && !e.shiftKey && !e.metaKey && !e.altKey
+      && (MAC || !inBox || box.value === "")) {
+    if (conv && (!editable || inBox)) { take(); steerHead(conv); }
+    return;
+  }
+  const mod = (MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.altKey;
+  if (!mod) return;
+  const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (!e.shiftKey) {
+    if (key === "b") { take(); toggleSidebar(); }
+    else if (key === "[") { take(); walk(-1); }
+    else if (key === "]") { take(); walk(1); }
+    else if (key === "s") { take(); if (composer) composer.stash(); }
+    else if (key === "Enter" && inBox) { take(); if (running) submit(conv, true); }
+    else if (key === "n") { take(); openNew(); }
+    else if (key === "f") { take(); openFind(); }
+    else if (/^[1-9]$/.test(key)) {
+      take();
+      if (picking) composer.pickNth(Number(key));
+      else { const row = shownRows()[Number(key) - 1]; if (row) select(row.key); }
+    }
+    return;
+  }
+  if (key === "b") { take(); togglePanel(); }
+  else if (key === "Enter") { take(); if (conv) steerHead(conv); }
+  else if (key === "o") { take(); openNew(); }
+  else if (key === "m") { take(); if (composer && !(conv && conv.herdr)) composer.togglePicker(); }
+  else if (key === "e") { take(); if (composer && !(conv && conv.herdr)) composer.togglePicker(true); }
+  else if (key === "a") { take(); if (composer) composer.permissionMenu(); }
+  else if (key === "ArrowUp" && picking) { take(); composer.stepVendor(-1); }
+  else if (key === "ArrowDown" && picking) { take(); composer.stepVendor(1); }
+  else if (key === "[" || key === "{") { take(); stepThread(-1); }
+  else if (key === "]" || key === "}") { take(); stepThread(1); }
+}
+document.addEventListener("keydown", onKey);
+
+// ---- the start ------------------------------------------------------------------------------
+
+function boot() {
+  const chrome = (id, name, label, action) => {
+    const node = $(id);
+    node.setAttribute("aria-label", label);
+    node.title = label;
+    node.append(icon(name));
+    node.addEventListener("click", action);
+  };
+  chrome("#b-side", "panel-left", "サイドバーの切り替え", toggleSidebar);
+  chrome("#b-back", "arrow-left", "戻る", () => walk(-1));
+  chrome("#b-forward", "arrow-right", "進む", () => walk(1));
+  chrome("#b-filter", "list-filter", "絞り込み", () => { app.filterOpen = !app.filterOpen; renderSide(); });
+  const create = $("#b-new");
+  create.append(icon("square-pen"), el("span", null, "新規作成"));
+  create.addEventListener("click", () => openNew());
+  if (stored("ah-side-closed", false)) toggleSidebar();
+  openWithCode().then(() => { pollState(); pollEvents(); });
+}
+boot();

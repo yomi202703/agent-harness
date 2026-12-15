@@ -1,0 +1,5 @@
+{
+  "input": "472de8d01c14ddc45183",
+  "answer": "Shown to the owner: the worktree page served on the ui-tune fixture in the lane state, screenshotted at 1440x1000 beside ui-tune-prototype.png, with the differences named (the main row untruncated and without its check icon, the details-panel icon, the count and chevron placement, the log scrolled a little differently), and a local URL of the same page for typing Japanese. The owner accepted commit 328025092e8c with 「問題ないでしょう」, recorded with investigate.py accept. The fixture server I started is stopped.",
+  "closed_at": "2026-12-14T13:47:46.930975+09:00"
+}
