@@ -1,0 +1,11 @@
+{
+  "lane": "2f736ce9-1",
+  "worktree": "~/harness/investigate-inv-timeout",
+  "contract": "contracts/2f736ce9-1.toml",
+  "contract_sha256": "852fd63be084add5f0ab15d3715d94c5736d3689ef31394746954ba147ea5fba",
+  "base_commit": "d81d0cce8d8bee611a4cc8d7b4266e78e21706a5",
+  "opened_at": "2026-12-14T10:26:51Z",
+  "row_id": "t-ah-2f736ce9f24bfa226643ec0028d3cd56",
+  "spec": "docs/specs/inv-timeout.md",
+  "admitted": "727e2008f49c1c17175c5e1e20f65fa813b64476"
+}

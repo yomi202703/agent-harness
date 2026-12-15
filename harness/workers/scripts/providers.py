@@ -111,6 +111,9 @@ def choice_text(choice: dict) -> str:
 
 
 
+MODEL_LISTS_SECONDS = 20
+
+
 def supervisor_lists() -> dict:
     sys.path.insert(0, str(ROOT))
     try:
@@ -118,7 +121,7 @@ def supervisor_lists() -> dict:
     finally:
         sys.path.pop(0)
     try:
-        answer = rpc({"op": "model_lists"})
+        answer = rpc({"op": "model_lists"}, timeout=MODEL_LISTS_SECONDS, total=True)
     except Refused as exc:
         raise ChoiceRefused(f"the Supervisor refused the request for what the providers offer: {exc}",
                             "supervisor_refused")

@@ -52,6 +52,8 @@ WORKER_REST, WORKER_TEXT = 'worker-rest', 'worker-text'
 WORKER_ITEMS = (WORKER_REST, WORKER_TEXT)
 WORKER_POLL_SECONDS = 2
 FOLLOW_PERIOD_SECONDS = 600
+ABSENT_SECONDS = 30
+LIST_SETTLE_SECONDS = 0.5
 EXIT_BUSY, EXIT_UNCLOSED = 4, 6
 FINDINGS = 'follow-findings'
 BRANCH_REFUSED = 'lane_branch_refused'
@@ -97,11 +99,12 @@ class Fatal(BaseException):
 
 
 class Farm:
-    def __init__(self, directory, checkout, *, notify, enroll, submit, fault, precise_start, row_origin,
+    def __init__(self, directory, checkout, *, notify, enroll, unenroll, submit, fault, precise_start, row_origin,
                  identify=None, restart=None, python=sys.executable):
         self.directory = Path(directory)
         self.checkout = Path(checkout).resolve() if checkout else None
-        self.notify, self.enroll, self.submit_message, self.fault = notify, enroll, submit, fault
+        self.notify, self.enroll, self.unenroll = notify, enroll, unenroll
+        self.submit_message, self.fault = submit, fault
         self.precise_start, self.row_origin, self.identify = precise_start, row_origin, identify
         self.restart, self.head = restart, None
         self.restarting = None
@@ -109,6 +112,8 @@ class Farm:
         self.procs = {}
         self.drops_seen = {}
         self.served = {}
+        self.absent = {}
+        self.drop_fds = {}
         self.follow_ended = {}
         self.started_at = None
         self.stopping = False
@@ -168,6 +173,7 @@ class Farm:
         self.kq.control([select.kevent(fd, select.KQ_FILTER_VNODE, select.KQ_EV_ADD | select.KQ_EV_CLEAR,
                                        flags)], 0, 0)
         self.watches[(fd, select.KQ_FILTER_VNODE)] = (kind, data)
+        return fd
 
     def dispatch(self, event):
         kind, data = self.watches.get((event.ident, event.filter), (None, None))
@@ -188,6 +194,8 @@ class Farm:
         dues = [e['due'] for _, e in self.store.all('steps') if e['status'] == 'waiting' and e.get('due')]
         dues += list(self.follow_dues().values())
         wait = max(0.0, min(dues) - self.clock()) if dues else None
+        if self.absent or self.served:
+            wait = ABSENT_SECONDS if wait is None else min(wait, ABSENT_SECONDS)
         if self.watched_rounds() or self.store.all('workers'):
             wait = WORKER_POLL_SECONDS if wait is None else min(wait, WORKER_POLL_SECONDS)
         return wait
@@ -206,7 +214,7 @@ class Farm:
                 path.touch()
             self.vnode(path, select.KQ_NOTE_WRITE | select.KQ_NOTE_EXTEND, 'repositories')
             self.serve_repository(self.checkout)
-            self.read_repositories()
+            self.read_repositories(held=self.held_queues())
         self.clean_files()
         due = self.clock() + PR_READ_SECONDS
         with self.store.transaction():
@@ -240,22 +248,68 @@ class Farm:
         root = Path(root).resolve()
         if str(root) in self.served:
             return
+        if not root.is_dir():
+            if str(root) not in self.absent:
+                self.absent[str(root)] = root
+                self.enroll(str(root))
+            return
+        self.absent.pop(str(root), None)
         self.served[str(root)] = root
         self.enroll(str(root))
         directory = root / records.STORE / records.ROWS
         try:
             directory.mkdir(parents=True, exist_ok=True)
             self.drops_seen[str(directory)] = {p.name for p in directory.glob('*.json')}
-            self.vnode(directory, select.KQ_NOTE_WRITE, 'drops', (str(root), str(directory)))
+            self.drop_fds[str(root)] = self.vnode(directory, select.KQ_NOTE_WRITE, 'drops', (str(root), str(directory)))
         except OSError as error:
             return self.fault_drops(directory, error)
         self.read_drops((str(root), str(directory)))
         for status in sorted((root / kept.EXPLORE).glob('*/status.json')):
             self.piece(f'investigation {status.parent}', self.watch_pending, root, status.parent.name)
 
-    def read_repositories(self):
-        for repository in self.home.listed(self.checkout):
+    def unlisted(self, listed, held=()):
+        wanted = {str(repository) for repository in listed} | {str(self.checkout)}
+        return [root for root in dict.fromkeys((*self.served, *self.absent, *held)) if root not in wanted]
+
+    def held_queues(self):
+        data = self.store.read_state()
+        return list((json.loads(data) if data else {}).get('queues') or {})
+
+    def read_repositories(self, held=()):
+        if not (self.checkout / self.home.REPOSITORIES).exists():
+            return
+        listed = self.home.listed(self.checkout)
+        if self.unlisted(listed, held):
+            time.sleep(LIST_SETTLE_SECONDS)
+            listed = self.home.listed(self.checkout)
+        for repository in listed:
             self.piece(f'repository {repository}', self.serve_repository, repository)
+        for root in self.unlisted(listed, held):
+            self.piece(f'removal of repository {root}', self.unserve_repository, root)
+
+    def serve_absent(self):
+        for root, path in list(self.served.items()):
+            if not path.is_dir() and root != str(self.checkout):
+                self.served.pop(root)
+                self.absent[root] = path
+                self.stop_watching(root)
+        for root in [r for r, path in self.absent.items() if path.is_dir()]:
+            self.serve_repository(root)
+
+    def stop_watching(self, root):
+        self.follow_ended.pop(root, None)
+        self.drops_seen.pop(str(Path(root) / records.STORE / records.ROWS), None)
+        fd = self.drop_fds.pop(root, None)
+        if fd is not None:
+            self.watches.pop((fd, select.KQ_FILTER_VNODE), None)
+            self.descriptors.remove(fd)
+            os.close(fd)
+
+    def unserve_repository(self, root):
+        self.served.pop(root, None)
+        self.absent.pop(root, None)
+        self.stop_watching(root)
+        self.unenroll(root)
 
 
     def read_requests(self):
@@ -379,6 +433,7 @@ class Farm:
         if self.restarting:
             return
         tried = set()
+        self.piece('listed repositories not on disk', self.serve_absent)
         self.piece('follows of main', self.plan_follows)
         while True:
             now = self.clock()

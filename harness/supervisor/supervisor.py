@@ -50,6 +50,8 @@ HISTORIES = ('fault_history', 'show_uses', 'starts', 'recoveries', 'inbox_refuse
 FINISHED_WORK = frozenset({'result', 'retired', 'died'})
 NOTICE_FIELDS = frozenset({'id', 'type', 'recipient', 'rows', 'lane', 'session', 'runtime', 'provider',
                            'origin_writer', 'status', 'decision', 'request', 'kept'})
+NO_TABLE_OPS = frozenset({'model_lists', 'audit', 'drop_work', 'background', 'backup_unavailable'})
+NOT_ON_DISK = 'the repository is not on disk'
 WORK_FAULTS = frozenset({'status_file', 'report', 'status', 'process'})
 
 
@@ -65,16 +67,35 @@ def private_directory(path):
     return path
 
 
-def rpc(message, directory=None, timeout=4):
+def rpc(message, directory=None, timeout=4, total=False):
     directory = Path(directory or state_directory())
+    deadline = time.monotonic() + timeout
+
+    def left():
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError('timed out')
+        return remaining
+
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
-        connection.settimeout(timeout)
+        connection.settimeout(left() if total else timeout)
         with socket_directory(directory):
             connection.connect('control.sock')
         message = dict(message, sent_at=time.time())
+        if total:
+            connection.settimeout(left())
         connection.sendall((json.dumps(message) + '\n').encode())
-        with connection.makefile('rb') as stream:
-            answer = stream.readline()
+        if total:
+            answer = b''
+            while not answer.endswith(b'\n'):
+                connection.settimeout(left())
+                piece = connection.recv(65536)
+                if not piece:
+                    break
+                answer += piece
+        else:
+            with connection.makefile('rb') as stream:
+                answer = stream.readline()
         if not answer:
             raise OSError('Supervisor did not answer')
         result = json.loads(answer)
@@ -660,7 +681,6 @@ class Supervisor:
         current.update(observed_at=stamp, registered_at=stamp, source=message.get('source', 'SessionStart'))
         self.s['sessions'][key] = current
         self.link_background(key)
-        self.enroll(current.get('repository'))
         self.attach_workers()
         result = {'session': key, 'identity': current['identity']}
         if refused:
@@ -685,7 +705,6 @@ class Supervisor:
         self.s['sessions'][key] = current
         self.trigger(key, 'binding:' + str(current['binding']))
         self.end_other_bindings(key, process)
-        self.enroll(repository)
         self.registry.save()
 
     def observe_hosted(self, key, response):
@@ -829,10 +848,11 @@ class Supervisor:
                     and attempt['phase'] in {'reserved', 'dispatching', 'submitted', 'ended', 'timed_out'}):
                 attempt.update(phase='closed_origin', ended_at=self.clock())
 
-    def enroll(self, directory):
-        root = queue_home(directory) if directory else None
-        if root:
-            self.s.setdefault('queues', {}).setdefault(root, dict(legacy_writer=False))
+    def enroll(self, repository):
+        root = str(Path(repository).resolve())
+        self.s.setdefault('queues', {}).setdefault(root, dict(legacy_writer=False))
+        if not Path(root).is_dir():
+            self.fault(root, 'queue', NOT_ON_DISK)
 
     def join_launch(self, session):
         token = session.get('pending_token')
@@ -879,8 +899,6 @@ class Supervisor:
             record['lane'] = record['lane'].get('name')
         record.setdefault('registered_at', self.clock())
         self.s['work'][record['id']] = prior | record
-        if not prior and record.get('kind') == 'lane':
-            self.enroll(record.get('repository'))
         if attach:
             self.attach_workers()
 
@@ -1031,6 +1049,10 @@ class Supervisor:
         options = self.s.setdefault('queues', {}).setdefault(repository, dict(legacy_writer=legacy_writer))
         legacy_writer = options.get('legacy_writer', legacy_writer)
         install = install or repository in self.install_queues
+        if not Path(repository).is_dir():
+            self.fault(repository, 'queue', NOT_ON_DISK)
+            self.registry.save()
+            return
         with ExitStack() as lock:
             try:
                 acquired = lock.enter_context(queue_read_lock(Path(repository), V))
@@ -1453,11 +1475,13 @@ class Supervisor:
 
     def backup_for(self, s, repository, event, fresh=False):
         repository = queue_home(repository) or str(Path(repository).resolve())
-        self.read_queue(repository)
-        for notice in self.s['notices'].values():
-            if (notice['repository'] == repository and notice['legacy'] and notice['record'].get('status') == 'pending'
-                    and notice['record'].get('type') in {'ESCALATION', 'LANDED'}):
-                self.delivery(notice, s['key'])
+        if repository in self.s.get('queues', {}):
+            self.read_queue(repository)
+            for notice in self.s['notices'].values():
+                if (notice['repository'] == repository and notice['legacy']
+                        and notice['record'].get('status') == 'pending'
+                        and notice['record'].get('type') in {'ESCALATION', 'LANDED'}):
+                    self.delivery(notice, s['key'])
         if s.get('liveness') == 'unknown':
             s['liveness'] = 'open'
         self.fault('backup', 'unavailable')
@@ -1475,37 +1499,30 @@ class Supervisor:
         stops[key] = dict(at=at, background=[dict(id=t.get('id'), type=t.get('type'))
                                              for t in message.get('background') or []])
 
-    def forget_repository(self, repository):
+    def unenroll(self, repository):
         root = str(Path(repository).resolve())
-        if Path(root).exists():
-            raise ValueError(f'{root} is still on disk, so nothing was removed')
+        named = root in self.install_queues
         store = self.registry.store
         with store.transaction():
             held = holdings_of(root, self.s.get('queues', {}), self.s['faults'], store.all('steps'),
                                store.all('requests'))
-            if not any(held.values()):
-                raise ValueError(f'the registry holds no queue, fault, step or request of {root}')
             for table in ('steps', 'requests'):
                 for key in held[table]:
                     store.delete(table, key)
-            if held['queue']:
+            if held['queue'] and not named:
                 del self.s['queues'][root]
-            if held['fault']:
+            if held['fault'] and not named:
                 del self.s['faults'][held['fault']]
             self.registry.save()
-        for seen in (self.queue_seen, self.queue_closed):
-            seen.pop(root, None)
-        self.install_queues.discard(root)
+        if not named:
+            for seen in (self.queue_seen, self.queue_closed):
+                seen.pop(root, None)
         for key in held['steps']:
             for suffix in ('', '.err'):
                 (self.directory / f'step-{key}{suffix}').unlink(missing_ok=True)
-        return dict(repository=root, queue=held['queue'], fault=bool(held['fault']), steps=held['steps'],
-                    requests=held['requests'])
 
     def handle(self, message, pid=None):
         op = message.get('op')
-        if op == 'forget_repository':
-            return self.forget_repository(message['repository'])
         if op == 'whoami':
             return dict(text=self.whoami(pid))
         if op == 'inv_tool':
@@ -1558,9 +1575,6 @@ class Supervisor:
                 self.result(attempt['id'], dict(result='submitted'))
         elif op == 'backup_unavailable':
             self.fault('backup', 'unavailable', message.get('reason', 'backup unavailable'))
-        elif op == 'watch':
-            self.s.setdefault('queues', {})[str(Path(message['repository']).resolve())] = dict(
-                legacy_writer=bool(message.get('legacy_writer')))
         else:
             raise ValueError('unsupported operation')
         if event and op != 'background' and not (op == 'backup' and not result):
@@ -1941,6 +1955,10 @@ class Resident:
             self.engine.enroll(repository)
             self.mark('farm')
 
+        def unenroll(repository):
+            self.engine.unenroll(repository)
+            self.mark('farm')
+
         def submit_message(message, key):
             registry = self.engine.registry
             try:
@@ -1969,9 +1987,9 @@ class Resident:
         checkout = self.farm_checkout()
         restart = functools.partial(start_restarter, directory) if checkout == ROOT.resolve() else None
         self.farm = farm_module.Farm(directory, checkout, notify=on_loop(notice), enroll=on_loop(enroll),
-                                     submit=on_loop(submit_message), fault=on_loop(fault),
-                                     precise_start=precise_start, row_origin=row_origin, identify=identify,
-                                     restart=restart, python=sys.executable)
+                                     unenroll=on_loop(unenroll), submit=on_loop(submit_message),
+                                     fault=on_loop(fault), precise_start=precise_start, row_origin=row_origin,
+                                     identify=identify, restart=restart, python=sys.executable)
 
         def run_farm():
             try:
@@ -2103,7 +2121,8 @@ class Resident:
         due, self.queue_due = self.queue_due, set()
         for repository, options in list(e.s.get('queues', {}).items()):
             faulted = (e.s['faults'].get(json.dumps([repository, 'queue'])) or {}).get('active')
-            if repository in due or (repository not in e.queue_seen and not faulted) or (interval and faulted):
+            if (repository in due or (repository not in e.queue_seen and not faulted) or (interval and faulted)
+                    or (not faulted and not Path(repository).is_dir())):
                 e.read_queue(repository, **options)
         for identity in [k for k, w in e.s['work'].items() if w.get('status') in FINISHED_WORK]:
             del e.s['work'][identity]
@@ -2150,7 +2169,7 @@ class Resident:
         e.registry.save()
 
     def lane_closed_on_main(self, work):
-        if not work.get('lane') or not work.get('repository'):
+        if not work.get('lane') or not work.get('repository') or not Path(work['repository']).is_dir():
             return False
         sys.path.insert(0, str(ROOT / 'scripts'))
         import records as R
@@ -2421,7 +2440,6 @@ class Resident:
                         session['pane'] = facts.get('pane')
                     if facts.get('cwd') and session.get('repository') != facts['cwd']:
                         session['repository'] = facts['cwd']
-                        e.enroll(facts['cwd'])
                     e.observe(key, dict(facts, binding=session['binding']))
             for key, session in e.s['sessions'].items():
                 if key not in seen and not session.get('hosted'):
@@ -2575,6 +2593,9 @@ class Resident:
                     result = await self.hosted.handle(message)
                 elif str(message.get('op', '')).startswith('page_'):
                     result = await self.page_request(message)
+                elif message.get('op') in NO_TABLE_OPS:
+                    with self.stalls.part('handle'):
+                        result = self.engine.handle(message, pid)
                 else:
                     await self.hold_table()
                     try:
@@ -3117,8 +3138,6 @@ def main(argv=None):
     show = commands.add_parser('show')
     show.add_argument('key')
     commands.add_parser('page')
-    forget = commands.add_parser('forget')
-    forget.add_argument('--repository', action='append', required=True)
     from harness.agent_host import cli as agent_cli
     agent_cli.add_parser(commands)
     args = parser.parse_args(argv)
@@ -3144,19 +3163,6 @@ def main(argv=None):
     if args.op == 'audit':
         print(json.dumps(audit(directory), indent=2))
         return 0
-    if args.op == 'forget':
-        code = 0
-        for repository in args.repository:
-            try:
-                removed = rpc(dict(op='forget_repository', repository=str(Path(repository).resolve())), directory,
-                              timeout=30)
-            except (OSError, ValueError) as error:
-                print(f'Supervisor: {repository}: {error}', file=sys.stderr)
-                code = 1
-                continue
-            print(f'{removed["repository"]}: removed queue {"yes" if removed["queue"] else "no"}, queue fault '
-                  f'{"yes" if removed["fault"] else "no"}, steps {removed["steps"]}, requests {removed["requests"]}')
-        return code
     if args.op == 'page':
         try:
             print(rpc({'op': 'page_url'}, directory, timeout=20)['url'])

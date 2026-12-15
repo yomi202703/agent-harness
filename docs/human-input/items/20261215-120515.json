@@ -1,0 +1,22 @@
+{
+  "id": "c86398c11261e13b104c",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-2f736ce9f24bfa226643ec0028d3cd56"
+  ],
+  "lane": "2f736ce9-1",
+  "decision": "Lane 2f736ce9-1 stopped before its PR opens, at commit d1ea5710fb2c: the Spec names what the owner judges, and the owner has accepted no commit of the lane\nShow the owner the work from the lane worktree ~/harness/investigate-inv-timeout, beside the references, and end what you started. When the owner accepts it, run `python3 ~/harness/agent-harness/scripts/investigate.py accept --name inv-timeout --words TEXT`, TEXT being the owner's words, then answer.\nThe lane is stopped until this item is answered.\n\nThis item belongs to the repository at ~/harness/agent-harness. Answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id c86398c11261e13b104c --text W`.",
+  "evidence": {
+    "kind": "lane-look",
+    "resume": "lane",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/2f736ce9-1/round-3.json",
+    "commit": "d1ea5710fb2c651bdd1bb97560629a5dd142271b",
+    "starts_round": true
+  },
+  "created_at": "2026-12-15T12:05:15.613844+09:00",
+  "origin_writer": true,
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude",
+  "kept": "inv-timeout"
+}
