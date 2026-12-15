@@ -601,7 +601,7 @@ class Removal:
         except records.RecordError:
             items = []
         for item in items:
-            for suffix in (".txt", ".owner"):
+            for suffix in (".txt", ".owner", ".author"):
                 self.remove_path(runtime / "answers" / f"{item.get('id')}{suffix}")
         if self.common is not None:
             ledgers = self.lane_ledgers(lane)
@@ -1370,7 +1370,7 @@ class ClosedLanes:
         selected = [lane for lane in self.lanes.values() if lane.selected]
         for lane in selected:
             for item in self.items.get(lane.name, []):
-                for suffix in (".txt", ".owner"):
+                for suffix in (".txt", ".owner", ".author"):
                     self.add(runtime / "answers" / f"{item.get('id')}{suffix}", "answer", lane)
         self.collect_runs(selected)
         for lane in selected:
