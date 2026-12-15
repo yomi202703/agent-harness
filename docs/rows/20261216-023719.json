@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-cf2746a924f8512b611dcb8a5b36cc07",
+  "spec": null,
+  "status": "candidate",
+  "depends_on": [],
+  "reason": "",
+  "summary": "The owner, 2026-12-16, of idle-nudge (landed in merge e542b1024): 「idlenudge、なんかすごい冗長なことやってない？」. As landed it is 26 files and about 1,160 added lines, of which harness/supervisor/idle_nudge.py, the 30-minute nudge itself, is about 130; harness/supervisor/run_watch.py and scripts/run_records.py, which tell of long runs, are about 350. Paths that already prompt a quiet agent or tell of one: command_watch's notice of a Bash command idle for 10 min, lane_agent.py's redelivery of an unanswered kept-agent item, a waiting lane worker's repeated rests escalation, and the Stop hook ~/.claude/hooks/await-confirm.sh; idle-nudge's Scope item 10 exists to keep the nudge apart from the kept agent's turn-end handling.",
+  "summary_date": "2026-12-16"
+}
