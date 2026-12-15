@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-943d2b38ca916e5bd22b034ab4e17d8e",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Let the Spec review (bare check) see data/processed of the main checkout beside the Spec",
+  "summary_date": "2026-12-15"
+}
