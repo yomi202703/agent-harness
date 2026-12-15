@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261215-233445",
+  "question": "How does the git guard tell the place where a session's commit may be made, so that a change an agent session makes reaches a configured repository's main only through a lane's PR, a narrow path or a harness script?",
+  "choice": "By place. The guard applies the linked worktrees' list in a linked worktree of a configured repository only when that worktree is the `worktree` of a lane that is open in the repository's main checkout by its lane records; every other linked worktree gets the main worktree's list. It does not ask the Supervisor which session calls, and no environment mark names the lane. A session that commits in an open lane's worktree is not told apart from the lane's worker, since what is committed there reaches main only through that lane's PR.",
+  "rejected": [
+    "ask the Supervisor which session the calling process belongs to and allow the linked list only for a worker recorded for that lane, in that lane's worktree (d-ah-20261207-181220) - a call to the Supervisor on every writing git call, for a difference that does not change the route to main"
+  ],
+  "unknown-then": "Whether reading the lane records on each writing git call in a linked worktree slows a lane's round noticeably.",
+  "retrigger": "A change reaches a configured repository's main through a commit made in an open lane's worktree by a session other than the lane's worker, or a lane's worker is refused in its own worktree.",
+  "confirmation": "UNKNOWN: the guard does not judge by lane records until the work of investigation main-route lands.",
+  "provenance": "date=2026-12-15; actor=owner; model=claude-opus-5-5; basis=owner 2026-12-15 in investigation main-route, shown the place-based judgement and the caller-based one of lane-only: 「場所での判定でいい」; kind=owner-choice"
+}

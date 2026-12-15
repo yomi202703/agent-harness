@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261207-181220",
+  "relation": true,
   "question": "How does the git guard of investigation lane-only tell a lane's own call from every other call?",
   "choice": "It asks the Supervisor which session the calling process belongs to, through the ancestry the Supervisor already uses for `whoami`, and treats the call as a lane's own when that session is a worker the Supervisor records for a lane and the call is made in that lane's worktree. No environment mark names the lane: `AGENT_HARNESS_LANE` is not introduced, and `round.py` and `lane_tests.py` pass none.",
   "rejected": [
