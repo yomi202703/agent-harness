@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-586a5f86504134f5ab9cdd78cb3d1ffc",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Have the Supervisor ask any agent that has stood still with no change for a set time to report its progress",
+  "summary_date": "2026-12-15"
+}
