@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-83d1e51e3ed80934ed002b8c3685bea2",
+  "spec": "docs/specs/self-wait.md",
+  "status": "done",
+  "depends_on": [],
+  "reason": "Reconciliation e96d9dfd521d4153bc1c48d382d5a2f8f854e1cf t-ah-83d1e51e3ed80934ed002b8c3685bea2 DONE: Landed lane 83d1e51e-1 at judged head e96d9dfd521d4153bc1c48d382d5a2f8f854e1cf (lane 83d1e51e-1)",
+  "summary": "An agent's wait that matches its own command line (pgrep -f on a word the same command holds) never ends; whether a guard should refuse such a wait",
+  "summary_date": "2026-12-15",
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude",
+  "note": "Reconciliation e96d9dfd521d4153bc1c48d382d5a2f8f854e1cf t-ah-83d1e51e3ed80934ed002b8c3685bea2 DONE: Landed lane 83d1e51e-1 at judged head e96d9dfd521d4153bc1c48d382d5a2f8f854e1cf (lane 83d1e51e-1)"
+}

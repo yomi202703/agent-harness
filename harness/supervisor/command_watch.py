@@ -9,6 +9,8 @@ import signal
 import subprocess
 import time
 
+from harness.hooks import idle_wait_guard
+
 from . import darwin_process
 
 READ_SECONDS = 30
@@ -39,15 +41,26 @@ def is_codex_command_shell(argv):
             and any(SHELL_FLAGS.fullmatch(word) for word in argv[1:-1]))
 
 
-def command_text(argv):
+def script_text(argv):
     script = next((word for word in argv[1:] if SNAPSHOT.search(word)), argv[-1])
     try:
         words = shlex.split(script)
         script = words[words.index('eval') + 1]
     except (ValueError, IndexError):
         pass
-    text = ' '.join(script.split())
+    return script
+
+
+def command_text(argv):
+    text = ' '.join(script_text(argv).split())
     return text if len(text) <= LINE_LIMIT else text[:LINE_LIMIT - 1] + '…'
+
+
+def polls(command):
+    try:
+        return idle_wait_guard.sleeping_loop(command)
+    except Exception:
+        return False
 
 
 def output_file(path):
@@ -123,7 +136,8 @@ def read_command(system, table, children, agent, shell, argv, runtime='claude'):
                     processor=used, output=None, size=0, readable=readable, runtime=runtime, sized=False)
     output = output_file(system.standard_output(shell))
     return dict(agent=agent, pid=shell, start=start, line=command_text(argv), processes=processes, processor=used,
-                output=output, size=system.size(output) if output else None, readable=readable)
+                output=output, size=system.size(output) if output else None, readable=readable,
+                loop=polls(script_text(argv)))
 
 
 def read(system, agents):
@@ -209,7 +223,34 @@ class Watch:
         self.monotonic = monotonic or (lambda: time.clock_gettime(time.CLOCK_MONOTONIC))
         self.windows = {}
 
+    @staticmethod
+    def polling(reading):
+        return bool(reading.get('loop'))
+
+    def judge_loop(self, key, reading, now):
+        window = self.windows.get(key)
+        size = reading['size']
+        if size is None:
+            self.windows.pop(key, None)
+            return False, False
+        sample = (now, 0, size)
+        working = False
+        if window and (not window.get('loop') or now - window['samples'][-1][0] > GAP_SECONDS):
+            window = None
+        elif window and size > window['samples'][-1][2]:
+            window, working = None, True
+        if window is None:
+            self.windows[key] = dict(processes=[], samples=deque([sample]), runtime='claude', loop=True)
+            return False, working
+        samples = window['samples']
+        if len(samples) > 1:
+            samples.pop()
+        samples.append(sample)
+        return now - samples[0][0] >= self.idle_seconds, False
+
     def judge(self, key, reading, now):
+        if self.polling(reading):
+            return self.judge_loop(key, reading, now)
         window = self.windows.get(key)
         sized = reading.get('sized', True)
         if not reading['readable'] or (sized and reading['size'] is None):
@@ -236,9 +277,11 @@ class Watch:
             samples.popleft()
         return now - samples[0][0] >= self.idle_seconds, working
 
-    @staticmethod
-    def moved(entry, reading):
+    @classmethod
+    def moved(cls, entry, reading):
         sized = reading.get('sized', True)
+        if cls.polling(reading):
+            return reading['size'] is not None and reading['size'] > entry['size']
         if not reading['readable'] or (sized and reading['size'] is None):
             return False
         return (sorted((p, s) for p, s, _ in reading['processes']) != sorted((p, s) for p, s, _ in entry['processes'])
@@ -263,6 +306,7 @@ class Watch:
             if not idle:
                 continue
             found = dict(processes=reading['processes'], processor=reading['processor'], size=reading['size'])
+            polling = self.polling(reading)
             if entry is not None:
                 if entry['stop'] is None:
                     entry.update(found)
@@ -271,6 +315,7 @@ class Watch:
             self.entries[key] = dict(
                 found, session=reading['agent'], pid=reading['pid'], start=reading['start'],
                 command=reading['line'], output=reading['output'], runtime=reading.get('runtime', 'claude'),
+                loop=polling,
                 seen=[[pid, start] for pid, start, _ in reading['processes']],
                 since=wall - (now - self.windows[key]['samples'][0][0]), noticed=wall,
                 deadline=wall + self.stop_seconds if lane is not None else None,
@@ -341,8 +386,10 @@ class Watch:
         processes = self.living(table, children, [list(each) for each in entry['seen']])
         minutes = int((now - entry['since']) // 60)
         if entry['output']:
+            idle = ('polling in a while or until loop with no new output' if entry.get('loop')
+                    else 'idle (no processor time, no new output)')
             self.system.append(entry['output'], f'\n[agent-harness] The harness stopped this command: it had been '
-                               f'idle (no processor time, no new output) for {minutes} min.\n')
+                               f'{idle} for {minutes} min.\n')
         group = table[shell][1] == shell
         if group:
             self.signal(self.system.killpg, shell, signal.SIGTERM)
@@ -468,6 +515,9 @@ class Driver:
         processes = ', '.join(f'{name} {pid}' for pid, _, name in entry['processes'])
         what = 'no new process' if entry.get('runtime') == 'codex' else 'no new output'
         seen = f'has been idle for {minutes} min (under 1 s of processor time, {what})'
+        if entry.get('loop'):
+            seen = (f'has been polling in a while or until loop for {minutes} min with no new output (a loop '
+                    'this quiet may be waiting for what will not come)')
         data = f'\nCommand: `{entry["command"]}`\nProcesses: {processes}'
         lane = entry['lane']
         if lane is None:

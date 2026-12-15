@@ -1,0 +1,11 @@
+{
+  "lane": "83d1e51e-1",
+  "worktree": "~/harness/investigate-self-wait",
+  "contract": "contracts/83d1e51e-1.toml",
+  "contract_sha256": "75a417ffa1f1b4c56bfed679c65091ddec1de2712a0a97c9930da0e649d1d139",
+  "base_commit": "bb667eb3842700ed9a38048b07caa3a4e688fcea",
+  "opened_at": "2026-12-15T15:13:44Z",
+  "row_id": "t-ah-83d1e51e3ed80934ed002b8c3685bea2",
+  "spec": "docs/specs/self-wait.md",
+  "admitted": "ab8b886e90d77d7a4cc8a80db8a9fdb083681e69"
+}
