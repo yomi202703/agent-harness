@@ -55,15 +55,7 @@ def output_file(path):
 
 
 class System:
-    def table(self):
-        done = subprocess.run(['ps', '-axo', 'pid=,ppid=,pgid=,stat=,ucomm='], capture_output=True, text=True,
-                              errors='replace', timeout=10, check=True)
-        table = {}
-        for line in done.stdout.splitlines():
-            fields = line.split(None, 4)
-            if len(fields) == 5:
-                table[int(fields[0])] = (int(fields[1]), int(fields[2]), fields[3].startswith('Z'), fields[4].strip())
-        return table
+    table = staticmethod(darwin_process.command_table)
 
     def start(self, pid):
         info = darwin_process.bsd_info(pid)
@@ -397,8 +389,12 @@ class Driver:
         for runtime in RUNTIMES:
             if self.disabled(runtime):
                 self.watch.disable(runtime)
-        if self.watch.act():
-            self.engine.registry.save()
+        try:
+            if self.watch.act():
+                self.engine.registry.save()
+                self.engine.fault('command watch', 'read')
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            self.engine.fault('command watch', 'read', f'{type(error).__name__}: {error}')
         now = time.monotonic()
         if (self.task is None or self.task.done()) and (self.last is None or now - self.last >= READ_SECONDS):
             self.last = now

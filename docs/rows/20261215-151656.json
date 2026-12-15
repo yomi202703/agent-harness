@@ -1,0 +1,15 @@
+{
+  "id": "t-ah-094a53f78442f91359e68a88e02f8ade",
+  "spec": "docs/specs/test-debris.md",
+  "status": "open",
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-12-15: The Supervisor ends when one `ps` call times out. On 2026-12-15 at about 02:25 JST, with the machine's load average at 223 (fseventsd at 242% CPU, many lane acceptance runs and trials going), `process_table` in harness/supervisor/supervisor.py (line 189, `ps -axo pid=,ppid=,lstart=,comm=` with timeout=5) raised subprocess.TimeoutExpired, and the Supervisor (process 73879) ended without a stop; lanes and escalations waited until the owner had it restarted (process 96585). The owner's words: 「これはまあ負債だな.変なテストを追加したせいでstuckしている感じだわ。」, then 「ideaにしておいて」 to recording that one slow `ps` stops the whole Supervisor.\n\n2026-12-15: A test of agent-harness leaves processes running after it ends. On 2026-12-15 (about 11:40 and again about 11:50 JST) the lane test runner of lane 2f736ce9-1 (inv-timeout, worktree ~/harness/investigate-inv-timeout) reported, each time, four processes left by the test `test_the_supervisors_queues_ar...` (cases repos/north and repos/south): harness/agent_host/host.py and tests/stand_in_claude.py (--model=sonnet, stream-json); the runner ended them. The Supervisor asked for a row on this repository's tests. The owner's word: 「はい」 to recording it.\n\n2026-12-15: Processes and load left by tests that stop the Supervisor and lanes: one timed-out ps ends the Supervisor, and agent-harness tests leave host.py and stand_in_claude.py running. Merged on the owner's 「ok」 to the sort proposal.",
+  "summary_date": "2026-12-15",
+  "merged_from": [
+    "t-ah-1b35990e6e1ee6e61dab605c2b18ac79",
+    "t-ah-ef96ad8f42dae1256051a087cbeeaad9"
+  ],
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude"
+}

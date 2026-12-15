@@ -211,7 +211,14 @@ def precise_start(pid):
         return None
 
 
+class TableUnreadable(RuntimeError):
+    pass
+
+
 def process_table():
+    if sys.platform == 'darwin':
+        from harness.supervisor import darwin_process
+        return darwin_process.process_table()
     result = subprocess.run(['ps', '-axo', 'pid=,ppid=,lstart=,comm='],
                             capture_output=True, text=True, timeout=5, check=True,
                             env=dict(os.environ, LC_ALL='C'))
@@ -522,6 +529,7 @@ class Supervisor:
         self.s = self.registry.state
         self.clock, self.processes = clock, processes
         self.pass_table = None
+        self.pass_failure = None
         self.install_queues = set()
         self.queue_seen, self.queue_closed = {}, {}
         self.model_lists = {}
@@ -530,7 +538,7 @@ class Supervisor:
         self.generation = uuid.uuid4().hex
         self.last_tick = self.clock()
         self.watching = False
-        self.start = dict(pid=os.getpid(), start=processes().get(os.getpid(), {}).get('start'),
+        self.start = dict(pid=os.getpid(), start=precise_start(os.getpid()),
                           generation=self.generation, at=self.clock(), settings=self.settings)
         self.s['starts'].append(self.start)
         for session in self.s['sessions'].values():
@@ -882,7 +890,10 @@ class Supervisor:
                        and s.get('runtime') == work.get('runtime') and s.get('identity') == 'confirmed']
             if len(matches) == 1:
                 candidate = matches[0]
-                table = self.table()
+                try:
+                    table = self.table()
+                except TableUnreadable:
+                    return
                 native = work.get('agent_session') or {}
                 explicit = (native.get('kind') == 'id' and native.get('source') == f'herdr:{candidate["runtime"]}'
                             and native.get('value') == candidate['native'])
@@ -916,8 +927,28 @@ class Supervisor:
                 if fault.get('target') in targets:
                     del self.s['faults'][key]
 
+    @staticmethod
+    def unreadable(error):
+        return str(error) if isinstance(error, TableUnreadable) else f'{type(error).__name__}: {error}'
+
+    def table_fault(self, error=None):
+        if error is None:
+            self.fault('process table', 'read')
+        else:
+            self.fault('process table', 'read', self.unreadable(error))
+
     def table(self):
-        return self.pass_table if self.pass_table is not None else self.processes()
+        if self.pass_table is not None:
+            return self.pass_table
+        if self.pass_failure is not None:
+            raise TableUnreadable(self.pass_failure)
+        try:
+            table = self.processes()
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            self.table_fault(error)
+            raise TableUnreadable(self.unreadable(error)) from error
+        self.table_fault()
+        return table
 
     def process_verdict(self, facts):
         if (facts.get('runtime') != 'claude' or not facts.get('native') or not facts.get('ready')
@@ -1296,7 +1327,10 @@ class Supervisor:
                 delivery.update(slot=False, active=None, eligible=blocked or status in {'working', 'blocked'},
                                 state='nothing_sent')
             if result.get('observation'):
-                self.observe(session['key'], dict(result['observation'], binding=attempt['binding']))
+                try:
+                    self.observe(session['key'], dict(result['observation'], binding=attempt['binding']))
+                except TableUnreadable:
+                    pass
             elif blocked:
                 session['response'] = 'blocked'
         elif attempt['result'] == 'nothing_sent':
@@ -1619,14 +1653,18 @@ def herdr_call(*args):
 
 def pane_process(info, table, runtime):
     processes = [table[p['pid']] for p in info.get('foreground_processes') or []
-                 if p.get('pid') in table and (table[p['pid']]['name'] == runtime or table[p['pid']]['name'].startswith(str(runtime) + '-'))]
+                 if p.get('pid') in table and ((table[p['pid']]['name'] or '') == runtime
+                     or (table[p['pid']]['name'] or '').startswith(str(runtime) + '-'))]
     return processes[0] if len(processes) == 1 and processes[0].get('start') else None
 
 
 def herdr_snapshot():
     listing = herdr_call('agent', 'list')
     agents = listing.get('agents', [])
-    table = process_table()
+    try:
+        table = process_table()
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        raise TableUnreadable(f'{type(error).__name__}: {error}') from error
     observations = []
     for agent in agents:
         native = agent.get('agent_session') or {}
@@ -1852,6 +1890,7 @@ class Resident:
         self.stalls = Stalls(supervisor.directory, state_bytes=lambda: supervisor.registry.stored_bytes,
                              pending=lambda: self.pending)
         self.farm = self.farm_thread = None
+        self.held_submits, self.serve_submit = {}, None
         self.lock_watch = self.watch_error = None
         self.failed = False
         self.stopped = False
@@ -1969,6 +2008,9 @@ class Resident:
             registry = self.engine.registry
             try:
                 self.engine.handle(message)
+            except TableUnreadable:
+                self.held_submits[key] = message
+                return
             except Exception as exc:
                 error(f'farm: submit request {key}: {type(exc).__name__}: {exc}')
                 self.engine.fault(f'request {key}', 'request', f'{type(exc).__name__}: {exc}')
@@ -1980,6 +2022,8 @@ class Resident:
                 registry.save()
                 registry.store.delete('requests', key)
             self.mark('request', message.get('op'))
+
+        self.serve_submit = submit_message
 
         def fault(target, kind, reason):
             self.engine.fault(target, kind, reason)
@@ -2107,11 +2151,16 @@ class Resident:
         e = self.engine
         try:
             e.pass_table = await asyncio.to_thread(e.processes)
-        except (OSError, ValueError, subprocess.SubprocessError):
-            e.pass_table = None
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            e.pass_table, e.pass_failure = None, e.unreadable(error)
+            e.table_fault(error)
+        else:
+            e.pass_failure = None
+            e.table_fault()
 
     def release_table(self):
         self.engine.pass_table = None
+        self.engine.pass_failure = None
 
     def queue_paths(self):
         sys.path.insert(0, str(ROOT / 'scripts'))
@@ -2160,6 +2209,8 @@ class Resident:
                     else:
                         try:
                             e.handle(message, None)
+                        except TableUnreadable:
+                            continue
                         except (ValueError, KeyError, TypeError) as error:
                             e.s.setdefault('inbox_refused', []).append(dict(event=message.get('event_id'),
                                 op=message.get('op'), reason=str(error), at=e.clock()))
@@ -2169,6 +2220,9 @@ class Resident:
                     e.fault(str(path), 'inbox')
                 except (OSError, ValueError, KeyError, TypeError) as error:
                     e.fault(str(path), 'inbox', str(error))
+        held, self.held_submits = self.held_submits, {}
+        for key, message in held.items():
+            self.serve_submit(message, key)
         e.link_background()
         e.forget_closed_sessions()
         e.forget_lineage()
@@ -2238,8 +2292,8 @@ class Resident:
         if work.get('kind') != 'worker' and work.get('pid') is not None and work.get('start'):
             try:
                 process = e.table().get(work['pid'])
-            except (OSError, ValueError, subprocess.SubprocessError) as error:
-                e.fault(work['id'], 'process', f'process table unreadable: {error}')
+            except TableUnreadable:
+                pass
             else:
                 if process and process.get('start') == work['start']:
                     work['process'] = 'running'
@@ -2396,6 +2450,8 @@ class Resident:
             if not isinstance(observations, list):
                 raise ValueError('unexpected herdr snapshot')
             await self.hold_table()
+            if e.pass_failure is not None:
+                raise TableUnreadable(e.pass_failure)
             seen = set()
             verdicts = {}
 
@@ -2469,6 +2525,8 @@ class Resident:
             e.fault('herdr', 'watch')
             e.watching = True
             read = observations
+        except TableUnreadable as error:
+            e.table_fault(error)
         except (OSError, ValueError, subprocess.SubprocessError, asyncio.TimeoutError) as error:
             for session in e.s['sessions'].values():
                 if not session.get('hosted'):
@@ -2555,7 +2613,10 @@ class Resident:
             last = session.get('observation') or {}
             if (data.get('pane_id') and data['pane_id'] == session.get('pane') == last.get('pane')
                     and last.get('ready') and last.get('binding') == session.get('binding')):
-                e.observe(key, dict(last, status=data['agent_status'], how='pane.agent_status_changed event'))
+                try:
+                    e.observe(key, dict(last, status=data['agent_status'], how='pane.agent_status_changed event'))
+                except TableUnreadable:
+                    break
         e.registry.save()
 
     async def reconcile(self):

@@ -1,0 +1,11 @@
+{
+  "lane": "094a53f7-1",
+  "worktree": "~/harness/investigate-test-debris",
+  "contract": "contracts/094a53f7-1.toml",
+  "contract_sha256": "9150132d80da73fe47713069e884257ac0b31d06b3abf3601f75a3da1477e0f8",
+  "base_commit": "969b6cf59d9ff4c003450a107f723fc388da883e",
+  "opened_at": "2026-12-15T06:17:19Z",
+  "row_id": "t-ah-094a53f78442f91359e68a88e02f8ade",
+  "spec": "docs/specs/test-debris.md",
+  "admitted": "3bd531a8c6435ee1074344f268068cd91bd6bc30"
+}

@@ -30,6 +30,7 @@ class Outcome(NamedTuple):
     ended: list
     stuck: list
     unread: list
+    named: list = []
 
 
 def processes() -> process_reader.Processes:
@@ -234,18 +235,19 @@ def tell_main(repository: str, text: str, session: dict | None) -> None:
               f"{type(error).__name__}: {error}", file=sys.stderr)
 
 
-def end_command(env: dict, process, end_group, **told) -> None:
+def end_command(env: dict, process, end_group, **told) -> Outcome | None:
     stopped = process.poll() is None
     if stopped:
         end_group()
     try:
-        after_command(env, group=process.pid, **told)
+        return after_command(env, group=process.pid, **told)
     finally:
         if not stopped:
             end_group()
 
 
-def after_command(env: dict, *, repository, runner: str, cwd, session=None, group: int | None = None) -> Outcome | None:
+def after_command(env: dict, *, repository, runner: str, cwd, session=None, group: int | None = None,
+                  notify: bool = True) -> Outcome | None:
     own = values((env or {}).get(MARK))
     owner = owner_of(own[-1]) if own else None
     if owner is None or owner[0] != os.getpid():
@@ -257,8 +259,9 @@ def after_command(env: dict, *, repository, runner: str, cwd, session=None, grou
         print(f"leftover processes of {runner} in {repository} were not swept: "
               f"{type(error).__name__}: {error}", file=sys.stderr)
         return None
+    outcome = outcome._replace(named=named)
     lines = report_lines(outcome, named)
-    if not lines:
+    if not lines or not notify:
         return outcome
     text = "\n".join([f"The {runner} of the repository {repository} ran a check or test command that left "
                       "processes running. Make a row for this repository's tests.", *lines])
