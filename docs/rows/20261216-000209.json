@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-c06e64d36bfb2c445f3748e184f0f78b",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Move the farm's GitHub merge in merge_hosted_lane from PUT /repos/{owner}/{repo}/pulls/{n}/merge to PUT .../pulls/{n}/merge-async. GitHub's REST docs (Pulls page, API version 2026-03-10) recommend the asynchronous API for every merge: it runs in the background, retries certain errors and lowers the risk of timeouts; it takes sha and cancels the merge if the PR is pushed to before it runs, answers 202 with a UUID polled at GET .../merge-async/{uuid} (kept 24 h), and the synchronous call supports neither stacked PRs nor merge queues. The farm today retries the synchronous call's 405 by hand, three times after 2, 5 and 10 s (merge_retrying, harness/farm/integrate.py lines 335 to 345; automerge item 2). Bitbucket's merge is not concerned. A Non-goal of investigation merge-check, sent on the owner's 「はい」 (2026-12-16); the owner then said 「はい」 to recording it as an idea.",
+  "summary_date": "2026-12-16"
+}
