@@ -1,0 +1,5 @@
+{
+  "input": "f1150ebac7c7de43d0cc",
+  "answer": "Sorted: the one failure (words-refuse-and-limit) was a miswritten test. It asserted that nothing at all was handed to the Supervisor, but each bare check started earlier in the test rightly hands over a watch request; the ground asks only that the refused words start no check and no adoption. The test now asserts that no adoption request was handed over (the same correction in two other places). The rerun on commit efdf6bf63b29 passed 7 of 7. No real bug; the lane may go on to its PR.",
+  "closed_at": "2026-12-16T03:43:28.451596+09:00"
+}

@@ -1,0 +1,11 @@
+{
+  "lane": "cc740f63-1",
+  "worktree": "~/harness/investigate-narrow-now",
+  "contract": "contracts/cc740f63-1.toml",
+  "contract_sha256": "241544fda47af9fb282d96467b7f45cf73f9dc2b9fade5c832f89daaa2dd6709",
+  "base_commit": "2a0cb4ab38aa5e4f10a592fbdaed899652f0f40a",
+  "opened_at": "2026-12-15T18:15:06Z",
+  "row_id": "t-ah-cc740f63280182a12d492ae510e781e2",
+  "spec": "docs/specs/narrow-now.md",
+  "admitted": "def3f990617424c931cc7d45b4ec91999994cef3"
+}

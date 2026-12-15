@@ -50,14 +50,14 @@ QUESTIONS = (
     "- Outside: Does current official documentation or another outside source show a concern about, or an "
     "improvement to, what the Spec relies on or sets out?")
 
-FULLAUTO_LIMIT = ("a fullauto round's Spec has its bare check run at most {limit} times before the adoption, and no "
-                  "further once a check finds nothing, and {why}")
+FULLAUTO_LIMIT = ("a fullauto round's or an auto narrow investigation's Spec has its bare check run at most "
+                  "{limit} times before the adoption, and no further once a check finds nothing, and {why}")
 
 
-def fullauto_refusal(status: dict) -> str | None:
+def fullauto_refusal(status: dict, narrow_limit: bool = False) -> str | None:
     import fullauto
     import investigation_tools as tools
-    if not tools.fullauto(status):
+    if not (tools.fullauto(status) or (narrow_limit and tools.narrow_auto(status))):
         return None
     runs = status.get("bare_runs", 0)
     if runs >= fullauto.BARE_LIMIT:
@@ -72,19 +72,21 @@ STOPPED = ("[review] The review was stopped because the Spec changed, so the own
            "starts it again on the Spec as it then stands.")
 RUNNING = ("a bare check of investigation {name} is running, and its findings come to you as a message that begins "
            "with `[review] `")
-AUTO_STOPPED = ("[review] The review was stopped because the Spec changed, so `{do} fullauto-discussed` starts it "
+AUTO_STOPPED = ("[review] The review was stopped because the Spec changed, so `{do} {word}-discussed` starts it "
                 "again on the Spec as it then stands.")
-AUTO_FAILED = "[review] The review failed, so `{do} fullauto-discussed` starts it again.\n{reasons}"
-AUTO_CLEAN = "[review] The review found nothing, so start the adoption with `{do} fullauto-adopt`."
+AUTO_FAILED = "[review] The review failed, so `{do} {word}-discussed` starts it again.\n{reasons}"
+AUTO_CLEAN = "[review] The review found nothing, so start the adoption with `{do} {word}-adopt`."
 AUTO_FOUND = ("[review] The review found {count}. No person takes part in this round: for each finding, change the "
               "Spec or leave it as it is. The Spec holds no word on a finding you left; write why you left it with "
-              "`{do} fullauto-left --finding TEXT --why TEXT`.\n{sentences}")
+              "`{do} {word}-left --finding TEXT --why TEXT`.\n{sentences}")
 
 
-def auto_do(name: str, status: dict) -> str | None:
+def auto_word(status: dict) -> str | None:
     import investigation_tools as tools
     held = tools.fullauto(status)
-    return states.do(name) if held and held.get("auto") else None
+    if held and held.get("auto"):
+        return "fullauto"
+    return "narrow" if tools.narrow_auto(status) else None
 
 
 def _object(**properties):
@@ -145,17 +147,18 @@ def changed(root: Path, name: str, status: dict, held: dict) -> bool:
         return True
 
 
-def result_message(result: dict, auto: str | None = None) -> str:
+def result_message(result: dict, auto: str | None = None, word: str | None = None) -> str:
     if "failed" in result:
         reasons = "".join(f"- {' '.join(str(reason).split())}\n" for reason in result["failed"])
         if auto:
-            return AUTO_FAILED.format(do=auto, reasons=reasons).rstrip("\n")
+            return AUTO_FAILED.format(do=auto, word=word, reasons=reasons).rstrip("\n")
         return f"[review] The review failed, so tell the owner that {AGAIN}.\n{reasons}".rstrip("\n")
     sentences = [" ".join(finding["finding"].split()) for finding in result["findings"]]
     if auto:
         if not sentences:
-            return AUTO_CLEAN.format(do=auto)
-        return AUTO_FOUND.format(do=auto, count=f"{len(sentences)} finding{'' if len(sentences) == 1 else 's'}",
+            return AUTO_CLEAN.format(do=auto, word=word)
+        return AUTO_FOUND.format(do=auto, word=word,
+                                 count=f"{len(sentences)} finding{'' if len(sentences) == 1 else 's'}",
                                  sentences="\n".join(f"- {sentence}" for sentence in sentences))
     if not sentences:
         return "[review] The review found nothing, so tell the owner."
@@ -168,15 +171,16 @@ def settle(root: Path, name: str, directory: Path, status: dict, result: dict | 
     check = status.get(RECORD)
     if not check:
         return False
-    auto = auto_do(name, status)
+    word = auto_word(status)
+    auto = states.do(name) if word else None
     if (result or {}).get("stopped") or changed(root, name, status, check):
-        text = AUTO_STOPPED.format(do=auto) if auto else STOPPED
+        text = AUTO_STOPPED.format(do=auto, word=word) if auto else STOPPED
     else:
         if result is None:
             if alive(directory, check):
                 return False
             result = {"failed": ["the check's process is gone without a result"]}
-        text = result_message(result, auto)
+        text = result_message(result, auto, word)
         if "findings" in result:
             status["bare_clean"] = not result["findings"]
     del status[RECORD]
@@ -195,12 +199,12 @@ def spawn(root: Path, name: str, directory: Path, run_id: str, lock: int) -> int
     return process.pid
 
 
-def start(root: Path, name: str, directory: Path, status: dict) -> None:
+def start(root: Path, name: str, directory: Path, status: dict, narrow_limit: bool = False) -> None:
     if settle(root, name, directory, status):
         I.write_json(directory / "status.json", status)
     if status.get(RECORD):
         raise I.Refused(RUNNING.format(name=name))
-    refusal = fullauto_refusal(status)
+    refusal = fullauto_refusal(status, narrow_limit)
     if refusal:
         raise I.Refused(refusal)
     content = states.spec_bytes(root, name, status)

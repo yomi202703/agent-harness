@@ -5,7 +5,8 @@ from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().with_name("investigate.py")
 MODES = ("start spin-off links discussing amend accept lane-tests watch opened item "
-         "run-tests tool merge fullauto-discussed fullauto-adopt fullauto-left")
+         "run-tests tool merge fullauto-discussed fullauto-adopt fullauto-left narrow-discussed narrow-left "
+         "narrow-adopt narrow-stop")
 GONE = ("discussed", "stopped")
 
 if len(sys.argv) < 3:

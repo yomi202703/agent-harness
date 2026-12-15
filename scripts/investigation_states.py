@@ -21,7 +21,9 @@ STATE_MEANINGS = (
      "The Spec is discussed and worked on in the tab, and nothing is adopted. An investigation starts here, and "
      "returns here when the adoption is refused.",
      "the agent and the owner: on the owner's `/inv discussed` a bare check of the Spec starts, by an agent that "
-     "has not seen the discussion, and the agent shows the owner the findings its `[review] ` message brings",
+     "has not seen the discussion, and the agent shows the owner the findings its `[review] ` message brings"
+     "; in an investigation started by `/main narrow` the agent starts the bare check and the adoption itself, "
+     "with `narrow-discussed` and `narrow-adopt`, until it runs `narrow-stop`",
      "the owner's `/inv adopt` starts the adoption, unless something holds it back, which the agent is told; or the "
      "idea row is dropped"),
     ("adopting",
