@@ -1,0 +1,11 @@
+{
+  "id": "t-ah-e4f0eaf65464c0211fe677d50262736f",
+  "spec": "docs/specs/confirm-rule.md",
+  "status": "open",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Land the uncommitted \"Confirmation questions\" section of harness/global/CLAUDE.md on main, with harness/generated/AGENTS.md rendered from it.",
+  "summary_date": "2026-12-16",
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude"
+}

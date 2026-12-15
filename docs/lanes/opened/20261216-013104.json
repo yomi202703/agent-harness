@@ -1,0 +1,11 @@
+{
+  "lane": "e4f0eaf6-1",
+  "worktree": "~/harness/investigate-confirm-rule",
+  "contract": "contracts/e4f0eaf6-1.toml",
+  "contract_sha256": "fca9c28a5fa1d75af80291982b95d8b6a462be0b4c123a3674c2a2867ca035e3",
+  "base_commit": "f7ce76ed3aec60775aa602e6d482c29bb2baef90",
+  "opened_at": "2026-12-15T16:31:04Z",
+  "row_id": "t-ah-e4f0eaf65464c0211fe677d50262736f",
+  "spec": "docs/specs/confirm-rule.md",
+  "admitted": "5421e81bc06d57029c2bdd67769f9d4935ef4337"
+}
