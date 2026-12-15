@@ -225,7 +225,13 @@ REMOVED_TEMPLATE_ITEMS = """- Test: Mutation testing where a wrong result would 
   time, and the item says which alterations no test noticed. Only the
   fast tests that reach the changed code run, one run at a time, never a
   test that drives a browser.
+- Test: A property where one can be stated: a rule that holds for every
+  input of a kind, checked over many reproducibly generated inputs, with a
+  result that depends neither on chance nor on how fast the test runs.
 """
+VERIFICATION_PLACEHOLDER = (
+    "(Replace this line with the Verification, for example property-based tests, "
+    "ARIA snapshot tests, metamorphic tests.)")
 
 
 def unchanged_template_items(lines: list[str]) -> list[tuple[int, str, str]]:
@@ -371,8 +377,12 @@ def spec_form_breaks(text: str, name: str) -> list[str]:
         repository = repository_break(body("Repository").split("\n"), found["Repository"])
     if "Verification" in found:
         held = body("Verification").split("\n")
+        placeholders = [index for index, line in enumerate(held) if line.strip() == VERIFICATION_PLACEHOLDER]
         items, strays = verification_items(held)
-        if not items:
+        strays = [index for index in strays if index not in placeholders]
+        breaks += [f"`{VERIFICATION_PLACEHOLDER}` is the template's line, to be replaced with the "
+                   f"Verification (line {found['Verification'] + 1 + index})" for index in placeholders]
+        if not items and not placeholders:
             breaks.append(f"## Verification gives no item (line {found['Verification']}), and {VERIFICATION_HOLDS}")
         breaks += [f"`{held[index]}` belongs to no item of ## Verification "
                    f"(line {found['Verification'] + 1 + index}), and {VERIFICATION_HOLDS}" for index in strays]

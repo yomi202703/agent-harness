@@ -1,8 +1,7 @@
 # leak-check
 
 Stops private content (PII, secrets, real business data) from reaching a public
-surface, by mechanism and not by eye. It is a part of the harness, not a skill
-(d-ah-20261112-190524).
+surface, by mechanism and not by eye. It is a part of the harness, not a skill.
 
 ## Scan
 
