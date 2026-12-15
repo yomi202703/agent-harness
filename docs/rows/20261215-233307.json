@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-64173930ec0438b60cd8816c565bade2",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "An investigate agent's start brief tells it to reach the main session with `scripts/inv NAME send`, which agent-forum (76f2661f3, landed 2026-12-15 22:51) removed; the agents of provider-switch and main-route both reported it as a premise that no longer holds and used `scripts/board up` instead. Every investigation started from now gets the same brief until it is corrected. The owner, 2026-12-15: 「はい」 to recording it.",
+  "summary_date": "2026-12-15"
+}
