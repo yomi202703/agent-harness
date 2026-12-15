@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-f6472973237c4778b083b354cdc9ffad",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Let the main session start a fix by the narrow path, not only an investigate agent's tab",
+  "summary_date": "2026-12-15"
+}
