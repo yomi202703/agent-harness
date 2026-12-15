@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261215-115935",
+  "question": "Which implementation specification was adopted?",
+  "choice": "Adopt docs/specs/load-cause.md as the implementation authority; SHA-256 fac287749641626355b6f1af943f6980b5fb5b1aa5dec3af35fe28b3548a22b8.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-12-15; actor=agent-harness; model=UNKNOWN; basis=investigation load-cause, adopted on the owner's /inv adopt; note=load-cause; kind=spec"
+}
