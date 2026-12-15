@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-cfb660f702961644abf8de9710484d7b",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "The Codex command watch is off on this machine. The Supervisor's registry records codex_command_forms passed=false for Codex 0.177.4, reason 'a Codex shell command is not run by a shell that is a child of codex and runs the command with -c', while the Claude command_forms check passed; so no idle Codex command is reported. docs/specs/codex-parity.md (merged) leaves telling a Codex shell command's process apart from codex's long-lived helpers (node_repl, codex-code-mode-host), by process group, an environment variable Codex sets for a command or otherwise, as later work (Non-goals, owner 2026-12-15: A); its Execution notes record Codex 0.177.4 running /bin/zsh -lc \"<command>\", which execs a single command so no shell is left. Investigation self-wait leaves Codex out of its quiet-poll-loop item for this reason. Sent by self-wait on the owner's ok; the owner, 2026-12-15: 「はい」 to recording it as an idea.",
+  "summary_date": "2026-12-15"
+}
