@@ -1,6 +1,6 @@
 ---
 name: main
-description: What the owner has the main session do (new repository, idea row, sorting, what is ready, investigation, message to one, bringing back ended investigate agents, files into data/, install, restart); use it when the owner asks for one of these, in plain words or as /main WORD ARGS or $main WORD ARGS.
+description: What the owner has the main session do (new repository, idea row, sorting, what is ready, investigation, message to one, starting a fix by the narrow path, bringing back ended investigate agents, files into data/, install, restart); use it when the owner asks for one of these, in plain words or as /main WORD ARGS or $main WORD ARGS.
 ---
 
 # main
@@ -35,7 +35,7 @@ In Claude Code, give that Bash run the tool's longest timeout, 600000 ms, and
 act on the result only once the command has ended: when the tool has moved it
 to the background, wait for its end before you tell the owner anything of it.
 
-For `inv`, `sort` and `ready`, then follow their sections below. For any other
+For `inv`, `narrow`, `sort` and `ready`, then follow their sections below. For any other
 WORD, tell the owner what the command printed.
 
 In Codex, when the sandbox or the approval policy refuses a command you run for
@@ -44,7 +44,7 @@ nothing else in its place.
 
 ## Only when the owner asks
 
-Start an investigation, drop a row, discard failures, merge rows, split a row
+Start an investigation (`inv`, or `narrow`, which is started as `inv` is), drop a row, discard failures, merge rows, split a row
 or reopen a dropped one only when the owner has asked for that in the
 conversation, and never on your own judgment. The follow-main step installs the
 harness after each landing on agent-harness's main, and the Supervisor restarts
@@ -60,6 +60,7 @@ itself onto landed code, so you ask the owner about neither; `install` and
 | `sort` | propose what to merge and drop among the idea rows and what to make of the candidates, and carry out what the owner answers | yours: `todo_v3.py merge`, `land`, `drop`, `promote` |
 | `ready` | tell the owner what is ready for work | yours to tell, from what `todo_v3.py ready` lists |
 | `inv NAME [WORDS]` | start an investigation | `investigate.py start` |
+| `narrow NAME [WORDS]` | start an investigation to make a fix by the narrow path, whose Spec may hold `## Narrow path` with no `/inv narrow` | `investigate.py start --narrow` |
 | `resume [NAME...]` | bring back investigate agents whose process ended, in their own panes: those NAMEd in this repository, or with no NAME every one of every listed repository | `investigate.py resume` |
 | `receive [--day YYYYMMDD] PATH...` | copy originals exchanged with people into `data/received/DAY/`, DAY being today unless `--day` names the day of the exchange | `check_repo_shape.py --data`, after the copy |
 | `install` | install the harness by hand; the follow-main step already installs it after each landing | `scripts/harnessctl.py install` |
@@ -158,8 +159,10 @@ in their language and with no row id. When it holds none, say so.
 
 ## Starting an investigation
 
-Never run `inv` or `spin-off` unless the owner asked for it. NAME is the
-one the owner gave, as in `/main inv NAME`; when they gave none, ask them for
+Never run `inv`, `narrow` or `spin-off` unless the owner asked for it. `narrow` is
+started as `inv` is, only on the owner's word, with the same standard input, `--model`
+and `--effort`. NAME is the one the owner gave, as in `/main inv NAME` or
+`/main narrow NAME`; when they gave none, ask them for
 one. The words after NAME in a typed line follow it as arguments. NAME is new: a start refuses one whose Spec, `_dev/explore/NAME/`, branch
 `investigate/NAME` or worktree path already exists, and a change to landed work
 takes a Spec of its own under a new name. The repository is prepared first
