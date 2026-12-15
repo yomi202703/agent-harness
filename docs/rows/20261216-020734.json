@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-015c602c888ca33eb5c0af6fa23f11d2",
+  "spec": null,
+  "status": "candidate",
+  "depends_on": [],
+  "reason": "",
+  "summary": "The owner's words (2026-12-16), of the section ## Confirmation questions in harness/global/CLAUDE.md, landed by confirm-rule: 「ちょっと間違えたけどまあいいか。これbaseline限定の一時的なものにしようと思ってたけど」. They had meant it for the baseline work in ~/Projects/name-that-llm only, for a while. As it stands it applies to every agent on this machine, and the Stop hook ~/.claude/hooks/await-confirm.sh, ~/.claude/hooks/mark-prompt.sh and askUserQuestionTimeout in ~/.claude/settings.json, all outside the tree, apply to every Claude Code session.",
+  "summary_date": "2026-12-16"
+}
