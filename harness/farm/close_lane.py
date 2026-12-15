@@ -91,8 +91,8 @@ def unfinished_row(repo: Path, entry) -> str:
     if status in todo_v3.TERMINAL:
         return ""
     return (f"its row {entry.row_id} is {status or 'without a state record'} in {main}, "
-            f"and a lane of an unfinished row is not closed by hand. End the row's work "
-            f"with a reason instead; the drop closes this lane itself: "
+            f"and a lane of an unfinished row is not closed by hand, so end the row's work "
+            f"with a reason, which closes this lane itself: "
             f"{todo_v3.drop_command(main, entry.row_id)}")
 
 
@@ -128,7 +128,7 @@ def worktree_issues(worktree: Path, target: str, abandon: bool = False,
     if count != "0" and not abandon and not discard:
         log = _git(worktree, "log", "--oneline", f"{since}..HEAD").stdout
         issues.append(
-            f"{count} commit(s) are not in {since}; removing the worktree "
+            f"{count} commit(s) are not in {since}, so removing the worktree "
             f"abandons them:\n" + "\n".join(f"    {l}" for l in log.splitlines()))
     status = _git(worktree, "status", "--porcelain", "--untracked-files=all")
     if status.returncode != 0:
@@ -463,7 +463,7 @@ def claude_project_owner(project: Path, worktree: Path, transcripts: list[Path])
 
 CLAUDE_PROJECT_SETTLED = ("another cwd owns", "cannot establish project ownership",
                           "transcript is a symlink")
-CLAUDE_PROJECT_NO_RETRY = "; a retry will not remove it"
+CLAUDE_PROJECT_NO_RETRY = ", and a retry will not remove it"
 
 
 CLAUDE_EXIT_GRACE = 10.0
@@ -501,7 +501,7 @@ def close_claude_project(worktree: Path, retry: str = "", hold: str = "",
     worktree = Path(os.path.realpath(worktree))
     projects = claude_projects()
     config = projects.parent
-    then = f"; once the cause is gone, run: {retry}" if retry else ""
+    then = f", and once the cause is gone, run: {retry}" if retry else ""
     deadline = time.monotonic() + CLAUDE_EXIT_GRACE
     try:
         candidates = claude_project_dirs(projects, worktree)
@@ -670,8 +670,8 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"close-lane: refusing {args.lane}: {live}", file=sys.stderr)
                 return 1
     else:
-        print(f"close-lane: no worktree at {worktree}; "
-              + ("nothing to remove" if args.after_merge else "recording the close only"))
+        print(f"close-lane: no worktree at {worktree}, so "
+              + ("nothing is removed" if args.after_merge else "only the close is recorded"))
 
     abandoned = None
     abandoned_tip = ""

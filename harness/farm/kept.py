@@ -115,94 +115,83 @@ def lane_is_earlier(main: Path, data: dict) -> bool:
 
 
 TESTS_ASK = (
-    "Every `Test:` item of the Spec's `## Verification` is checked by at least one lane test, where the item says, "
-    "and each lane test has such an item as its ground, quoted; a Spec with no `Test:` item gets an empty list with "
-    "that as its reason. A lane test runs in an agent session's environment: the mark `AGENT_HARNESS_GIT_GUARD=1` "
-    "is set and the git guard of the lane's worktree is the first `git` on PATH. A repository a lane test makes for "
-    "a harness script to work in holds `.agent-harness.json` at the top of its main worktree, and the git that sets "
-    "that repository up is run with the mark removed.")
+    "every `Test:` item of the Spec's `## Verification` is checked by at least one lane test, where the item says",
+    "each lane test has such an item as its ground, quoted, and a Spec with no `Test:` item gets an empty list "
+    "with that as its reason",
+    "a lane test runs with the mark `AGENT_HARNESS_GIT_GUARD=1` set and the git guard of the lane's worktree as "
+    "the first `git` on PATH",
+    "a repository a lane test makes for a harness script holds `.agent-harness.json` at the top of its main "
+    "worktree, and the git that sets it up runs with the mark removed")
 INTO_LINE = (
-    "bring the lane tests into line: when the lane has a `tests.json` (an empty list included), or the item is the "
-    "request for lane tests, every `Test:` item the amendment adds or changes is checked by a lane test before "
-    "the item is answered, a lane test is corrected when the amendment changes its `Test:` item, and removed when "
-    "the amendment removes that item; while the lane tests are not yet made, make them to the amended Spec")
+    "bring the lane tests into line, which means that when the lane has a `tests.json` (an empty list included), or "
+    "the item is the request for lane tests, every `Test:` item an amendment adds or changes is checked by a lane "
+    "test before the item is answered, a lane test is corrected when its `Test:` item changes and removed when "
+    "the item is removed, and while the lane tests are not yet made they are made to the amended Spec")
 
 
-def tests_form(main: Path, data: dict, earlier: bool) -> str:
+def tests_form(main: Path, data: dict, earlier: bool) -> list[str]:
     tests = investigation(main, data["investigation"]) / "lane-tests"
-    ground = ("each resting on a quoted ground (what the Spec leaves to the owner's eye is no ground)" if earlier
-              else "each resting on a `Test:` item as its ground")
-    return (f"Tests are property-based or end-to-end tests of what "
-            f"the owner's words and the Spec ask for, {ground}, in {tests}/, listed in "
-            "its tests.json as {\"tests\": [{\"id\", \"ground\", \"expected\", \"command\", "
-            "\"limit_seconds\"}], \"reason\"}; commands run in the lane worktree, which holds a copy of that "
-            "directory at _dev/explore/lane-tests/, and pass with exit status 0; a limit is the CPU seconds, "
-            "user and system, that the test's processes may use, summed over all of them and every core, so a "
-            "test that runs work in parallel needs a limit of the CPU time it uses in all; a test is also "
-            "stopped at 12 times its limit in wall-clock time; a limit is at most 600 seconds "
-            "and all together at most 1800; an empty list needs a reason. A test gives the same result each run "
-            "on one commit, leaves the worktree clean, and does nothing that cannot be undone.")
+    ground = ("a quoted ground, which what the Spec leaves to the owner's eye is not" if earlier
+              else "a `Test:` item as its ground")
+    return [f"Lane tests: property-based or end-to-end tests of what the owner's words and the Spec ask for, each "
+            f"resting on {ground}",
+            f"Lane tests: kept in {tests}/ and listed in its tests.json as "
+            "{\"tests\": [{\"id\", \"ground\", \"expected\", \"command\", \"limit_seconds\"}], \"reason\"}",
+            "Lane tests: commands run in the lane worktree, which holds a copy of that directory at "
+            "_dev/explore/lane-tests/, and pass with exit status 0",
+            "Lane tests: a limit is the CPU seconds of all the test's processes summed over every core, a test is "
+            "stopped at 12 times its limit in wall-clock time, a limit is at most 600 seconds and all together at "
+            "most 1800, and an empty list needs a reason",
+            "Lane tests: a test gives the same result each run on one commit, leaves the worktree clean, and does "
+            "nothing that cannot be undone",
+            f"Lane tests: made, run and sorted as {ROOT / 'docs/specs/keep-investigate.md'} items 3 to 5 say",
+            *([] if earlier else [f"Lane tests: {each}" for each in TESTS_ASK])]
 
 
 def tests_now(main: Path, data: dict, earlier: bool) -> str:
     do = f"{ROOT / 'scripts/inv'} {data['investigation']}"
-    return (f"Make the lane tests now, from the Spec's `## Verification`, without waiting for the request for them. "
-            f"{tests_form(main, data, earlier)} " + ("" if earlier else TESTS_ASK + " ")
-            + f"When tests.json holds them all, run `{do} lane-tests --made`; it checks tests.json and marks the "
-            "tests as made, and it runs none of them. Until then you write them while the lane runs; after it you "
-            "change them only while the lane is stopped at an item. The round runs them once it is ready. When they "
-            "fail on that first run, the lane stops for you with the request for lane tests and the results: sort "
-            "each failure, correcting a test that assumed the work wrongly and leaving a real bug to the fixing "
-            "reviewer. If the lane stops at an item before you have run `--made`, answer it as it says.")
+    return ("make the lane tests now from the Spec's `## Verification` without waiting for the request for them, "
+            f"and when tests.json holds them all run `{do} lane-tests --made`, which checks tests.json and "
+            "marks the tests as made without running any.\n"
+            + "\n".join(f"- {each}" for each in tests_form(main, data, earlier)))
 
 
-def what_to_do(main: Path, data: dict, evidence: dict) -> str:
+def what_to_do(main: Path, data: dict, evidence: dict) -> list[str]:
     name = data["investigation"]
     do = f"{ROOT / 'scripts/inv'} {name}"
-    common = ("\nDecide whether the owner's words and the Spec settle the matter; otherwise ask the owner in your "
-              f"tab before you answer, and set `{do} discussing` in every turn "
-              "that ends with a question about this item open to the owner. The lane stays stopped until the item "
-              "is answered.")
     earlier = lane_is_earlier(main, data)
-    amend = (f"When the Spec proves wrong, put the change to the owner and, after the owner agrees, run "
-             f"`{do} amend --spec FILE --words TEXT`, FILE being the whole changed Spec "
-             "and TEXT the owner's words; "
-             + ("bring the lane tests whose ground changed into line before you answer." if earlier
-                else INTO_LINE + "."))
     kind = evidence.get("kind")
+    lines = []
     if kind == LANE_REVIEW:
-        text = ("This is the lane review: read the round records in " + ", ".join(evidence.get("round_dirs", []))
-                + ", look for a loop and record your judgment as the answer. " + amend)
-    elif kind == CORRECTION:
-        text = (f"The lane stopped for the correction of the Spec you asked for. Run `{do} amend --spec FILE "
-                "--words TEXT` again, "
-                + ("bring the lane tests into line, then answer." if earlier else INTO_LINE + ", then answer."))
+        lines.append(f"Round records: {', '.join(evidence.get('round_dirs', []))}")
     elif kind == TESTS:
-        text = (f"Make the lane tests, or sort their failures. {tests_form(main, data, earlier)} Run them with "
-                f"`{do} lane-tests`, whose results reach you as a message, and sort each "
-                "failure before you answer: a test whose ground does not ask for what it checks, or that is "
-                "miswritten, you correct or remove; behaviour that contradicts the ground is a real bug, so the test "
-                "stays and its failure goes to the fixing reviewer; where the ground does not settle it, ask the "
-                "owner. Change tests only while the lane is stopped at an item. " + ("" if earlier else TESTS_ASK + " ") + amend)
+        lines.append(f"Lane tests: run with `{do} lane-tests`, results reach you as a message")
+        lines += tests_form(main, data, earlier)
     elif kind == LOOK:
-        text = ("Show the owner the work: run it from the lane worktree, show it in your tab or where the owner can "
-                "open it, beside the references, and end what you started before you answer. When the owner accepts "
-                f"it, run `{do} accept --words TEXT`, TEXT being the owner's words, then "
-                "answer. When the owner does not, work out what is to change and pass it on before you answer: "
-                + ("add the lane test that shows it where the Spec already asks for it and a test can decide it, "
-                   "else amend the Spec, adding in the owner's words what the work still lacks; what a test can "
-                   "decide of an amendment also becomes a lane test. " if earlier else
-                   "what the owner finds missing and a test can decide becomes a lane test where a `Test:` item "
-                   "already asks for it; otherwise an amendment adds the `Test:` item first, in the owner's words. ")
-                + amend)
-    else:
-        text = "A worker of the lane asks the question above; your answer reaches it. " + amend
-    return text + common
+        lines.append(f"Accepted by the owner: run `{do} accept --words TEXT`, TEXT being the owner's words")
+        lines.append("Not accepted: add the lane test that shows what is to change where the Spec already asks for "
+                     "it and a test can decide it, else amend the Spec with what the work still lacks in the owner's "
+                     "words" if earlier else
+                     "Not accepted: what the owner finds missing and a test can decide becomes a lane test where a "
+                     "`Test:` item already asks for it, and otherwise an amendment adds the `Test:` item first, in "
+                     "the owner's words")
+    if kind not in (CORRECTION, TESTS, LOOK, LANE_REVIEW):
+        lines.append("Question: a worker of the lane asks it above, and your answer reaches it")
+    lines.append(f"Matter not settled by the owner's words and the Spec: ask the owner in your tab and set `{do} "
+                 "discussing` in every turn that ends with a question about this item")
+    lines.append(f"Spec proven wrong: put the change to the owner, then run `{do} amend --spec FILE --words TEXT`, "
+                 "FILE being the whole changed Spec and TEXT the owner's words")
+    lines.append("Amendment: bring the lane tests whose ground changed into line before you answer" if earlier
+                 else f"Amendment: {INTO_LINE}")
+    return lines
 
 
 def message(main: Path, data: dict, item: dict) -> str:
     evidence = item.get("evidence") if isinstance(item.get("evidence"), dict) else {}
-    return f"[lane] {item.get('decision', '')}\n\n{what_to_do(main, data, evidence)}"
+    head, _, rest = str(item.get("decision", "")).partition("\n")
+    given = set(rest.split("\n"))
+    return "\n".join([f"[lane] {head}", *([rest] if rest else []),
+                      *(f"- {each}" for each in what_to_do(main, data, evidence) if f"- {each}" not in given)])
 
 
 def kind_of(evidence) -> str | None:

@@ -101,25 +101,25 @@ def stop(args, record, data, kind: str, why: str, amended_from: int | None = Non
     tests = Path("_dev/explore") / name / "lane-tests"
     earlier = kept.is_earlier(Path(args.worktree), name)
     if kind == kept.TESTS:
-        text = (f"Lane {args.lane} stopped before its PR opens, at commit {commit[:12]}: {why}\n"
-                f"The lane tests are in {tests}/ of the main checkout; run them with `python3 {script} lane-tests "
-                f"--name {name}` and sort each failure before you answer. "
-                + ("" if earlier else kept.TESTS_ASK + " ")
-                + "A session that has this item in the agent's place asks the owner whether to make the tests "
-                  "there or to open the PR without them, and "
-                + ("leaves a tests.json either way, an empty one with its reason." if earlier else
-                   "tells the owner which `Test:` items would then be checked by no lane test; when the owner "
-                   "chooses to go without, it leaves an empty list in tests.json with the owner's choice as its "
-                   "reason, and otherwise it leaves the tests made as asked."))
+        place = ("In the agent's place: ask the owner whether to make the tests or to open the PR without them, and "
+                 + ("leave a tests.json either way, an empty one with its reason" if earlier else
+                    "tell the owner which `Test:` items no lane test would then check, leaving an empty list in "
+                    "tests.json with the owner's choice as its reason when the owner goes without"))
+        text = "\n".join([
+            f"Lane {args.lane} stopped before its PR opens, at commit {commit[:12]}, so make the lane tests in "
+            f"{tests}/ of the main checkout or sort each failure that `python3 {script} lane-tests --name {name}` "
+            "shows before you answer.",
+            f"Reason: {why}", *([] if earlier else [f"- Lane tests: {each}" for each in kept.TESTS_ASK]),
+            f"- {place}"])
     elif kind == kept.LOOK:
-        text = (f"Lane {args.lane} stopped before its PR opens, at commit {commit[:12]}: {why}\n"
-                f"Show the owner the work from the lane worktree {args.worktree}, beside the references, and end "
-                f"what you started. When the owner accepts it, run `python3 {script} accept --name {name} --words "
-                "TEXT`, TEXT being the owner's words, then answer.")
+        text = (f"Lane {args.lane} stopped before its PR opens, at commit {commit[:12]}, so show the owner the work "
+                f"from the lane worktree {args.worktree} beside the references, end what you started, and run "
+                f"`python3 {script} accept --name {name} --words TEXT` with the owner's words when the owner "
+                f"accepts it before you answer.\nReason: {why}")
     else:
-        text = (f"Lane {args.lane} stopped for the correction of the Spec that was asked for: run `python3 {script} "
-                f"amend --name {name} --spec FILE --words TEXT` again, "
-                + ("bring the lane tests into line, then answer." if earlier else kept.INTO_LINE + ", then answer."))
+        text = (f"Lane {args.lane} stopped for the correction of the Spec that was asked for, so run "
+                f"`python3 {script} amend --name {name} --spec FILE --words TEXT` again and bring the lane tests "
+                "into line before you answer." + ("" if earlier else f"\n- Amendment: {kept.INTO_LINE}"))
     record["lane_stop"] = {"kind": kind, "text": text, "commit": commit}
     with (contextlib.nullcontext(held) if held is not None else kept.locked(args_main(args), args.lane)) as current:
         hold = dict(commit=commit, tests=T.digest(args_main(args), name),
@@ -193,8 +193,8 @@ def tested(args, record, main, data) -> None:
     name = data["investigation"]
     _, _, problems = T.load(main, name)
     if problems:
-        return stop(args, record, data, kept.TESTS, "tests.json is missing or breaks the form: "
-                    + "; ".join(problems))
+        return stop(args, record, data, kept.TESTS, "tests.json is missing or breaks the form\n"
+                    + "\n".join(f"- {each}" for each in problems))
     with kept.locked(main, args.lane) as current:
         current["tests"], current["hold"], current["restore"] = "made", None, True
         early, current["early"] = bool(current.get("early")), False
@@ -205,13 +205,13 @@ def tested(args, record, main, data) -> None:
     failed = [r for r in results if not r["passed"]]
     if failed and early:
         return stop(args, record, data, kept.TESTS,
-                    f"the lane tests made early fail on their first run; sort each failure.\n{T.summary(results)}")
+                    f"the lane tests made early fail on their first run\n{T.summary(results)}")
     if failed:
         returned = {r["id"]: data["returned"][r["id"]] for r in failed if r["id"] in data["returned"]}
         if returned:
             reasons = "\n".join(f"the reviewer returned {identity}: {why}" for identity, why in returned.items())
             return stop(args, record, data, kept.TESTS,
-                        f"a failed lane test the reviewer returned is to be sorted.\n{reasons}\n{T.summary(results)}")
+                        f"a failed lane test the reviewer returned is to be sorted\n{reasons}\n{T.summary(results)}")
         return open_items(record, [{"source": "lane-test", "test": r["id"],
                                     "finding": T.finding(r, record["judged_commit"]), "output": r["output"]}
                                    for r in failed])
@@ -234,7 +234,7 @@ def end_of_round(args, record) -> None:
     if data["tests"] == "none":
         with kept.locked(main, args.lane) as current:
             if current["tests"] == "none":
-                return stop(args, record, data, kept.TESTS, "the round is ready; make the lane tests", held=current)
+                return stop(args, record, data, kept.TESTS, "the round is ready and the lane tests are not made", held=current)
         data = kept.load(main, args.lane)
     tested(args, record, main, data)
 
@@ -259,8 +259,8 @@ def go_on(args, record) -> None:
     if stopped["kind"] == kept.TESTS:
         _, _, problems = T.load(main, data["investigation"])
         if problems:
-            return stop(args, record, data, kept.TESTS, "tests.json is missing or breaks the form: "
-                        + "; ".join(problems), hold["amendments"])
+            return stop(args, record, data, kept.TESTS, "tests.json is missing or breaks the form\n"
+                        + "\n".join(f"- {each}" for each in problems), hold["amendments"])
     if amended:
         with kept.locked(main, args.lane) as current:
             current["tests"], current["hold"], current["returned"] = "made", None, {}

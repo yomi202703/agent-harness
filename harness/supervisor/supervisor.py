@@ -129,12 +129,12 @@ def submit(message, directory=None, timeout=4):
                     stream.write(f'submit: report not kept ({error}): {json.dumps(message)}\n')
             except OSError:
                 pass
-            return {'ok': False, 'reason': 'Supervisor unavailable; input not kept'}
+            return {'ok': False, 'reason': 'Supervisor unavailable, so the input was not kept'}
         try:
             registry_store.wake(directory)
         except OSError:
             pass
-        return {'ok': False, 'reason': 'Supervisor unavailable; input kept as a request'}
+        return {'ok': False, 'reason': 'Supervisor unavailable, so the input was kept as a request'}
 
 
 def caller_identity():
@@ -2106,7 +2106,7 @@ class Resident:
 
     async def tell_watch_ended(self, reason):
         import lock_watch
-        text = (f'The agent-harness Supervisor goes on without its watch of supervisor.lock: {reason}. A later end of '
+        text = (f'The agent-harness Supervisor goes on without its watch of supervisor.lock: {reason}, so a later end of '
                 'the Supervisor is seen at the next command of the farm, not by a notice.')
         self.serve_error('watch: ' + reason)
         try:
@@ -3081,7 +3081,7 @@ def serve_environment():
 def start(directory):
     directory = Path(directory)
     if registry_store.lock_held(directory):
-        print('A Supervisor holds supervisor.lock; nothing was started.')
+        print('A Supervisor holds supervisor.lock, so nothing was started.')
         return 0
     private_directory(directory)
     from harness.agent_host import environment as python_environment
@@ -3136,7 +3136,7 @@ def stop(directory):
         os.kill(pid, signal.SIGTERM)
         print(f'Sent SIGTERM to the Supervisor, process {pid} started {last["start"]}.')
         return 0
-    print('No Supervisor was found; nothing was signalled.')
+    print('No Supervisor was found, so nothing was signalled.')
     return 0
 
 
@@ -3260,7 +3260,7 @@ def main(argv=None):
                     registry = Registry(directory, readonly=True)
                     notice = registry.state['notices'][args.key]
                     registry.close()
-                    print('Supervisor unavailable; state as last stored. This use does not confirm delivery.\n' +
+                    print('Supervisor unavailable, so this state is as last stored and does not confirm delivery.\n' +
                           Supervisor.show_text(notice))
                     submit(message, directory)
                 except (OSError, KeyError, sqlite3.Error):

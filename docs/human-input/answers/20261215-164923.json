@@ -1,0 +1,5 @@
+{
+  "input": "34790af3a64dc5f0d47a",
+  "answer": "The adopt_breaks failure was a miswritten test: its generator counted an empty Scope as a break even when a generated ### heading under ## Scope left the Scope not empty, which the form check rightly does not report. The generator now drops that break when the assembled Scope holds text; on the rerun all 8 lane tests passed, so go on.",
+  "closed_at": "2026-12-15T16:49:23.762039+09:00"
+}

@@ -72,8 +72,9 @@ def prepared_text(root: Path, name: str, status: dict) -> bytes:
 def form_breaks(root: Path, name: str, status: dict, content: bytes) -> list[str]:
     import todo_v3
     text = content.decode("utf-8")
-    breaks = todo_v3.spec_form_breaks(text, name)
-    return breaks + narrow_unasked(name, status, text) + missing_references(I.run_path(root, name), text)
+    breaks = todo_v3.spec_form_breaks(text, name) + narrow_unasked(name, status, text)
+    return (I.draft_lines(breaks, spec_bytes(root, name, status).decode("utf-8"), text)
+            + missing_references(I.run_path(root, name), text))
 
 
 def narrow_unasked(name: str, status: dict, text: str) -> list[str]:
@@ -81,10 +82,10 @@ def narrow_unasked(name: str, status: dict, text: str) -> list[str]:
     import todo_v3
     if not tools.under(status) or tools.narrow(status) or not status.get("draft"):
         return []
-    if not any(heading == "Narrow path" for heading, _, _ in todo_v3.header_positions(text)):
+    number = next((number for number, line in todo_v3.heading_lines(text) if line == "## Narrow path"), None)
+    if number is None:
         return []
-    return [f"the Spec holds `## Narrow path`, which investigation {name}'s Spec holds only after the owner's "
-            "`/inv narrow`: take the section out, or the owner types `/inv narrow` in this tab for it"]
+    return [f"## Narrow path stands without the owner's `/inv narrow` (line {number})"]
 
 
 JUDGED = "Judged by the owner"
@@ -232,7 +233,7 @@ def hand_over_watch(root: Path, name: str) -> None:
 CASES = {"gone": "did not arrive: the agent is gone",
          "unsent": "did not arrive: it could not be sent",
          "moved": "did not arrive: the agent's conversation was moved to a background session",
-         "unstarted": "was sent, and the agent was not seen to start on it; its tab shows whether it arrived"}
+         "unstarted": "was sent, and the agent was not seen to start on it, as its tab shows whether it arrived"}
 BEFORE_ADOPTION = ("refused",)
 RETIRED = ("review", "go-ahead")
 
@@ -271,7 +272,8 @@ def text_to_send(root: Path, name: str, status: dict, message: dict) -> str:
     import investigation_bare as bare
     text = Path(message["file"]).read_text(encoding="utf-8").rstrip("\n")
     if message["kind"] == bare.KIND and "spec_sha256" in message and bare.changed(root, name, status, message):
-        return f"{text}\n{bare.EARLIER}"
+        head, line_break, rest = text.partition("\n")
+        return f"{head.rstrip('.')}{bare.EARLIER}.{line_break}{rest}"
     return text
 
 
@@ -355,8 +357,8 @@ def row_message(root: Path, name: str, row: str, text: str, failures: list[str],
     except todo_v3.V3Error:
         on_main = {}
     unread = dict(premise="not read from main", broke="not read from main")
-    parts = [f"[row] The text of the idea row {row} has been rewritten. The whole of it now reads as follows."
-             if rewritten else f"[row] The idea row {row} has gained what follows."]
+    parts = [f"[row] The text of the idea row {row} was rewritten and now reads as follows."
+             if rewritten else f"[row] The idea row {row} gained what follows."]
     if text:
         parts.append(text)
     if failures:
@@ -412,9 +414,9 @@ def ask_to_send(root: Path, name: str) -> str | None:
     try:
         hand_over_watch(root, name)
     except I.Refused as error:
-        reason = (f"the request to send the message to the agent of {name} was not handed over: {error}. The "
+        reason = (f"the request to send the message to the agent of {name} was not handed over: {error}, so the "
                   "message waits for the next such request of the investigation, the start of a Supervisor, or "
-                  "the same run again.")
+                  "the same run again")
         print(f"investigation: {reason}", file=sys.stderr)
         return reason
     return None
@@ -512,8 +514,8 @@ def tell_undelivered(T, root: Path, name: str, directory: Path, identity: int, c
             what = f"a message of the kind {message['kind']}"
         said = "moved" if case == "unsent" and T.moved(status.get("herdr") or {}) else case
         try:
-            notice(root, status, f"A message for the agent of investigation {name}, {what}, {CASES[said]}. "
-                                 f"The message is in {message['file']}.")
+            notice(root, status, f"A message for the agent of investigation {name}, {what}, {CASES[said]}, and "
+                                 f"the message is in {message['file']}.")
         except (OSError, ValueError) as error:
             print(f"investigation: the notice of {message['file']} was not handed over: {error}", file=sys.stderr)
             return
@@ -603,7 +605,7 @@ def adopt(root: Path, name: str) -> dict:
         content = prepared_text(root, name, status)
         breaks = form_breaks(root, name, status, content)
         if breaks:
-            return {"state": "discussing", "held": "the Spec breaks the form:\n" + "\n".join(
+            return {"state": "discussing", "held": "the Spec breaks the form in these places\n" + "\n".join(
                 f"- {each}" for each in breaks)}
         found, error = read_links(root, name)
         import investigation_links
@@ -613,7 +615,7 @@ def adopt(root: Path, name: str) -> dict:
                 record_news(root, name, directory, status, found)
                 I.write_json(directory / "status.json", status)
             reason = ask_to_send(root, name)
-            return {"state": "discussing", "held": "news comes to you first in a message; act on it"
+            return {"state": "discussing", "held": "news comes to you first in a message"
                     + (f" ({reason})" if reason else "")}
         if error:
             return {"state": "discussing", "held": f"the links with other investigations cannot be read: {error}"}
@@ -623,8 +625,7 @@ def adopt(root: Path, name: str) -> dict:
                     "waited_for": [investigation_links.shown_ref(each) for each in waited],
                     "held": "the Spec waits for the linked Specs that land first: "
                             + ", ".join(investigation_links.spec_text(each) for each in waited)
-                            + "; the wait ends when one has landed, when the owner says it has been given up, or when "
-                              f"the order of the two is taken back or turned round, which `{do(name)} links` shows"}
+                            + f", as `{do(name)} links` shows"}
         try:
             hand_over(adoption_request(root, name, status))
         except (OSError, ValueError) as reason:
@@ -634,12 +635,15 @@ def adopt(root: Path, name: str) -> dict:
         return {"state": "adopting"}
 
 
+def cause_sentence(cause: str, step: str) -> str:
+    head, _, items = str(cause).strip().partition("\n")
+    head = head.rstrip().rstrip(".:")
+    return step.replace("{cause}", head) + (f"\n{items}" if items else "")
+
+
 def held_text(name: str, reason: str) -> str:
-    return (f"The owner's `/inv adopt` is held back, and investigation {name} stays in discussing: {reason}.\n"
-            "Nothing of this `/inv adopt` is kept. Once the cause is gone, tell the owner; the owner's `/inv adopt` "
-            "in this tab starts the adoption.")
-
-
+    return cause_sentence(reason, f"The owner's `/inv adopt` is held and investigation {name} stays in discussing "
+                                  "because {cause}, so tell the owner once that cause is gone.")
 
 
 def discussing(args, root: Path) -> dict:
@@ -707,10 +711,8 @@ def refused(root: Path, name: str, reason: str) -> bool:
         if status.get("agent_state") == "ended" or not (herdr.get("ledger") or herdr.get("host_agent")):
             return False
         status["agent_state"] = "discussing"
-        cause = str(reason).rstrip().rstrip(".")
-        add_message(directory, status, "refused", (
-            f"[adoption] The adoption was refused: {cause}.\nOnce the cause is gone, tell the owner; the owner's "
-            "`/inv adopt` in this tab starts the adoption again."))
+        add_message(directory, status, "refused", cause_sentence(
+            reason, "[adoption] The adoption was refused because {cause}, so tell the owner once that cause is gone."))
         I.write_json(directory / "status.json", status)
     return True
 

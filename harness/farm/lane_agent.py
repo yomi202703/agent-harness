@@ -103,8 +103,8 @@ def with_notes(text: str, notes: str) -> str:
 
 
 def amended_text(root: Path, name: str, worktree: Path, path: str, given: str, current: str) -> str:
-    text = V.relativize_own_home(V.without_notes(given) + "\n", worktree)
-    text = I.render_spec(text, worktree, path, older=V.started_in_a_worktree(root, name))
+    given = V.relativize_own_home(V.without_notes(given) + "\n", worktree)
+    text = I.render_spec(given, worktree, path, older=V.started_in_a_worktree(root, name))
     before = V.without_notes(current)
     if section_of(text, "Follow-ups") != section_of(before, "Follow-ups"):
         raise I.Refused("amend does not change ## Follow-ups: its items are idea rows by now")
@@ -115,7 +115,7 @@ def amended_text(root: Path, name: str, worktree: Path, path: str, given: str, c
     if not V.has_verification(before) and V.has_verification(text):
         raise I.Refused(f"{path} gives this Spec a `## Verification`, so keep its headings")
     if not V.spec_form_breaks(before + "\n", name):
-        breaks = V.spec_form_breaks(text, name)
+        breaks = I.draft_lines(V.spec_form_breaks(text, name), given, text)
     else:
         breaks = [] if section_of(text, "Scope") else ["## Scope is missing or empty"]
     breaks += S.missing_references(I.run_path(root, name), text)
@@ -166,9 +166,9 @@ def amend(args, root: Path) -> dict:
             with kept.locked(root, lane) as current:
                 if current["stop"] in ("none", "stopped"):
                     current["stop"] = "wanted"
-            why = ("a merge of main is in progress in the lane worktree; the lane stops after the round that "
-                   "finishes it" if merging else "a round of the lane runs; the lane stops when it ends")
-            return {"amended": False, "note": why + ", and amend is to be run again then"}
+            why = ("a merge of main is in progress in the lane worktree and the lane stops after the round that "
+                   "finishes it" if merging else "a round of the lane runs and the lane stops when it ends")
+            return {"amended": False, "note": why + ", so run amend again then"}
         if where == "answered":
             raise I.Refused("an answer has been given and its round has not started, so run amend again after that")
         if where == "pr":
@@ -295,11 +295,11 @@ def run_tests(args, root: Path) -> dict:
         with kept.locked(root, lane) as current:
             current["restore"] = True
         results = T.run(root, data["investigation"], worktree_of_lane(root, lane))
-        text = f"The lane tests ran.\n{T.summary(results)}"
+        text = T.summary(results)
         with kept.locked(root, lane) as current:
             current["restore"] = False
     except Exception as error:
-        text = f"The run of the lane tests failed: {type(error).__name__}: {error}"
+        text = f"Lane test run failed: {type(error).__name__}: {error}"
     with kept.locked(root, lane) as current:
         current["testing"] = None
         current["items"].setdefault(args.id, {"state": "delivered"}).setdefault("results", []).append(text)
@@ -333,14 +333,14 @@ def opened(args, root: Path) -> dict:
                     content.decode("utf-8", "replace").splitlines(keepends=True), "the lane's Spec", str(draft)))
         recorded = any(m["kind"] == "opened" and m["lane"] == lane for m in status.get("messages", []))
         if data is not None and not recorded:
-            text = (f"[lane] Your investigation is adopted and its lane {lane} is open in {worktree}. You are the "
-                    "lane's kept agent: your tab stays until the lane closes. Change nothing in that worktree but "
-                    f"the Spec, through `{ROOT / 'scripts/inv'} {name} amend --spec FILE --words TEXT`, and what running the work to show it writes there. The lane's items for you "
-                    "arrive as messages that begin with `[lane] ` and say what to do. The owner can go on talking to "
-                    "you here.\n\n" + kept.tests_now(root, data, kept.is_earlier(worktree, name)))
+            text = (f"[lane] Your investigation is adopted and its lane {lane} is open in {worktree}, so you are the "
+                    "lane's kept agent whose tab stays until the lane closes, change nothing in that worktree but the "
+                    f"Spec through `{ROOT / 'scripts/inv'} {name} amend --spec FILE --words TEXT` and what running "
+                    "the work to show it writes there, expect the lane's items as messages that begin with "
+                    "`[lane] `, and " + kept.tests_now(root, data, kept.is_earlier(worktree, name)))
             if difference:
-                text += (f"\n\nThe draft {directory / (name + '.md')} changed after the adoption copied it, so it "
-                         "is kept. Bring the difference into the Spec with `amend` when the lane stops:\n"
+                text += (f"\nDraft {directory / (name + '.md')} changed after the adoption copied it, to be brought "
+                         "into the Spec with `amend` when the lane stops, differing as follows:\n"
                          + difference[:8000])
             S.add_message(directory, status, "opened", text, lane=lane, row=data["row"])
             recorded = True
@@ -605,6 +605,6 @@ class Carrier:
             state = "again"
         elif state in ("testing", "again"):
             state = "delivered"
-        self.deliver(f"[lane] {results[0]}\n\nSort each failure before you answer the item.\n"
-                     f"{queued.get('decision', '')}",
+        self.deliver(f"[lane] Sort each failure of the lane test results below before you answer the item.\n"
+                     f"{results[0]}\nItem: {queued.get('decision', '')}",
                      dict(state=state, redeliver=False, stands=False, redelivered=stands), result=results[0])

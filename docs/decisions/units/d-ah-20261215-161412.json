@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261215-161412",
+  "question": "Which of the text agent-harness gives its sessions is cut, and what does a check no longer ask of it?",
+  "choice": "Cite no decision-unit id in the text given to sessions, and drop the decision-pointer rule and the cited-id check from scripts/check_always_loaded.py while its byte caps stay (items 1 and 2); give most refusals, holds, typed messages, notices and ESCALATION or LANDED requests one sentence with their data one item to a line (item 3); give a held /inv adopt, ADOPTION_STARTED and a refused adoption one sentence and each Spec form break one item with its line, with no heading order, NARROW_PATH_HOLDS, VERIFICATION_HOLDS or REPOSITORY_STEP carried (item 4); hold the template's Verification placeholder line in place of its `- Test:` item, with that item joining REMOVED_TEMPLATE_ITEMS and a kept placeholder getting one break (item 5).",
+  "rejected": [
+    "Keep citing decision-unit ids in always-loaded files and the reference files - the owner, 2026-12-15, said no citation is needed.",
+    "Cut the texts of skills, hooks and the texts a session is given at its start - the owner, 2026-12-15, left them out of this work."
+  ],
+  "unknown-then": "Whether one sentence leaves each text with what its reader needs to act, which the sessions that read them show.",
+  "retrigger": "The owner asks for a text cut here to carry again what it lost, or for the texts left out to be cut.",
+  "confirmation": "`python3 scripts/render_harness.py --check`, `python3 scripts/check_always_loaded.py harness/global/CLAUDE.md` and `python3 scripts/check_error_text.py` pass.",
+  "provenance": "date=2026-12-15; actor=owner; model=UNKNOWN; basis=docs/specs/text-trim.md Scope items 1 to 5; kind=spec"
+}

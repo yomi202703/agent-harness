@@ -956,8 +956,8 @@ class Removal:
         for item in self.removed:
             print(f"row-material: {self.row}: removed {item}", file=stream)
         for item in self.kept:
-            print(f"row-material: {self.row}: kept {item['path']} ({item['reason']}); "
-                  f"remove it with: {self.command}", file=stream)
+            print(f"row-material: {self.row}: kept {item['path']} ({item['reason']}), "
+                  f"so remove it with: {self.command}", file=stream)
 
 
 def remove_rows(repo: Path, rows, *, shared_lanes=(), steps=()) -> list:

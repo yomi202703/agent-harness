@@ -48,9 +48,9 @@ QUESTIONS = (
     "improvement to, what the Spec relies on or sets out?")
 
 AGAIN = "the owner's `/inv discussed` in this tab starts it again"
-STOPPED = ("[review] The review was stopped because the Spec changed.\n"
-           f"{AGAIN[0].upper()}{AGAIN[1:]} on the Spec as it then stands.")
-EARLIER = "This review read an earlier version of the Spec; it has changed since."
+STOPPED = ("[review] The review was stopped because the Spec changed, so the owner's `/inv discussed` in this tab "
+           "starts it again on the Spec as it then stands.")
+EARLIER = ", though it read an earlier version of the Spec"
 RUNNING = ("a bare check of investigation {name} is running, and its findings come to you as a message that begins "
            "with `[review] `")
 
@@ -116,13 +116,13 @@ def changed(root: Path, name: str, status: dict, held: dict) -> bool:
 def result_message(result: dict) -> str:
     if "failed" in result:
         reasons = "".join(f"- {' '.join(str(reason).split())}\n" for reason in result["failed"])
-        return f"[review] The review failed.\n{reasons}Tell the owner; {AGAIN}."
+        return f"[review] The review failed, so tell the owner that {AGAIN}.\n{reasons}".rstrip("\n")
     sentences = [" ".join(finding["finding"].split()) for finding in result["findings"]]
     if not sentences:
-        return "[review] The review found nothing.\nTell the owner."
-    return (f"[review] The review found {len(sentences)} finding{'' if len(sentences) == 1 else 's'}.\n"
-            + "".join(f"- {sentence}\n" for sentence in sentences)
-            + "Show these findings to the owner, and change the Spec only on the owner's word.")
+        return "[review] The review found nothing, so tell the owner."
+    return (f"[review] The review found {len(sentences)} finding{'' if len(sentences) == 1 else 's'}, so show "
+            f"{'it' if len(sentences) == 1 else 'them'} to the owner and change the Spec only on the owner's word.\n"
+            + "\n".join(f"- {sentence}" for sentence in sentences))
 
 
 def settle(root: Path, name: str, directory: Path, status: dict, result: dict | None = None) -> bool:

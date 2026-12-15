@@ -208,8 +208,8 @@ def finding(result: dict, commit: str) -> str:
 
 def summary(results: list[dict]) -> str:
     if not results:
-        return "The list holds no test."
-    lines = [f"{sum(r['passed'] for r in results)} of {len(results)} lane tests passed."]
+        return "Lane tests: none in the list"
+    lines = [f"Lane tests passed: {sum(r['passed'] for r in results)} of {len(results)}"]
     for result in results:
         if not result["passed"]:
             lines.append(f"FAILED {result['id']}\n  ground: {result['ground']}\n  expected: {result['expected']}\n"

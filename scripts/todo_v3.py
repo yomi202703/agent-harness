@@ -172,8 +172,6 @@ NARROW_PATH_HOLDS = (
     "under the investigation's `_dev/explore/NAME/` that makes the fix), in this order, each a line beginning `- `, "
     "the field's name and `: `, going on over the indented lines after it, with Scope written with each item's "
     "change as done")
-REPOSITORY_STEP = ("write there the path of the main checkout of the repository whose files the Spec changes, "
-                   "written from `~` under the home directory")
 
 
 def repository_break(held: list[str], number: int) -> str | None:
@@ -190,15 +188,9 @@ def repository_break(held: list[str], number: int) -> str | None:
             what = f"holds `{line}`, a path under the home directory that is not written from `~`"
         else:
             return None
-    return f"## Repository {what} (line {number}), so {REPOSITORY_STEP}"
+    return f"## Repository {what} (line {number})"
 
 
-VERIFICATION_HOLDS = (
-    "`## Verification` holds one or more items and nothing else but blank lines, where an item begins a line "
-    "with `- Test: ` (what a test can decide before the work lands) or `- Owner: ` (what only the owner's eye can "
-    "decide) followed by its text, goes on over the indented lines after it and says what is checked, as "
-    "behaviour seen in use, and where it is checked, an `Owner:` item naming a reference as "
-    "`_dev/explore/references/` followed by the file's name")
 VERIFICATION_ITEM = re.compile(r"- (Test|Owner): \s*\S")
 
 
@@ -319,7 +311,7 @@ def narrow_path(text: str) -> list[dict]:
     end = next((n for n, line in headings if n > start and line.startswith("## ")), len(lines) + 1)
     items, breaks = narrow_path_items(lines[start:end - 1], start + 1, {n for n, _ in headings})
     if breaks:
-        raise V3Error(" and ".join(breaks) + f", and {NARROW_PATH_HOLDS}")
+        raise V3Error(" and ".join(breaks))
     return sorted(items, key=lambda item: item["number"])
 
 
@@ -356,7 +348,7 @@ def spec_form_breaks(text: str, name: str) -> list[str]:
         if SPEC_HEADINGS.index(heading) < latest:
             breaks.append(f"## {heading} is out of order (line {number})")
         latest = max(latest, SPEC_HEADINGS.index(heading))
-    breaks += [f"## {heading} is missing" + (f"; {VERIFICATION_HOLDS}" if heading == "Verification" else "")
+    breaks += [f"## {heading} is missing"
                for heading in SPEC_HEADINGS
                if heading not in found and heading not in OPTIONAL_HEADINGS]
     first = headings[0][0] if headings else len(lines) + 1
@@ -380,12 +372,12 @@ def spec_form_breaks(text: str, name: str) -> list[str]:
         placeholders = [index for index, line in enumerate(held) if line.strip() == VERIFICATION_PLACEHOLDER]
         items, strays = verification_items(held)
         strays = [index for index in strays if index not in placeholders]
-        breaks += [f"`{VERIFICATION_PLACEHOLDER}` is the template's line, to be replaced with the "
-                   f"Verification (line {found['Verification'] + 1 + index})" for index in placeholders]
+        breaks += [f"`{VERIFICATION_PLACEHOLDER}` is the template's line to replace with the Verification "
+                   f"(line {found['Verification'] + 1 + index})" for index in placeholders]
         if not items and not placeholders:
-            breaks.append(f"## Verification gives no item (line {found['Verification']}), and {VERIFICATION_HOLDS}")
+            breaks.append(f"## Verification gives no item (line {found['Verification']})")
         breaks += [f"`{held[index]}` belongs to no item of ## Verification "
-                   f"(line {found['Verification'] + 1 + index}), and {VERIFICATION_HOLDS}" for index in strays]
+                   f"(line {found['Verification'] + 1 + index})" for index in strays]
         breaks += [f"`{line}` begins an item of ## Verification that is {what}, to be rewritten "
                    f"for the work or removed (line {found['Verification'] + 1 + index})"
                    for index, line, what in unchanged_template_items(held)]
@@ -395,13 +387,7 @@ def spec_form_breaks(text: str, name: str) -> list[str]:
     if ("Follow-ups" in found and body("Follow-ups").strip()
             and not follow_ups("## Follow-ups\n" + body("Follow-ups"))):
         breaks.append(f"## Follow-ups gives no item (line {found['Follow-ups']})")
-    if not breaks:
-        return [repository] if repository else []
-    order_said = ", ".join(f"`## {heading}`" + (" (which a Spec may leave out)" if heading in OPTIONAL_HEADINGS else "")
-                           for heading in SPEC_HEADINGS)
-    return ([repository] if repository else []) + [
-        f"{each}, and after `{title}` the headings are, in order, {order_said}, and {NARROW_PATH_HOLDS}"
-        for each in breaks]
+    return ([repository] if repository else []) + breaks
 
 
 def farm_scope():
@@ -1405,14 +1391,14 @@ def not_idea(rows: list[dict], identity: str) -> str:
             f"{i} ({by_id.get(i, {}).get('status', 'unknown')}"
             + (f", {by_id[i]['spec']}" if by_id.get(i, {}).get("spec") else "") + ")"
             for i in current_of(by_id, identity))
-        again = (f"`todo_v3.py split --row {into[0]} --merged` puts it back" if how == "Merged" else
-                 "its parts are put together again by merging them (`todo_v3.py merge --row ID --row ID`)")
-        return (f"{identity} was {how.lower()} into {', '.join(into)}; its current rows are {now}; {again}")
+        again = (f"run `todo_v3.py split --row {into[0]} --merged` to put it back" if how == "Merged" else
+                 "put its parts together again with `todo_v3.py merge --row ID --row ID`")
+        return f"{identity} was {how.lower()} into {', '.join(into)} and its current rows are {now}, so {again}"
     if row["status"] == "dropped" and row.get("spec") is None:
-        return f"{identity} is dropped; `todo_v3.py reopen --row {identity} --reason TEXT` makes it an idea row again"
-    return (f"{identity} is not an idea row; it is {row['status']}"
+        return f"{identity} is dropped, so run `todo_v3.py reopen --row {identity} --reason TEXT` to make it an idea row again"
+    return (f"{identity} is not an idea row but {row['status']}"
             + (f" with Spec {row['spec']}" if row.get("spec") else "")
-            + ". A further matter is recorded as an idea of its own with `todo_v3.py idea --summary TEXT`")
+            + ", so record a further matter as an idea of its own with `todo_v3.py idea --summary TEXT`")
 
 
 def dropped_refusal(root: Path, identity: str) -> str | None:
@@ -1657,13 +1643,13 @@ def run_rows(root: Path, kind: str, decide, batch: str | None = None) -> tuple[l
 def carry_hint(root: Path) -> str:
     command = shlex.join(["python3", str(INSTALL_ROOT / "scripts" / "records.py"), "carry",
                           "--root", str(records.main_checkout(Path(root)))])
-    return f"The new records are stored in the main checkout; `{command}` takes them to main."
+    return f"The new records are stored in the main checkout, so run `{command}` to take them to main."
 
 
 def held_hint(root: Path, batch: str) -> str:
     command = shlex.join(["python3", str(INSTALL_ROOT / "scripts" / "todo_v3.py"), "land",
                           "--root", str(records.main_checkout(Path(root))), "--batch", batch])
-    return f"Held on {batch_branch(batch)}, not yet on main; `{command}` lands it with the rest of the batch."
+    return f"Held on {batch_branch(batch)}, not yet on main, so run `{command}` to land it with the rest of the batch."
 
 
 def print_run(root: Path, printed: list[dict], landing: dict | None):
@@ -2079,7 +2065,7 @@ def land_row(root: Path, tree: Path, kind: str = "idea") -> dict:
     import land_records
     if tree != root:
         if git(tree, "rev-parse", "HEAD").stdout == git(root, "rev-parse", "HEAD").stdout:
-            return dict(landed=False, reason="nothing was committed; the idea row already exists")
+            return dict(landed=False, reason="nothing was committed as the idea row already exists")
         git(tree, "switch", "--quiet", "-c", f"records/{kind}-{datetime.now():%Y%m%d-%H%M%S}-{os.getpid()}")
     return land_records.land_quietly(tree)
 
@@ -2164,9 +2150,9 @@ def admit(root: Path, path: str, *, why: str, model="UNKNOWN", investigation=Non
     if registered:
         prepared = original
     else:
-        from investigate import render_spec
+        from investigate import draft_lines, render_spec
         prepared = render_spec(original, root, path, older=started_in_a_worktree(root, investigation))
-        breaks = spec_form_breaks(prepared, Path(path).stem)
+        breaks = draft_lines(spec_form_breaks(prepared, Path(path).stem), original, prepared)
         if breaks:
             raise V3Error(f"{path} breaks the Spec form: " + " and ".join(breaks))
         adoption_basis(investigation)

@@ -149,7 +149,7 @@ def save_work(worktree: Path, name: str) -> None:
         git(worktree, "commit", "-m", f"Save uncommitted work of session {name} at close")
     except SessionError as exc:
         undo = git(worktree, "reset", "--mixed", "HEAD", check=False)
-        detail = f"; could not unstage: {undo.stderr.strip()}" if undo.returncode else ""
+        detail = f", and it could not unstage: {undo.stderr.strip()}" if undo.returncode else ""
         raise SessionError(f"Autosave failed with the work kept: {exc}{detail}") from exc
 
 
@@ -168,38 +168,38 @@ def remove_ignored(worktree: Path) -> None:
 
 def finish_work(root: Path, worktree: Path, branch: str, name: str, result: dict) -> str:
     if not worktree.is_dir() or worktree.is_symlink():
-        return "Session worktree is missing or is a symlink; nothing removed"
+        return "Session worktree is missing or is a symlink, so nothing was removed"
     common = git(root, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.strip()
     other_common = git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.strip()
     if Path(common).resolve() != Path(other_common).resolve():
-        return "Session worktree belongs to another repository; nothing changed"
+        return "Session worktree belongs to another repository, so nothing was changed"
     if branch_of(worktree) != f"refs/heads/{branch}":
-        return "Session worktree is not on its session branch; nothing saved, merged or removed"
+        return "Session worktree is not on its session branch, so nothing was saved, merged or removed"
     if operation_in_progress(worktree):
-        return "Session has an unfinished Git operation; nothing saved, merged or removed"
+        return "Session has an unfinished Git operation, so nothing was saved, merged or removed"
     if dirty(worktree):
         save_work(worktree, name)
         result["saved"] = True
     if branch_of(root) != "refs/heads/main" or dirty(root, tracked_only=True):
-        return "Main checkout is not on main or has uncommitted tracked changes; nothing merged or removed"
+        return "Main checkout is not on main or has uncommitted tracked changes, so nothing was merged or removed"
     if operation_in_progress(root):
-        return "Main has an unfinished Git operation; nothing merged or removed"
+        return "Main has an unfinished Git operation, so nothing was merged or removed"
     if not in_main(root, branch):
         merge = git(root, "merge", "--no-edit", branch, check=False)
         if merge.returncode:
             abort = git(root, "merge", "--abort", check=False)
             detail = ""
             if operation_in_progress(root):
-                detail = f"; merge abort failed: {abort.stderr.strip()}"
-            return f"Merge failed; work kept: {merge.stderr.strip() or merge.stdout.strip()}{detail}"
+                detail = f", and the merge abort failed: {abort.stderr.strip()}"
+            return f"Merge failed, so the work was kept: {merge.stderr.strip() or merge.stdout.strip()}{detail}"
         result["merged"] = True
     if not in_main(root, branch) or dirty(worktree):
-        return "Session is not fully in main or its worktree is no longer clean; nothing removed"
+        return "Session is not fully in main or its worktree is no longer clean, so nothing was removed"
     remove_ignored(worktree)
     git(root, "worktree", "remove", str(worktree))
     git(root, "branch", "-d", branch)
     result["kept"] = False
-    return "Session work is in main; removed its worktree and branch"
+    return "Session work is in main, and its worktree and branch were removed"
 
 
 def close_session(root: Path, name: str, tab: str) -> int:

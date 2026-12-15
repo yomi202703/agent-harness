@@ -161,9 +161,8 @@ def gather_issues(repo: Path, lane: str, main: str
         return [f"registry: {exc}"], None
 
     if not entry.is_open:
-        return [f"lane {lane} was closed at {entry.closed_at}; a closed lane "
-                "has already landed and its contract may have been edited "
-                "since, so there is nothing here to integrate"], None
+        return [f"lane {lane} was closed at {entry.closed_at}, so there is nothing here to integrate as a closed lane "
+                "has already landed and its contract may have been edited since"], None
 
     worktree = registry_mod.worktree_path(entry)
     if not (worktree / ".git").exists():
@@ -303,7 +302,7 @@ def refuse(lane: str, issues: list[str]) -> int:
 
 def already_landed(lane: str, head: str, main: str) -> int:
     print(f"integrate: {lane} passes every check at {head[:12]}, and it has already "
-          f"landed on main {main[:12]}; nothing to land")
+          f"landed on main {main[:12]}, so there is nothing to land")
     return EXIT_LANDED
 
 
@@ -801,7 +800,7 @@ def clear_added_untracked(repo, current, target):
             (equal if listed.get(path) == blob else differing).append(path)
     if differing:
         return [f"{path}: untracked in the main checkout and different from the file "
-                f"{target[:12]} adds; nothing was changed" for path in differing], {}
+                f"{target[:12]} adds, so nothing was changed" for path in differing], {}
     kept = {path: (repo / path).read_bytes() for path in equal}
     for path in equal:
         (repo / path).unlink()
@@ -819,7 +818,7 @@ def fast_forward_main(repo, target, main_ref=None):
                             capture_output=True, text=True).stdout.strip()
     main_ref = main_ref or repo_policy().main_ref(repo)
     if branch != main_ref:
-        return [f"{repo} is not on main ({branch or 'detached'}); local main was not fast-forwarded"]
+        return [f"{repo} is not on main ({branch or 'detached'}), so local main was not fast-forwarded"]
     current = main_head(repo)
     if current == target:
         return []
@@ -933,7 +932,7 @@ def install_harness(repo, old):
     done = subprocess.run(argv, capture_output=True, text=True)
     if done.returncode:
         tail = " ".join((done.stderr or done.stdout).split())[-300:]
-        return [f"harnessctl install failed (exit {done.returncode}): {tail}; run it by hand: {shlex.join(argv)}"]
+        return [f"harnessctl install failed (exit {done.returncode}): {tail}, so run it by hand: {shlex.join(argv)}"]
     return []
 
 
@@ -1158,8 +1157,8 @@ def write_landed(repo, old, new, lanes):
                 continue
             command = (f"cd {home_word(repo)} && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py "
                        f"answer --id {identity} --text W")
-            decision = (f"Lane {lane} of row {row or '(none)'} landed on main in merge {merge}. "
-                        f"Nothing waits on this item; answer it with `{command}`, which resumes no lane.")
+            decision = (f"Lane {lane} of row {row or '(none)'} landed on main in merge {merge}, and nothing waits on "
+                        f"this item, which `{command}` answers without resuming a lane.")
             item = dict(id=identity, type="LANDED", recipient="session", rows=[row] if row else [],
                         lane=lane, decision=decision, evidence=dict(kind="landed", merge=merge),
                         created_at=datetime.datetime.now().astimezone().isoformat(), origin_writer=True)
@@ -1306,7 +1305,7 @@ def finish_merged(repo, lane, args):
         for line in problems:
             print(f'  {line}', file=sys.stderr)
         return EXIT_UNCLOSED
-    print(f"integrate: {lane} PR #{number} merged; local main carries it and the lane is removed")
+    print(f"integrate: {lane} PR #{number} merged, and local main carries it and the lane is removed")
     return EXIT_READY
 
 

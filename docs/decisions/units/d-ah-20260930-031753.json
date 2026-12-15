@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20260930-031753",
+  "relation": true,
   "question": "How should three roles replace the four-role rule in repository documentation governance?",
   "choice": "Define exactly three normative roles: always-loaded knowledge in the repository root AGENTS.md, the next-work queue in docs/TODO.jsonl, and decision rationale in docs/decisions/units/. Keep byte caps, decision-pointer enforcement, and splitting detail behind one conditional-read trigger. Do not present STATUS, archive, owner-rulings, or reference as roles; repository-specific migration remains separate work.",
   "rejected": [

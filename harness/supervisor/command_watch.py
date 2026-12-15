@@ -465,17 +465,17 @@ class Driver:
         minutes = int((self.engine.clock() - entry['since']) // 60)
         processes = ', '.join(f'{name} {pid}' for pid, _, name in entry['processes'])
         what = 'no new process' if entry.get('runtime') == 'codex' else 'no new output'
-        seen = (f'has been idle for {minutes} min (under 1 s of processor time, {what}): '
-                f'`{entry["command"]}` (processes: {processes}).')
+        seen = f'has been idle for {minutes} min (under 1 s of processor time, {what})'
+        data = f'\nCommand: `{entry["command"]}`\nProcesses: {processes}'
         lane = entry['lane']
         if lane is None:
-            return ('[agent-harness] A Bash command of yours ' + seen + ' Judge whether to stop it, to let it wait, '
-                    'or to take it to the main session.')
+            return ('[agent-harness] A Bash command of yours ' + seen + ', so judge whether to stop it, to let it '
+                    'wait, or to take it to the main session.' + data)
         when = time.strftime('%H:%M:%S', time.localtime(entry['deadline']))
         who = ' '.join(str(each) for each in (lane.get('role'), lane.get('name')) if each)
         return (f'[agent-harness] A command of lane worker {who} of lane {lane.get("lane")} ' + seen
-                + f' The worker reads no message while the command waits. The harness stops the command at {when} '
-                'unless it has ended by then.')
+                + f', and the harness stops it at {when} unless it has ended by then, as the worker reads no '
+                'message while it waits.' + data)
 
     async def deliver(self, key, text):
         session = self.engine.s['sessions'].get(key)
