@@ -24,10 +24,19 @@ IDLE_VARIABLE = 'AGENT_HARNESS_IDLE_SECONDS'
 STOP_VARIABLE = 'AGENT_HARNESS_STOP_SECONDS'
 
 SNAPSHOT = re.compile(r'(?:^|[;&|\n]\s*)(?:source|\.)\s[^;&|\n]*shell-snapshots/')
+SHELLS = ('sh', 'bash', 'zsh')
+SHELL_FLAGS = re.compile(r'-[A-Za-z]*c')
+RUNTIMES = ('claude', 'codex')
+FORMS_RECORD = {'claude': 'command_forms', 'codex': 'codex_command_forms'}
 
 
 def is_command_shell(argv):
     return bool(argv) and '-c' in argv[1:] and any(SNAPSHOT.search(word) for word in argv[argv.index('-c') + 1:])
+
+
+def is_codex_command_shell(argv):
+    return (len(argv) >= 3 and os.path.basename(argv[0]).lstrip('-') in SHELLS
+            and any(SHELL_FLAGS.fullmatch(word) for word in argv[1:-1]))
 
 
 def command_text(argv):
@@ -102,7 +111,7 @@ def below(children, roots):
     return found
 
 
-def read_command(system, table, children, agent, shell, argv):
+def read_command(system, table, children, agent, shell, argv, runtime='claude'):
     start = system.start(shell)
     if start is None:
         return None
@@ -117,6 +126,9 @@ def read_command(system, table, children, agent, shell, argv):
             continue
         processes.append([pid, begun, name])
         used += processor
+    if runtime == 'codex':
+        return dict(agent=agent, pid=shell, start=start, line=command_text(argv), processes=processes,
+                    processor=used, output=None, size=0, readable=readable, runtime=runtime, sized=False)
     output = output_file(system.standard_output(shell))
     return dict(agent=agent, pid=shell, start=start, line=command_text(argv), processes=processes, processor=used,
                 output=output, size=system.size(output) if output else None, readable=readable)
@@ -126,15 +138,16 @@ def read(system, agents):
     table = system.table()
     children = children_of(table)
     readings = []
-    for agent, (pid, start) in agents.items():
+    for agent, (pid, start, *rest) in agents.items():
         if pid not in table or system.start(pid) != start:
             continue
+        runtime = rest[0] if rest else 'claude'
         for child in children.get(pid, ()):
             if table[child][2]:
                 continue
             argv = system.arguments(child)
-            if is_command_shell(argv):
-                reading = read_command(system, table, children, agent, child, argv)
+            if (is_codex_command_shell if runtime == 'codex' else is_command_shell)(argv):
+                reading = read_command(system, table, children, agent, child, argv, runtime)
                 if reading:
                     readings.append(reading)
     return readings
@@ -142,6 +155,24 @@ def read(system, agents):
 
 def forms_command(marker):
     return f"perl -e 'sleep {FORMS_SECONDS}' {marker}"
+
+
+def look_for_codex_forms(system, codex, marker):
+    table = system.table()
+    children = children_of(table)
+    own = system.arguments(codex)
+    wrong = None
+    for pid in below(children, [codex]):
+        argv = system.arguments(pid)
+        if not argv or argv == own or not any(marker in word for word in argv):
+            continue
+        if pid in children.get(codex, ()) and is_codex_command_shell(argv):
+            if any(marker in word for each in below(children, [pid]) for word in system.arguments(each) or ()):
+                return True, None
+            continue
+        wrong = wrong or ("a Codex shell command is not run by a shell that is a child of codex and runs the "
+                          "command with `-c`")
+    return False, wrong
 
 
 def look_for_forms(system, claude, marker):
@@ -186,18 +217,21 @@ class Watch:
 
     def judge(self, key, reading, now):
         window = self.windows.get(key)
-        if not reading['readable'] or reading['size'] is None:
+        sized = reading.get('sized', True)
+        if not reading['readable'] or (sized and reading['size'] is None):
             self.windows.pop(key, None)
             return False, False
         processes = sorted((pid, start) for pid, start, _ in reading['processes'])
-        sample = (now, reading['processor'], reading['size'])
+        size = reading['size'] if sized else 0
+        sample = (now, reading['processor'], size)
         working = False
         if window and now - window['samples'][-1][0] > GAP_SECONDS:
             window = None
-        elif window and (window['processes'] != processes or reading['size'] > window['samples'][-1][2]):
+        elif window and (window['processes'] != processes or size > window['samples'][-1][2]):
             window, working = None, True
         if window is None:
-            self.windows[key] = dict(processes=processes, samples=deque([sample]))
+            self.windows[key] = dict(processes=processes, samples=deque([sample]),
+                                     runtime=reading.get('runtime', 'claude'))
             return False, working
         samples = window['samples']
         samples.append(sample)
@@ -210,10 +244,11 @@ class Watch:
 
     @staticmethod
     def moved(entry, reading):
-        if not reading['readable'] or reading['size'] is None:
+        sized = reading.get('sized', True)
+        if not reading['readable'] or (sized and reading['size'] is None):
             return False
         return (sorted((p, s) for p, s, _ in reading['processes']) != sorted((p, s) for p, s, _ in entry['processes'])
-                or reading['size'] > entry['size']
+                or (sized and reading['size'] > entry['size'])
                 or reading['processor'] - entry['processor'] >= IDLE_PROCESSOR)
 
     def observe(self, readings):
@@ -241,7 +276,7 @@ class Watch:
             lane = self.lane_of(reading['agent'])
             self.entries[key] = dict(
                 found, session=reading['agent'], pid=reading['pid'], start=reading['start'],
-                command=reading['line'], output=reading['output'],
+                command=reading['line'], output=reading['output'], runtime=reading.get('runtime', 'claude'),
                 seen=[[pid, start] for pid, start, _ in reading['processes']],
                 since=wall - (now - self.windows[key]['samples'][0][0]), noticed=wall,
                 deadline=wall + self.stop_seconds if lane is not None else None,
@@ -256,9 +291,11 @@ class Watch:
                 if self.check(table, entry['pid'], entry['start']) is False:
                     del self.entries[key]
 
-    def disable(self):
-        self.windows.clear()
-        for key in [k for k, e in self.entries.items() if e['stop'] is None]:
+    def disable(self, runtime=None):
+        for key in [k for k, w in self.windows.items() if runtime in (None, w.get('runtime', 'claude'))]:
+            del self.windows[key]
+        for key in [k for k, e in self.entries.items()
+                    if e['stop'] is None and runtime in (None, e.get('runtime', 'claude'))]:
             del self.entries[key]
 
     def check(self, table, pid, start):
@@ -357,8 +394,9 @@ class Driver:
         self.last = None
 
     def step(self):
-        if self.disabled():
-            self.watch.disable()
+        for runtime in RUNTIMES:
+            if self.disabled(runtime):
+                self.watch.disable(runtime)
         if self.watch.act():
             self.engine.registry.save()
         now = time.monotonic()
@@ -366,23 +404,24 @@ class Driver:
             self.last = now
             self.task = self.resident.spawn('read_commands', self.read_once())
 
-    def disabled(self):
-        forms = self.engine.s.get('command_forms')
+    def disabled(self, runtime='claude'):
+        forms = self.engine.s.get(FORMS_RECORD[runtime])
         return bool(forms and not forms.get('passed'))
 
     def agents(self):
-        return {key: (s['pid'], s['start']) for key, s in self.engine.s['sessions'].items()
-                if s.get('runtime') == 'claude' and s.get('identity') == 'confirmed'
+        return {key: (s['pid'], s['start'], s['runtime']) for key, s in self.engine.s['sessions'].items()
+                if s.get('runtime') in RUNTIMES and not self.disabled(s['runtime'])
+                and s.get('identity') == 'confirmed'
                 and s.get('liveness') != 'closed' and s.get('pid') and s.get('start')}
 
     async def read_once(self):
         try:
-            if self.disabled():
-                self.watch.disable()
-            else:
-                readings = await asyncio.to_thread(read, self.system, self.agents())
-                if not self.disabled():
-                    self.watch.observe(readings)
+            for runtime in RUNTIMES:
+                if self.disabled(runtime):
+                    self.watch.disable(runtime)
+            readings = await asyncio.to_thread(read, self.system, self.agents())
+            readings = [each for each in readings if not self.disabled(each.get('runtime', 'claude'))]
+            self.watch.observe(readings)
             self.watch.act(survivors=True)
             await self.tell()
             self.engine.fault('command watch', 'read')
@@ -429,7 +468,8 @@ class Driver:
     def text(self, entry):
         minutes = int((self.engine.clock() - entry['since']) // 60)
         processes = ', '.join(f'{name} {pid}' for pid, _, name in entry['processes'])
-        seen = (f'has been idle for {minutes} min (under 1 s of processor time, no new output): '
+        what = 'no new process' if entry.get('runtime') == 'codex' else 'no new output'
+        seen = (f'has been idle for {minutes} min (under 1 s of processor time, {what}): '
                 f'`{entry["command"]}` (processes: {processes}).')
         lane = entry['lane']
         if lane is None:

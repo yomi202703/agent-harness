@@ -60,10 +60,16 @@ def unavailable(entry: dict) -> str | None:
 def lacking(entry: dict) -> str | None:
     _, P, _ = I.herdr_modules()
     import _turn
-    if entry.get("kind") != "claude":
-        return f"its agent is {entry.get('kind')}, and only a Claude Code agent is brought back"
-    session = entry.get("agent_session")
-    if not P.claude_session(session, entry.get("pane_id")):
+    kind = entry.get("kind")
+    if kind not in ("claude", "codex"):
+        return f"its agent is {kind}, and only a Claude Code or Codex agent is brought back"
+    session = P.entry_session(entry)
+    if kind == "codex":
+        if not (isinstance(entry.get("codex_thread"), str) and entry["codex_thread"].strip()):
+            return "its ledger entry of kind codex records no codex_thread"
+        if not (session and session.get("agent") == "codex" and entry.get("pane_id")):
+            return "its ledger entry records no codex session or no pane"
+    elif not P.claude_session(session, entry.get("pane_id")):
         return "its ledger entry records no agent_session"
     if not entry.get("launch_script") or not entry.get("launch_line"):
         return "its ledger entry records no launch_script"
@@ -75,6 +81,7 @@ def lacking(entry: dict) -> str | None:
 
 
 def resume_script(entry: dict) -> str:
+    _, P, _ = I.herdr_modules()
     import _start as S
     launch = Path(entry["launch_script"])
     text = launch.read_text(encoding="utf-8")
@@ -83,17 +90,48 @@ def resume_script(entry: dict) -> str:
         raise I.Refused(f"{launch} does not hold the launch command with its prompt")
     script = launch.with_name(f"resume-{entry['attempt_id']}.sh")
     script.unlink(missing_ok=True)
-    S.write_script(str(script), [*words[1:-1], "--resume", entry["agent_session"]["value"]])
+    if entry.get("kind") == "codex":
+        S.write_script(str(script), codex_resume_argv(entry, words[1:-1]))
+    else:
+        S.write_script(str(script), [*words[1:-1], "--resume", P.entry_session(entry)["value"]])
     if entry.get("cwd"):
         first, _, command = script.read_text(encoding="utf-8").partition("\n")
         script.write_text(f"{first}\ncd {shlex.quote(entry['cwd'])} || exit 1\n{command}", encoding="utf-8")
     return str(script)
 
 
+def without_state(words: list[str]) -> list[str]:
+    kept, skip = [], False
+    for index, word in enumerate(words):
+        if skip:
+            skip = False
+        elif word == "-c" and index + 1 < len(words) and words[index + 1].startswith("hooks.state="):
+            skip = True
+        else:
+            kept.append(word)
+    return kept
+
+
+def codex_resume_argv(entry: dict, words: list[str]) -> list[str]:
+    import providers
+    if not words or words[0] != "codex":
+        raise I.Refused(f"the launch script's command is {words[:1]}, not codex")
+    if not entry.get("cwd"):
+        raise I.Refused("its ledger entry records no directory to resume in")
+    arguments = without_state(words[1:])
+    try:
+        guarded = providers.resumed_codex_args(arguments, entry["cwd"])
+    except providers.ChoiceRefused as error:
+        raise I.Refused(str(error)) from error
+    return ["codex", "resume", *guarded, "-C", entry["cwd"], entry["codex_thread"]]
+
+
 def confirm(entry: dict) -> str | None:
     C, P, _ = I.herdr_modules()
     import _start as S
-    pane, session = entry["pane_id"], entry["agent_session"]
+    pane, session = entry["pane_id"], P.entry_session(entry)
+    if entry.get("kind") == "codex":
+        return confirm_codex(entry, session)
     end = time.monotonic() + S.LAUNCH_OBSERVE_S
     while True:
         observed = C.run_herdr(["agent", "get", pane], HERDR_TIMEOUT_S)
@@ -110,6 +148,30 @@ def confirm(entry: dict) -> str | None:
                 why = f"herdr shows the agent {status}"
             else:
                 why = "the Supervisor's registry and the process's file did not show the session in the pane"
+            return (f"the resume line was run in pane {pane}, but within {S.LAUNCH_OBSERVE_S:g} s {why}; "
+                    "no message was sent")
+        C.sleep(S.LAUNCH_POLL_S)
+
+
+def confirm_codex(entry: dict, session: dict) -> str | None:
+    C, P, _ = I.herdr_modules()
+    import _start as S
+    pane = entry["pane_id"]
+    end = time.monotonic() + S.LAUNCH_OBSERVE_S
+    while True:
+        observed = C.run_herdr(["agent", "get", pane], HERDR_TIMEOUT_S)
+        agent = ((observed.get("json") or {}).get("result") or {}).get("agent") or {}
+        status = agent.get("agent_status")
+        bound = P.registry_binds(session, pane)
+        if bound and agent.get("agent") == "codex" and status in S.RECOGNISED:
+            return None
+        if time.monotonic() >= end:
+            if not bound:
+                why = f"the Supervisor's registry did not bind codex:{session['value']} to a process in the pane"
+            elif agent.get("agent") != "codex":
+                why = f"herdr shows the pane's agent as {agent.get('agent')}, not codex"
+            else:
+                why = f"herdr shows the agent {status}"
             return (f"the resume line was run in pane {pane}, but within {S.LAUNCH_OBSERVE_S:g} s {why}; "
                     "no message was sent")
         C.sleep(S.LAUNCH_POLL_S)

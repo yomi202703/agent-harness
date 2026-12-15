@@ -10,6 +10,7 @@ from pathlib import Path
 STOP_SECONDS = 120
 START_SECONDS = 600
 TAIL_LINES = 20
+QUEUE_SECONDS = 20
 
 
 def held(lock):
@@ -21,8 +22,23 @@ def held(lock):
     return False
 
 
+def queue(thread, text):
+    try:
+        done = subprocess.run(['codex', 'queue', '--thread', thread, '--message', text], stdin=subprocess.DEVNULL,
+                              capture_output=True, text=True, errors='replace', timeout=QUEUE_SECONDS)
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f'The failure could not be queued to codex thread {thread}: {error}', file=sys.stderr, flush=True)
+        return
+    if done.returncode:
+        print(f'`codex queue` for thread {thread} exited {done.returncode}: {done.stderr.strip()[-200:]}',
+              file=sys.stderr, flush=True)
+
+
 def report(notices, text):
-    for path in map(Path, notices):
+    for notice in notices:
+        if notice.startswith('codex:'):
+            queue(notice.removeprefix('codex:'), text)
+    for path in (Path(notice) for notice in notices if not notice.startswith('codex:')):
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         try:
             unread = path.read_text() + '\n'

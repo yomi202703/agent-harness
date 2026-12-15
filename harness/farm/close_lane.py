@@ -7,6 +7,7 @@ import os
 import re
 import shlex
 import shutil
+import sqlite3
 import subprocess
 import sys
 import time
@@ -387,6 +388,37 @@ def claude_live_session(project: Path, worktree: Path, config: Path, session_ids
     return ""
 
 
+def codex_live_session(worktree: Path) -> str:
+    root = str(HERE.parents[1])
+    if root not in sys.path:
+        sys.path.append(root)
+    from harness.supervisor import store
+    from harness.supervisor.supervisor import precise_start
+    directory = store.state_directory()
+    if not (directory / store.REGISTRY).exists():
+        return ""
+    try:
+        connection = store.Store(directory, readonly=True)
+        try:
+            sessions = (json.loads(connection.read_state() or "{}").get("sessions") or {})
+        finally:
+            connection.close()
+    except (OSError, ValueError, AttributeError, sqlite3.Error) as exc:
+        return f"cannot establish Codex session liveness: the Supervisor's registry is unreadable: {exc}"
+    real = os.path.realpath(worktree)
+    for key, session in sessions.items():
+        if not isinstance(session, dict) or session.get("runtime") != "codex" or session.get("liveness") == "closed":
+            continue
+        where = session.get("repository")
+        pid, start = session.get("pid"), session.get("start")
+        if not (isinstance(where, str) and pid and start):
+            continue
+        inside = os.path.realpath(where)
+        if (inside == real or inside.startswith(real.rstrip("/") + "/")) and precise_start(pid) == start:
+            return f"live Codex session {key} pid={pid} runs in {where}"
+    return ""
+
+
 def claude_project_owner(project: Path, worktree: Path, transcripts: list[Path]) -> str:
     owned = False
     index = project / "sessions-index.json"
@@ -632,6 +664,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"close-lane: refusing {args.lane} for {len(issues)} reason(s): " + ", ".join(issues),
                   file=sys.stderr)
             return 1
+        if not args.keep_worktree:
+            live = codex_live_session(worktree)
+            if live:
+                print(f"close-lane: refusing {args.lane}: {live}", file=sys.stderr)
+                return 1
     else:
         print(f"close-lane: no worktree at {worktree}; "
               + ("nothing to remove" if args.after_merge else "recording the close only"))

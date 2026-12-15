@@ -530,37 +530,51 @@ def claude_investigate_hooks(investigation: str, checkout: str | None) -> dict:
         raise ChoiceRefused(f"the write guard of this session cannot be given: {exc}", "guard_unlisted")
 
 
-def guarded_codex_args(args: list, investigation: str | None = None, checkout: str | None = None) -> list:
-    guards = host_guards()
-
+def listed_codex_hooks(args: list, cwd, hooks: dict) -> list:
     def refused(reason: str) -> ChoiceRefused:
         return ChoiceRefused(f"the guards of this session cannot be checked: {reason}", "guard_unlisted")
 
+    guards = host_guards()
+    try:
+        entry = cx.hooks_list(args, cwd)
+    except cx.CodexOpsError as exc:
+        raise refused(f"Codex's hook list cannot be had: {exc}")
+    said = ", ".join(map(str, [*(entry.get("errors") or []), *(entry.get("warnings") or [])]))
+    try:
+        guards.hashes_of(hooks, entry["hooks"])
+    except guards.GuardError as exc:
+        raise refused(f"{exc}{f' ({said[:400]})' if said else ''}")
+    return entry["hooks"]
+
+
+def trusted_codex_args(hooks: dict, args: list, cwd) -> list:
+    guards = host_guards()
+    first = listed_codex_hooks(args, cwd, hooks)
+    state = {**guards.trust_state(guards.hashes_of(hooks, first)), **guards.guards_off(first)}
+    guarded = [*args, "-c", f"hooks.state={guards.toml_inline(state)}"]
+    wrong = guards.problems(hooks, listed_codex_hooks(guarded, cwd, hooks), herdr_off=False)
+    if wrong:
+        raise ChoiceRefused(f"the guards of this session cannot be checked: {', and '.join(wrong)}",
+                            "guard_unlisted")
+    return guarded
+
+
+def guarded_codex_args(args: list, investigation: str | None = None, checkout: str | None = None) -> list:
+    guards = host_guards()
     try:
         hooks = guards.codex_hooks(guards.machine_python(ROOT), main_checkout(), investigation=investigation,
                                    checkout=checkout)
     except guards.GuardError as exc:
-        raise refused(str(exc))
-    register = guards.hook_args(hooks)
+        raise ChoiceRefused(f"the guards of this session cannot be checked: {exc}", "guard_unlisted")
+    return trusted_codex_args(hooks, [*args, *guards.hook_args(hooks)], checkout or ROOT)
 
-    def listed(arguments: list) -> list:
-        try:
-            entry = cx.hooks_list(arguments, checkout or ROOT)
-        except cx.CodexOpsError as exc:
-            raise refused(f"Codex's hook list cannot be had: {exc}")
-        said = ", ".join(map(str, [*(entry.get("errors") or []), *(entry.get("warnings") or [])]))
-        try:
-            guards.hashes_of(hooks, entry["hooks"])
-        except guards.GuardError as exc:
-            raise refused(f"{exc}{f' ({said[:400]})' if said else ''}")
-        return entry["hooks"]
 
-    hashes = guards.hashes_of(hooks, listed([*args, *register]))
-    guarded = [*args, *register, "-c", f"hooks.state={guards.toml_inline(guards.trust_state(hashes))}"]
-    wrong = guards.problems(hooks, listed(guarded), herdr_off=False)
-    if wrong:
-        raise refused(", and ".join(wrong))
-    return guarded
+def resumed_codex_args(args: list, cwd) -> list:
+    guards = host_guards()
+    hooks = guards.registered_hooks(args)
+    if not guards.declared(hooks):
+        raise ChoiceRefused("the launch registers no guard to trust again", "guard_unlisted")
+    return trusted_codex_args(hooks, args, cwd)
 
 
 @dataclass

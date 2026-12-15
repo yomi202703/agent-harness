@@ -90,7 +90,7 @@ LEDGERS = {}
 
 
 def ledger_sessions(roots):
-    from harness.supervisor.supervisor import session_key
+    from harness.supervisor.supervisor import entry_session, session_key
     held = set()
     for root in roots:
         for path in Path(root).glob('_dev/explore/*/herdr/ledger.json'):
@@ -99,7 +99,7 @@ def ledger_sessions(roots):
                 if LEDGERS.get(path, (None,))[0] != stamp:
                     keys = set()
                     for entry in read_json(path, {}).get('created', []):
-                        session = entry.get('agent_session') or {}
+                        session = entry_session(entry) or {}
                         try:
                             keys.add(session_key(session.get('agent') or entry.get('kind'), session.get('value')))
                         except ValueError:
@@ -146,7 +146,7 @@ def session_in_herdr(engine, slot):
 
 
 def investigations(engine, root, hosted):
-    from harness.supervisor.supervisor import session_key
+    from harness.supervisor.supervisor import entry_session, session_key
     rows = []
     for path in sorted(Path(root).glob('_dev/explore/*/status.json')):
         status = read_json(path, {})
@@ -161,10 +161,11 @@ def investigations(engine, root, hosted):
             key = session = None
             ledger = read_json(herdr.get('ledger'), {}) if herdr.get('ledger') else {}
             for entry in ledger.get('created', []):
-                value = (entry.get('agent_session') or {}).get('value')
+                recorded = entry_session(entry) or {}
+                value = recorded.get('value')
                 if entry.get('attempt_id') == herdr.get('attempt_id') and value:
                     try:
-                        key = session_key(entry['agent_session'].get('agent') or entry.get('kind'), value)
+                        key = session_key(recorded.get('agent') or entry.get('kind'), value)
                     except ValueError:
                         continue
                     session = engine.s['sessions'].get(key)
@@ -350,12 +351,14 @@ def notices(resident, hosted):
                           kind=record.get('type'), lane=record.get('lane'),
                           text=record.get('decision') or record.get('request') or record.get('type'),
                           agent=pointed(notice.get('repository'), record.get('lane'), notice.get('origin'))))
-    forms = engine.s.get('command_forms')
-    if forms and not forms.get('passed'):
-        found.append(dict(id=f"command-forms:{forms['version']}", at=forms.get('at'), repository=None,
-                          kind='command watch', lane=None, agent=None,
-                          text=f"Claude Code {forms['version']} のコマンドは見張れていません（待機の通知も停止もしません）: "
-                               f"{forms.get('reason')}"))
+    for record, name, prefix in (('command_forms', 'Claude Code', 'command-forms'),
+                                 ('codex_command_forms', 'Codex', 'codex-command-forms')):
+        forms = engine.s.get(record)
+        if forms and not forms.get('passed'):
+            found.append(dict(id=f"{prefix}:{forms['version']}", at=forms.get('at'), repository=None,
+                              kind='command watch', lane=None, agent=None,
+                              text=f"{name} {forms['version']} のコマンドは見張れていません（待機の通知も停止もしません）: "
+                                   f"{forms.get('reason')}"))
     if resident.agents is not None:
         try:
             raised = (resident.agents.root / 'owner-notices.jsonl').read_text().splitlines()[-NOTICES_KEPT:]

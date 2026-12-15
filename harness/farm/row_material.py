@@ -521,6 +521,10 @@ class Removal:
                 self.keep(worktree, f"lane {lane} left open: its worktree is open by a running process"
                           + (f" (pid {pid})" if pid else " (cannot list open files)"))
                 return False
+            live = _load("close_lane").codex_live_session(worktree)
+            if live:
+                self.keep(worktree, f"lane {lane} left open: {live}")
+                return False
         close_lane = _load("close_lane")
         branch = f"lane/{lane}"
         real = Path(os.path.realpath(worktree))
@@ -560,6 +564,10 @@ class Removal:
             pid = self.held(worktree)
             if pid is not None:
                 self.keep(worktree, "open by a running process" + (f" (pid {pid})" if pid else ""))
+                return
+            live = _load("close_lane").codex_live_session(worktree)
+            if live:
+                self.keep(worktree, live)
                 return
             done = _git(self.main, "worktree", "remove", "--force", str(worktree))
             if done.returncode:
@@ -788,6 +796,10 @@ class Removal:
             pid = self.held(worktree)
             if pid is not None:
                 self.keep(worktree, "open by a running process" + (f" (pid {pid})" if pid else ""))
+                return False
+            live = _load("close_lane").codex_live_session(worktree)
+            if live:
+                self.keep(worktree, live)
                 return False
             done = _git(self.main, "worktree", "remove", "--force", str(worktree))
             if done.returncode:

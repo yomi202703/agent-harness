@@ -176,33 +176,37 @@ def expected() -> dict[Path, str]:
     return result
 
 
-def rendered_templates(context: RenderContext) -> tuple[dict[str, Any], dict[str, Any]]:
+def rendered_templates(context: RenderContext) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     python, repo = context.values["python"], context.repo
     claude = guards.claude_template(python, repo, repo=repo)
+    codex = guards.codex_template(python, repo, repo=repo)
     herdr = {surface: guards.herdr_hooks(surface, python, repo, repo=repo) for surface in ("claude", "codex")}
-    if contains_secret(claude) or contains_secret(herdr):
+    if contains_secret(claude) or contains_secret(codex) or contains_secret(herdr):
         raise ValueError("invalid or secret-bearing hooks config")
-    for hooks in (claude.get("hooks", {}), *herdr.values()):
+    for hooks in (claude.get("hooks", {}), codex.get("hooks", {}), *herdr.values()):
         for _, _, command in guards.declared(hooks):
             for word in shlex.split(command):
                 if word.endswith(".py") and word.startswith(str(repo) + "/") and not Path(word).is_file():
                     raise ValueError(f"hook script missing: {word}")
-    return claude, herdr
+    return claude, codex, herdr
 
 
 def render_hooks(context: RenderContext) -> tuple[dict[str, Any], dict[str, Any]]:
-    claude, herdr = rendered_templates(context)
+    claude, codex, herdr = rendered_templates(context)
     if any(hook.get("asyncRewake") for groups in herdr["codex"].values() for group in groups
            for hook in group["hooks"]):
         raise ValueError("asyncRewake is supported only for Claude Code")
     guard_hooks = claude.get("hooks", {})
     merged_hooks = {event: guard_hooks.get(event, []) + herdr["claude"].get(event, [])
                     for event in [*guard_hooks, *(e for e in herdr["claude"] if e not in guard_hooks)]}
-    return {"hooks": merged_hooks}, {"hooks": herdr["codex"]}
+    codex_guards = codex.get("hooks", {})
+    merged_codex = {event: codex_guards.get(event, []) + herdr["codex"].get(event, [])
+                    for event in [*codex_guards, *(e for e in herdr["codex"] if e not in codex_guards)]}
+    return {"hooks": merged_hooks}, {"hooks": merged_codex}
 
 
 def render_settings(context: RenderContext) -> dict[str, Any]:
-    claude, _ = rendered_templates(context)
+    claude, _, _ = rendered_templates(context)
     return {key: value for key, value in claude.items() if key != "hooks"}
 
 

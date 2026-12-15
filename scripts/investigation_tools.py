@@ -156,13 +156,10 @@ def agent_session(status: dict) -> str | None:
     for entry in ledger.get("created", []):
         if entry.get("attempt_id") != herdr.get("attempt_id"):
             continue
-        session = entry.get("agent_session") or {}
+        session = I.herdr_modules()[1].entry_session(entry) or {}
         runtime = session.get("agent") or entry.get("kind")
         if isinstance(session.get("value"), str) and session["value"] and runtime:
             return f"{runtime}:{session['value']}"
-        thread = entry.get("codex_thread")
-        if not session and entry.get("kind") == "codex" and isinstance(thread, str) and thread.strip():
-            return f"codex:{thread}"
     return None
 
 

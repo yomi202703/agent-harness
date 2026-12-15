@@ -160,6 +160,11 @@ def runtime_name(value):
     return {'claude-code': 'claude', 'claude_code': 'claude'}.get(value, value)
 
 
+def entry_session(entry):
+    from harness.supervisor import roles
+    return roles.reports().entry_session(entry)
+
+
 def session_key(runtime, native):
     if runtime_name(runtime) not in {'claude', 'codex'} or not isinstance(native, str) or not native.strip():
         raise ValueError('runtime and native session id are required')
@@ -278,7 +283,8 @@ def start_restarter(directory, origins):
         lock = restart_lock(directory)
     except BlockingIOError:
         return None
-    notices = [str(addressed_path(directory, key, '.notice')) for key in origins if key.startswith('claude:')]
+    notices = [str(addressed_path(directory, key, '.notice')) if key.startswith('claude:') else key
+               for key in origins if key.startswith(('claude:', 'codex:'))]
     with lock, open(Path(directory) / 'serve.err', 'ab') as log:
         return subprocess.Popen([sys.executable, '-I', str(ROOT / 'harness/supervisor/restarter.py'), str(directory),
                                  str(os.getpid()), *notices], cwd='/', stdin=subprocess.DEVNULL, stdout=log,
@@ -800,7 +806,7 @@ class Supervisor:
                         continue
                     ledger = json.loads(Path(status['herdr']['ledger']).read_text(encoding='utf-8'))
                     for entry in ledger.get('created', []):
-                        session = entry.get('agent_session') or {}
+                        session = entry_session(entry) or {}
                         runtime = session.get('agent') or entry.get('kind')
                         if session.get('value') and runtime_name(runtime) in {'claude', 'codex'}:
                             held.add(session_key(runtime, session['value']))
@@ -2290,7 +2296,7 @@ class Resident:
         session = dict(e.s['sessions'][attempt['session']])
         work = e.s['work'].get(session.get('worker'), {})
         return dict(session, attempt=attempt['id'], text=attempt['text'], directory=str(e.directory),
-                    thread=work.get('codex_thread'), binding=attempt['binding'])
+                    thread=wake_thread(session, work), binding=attempt['binding'])
 
     async def wake(self, attempt):
         target = self.target(attempt)
@@ -2886,7 +2892,14 @@ def wake_kind(session):
     if session.get('worker'):
         return {'claude': 'herdr', 'codex': 'codex'}.get(session['runtime'], 'unsupported')
     in_herdr = session.get('agent') or session.get('pane')
-    return 'waiter' if session['runtime'] == 'claude' and in_herdr else 'unsupported'
+    return {'claude': 'waiter', 'codex': 'codex'}.get(session['runtime'], 'unsupported') if in_herdr else 'unsupported'
+
+
+def wake_thread(session, work):
+    thread = (work or {}).get('codex_thread')
+    if not thread and session.get('runtime') == 'codex' and isinstance(session.get('native'), str):
+        thread = session['native']
+    return thread or None
 
 
 def send_notice(directory, session, work, text, while_working=False):
@@ -2903,7 +2916,7 @@ def send_notice(directory, session, work, text, while_working=False):
     if route not in ('herdr', 'codex'):
         raise ValueError(f"no wake route for {session['key']}")
     module = load_module('wake_' + route, Path(__file__).resolve().parent / f'wake_{route}.py')
-    answer = module.wake(dict(session, text=text, directory=str(directory), thread=(work or {}).get('codex_thread'),
+    answer = module.wake(dict(session, text=text, directory=str(directory), thread=wake_thread(session, work),
                               while_working=while_working))
     if answer.get('result') != 'submitted':
         raise ValueError(f'wake route {route} did not submit: {answer}')

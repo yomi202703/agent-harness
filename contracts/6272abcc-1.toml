@@ -1,0 +1,10 @@
+lane = "6272abcc-1"
+row_id = "t-ah-6272abcc2684f7f9fc2bf9ae64ef6775"
+spec = "docs/specs/codex-parity.md"
+forbidden_paths = ["contracts/**", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "spec-acceptance"
+command = ["python3", "scripts/todo_v3.py", "acceptance", "--row", "t-ah-6272abcc2684f7f9fc2bf9ae64ef6775"]
+red_at_base = "This lane implements the Spec; its outcome check may fail before implementation."

@@ -418,8 +418,9 @@ class CodexAdapter(Adapter):
         listed = await self.request(link, state, 'hooks/list', dict(cwds=[cwd]))
         herdr_off = {hook['key']: dict(enabled=False) for hook in guards.listed_hooks(listed)
                      if hook.get('key') and guards.is_herdr(hook)}
+        guards_off = guards.guards_off(guards.listed_hooks(listed))
         config = dict(params.get('config') or {})
-        config['hooks'] = dict(hooks, state={**guards.trust_state(hashes), **herdr_off})
+        config['hooks'] = dict(hooks, state={**guards.trust_state(hashes), **herdr_off, **guards_off})
         answer = await self.answer_to(link, state, method, dict(params, config=config), CONTROL_TIMEOUT)
         if answer is None:
             raise refused(f'codex gave no answer to {method} in {CONTROL_TIMEOUT} seconds')
