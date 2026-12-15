@@ -8,6 +8,7 @@ import time
 import investigate as I
 import investigation_links
 import investigation_states as states
+import work_marks
 
 BROUGHT_BACK, PASSED_OVER, REFUSED = "brought back", "passed over", "refused"
 MESSAGE = ("Your process ended and you have been resumed. Work that was cut short is to be checked and "
@@ -124,7 +125,12 @@ def bring_back(root: Path, name: str, entry: dict) -> str | None:
         if not idle:
             busy = [p.get("argv0") or p.get("name") for p in info.get("foreground_processes") or []]
             return f"the shell of pane {pane} is not idle (foreground {busy}); nothing was run"
-        call = S.submit(pane, resume_script(entry))
+        script = resume_script(entry)
+        try:
+            with work_marks.launching(work_marks.investigation_work(root, name)):
+                call = S.submit(pane, script)
+        except work_marks.Ending as exc:
+            return f"{exc}; nothing was run"
         if call["exit"] != 0:
             return f"herdr did not run the resume line in pane {pane}: {call['json']}"
         return confirm(entry)

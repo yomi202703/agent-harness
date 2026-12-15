@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 from contextlib import contextmanager
@@ -25,6 +26,8 @@ import pin_check
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from harness.supervisor.supervisor import row_origin, rpc
+sys.path.append(str(Path(__file__).resolve().parents[3] / "scripts"))
+import work_marks
 
 VERB = "spawn"
 NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
@@ -55,6 +58,15 @@ def pane_occupied(pane_id: str, kind: str) -> bool:
         if name.startswith(kind) or argv0 == kind or argv0 in AGENT_ARGV0:
             return True
     return False
+
+
+def launch_work(args, cwd, lane):
+    if args.profile == "investigate":
+        import records
+        return work_marks.record_investigation(records.main_checkout(Path(cwd)), args.name)
+    if lane is not None:
+        return work_marks.lane_work(lane["repo"], lane["name"], cwd)
+    return None
 
 
 def parse_environment(pairs):
@@ -244,6 +256,14 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
         lane = W.farm_lane(cwd) if args.write or args.cwd else None
         if lane is not None:
             scratch.record_lane_run(lane, args.created_file)
+        launch_hold = contextlib.ExitStack()
+        try:
+            work = launch_work(args, cwd, lane)
+            if work is not None:
+                launch_hold.enter_context(work_marks.launching(work))
+        except work_marks.Ending as exc:
+            C.emit_error(VERB, "work_ending", f"{exc}; nothing started", exit_code=2,
+                         extra=F.fields(F.TERMINAL_REFUSAL))
 
         if existing_ledger is None:
             R.atomic_json(args.created_file, ledger)
@@ -329,9 +349,12 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
         if lane is not None:
             entry["lane"] = lane
         R.atomic_json(args.report + ".identity.json", P.identity(entry))
+        if work is not None and work.value:
+            entry["work"] = work.as_json()
         ledger.setdefault("created", []).append(entry)
         lifecycle.update(path=args.created_file, ledger=ledger, entry=entry)
         C.write_ledger(args.created_file, ledger)
+        launch_hold.close()
 
         info = S.process_info(pane_id)
         process = (info.get("json", {}).get("result") or {}).get("process_info") or {}
@@ -341,6 +364,9 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
 
         C.register_worker(args.created_file, entry)
 
+        immediate = args.start_now or args.kind not in S.ARGV_PROMPT_KINDS
+        if work is not None and work.value and immediate and args.kind != "codex":
+            environment = {**environment, work_marks.VARIABLE: work.value}
         if environment and not export_environment(pane_id, environment):
             C.emit_error(VERB, "env_unconfirmed", "worker environment export was not confirmed; agent was not started",
                          extra={"env_keys": list(environment), **F.fields(F.TRANSIENT_FAILURE)})
@@ -377,6 +403,8 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
             )
 
         start_argv = ["agent", "start", args.name, "--kind", args.kind, "--pane", pane_id, "--timeout", str(args.timeout_ms)]
+        if work is not None and work.value and args.kind == "codex":
+            agent_args = [*(agent_args or []), *work_marks.codex_arguments(work.value)]
         if agent_args:
             start_argv += ["--", *agent_args]
         t0 = time.monotonic()

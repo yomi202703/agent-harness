@@ -212,6 +212,28 @@ def close_herdr_runs(repo: Path, lane: str, script: Path) -> str:
             f"{(result.stdout or result.stderr).strip()}\nRun: {shlex.join(argv)}")
 
 
+def lane_work(repo: Path, lane: str, worktree: Path):
+    import records
+    import work_marks
+    return work_marks.lane_work(records.main_checkout(repo), lane, worktree)
+
+
+def end_lane_work(repo: Path, lane: str, worktree: Path, script: Path) -> str:
+    import work_marks
+    work = lane_work(repo, lane, worktree)
+    try:
+        work_marks.begin_ending(work)
+    except work_marks.Ending as exc:
+        return str(exc)
+    runs_problem = close_herdr_runs(repo, lane, script)
+    if runs_problem:
+        return runs_problem
+    problems = work_marks.agents_ended(work, work_marks.lane_ledgers(work.root, lane))
+    if not problems:
+        problems = work_marks.end_processes(work)
+    return "; ".join(problems)
+
+
 def live_worker_tabs(repo: Path, lane: str, script: Path) -> list[str]:
     argv = [sys.executable, str(script), "lane", "--lane", lane,
             "--repo", str(repo), "--check-only"]
@@ -606,7 +628,7 @@ def main(argv: list[str] | None = None) -> int:
     if present:
         issues = worktree_issues(worktree, args.target, args.abandon or args.keep_branch,
                                  args.readmit, judged)
-        if issues:
+        if issues and worktree.is_dir():
             print(f"close-lane: refusing {args.lane} for {len(issues)} reason(s): " + ", ".join(issues),
                   file=sys.stderr)
             return 1
@@ -620,7 +642,7 @@ def main(argv: list[str] | None = None) -> int:
         ref = f"refs/heads/{branch}"
         if present:
             checked_out = _git(worktree, "symbolic-ref", "--quiet", "HEAD")
-            if checked_out.returncode or checked_out.stdout.strip() != ref:
+            if (checked_out.returncode or checked_out.stdout.strip() != ref) and worktree.is_dir():
                 print("close-lane: refusing abandonment: lane branch is not "
                       "checked out in its worktree", file=sys.stderr)
                 return 1
@@ -668,6 +690,13 @@ def main(argv: list[str] | None = None) -> int:
     if kept_problem:
         print(f"close-lane: {kept_problem}", file=sys.stderr)
 
+    if present and not args.keep_worktree:
+        left = end_lane_work(repo, args.lane, worktree, cleanup_script)
+        if left:
+            print(f"close-lane: the worktree {worktree} is kept, and no close record is written: {left}",
+                  file=sys.stderr)
+            return 1
+
     when = args.now or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     branch_status = ""
     lane_checked_out = False
@@ -675,17 +704,23 @@ def main(argv: list[str] | None = None) -> int:
         checked_out = _git(worktree, "symbolic-ref", "--quiet", "HEAD")
         lane_checked_out = (checked_out.returncode == 0
                             and checked_out.stdout.strip() == f"refs/heads/{branch}")
-        if args.abandon and not lane_checked_out:
+        taken = not worktree.is_dir()
+        if args.abandon and not lane_checked_out and not taken:
             print("close-lane: refusing abandonment: lane branch is no longer "
                   "checked out in its worktree", file=sys.stderr)
             return 1
-        force = ["--force"] if args.readmit or has_receipts(worktree) else []
-        removed = _git(repo, "worktree", "remove", *force, str(worktree))
-        if removed.returncode != 0:
-            print(f"close-lane: git worktree remove failed, and no close record "
-                  f"is written so the lane and the worktree stay in step: "
-                  f"{removed.stderr.strip()}", file=sys.stderr)
-            return 1
+        if not taken:
+            force = ["--force"] if args.readmit or has_receipts(worktree) else []
+            removed = _git(repo, "worktree", "remove", *force, str(worktree))
+            taken = removed.returncode != 0 and not worktree.is_dir()
+            if removed.returncode != 0 and not taken:
+                print(f"close-lane: git worktree remove failed, and no close record "
+                      f"is written so the lane and the worktree stay in step: "
+                      f"{removed.stderr.strip()}", file=sys.stderr)
+                return 1
+        if taken:
+            print(f"close-lane: the worktree {worktree} was already removed by another removal of "
+                  f"{args.lane}", file=sys.stderr)
     for commit in abandoned or []:
         print(f"close-lane: abandoning {commit['hash']} {commit['subject']}",
               file=sys.stderr, flush=True)
@@ -693,9 +728,11 @@ def main(argv: list[str] | None = None) -> int:
         try:
             branch_status = delete_lane_branch(repo, branch, args.target, abandoned_tip)
         except BranchDeleteError as exc:
-            print(f"close-lane: abandonment failed with no close record written: {exc}",
-                  file=sys.stderr)
-            return 1
+            if not _git(repo, "show-ref", "--verify", "--quiet", f"refs/heads/{branch}").returncode:
+                print(f"close-lane: abandonment failed with no close record written: {exc}",
+                      file=sys.stderr)
+                return 1
+            branch_status = f"branch deleted: {branch} (by another removal of the lane)"
     record = None
     if not args.after_merge:
         extra = {}
@@ -707,8 +744,18 @@ def main(argv: list[str] | None = None) -> int:
             extra["readmit"] = True
         if args.keep_branch:
             extra["kept_branch"] = True
-        record = registry_mod.close(registry, args.lane, when, **extra)
-    runs_problem = close_herdr_runs(repo, args.lane, cleanup_script)
+        import work_marks
+        try:
+            with work_marks.held(lane_work(repo, args.lane, worktree)):
+                record = registry_mod.close(registry, args.lane, when, **extra)
+        except (registry_mod.RegistryError, work_marks.Ending) as exc:
+            closed = registry_mod.find(registry, args.lane).closed_at
+            if not closed:
+                print(f"close-lane: no close record was written: {exc}", file=sys.stderr)
+                return 1
+            print(f"close-lane: lane {args.lane} was closed by another removal of it at {closed}",
+                  file=sys.stderr)
+    runs_problem = "" if present and not args.keep_worktree else close_herdr_runs(repo, args.lane, cleanup_script)
     claude_settled = []
     claude_problem = close_claude_project(
         worktree, claude_retry,

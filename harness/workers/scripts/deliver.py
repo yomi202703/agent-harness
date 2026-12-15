@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import contextlib
 import os
 import sys
 import time
 import uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
 import _common as C
 import _run_state as R
 import _worker_failure as F
@@ -16,6 +18,7 @@ import _reports as P
 import _start as S
 import _spec
 import providers
+import work_marks
 
 VERB = "deliver"
 DEFAULT_TIMEOUT_MS = 15000
@@ -140,8 +143,17 @@ def _launch(args, selected: dict, text: str, delivery: "Delivery", measure: dict
             busy = [p.get("argv0") or p.get("name") for p in info.get("foreground_processes") or []]
             error("occupied", f"pane {pane}'s shell is not idle (foreground {busy}); nothing sent, "
                   "the entry stays deferred, so deliver can be rerun", event=F.TRANSIENT_FAILURE, extra=measure)
+        work = work_marks.Work.from_json(selected["work"]) if selected.get("work") else None
+        launch_hold = contextlib.ExitStack()
+        if work is not None:
+            try:
+                launch_hold.enter_context(work_marks.launching(work))
+            except work_marks.Ending as exc:
+                error("work_ending", f"{exc}; nothing sent", exit_code=2, extra=measure)
         try:
-            S.write_script(script, [providers.get(kind).executable, *selected.get("agent_argv", []), line])
+            S.write_script(script, work_marks.launch_argv(
+                kind, providers.get(kind).executable, selected.get("agent_argv", []),
+                work.value if work else None, line))
         except FileExistsError:
             error("launch_script_exists", f"{script} already exists for a deferred entry; nothing sent",
                   exit_code=2, extra=measure)
@@ -156,6 +168,7 @@ def _launch(args, selected: dict, text: str, delivery: "Delivery", measure: dict
         with C.stage("launch_submit"):
             sent = time.monotonic()
             call = S.submit(pane, script)
+            launch_hold.close()
             measure["prompt_s"] = round(time.monotonic() - sent, 3)
         delivery.given = may_have_sent(call)
         if call["exit"] != 0:

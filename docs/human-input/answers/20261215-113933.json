@@ -1,0 +1,5 @@
+{
+  "input": "de306512517e361a1e32",
+  "answer": "Lane tests made: 19 tests in _dev/explore/stray-proc/lane-tests/tests.json, covering all 15 Test: items of the Spec Verification, each quoting its item as ground; total limit 1650 CPU seconds. Run result: 18 passed, 1 failed. Sorting: two-removals (ground: \"two removals of the same work at once both succeed, and the path is gone\") is a real bug and the test stays for the fixing reviewer: two concurrent close_lane.py --abandon runs on one lane make one of them refuse with \"lane branch is no longer checked out in its worktree\". Owner decision: item 9 (mark read for Claude and Codex) and the Codex part of item 7 are checked with the stand-in agents, which check that Claude processes and their children carry the mark and that Codex is launched with -c shell_environment_policy.set.AGENT_HARNESS_WORK=... and does not itself carry it; whether real Codex passes the mark to its shell commands and resumed shell snapshots is checked by no lane test. The owner said no test with real Codex is needed (\"テストなしでOK\").",
+  "closed_at": "2026-12-15T11:39:33.464969+09:00"
+}

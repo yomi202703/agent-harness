@@ -1,0 +1,11 @@
+{
+  "id": "t-ah-bc6266b092a9ed307ee1fad9c13c7b98",
+  "spec": "docs/specs/stray-proc.md",
+  "status": "open",
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-12-13: A process an agent starts in an investigation's or a lane's directory, outside a test run, does not outlive the agent's work there. Seen: in ~/Projects/kotodane, after lane 571aa993-1 (native-window) landed in 8b264f9, its follow-main step ended with exit 6 because row_material.py kept _dev/explore/native-window/proto/run and proto/run/server.log, open by pid 6108: server.py with cwd _dev/explore/native-window/proto, parent pid 1, started Tue Dec 8 23:35, listening on localhost:64063; the main session stopped it on the owner's word and the step was run again. Split off from investigation test-leftover, whose row the owner kept to tests (「1」, 2026-12-13). The owner, on being asked whether to record this: 「はい」.",
+  "summary_date": "2026-12-13",
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude"
+}
