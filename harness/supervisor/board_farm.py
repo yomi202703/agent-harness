@@ -25,6 +25,10 @@ RECORDED_KINDS = ('ESCALATION', 'LANDING', 'LANDED')
 SESSION_RECORD_LIMIT = 6000
 
 
+def unshared(key: str) -> str:
+    return key.replace('|~/', f'|{Path.home()}/')
+
+
 def clipped(text: str) -> str:
     text = text or ''
     return text if len(text) <= SESSION_RECORD_LIMIT else text[:SESSION_RECORD_LIMIT] + '\n(cut here; the item holds the rest)'
@@ -117,13 +121,13 @@ class BoardWork:
             if identity not in thread['items']:
                 agent = self.board_agent_key(thread)
                 evidence = self.items_evidence(item)
-                asker = evidence.get('author') if evidence.get('kind') in (BOARD_UP, BOARD_UP_MAIN) else None
+                asker = unshared(evidence['author']) if evidence.get('kind') in (BOARD_UP, BOARD_UP_MAIN) else None
                 recipients = [agent] if agent and for_whom != 'kept' and agent != asker else []
                 B.write_text(thread, kind=item['type'], author=asker or 'system',
                              body=clipped(item.get('decision', '')),
                              recipients=recipients, item=identity, once=f'item:{identity}')
                 thread['items'][identity] = dict(state='pending', recipient=for_whom, type=item['type'],
-                                                 evidence_kind=self.items_evidence(item).get('kind'))
+                                                 evidence_kind=evidence.get('kind'))
             held = thread['items'][identity]
             status = item.get('status', 'pending')
             if status == 'answered' and held['state'] == 'pending':
@@ -140,7 +144,7 @@ class BoardWork:
         reached = []
         evidence = self.items_evidence(item)
         if evidence.get('kind') in (BOARD_UP, BOARD_UP_MAIN) and evidence.get('attempt'):
-            reached.append(evidence['author'])
+            reached.append(unshared(evidence['author']))
         elif evidence.get('kind') in ('worker-rest', 'worker-text') and evidence.get('role') is not None:
             reached.append(B.worker_key(thread['repository'], item.get('lane') or '', str(evidence.get('round')),
                                         evidence['role']))

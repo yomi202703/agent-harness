@@ -1,0 +1,11 @@
+{
+  "lane": "eebe1d90-1",
+  "worktree": "~/harness/investigate-self-echo",
+  "contract": "contracts/eebe1d90-1.toml",
+  "contract_sha256": "3ddcbf3672dfb62ad5cab73fb2058bb6821f90c9f8f76f2d451ab92d70168f1e",
+  "base_commit": "bb667eb3842700ed9a38048b07caa3a4e688fcea",
+  "opened_at": "2026-12-15T15:12:52Z",
+  "row_id": "t-ah-eebe1d903f0add67a81e3d75415c9fb4",
+  "spec": "docs/specs/self-echo.md",
+  "admitted": "5eb2e74ffb5e5ebf46ad39d781d019991af3d9d8"
+}

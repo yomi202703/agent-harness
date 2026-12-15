@@ -1677,8 +1677,11 @@ class Farm(BoardWork):
             if testing:
                 return self.refuse_answer(key, item, root,
                                           'a run of the lane tests goes on, so answer when the run has ended')
+            author = Path(root) / RUNTIME / 'answers' / f"{item['id']}.author"
             if request.get('author'):
-                V.atomic_write(Path(root) / RUNTIME / 'answers' / f"{item['id']}.author", request['author'])
+                V.atomic_write(author, request['author'])
+            else:
+                author.unlink(missing_ok=True)
             try:
                 self.record_answer(root, item, request['text'])
             except V.V3Error:

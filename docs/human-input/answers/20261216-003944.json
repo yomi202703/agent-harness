@@ -1,0 +1,5 @@
+{
+  "input": "7a33757ab90d939e70d9",
+  "answer": "The lane tests are made: five tests in _dev/explore/self-echo/lane-tests/tests.json, one or more for each Test: item of Verification. Sorted failures of the run on 6e2bba43: board_up_self and author_property both fail as a real bug, so both stay. Scope 4 asks that the text of an item raised with board up be for the work's agent only when that agent is not the one who raised it; board_record_item compares the work's agent key (inv|ABSOLUTE-REPOSITORY|NAME, from the thread) with the item evidence's author, which the farm writes to the record through shared() with the home folder as ~ (inv|~/...|NAME, as in the live item 3b19960a3260fe9e6f1e), so the two never match and the text is still for the agent that raised it. The fix compares the two as one key whatever form the home folder takes. Both tests passed with only that comparison changed in a scratch copy.",
+  "closed_at": "2026-12-16T00:39:44.105095+09:00"
+}
