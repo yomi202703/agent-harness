@@ -327,7 +327,7 @@ class BoardWork:
         if status.get('agent_state') == 'ended':
             return
         herdr = status.get('herdr') or {}
-        moved = self.board_moved(herdr, status)
+        moved = self.board_moved(herdr)
         if moved:
             if not notices.moved_told(recipient, moved):
                 notices.tell_moved(recipient, moved)
@@ -347,7 +347,7 @@ class BoardWork:
         notices.touch(recipient)
         self.watch_pending(root, name)
 
-    def board_moved(self, herdr, status):
+    def board_moved(self, herdr):
         if herdr.get('host_agent'):
             return None
         import _turn

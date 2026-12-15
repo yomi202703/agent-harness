@@ -329,8 +329,9 @@ cannot be undone on the owner's word, while a change to a repository's code goes
 through a lane. A fix better made by the narrow path, apart from a lane, is
 split off on the owner's `/inv split NEW` into an investigation whose Spec carries it as
 narrow-path items, a fix that an adopted Spec's lane or steps need included;
-other work that is its own matter the agent sends to the main session with its
-understanding of it, for the owner to start with `/main inv`. The owner's `/main narrow
+other work that is its own matter the agent records, with its understanding of
+it, as a candidate row with `scripts/todo_v3.py candidate`, for the owner to take
+up with `/main sort` and start with `/main inv`. The owner's `/main narrow
 NAME` starts an investigation as `/main inv NAME` does, with `--narrow`: its Spec may hold
 `## Narrow path` with no `/inv narrow`, and its brief holds `# The narrow path` after the
 understanding. What waits on an
