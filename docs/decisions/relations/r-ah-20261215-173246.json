@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261215-173246",
+  "subject": "d-ah-20261215-173245",
+  "type": "supersedes",
+  "object": "d-ah-20261211-002323",
+  "description": "what the bare check is given and asks: it is given `data/processed/` and no clone of the selected main, and asks Conflict, Data and Outside in place of Conflict, Current and Outside. That the bare agent is fresh, started only by `/inv discussed`, writes nothing and is stopped when the Spec changes stays.",
+  "extent": "partial",
+  "provenance": "date=2026-12-15; actor=owner; model=claude-sonnet-5-5; basis=investigation review-data, docs/specs/review-data.md items 1 to 7 and its Preconditions, owner 2026-12-15 「あと普通にdataのprocessedはreviewも見えて良いと思った。　spec + processed」, 「コード見えずにして spec, data, outsideの３つにしたいかもしれない。codeを見るとどうしても推論が弱まってしまう」, 「specから拾ってほしいのは、investigateが見落としている情報とかかな」, 「1これ別に問題ない思想はどんどんupdateだから。」, 「linkでも見えなくていい。」 and 「1」; kind=owner-choice"
+}

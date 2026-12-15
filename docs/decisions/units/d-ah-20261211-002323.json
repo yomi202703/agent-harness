@@ -1,5 +1,6 @@
 {
   "id": "d-ah-20261211-002323",
+  "relation": true,
   "question": "Who makes the check of an investigation's Spec that the owner asks for with `/inv discussed`: the investigate agent that discussed it, or an agent that has not seen the discussion?",
   "choice": "A bare agent, a fresh session that has not seen the discussion, on the role `bare` of `harness/config/models.toml`. The Supervisor starts one on the owner's `/inv discussed` and nothing else starts one. It gets the whole Spec, a clone of the selected main and the other Specs, asks Conflict, Current and Outside, and writes nothing. What it comes to reaches the investigate agent as a `[review] ` message, which the agent shows to the owner, changing the Spec only on the owner's word. It holds no adoption back, and it is stopped when the Spec changes or the adoption starts.",
   "rejected": [

@@ -1,0 +1,11 @@
+{
+  "lane": "943d2b38-1",
+  "worktree": "~/harness/investigate-review-data",
+  "contract": "contracts/943d2b38-1.toml",
+  "contract_sha256": "88ea128306ac0e8038b13341b94423d5d8c3d7604366875f37c948b928fd1045",
+  "base_commit": "d2aa6881fef188555787a56ee52d4e68cfcbb174",
+  "opened_at": "2026-12-15T08:29:11Z",
+  "row_id": "t-ah-943d2b38ca916e5bd22b034ab4e17d8e",
+  "spec": "docs/specs/review-data.md",
+  "admitted": "f7546207158cbb0b4cef53c2802cdb48e3cc926d"
+}

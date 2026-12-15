@@ -29,6 +29,8 @@ TIMEOUT = 1800
 LOOK_SECONDS = 1.0
 SPECS = "docs/specs"
 SPEC_COPY = "bare-spec.md"
+PROCESSED = "processed"
+PROCESSED_SOURCE = "data/processed"
 CLONES = "bare-clones.txt"
 CODEX_SCRATCH = "bare-codex-scratch.txt"
 GIT_VARIABLES = ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY")
@@ -42,8 +44,9 @@ QUESTIONS = (
     "Questions\n\n"
     "- Conflict: Does the work, built as written, break something of substance that the work of an adopted "
     "Spec does, which the current Spec does not set out to change?\n"
-    "- Current: Does what the Spec says or takes as given about the implementation differ from the "
-    "implementation as it stands now?\n"
+    "- Data: Do the text copies in `processed` hold something that bears on the work the Spec sets out, "
+    "which the Spec leaves out or states otherwise? A finding under Data names the file of `processed` it "
+    "rests on.\n"
     "- Outside: Does current official documentation or another outside source show a concern about, or an "
     "improvement to, what the Spec relies on or sets out?")
 
@@ -289,16 +292,16 @@ def attempts(root: Path, name: str, directory: Path, status: dict) -> dict:
         try:
             if given is None:
                 given = gather(root, name, status, content)
-                (directory / "bare-brief.md").write_text(given[0], encoding="utf-8")
-            prompt, files, commit = given
             with scratch(directory) as temporary:
                 work = temporary / choice["provider"]
                 work.mkdir()
                 if choice["provider"] == "claude":
                     with open(directory / CLONES, "a", encoding="utf-8") as clones:
                         clones.write(f"{work.resolve()}\n")
-                write_specs(work, files)
-                clone_main(root, commit, work / "repository")
+                write_specs(work, given[1])
+                made = copy_processed(records.main_checkout(root), work / PROCESSED)
+                prompt = prompt_text(*given[0], processed=made)
+                (directory / "bare-brief.md").write_text(prompt, encoding="utf-8")
                 answer = SESSIONS[choice["provider"]](work, prompt, TIMEOUT, choice=choice)
                 I.write_json(directory / "bare-answer.json", answer)
                 return answer
@@ -311,7 +314,7 @@ def attempts(root: Path, name: str, directory: Path, status: dict) -> dict:
 
 
 
-def gather(root: Path, name: str, status: dict, content: bytes) -> tuple[str, dict, str]:
+def gather(root: Path, name: str, status: dict, content: bytes) -> tuple[tuple[str, str, dict, dict], dict]:
     try:
         commit = I.selected_main(root)
     except (OSError, ValueError) as error:
@@ -320,10 +323,10 @@ def gather(root: Path, name: str, status: dict, content: bytes) -> tuple[str, di
     files = specs(root, name, commit, stands)
     base = root if status.get("draft") else I.worktree_of(status)
     text = I.render_spec(content.decode("utf-8"), base, f"docs/specs/{name}.md", older=not status.get("draft"))
-    return prompt_text(status["spec"], text, files, stands), files, commit
+    return (status["spec"], text, files, stands), files
 
 
-def prompt_text(spec: str, text: str, files: dict, stands: dict) -> str:
+def prompt_text(spec: str, text: str, files: dict, stands: dict, *, processed: bool) -> str:
     def listed(directory):
         return "".join(f"- {directory}/{name}\n" for name, _ in files[directory]) or "(none)\n"
 
@@ -336,9 +339,14 @@ def prompt_text(spec: str, text: str, files: dict, stands: dict) -> str:
                     "the list above gives it: landed, in a lane or a draft. None of them is ordered with the Specs "
                     "of `adopted`.\n")
     directories = "`adopted`, `drafts` and `linked`" if files.get("linked") else "`adopted` and `drafts`"
-    return ("Review the current Spec supplied at the end of this prompt. Your working directory holds `repository`, "
-            "a clone of the main branch of the repository the Spec is for, which is the implementation as it stands "
-            f"now, and other Specs of the same system in {directories}. List, search and read them.\n\n"
+    if processed:
+        held = ("Your working directory holds `processed`, a copy of the repository's `data/processed/`: text "
+                "copies of material exchanged with people, one directory per date of the exchange, and other Specs "
+                f"of the same system in {directories}. List, search and read them.\n\n")
+    else:
+        held = ("The repository holds no `data/processed/`. Your working directory holds other Specs of the same "
+                f"system in {directories}. List, search and read them.\n\n")
+    return ("Review the current Spec supplied at the end of this prompt. " + held +
             "The adopted Specs together say what the system does. Where two of them differ, the one listed first "
             "holds, and the current Spec is later than all of them. A draft can still change.\n\n"
             "Use the web to find what current official documentation and other outside sources say about the "
@@ -360,31 +368,25 @@ def write_specs(work: Path, files: dict) -> None:
                 stream.write(content)
 
 
-def clone_main(root: Path, commit: str, destination: Path) -> None:
-    env = {k: v for k, v in os.environ.items() if k not in GIT_VARIABLES}
-
-    def git(*args):
-        done = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", *args], env=env, capture_output=True,
-                              check=False)
-        if done.returncode:
-            raise Failed(f"the clone of the selected main cannot be made: git exited {done.returncode}: "
-                         f"{done.stderr.decode(errors='replace').strip()[-500:]}")
-        return done.stdout
-
-    git("clone", "--quiet", "--no-checkout", str(root), str(destination))
-    git("-C", str(destination), "checkout", "--quiet", "--detach", commit)
-    listing = git("-C", str(destination), "ls-files", "-s", "-z").split(b"\0")
-    close_links(destination, [destination / os.fsdecode(entry.split(b"\t", 1)[1])
-                              for entry in listing if entry.startswith(b"120000 ")])
+def copy_processed(main: Path, destination: Path) -> bool:
+    source = main / PROCESSED_SOURCE
+    if not source.is_dir():
+        return False
+    try:
+        copy_tree(source, destination)
+    except OSError as error:
+        raise Failed(f"the copy of {PROCESSED_SOURCE}/ cannot be made: {error}") from error
+    return True
 
 
-def close_links(destination: Path, links_of_it: list[Path]) -> None:
-    inside = os.path.realpath(destination)
-    leaving = [(path, os.readlink(path)) for path in links_of_it if path.is_symlink()
-               and not Path(os.path.realpath(path)).is_relative_to(inside)]
-    for path, target in leaving:
-        path.unlink()
-        path.write_bytes(os.fsencode(target))
+def copy_tree(source: Path, destination: Path) -> None:
+    destination.mkdir()
+    with os.scandir(source) as entries:
+        for entry in sorted(entries, key=lambda each: each.name):
+            if entry.is_dir(follow_symlinks=False):
+                copy_tree(Path(entry.path), destination / entry.name)
+            elif entry.is_file(follow_symlinks=False):
+                shutil.copyfile(entry.path, destination / entry.name, follow_symlinks=False)
 
 
 def section(text: str, heading: str) -> str:
