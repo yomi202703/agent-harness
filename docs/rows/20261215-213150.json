@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-7befecd4bc6bc439a89883366f6cf433",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Stop investigate agents and lane workers from using subagents, by a hook. The owner, 2026-12-15: 「やっぱサブエージェントは悪かもしれないな。」, then 「はい」 to recording a row for keeping investigate agents and lanes from using subagents, stopped by a hook. Observed 2026-12-15: in the agent-forum investigation, a general-purpose subagent said about 17:24 that it would wait for a trial run (board_moved lane tests) to end and stopped; the run had long ended, nothing resumed the subagent, and the agent waiting on its report noticed only about 21:27, about 4 hours later, while the lane's item (lane tests) waited on the agent. The Supervisor watches lane commands for idleness but does not see an investigate agent's subagents, and a parent waiting on a subagent has no time limit. Earlier, the owner, 2026-11-14: 「あとこいつもsubagent読んでいるのははっきり言ってクソではあるけどね。やっぱhookで止めるべき事象かもしれないわ.ideaに残しておいて」.",
+  "summary_date": "2026-12-15"
+}
