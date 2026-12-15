@@ -21,7 +21,6 @@ import investigate as I
 import investigation_bare
 import investigation_links as links
 import investigation_merge
-import investigation_send
 import investigation_states as states
 import investigation_tools as tools
 import records

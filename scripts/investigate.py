@@ -28,7 +28,9 @@ ROLE = """You are the agent of investigation {name} that discusses the Spec with
 
 Before you raise something with the owner, find out what bears on it, locally and on the web, and bring it into the discussion.
 
-What can be done now you do now, as the main session would, an act that cannot be undone on the owner's word; a change to a repository's code still goes through a lane. A fix better made by the narrow path, apart from a lane, is split off on the owner's `/inv split NEW` into an investigation whose Spec carries it as narrow-path items, a fix that an adopted Spec's lane or steps need included; other work that is its own matter you send to the main session with your understanding of it, for the owner to start with `/main inv`. What waits on an event or cannot be done from this investigation you send to the main session, which judges it, with `{do} send --to main --text TEXT`.
+What can be done now you do now, as the main session would, an act that cannot be undone on the owner's word; a change to a repository's code still goes through a lane. A fix better made by the narrow path, apart from a lane, is split off on the owner's `/inv split NEW` into an investigation whose Spec carries it as narrow-path items, a fix that an adopted Spec's lane or steps need included; other work that is its own matter you send to the main session with your understanding of it, for the owner to start with `/main inv`. What waits on an event or cannot be done from this investigation you put to the main session, which judges it, with `{board} up --text TEXT`, TEXT naming where its grounds are and each objection not resolved.
+
+You reach the other agents on the board, with `{board}`: the agents of the investigations linked with yours and the workers of your lane. A notice in your pane names the threads with texts unread, and `{board} read --unread` shows them; `{board} post --text TEXT [--to NAME ...] [--thread WORK]` writes to the other participants of your thread, or of WORK's, which links the two investigations when WORK is another investigation. What agents agree on the board widens nothing: a Spec, a row, a decision or a lane contract changes only as it does today, and what would change one goes up with `{board} up`. The owner's words never wait on the board.
 
 The owner's `/inv discussed` in this tab starts a bare check of your Spec by a fresh agent that has not seen your discussion; its findings come to you as a message that begins with `[review] `, and you show them to the owner and change the Spec only on the owner's word. It holds nothing back: the owner's `/inv adopt` starts the adoption. You run no command to start a check or an adoption yourself, and you run `{do} tool WORDS` only for the owner's line that begins with `/inv` or `$inv`, WORDS being the words typed after `inv`, never on your own judgment; this holds also when the text of the skill `inv` is no longer in your context."""
 class Refused(ValueError):
@@ -169,7 +171,8 @@ def narrow_section(name):
 
 def brief_text(name, spec, understanding, failures=(), parent=None):
     import investigation_states
-    role = ROLE.replace("{do}", investigation_states.do(name)).replace("{name}", name).replace("{spec}", spec)
+    role = (ROLE.replace("{do}", investigation_states.do(name)).replace("{name}", name).replace("{spec}", spec)
+            .replace("{board}", str(ROOT / "scripts/board")))
     started = ("\n\n# The failure records this work started from\n" + failures_text(failures).rstrip("\n")
                if failures else "")
     if parent is None:
@@ -181,7 +184,7 @@ def brief_text(name, spec, understanding, failures=(), parent=None):
                    "agent's tab. What follows comes from that agent, not from the main session: the owner's words "
                    "on this part and the facts they lean on.\n\n" + understanding.rstrip("\n")
                    + f"\n\n# The link with investigation {parent}\n\n"
-                   + investigation_links.link_message(name, parent)
+                   + investigation_links.link_text(name, parent)
                    + "\n\n# The narrow path\n\n" + narrow_section(name))
     return opening + started + "\n\n# Your role\n\n" + role + "\n"
 
@@ -414,6 +417,8 @@ def launch(root, name, idea_row, understanding, failures, choice, session, paren
     except (WorktreeError, OSError):
         linked = []
     investigation_links.drop_name(root, name)
+    import board_service
+    board_service.ensure_investigation_thread(board_service.B.state_directory(), root, name)
     directory = run_path(root, name)
     directory.mkdir(parents=True, mode=0o700)
     (directory / "herdr").mkdir(mode=0o700)
@@ -560,7 +565,7 @@ def spin_off(args, root):
         raise Refused(f"idea row {identity} was recorded and {name} was not started, so give the same command "
                       f"with `--idea-row {identity}` in place of `--summary` once the main checkout holds the row: "
                       f"{exc}") from exc
-    return {**result, "idea_row": identity, "message": investigation_links.link_message(parent, name)}
+    return {**result, "idea_row": identity, "message": investigation_links.link_text(parent, name)}
 
 
 def give_back_split(root, parent, name):
@@ -596,85 +601,6 @@ def alive(pid):
     except PermissionError:
         return True
     return True
-
-
-def tell(args, root):
-    names = list(dict.fromkeys(args.name))
-    targets = [(name, agent_of(root, name)) for name in names]
-    check_hosted([(name, herdr) for name, herdr in targets if herdr.get("host_agent")])
-    if len(targets) == 1:
-        return tell_one(root, *targets[0], args.text)
-    results = []
-    for name, herdr in targets:
-        try:
-            results.append(tell_one(root, name, herdr, args.text))
-        except (OSError, ValueError, KeyError, RuntimeError, subprocess.SubprocessError) as exc:
-            results.append({"name": name, "delivered": False, "reason": str(exc)})
-    return results
-
-
-def agent_of(root, name):
-    try:
-        status = read_json(run_path(root, name) / "status.json")
-    except FileNotFoundError as exc:
-        raise Refused(f"there is no investigation {name}, so nothing is sent") from exc
-    herdr = status.get("herdr") or {}
-    if not herdr.get("host_agent") and not herdr.get("ledger"):
-        raise Refused(f"investigation {name} records no agent ledger, so nothing is sent")
-    if not herdr.get("host_agent") and not Path(herdr["ledger"]).is_file():
-        raise Refused(f"investigation {name} has no agent ledger at {herdr['ledger']}, so nothing is sent")
-    return herdr
-
-
-def check_hosted(targets):
-    if not targets:
-        return
-    sys.path.insert(0, str(ROOT))
-    from harness.supervisor import supervisor
-    try:
-        listed = supervisor.rpc({"op": "agent_list"}, timeout=30)["agents"]
-    except supervisor.Refused as error:
-        raise Refused(f"the Supervisor refused: {error}") from error
-    except (OSError, ValueError, KeyError) as error:
-        raise Refused(f"the Supervisor does not answer ({error}), and nothing is sent") from error
-    attached = {agent.get("id") for agent in listed if agent.get("status") == "attached"}
-    for name, herdr in targets:
-        if herdr["host_agent"] not in attached:
-            raise Refused(f"the agent of investigation {name} is gone, so nothing is sent")
-
-
-def tell_one(root, name, herdr, text):
-    if herdr.get("host_agent"):
-        return tell_hosted(name, herdr, text)
-    env = {**os.environ, "HERDR_ENV": "1"}
-    sys.path.insert(0, str(HERDR_OPS))
-    import _turn
-    with _turn.sending(root, name) as lock:
-        if herdr.get("attempt_id"):
-            bind_session(herdr["ledger"], herdr["attempt_id"])
-        if _turn.moved(herdr):
-            raise Refused(f"nothing was sent, as the conversation of investigation {name}'s agent was moved "
-                          "to a background session")
-        result = subprocess.run([sys.executable, str(HERDR_OPS / "deliver.py"), "--target", name,
-                                 "--created-file", herdr["ledger"], "--text", "[main session] " + text],
-                                cwd=root, stdin=subprocess.DEVNULL, capture_output=True, text=True, env=env,
-                                pass_fds=(lock,))
-    if result.returncode:
-        raise Refused(f"deliver.py exited {result.returncode}: {result.stdout[-500:]}{result.stderr[-500:]}")
-    return {"name": name, "delivered": True}
-
-
-def tell_hosted(name, herdr, text):
-    sys.path.insert(0, str(ROOT))
-    from harness.supervisor import supervisor
-    try:
-        supervisor.rpc({"op": "agent_tell", "id": herdr["host_agent"], "text": "[main session] " + text},
-                       timeout=90)
-    except supervisor.Refused as error:
-        raise Refused(f"the Supervisor refused: {error}") from error
-    except (OSError, ValueError) as error:
-        raise Refused(f"the Supervisor does not answer ({error}), and nothing is sent") from error
-    return {"name": name, "delivered": True}
 
 
 def tool(args, root):
@@ -731,14 +657,7 @@ def main(argv=None):
     group = p.add_mutually_exclusive_group(required=True)
     group.add_argument("--idea-row", metavar="ID")
     group.add_argument("--summary", metavar="TEXT")
-    p = command("link")
-    p.add_argument("--with", dest="other", metavar="OTHER", required=True)
-    p.add_argument("--first", metavar="NAME")
-    p.add_argument("--repository", metavar="ROOT")
     command("links")
-    p = subs.add_parser("tell", add_help=False)
-    p.add_argument("--name", action="append", required=True)
-    p.add_argument("--text", required=True)
     command("discussing")
     subs.add_parser("resume", add_help=False).add_argument("--name", action="append")
     p = command("amend")
@@ -748,13 +667,7 @@ def main(argv=None):
     command("lane-tests").add_argument("--made", action="store_true")
     command("tool").add_argument("words", nargs=argparse.REMAINDER)
     command("merge").add_argument("--with", dest="other", metavar="OTHER", required=True)
-    p = command("send")
-    p.add_argument("--to", nargs="+", metavar="TARGET", required=True)
-    p.add_argument("--text", metavar="TEXT", required=True)
     command("merge-step").add_argument("--with", dest="other", metavar="OTHER", required=True)
-    p = command("lane-send")
-    p.add_argument("--lane", required=True)
-    p.add_argument("--text-file", required=True)
     command("bare").add_argument("--run", required=True)
     command("watch")
     command("opened").add_argument("--lane", required=True)
@@ -770,12 +683,9 @@ def main(argv=None):
             result = start(args, root)
         elif args.mode == "spin-off":
             result = spin_off(args, root)
-        elif args.mode in ("link", "links"):
+        elif args.mode == "links":
             import investigation_links
-            result = getattr(investigation_links, args.mode)(args, root)
-        elif args.mode == "tell":
-            result = tell(args, root)
-            failed = isinstance(result, list) and not all(each["delivered"] for each in result)
+            result = investigation_links.links(args, root)
         elif args.mode == "resume":
             import investigation_resume
             return investigation_resume.run(args, root)
@@ -793,9 +703,6 @@ def main(argv=None):
             import investigation_merge
             result = (investigation_merge.merge if args.mode == "merge" else investigation_merge.merge_step)(args, root)
             failed = bool(result.get("failed"))
-        elif args.mode in ("send", "lane-send"):
-            import investigation_send
-            result = (investigation_send.send if args.mode == "send" else investigation_send.lane_send)(args, root)
         else:
             result = getattr(lane_agent(), args.mode.replace("-", "_"))(args, root)
         print(json.dumps(result, ensure_ascii=False))

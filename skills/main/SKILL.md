@@ -58,7 +58,6 @@ which the farm's landings call for, you run when the owner asks for them.
 | `sort` | propose what to merge and drop, and carry out what the owner answers | yours: `todo_v3.py merge`, `land`, `drop` |
 | `ready` | tell the owner what is ready for work | yours to tell, from what `todo_v3.py ready` lists |
 | `inv NAME [WORDS]` | start an investigation | `investigate.py start` |
-| `tell NAME[,NAME...] TEXT` | send TEXT to the agent of each investigation named | `investigate.py tell` |
 | `resume [NAME...]` | bring back investigate agents whose process ended, in their own panes: those NAMEd in this repository, or with no NAME every one of every listed repository | `investigate.py resume` |
 | `receive [--day YYYYMMDD] PATH...` | copy originals exchanged with people into `data/received/DAY/`, DAY being today unless `--day` names the day of the exchange | `check_repo_shape.py --data`, after the copy |
 | `install` | install the harness after a landing | `scripts/harnessctl.py install` |
@@ -149,7 +148,7 @@ in their language and with no row id. When it holds none, say so.
 
 ## Starting an investigation
 
-Never run `inv`, `spin-off` or `link` unless the owner asked for it. NAME is the
+Never run `inv` or `spin-off` unless the owner asked for it. NAME is the
 one the owner gave, as in `/main inv NAME`; when they gave none, ask them for
 one. The words after NAME in a typed line follow it as arguments. NAME is new: a start refuses one whose Spec, `_dev/explore/NAME/`, branch
 `investigate/NAME` or worktree path already exists, and a change to landed work
@@ -180,8 +179,8 @@ offer is refused before anything is made.
 The understanding holds the owner's words on this topic and the facts they lean
 on, and names no other row or topic and no proposal of yours. It is all the
 investigate agent is given: the owner moves to that agent's tab and talks to it
-directly, and you relay no question or finding. `tell` sends it a message,
-prefixed `[main session] `. `README.md` says what the investigation does from
+directly, and you relay no question or finding. A word of yours to it goes through
+`scripts/board post --thread NAME --text TEXT`. `README.md` says what the investigation does from
 there.
 
 ## data/

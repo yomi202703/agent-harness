@@ -16,7 +16,8 @@ CLAUDE_WORKER_ENV = {
     "BASH_DEFAULT_TIMEOUT_MS": "86400000",
     "BASH_MAX_TIMEOUT_MS": "86400000",
 }
-CLAUDE_DENIED_TOOLS = ("Monitor", "Agent", "Workflow")
+CLAUDE_DENIED_TOOLS = ("Monitor", "Agent", "Workflow", "SendMessage")
+CLAUDE_INVESTIGATE_DENIED_TOOLS = ("SendMessage",)
 
 CLAUDE_INVESTIGATE_ENV = {"CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR": "1"}
 
@@ -29,7 +30,7 @@ CLAUDE_ROLE_ENV = {
 
 def claude_role_settings(*, available_model: str | None = None, worker_env: dict | None = None) -> dict:
     settings = {"env": {**(worker_env or {}), **CLAUDE_ROLE_ENV},
-                "fastMode": False, "switchModelsOnFlag": False}
+                "fastMode": False, "switchModelsOnFlag": False, "crossSessionInbound": "refuse"}
     if available_model:
         settings["availableModels"] = [available_model]
     return settings
@@ -41,6 +42,5 @@ def claude_args(model: str, effort: str, *, worker: bool = True, hooks: dict | N
     if hooks:
         settings["hooks"] = hooks
     argv = ["--settings", json.dumps(settings)]
-    if worker:
-        argv.append("--disallowedTools=" + ",".join(CLAUDE_DENIED_TOOLS))
+    argv.append("--disallowedTools=" + ",".join(CLAUDE_DENIED_TOOLS if worker else CLAUDE_INVESTIGATE_DENIED_TOOLS))
     return argv + ["--model", model, "--effort", effort]

@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import sys
 
 sys.path.append(str(Path(__file__).resolve().parent))
@@ -57,9 +58,108 @@ def names_port(text: str) -> bool:
     return re.search(rf"(?i)(?:{host}(?::|\s+)|/dev/tcp/{host}/){port}(?!\d)", text) is not None
 
 
+WRAPPERS = frozenset({"command", "env", "exec", "nohup", "time", "nice", "sudo", "builtin", "stdbuf", "timeout",
+                      "xargs", "caffeinate"})
+SHELLS = frozenset({"bash", "sh", "zsh", "dash", "ksh"})
+HERDR_ROUTES = (("agent", "prompt"), ("agent", "send-keys"), ("pane", "run"), ("pane", "send-text"),
+                ("pane", "send-keys"))
+ROUTE_PREFIX = "a route between agents: "
+ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+
+
+def separated(text: str) -> str:
+    out, quote, escaped = [], None, False
+    for character in text:
+        if escaped:
+            out.append(character)
+            escaped = False
+        elif character == "\\" and quote != "'":
+            out.append(character)
+            escaped = True
+        elif quote:
+            out.append(character)
+            if character == quote:
+                quote = None
+        elif character in "\"'":
+            out.append(character)
+            quote = character
+        elif character in "\n`":
+            out.append(" ; ")
+        else:
+            out.append(character)
+    return "".join(out)
+
+
+def simple_commands(text: str):
+    lexer = shlex.shlex(separated(text), posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    lexer.commenters = ""
+    current = []
+    try:
+        for token in lexer:
+            if token and set(token) <= set("();<>|&"):
+                if current:
+                    yield current
+                current = []
+            else:
+                current.append(token)
+    except ValueError:
+        pass
+    if current:
+        yield current
+
+
+def program_of(words: list[str]) -> tuple[str, list[str]] | None:
+    words = list(words)
+    while words:
+        if ASSIGNMENT.match(words[0]):
+            words.pop(0)
+            continue
+        name = os.path.basename(words[0])
+        if name not in WRAPPERS:
+            return name, words[1:]
+        words.pop(0)
+        while words and (words[0].startswith("-") or ASSIGNMENT.match(words[0])):
+            words.pop(0)
+        if name == "timeout" and words:
+            words.pop(0)
+    return None
+
+
+def route_between_agents(text: str) -> str | None:
+    for words in simple_commands(text):
+        found = program_of(words)
+        if found is None:
+            continue
+        program, args = found
+        if program in SHELLS:
+            for index, word in enumerate(args):
+                if word.startswith("-") and "c" in word.lstrip("-") and index + 1 < len(args):
+                    inner = route_between_agents(args[index + 1])
+                    if inner:
+                        return inner
+        if program == "eval" and route_between_agents(" ".join(args)):
+            return route_between_agents(" ".join(args))
+        if program == "codex":
+            if "queue" in args or "resume" in args:
+                return "`codex queue` or `codex resume`, which put a text into another Codex conversation"
+        elif program == "claude":
+            if any(word in ("--resume", "-r") or word.startswith("--resume=") for word in args):
+                return "`claude --resume`, which opens another Claude conversation"
+        elif program == "herdr":
+            for verbs in HERDR_ROUTES:
+                if any(args[index:index + 2] == list(verbs) for index in range(len(args))):
+                    return f"`herdr {' '.join(verbs)}`, which types into another agent's pane"
+    return None
+
+
 def named(kind: str, value: str, claude: bool) -> str | None:
     readings = [value, value.replace('"', "").replace("'", "")] if kind == "command" else [value]
     socket = socket_pattern()
+    if kind == "command":
+        route = route_between_agents(value)
+        if route:
+            return f"{ROUTE_PREFIX}{route}"
     for text in readings:
         if KEY_FILE.search(text):
             return "the page's key file"
@@ -142,6 +242,10 @@ def main() -> int:
     found = refusal(payload, claude="--codex" not in sys.argv[1:])
     if found is None:
         return 0
+    if found.startswith(ROUTE_PREFIX):
+        print(f"page-guard: blocked, as this runs {found[len(ROUTE_PREFIX):]}: agents reach each other with "
+              "`scripts/board` alone, so use it", file=sys.stderr)
+        return 2
     print(f"page-guard: blocked, as this reaches {found}, and the page and the Supervisor are the owner's to use, "
           "so ask the owner for what you need from them", file=sys.stderr)
     return 2

@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+import os
+from pathlib import Path
+import sys
+import uuid
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "scripts"))
+from harness.supervisor import supervisor
+from one_line_parser import OneLineParser
+
+
+def call(message: dict) -> dict:
+    try:
+        return supervisor.rpc(dict(op="board", repository=str(Path.cwd()), **message), timeout=60)
+    except supervisor.Refused as error:
+        print(f"board refused: {error}", file=sys.stderr)
+        raise SystemExit(1)
+    except (OSError, ValueError) as error:
+        print(f"board: the Supervisor does not answer ({error}), so nothing was done", file=sys.stderr)
+        raise SystemExit(1)
+
+
+def printed_whole(texts: list[str]) -> int:
+    done = 0
+    for text in texts:
+        try:
+            sys.stdout.write(text.rstrip("\n") + "\n\n")
+            sys.stdout.flush()
+        except (BrokenPipeError, OSError):
+            break
+        done += 1
+    return done
+
+
+def read(args) -> int:
+    token = uuid.uuid4().hex
+    message = dict(cmd="read", token=token, unread=args.unread, thread=args.thread,
+                   other_repository=args.repository)
+    result = call(message)
+    if result.get("kind") == "unread":
+        texts = result["texts"]
+        if not texts:
+            printed_whole(["No unread texts."])
+            return 0
+        done = printed_whole([each["text"] + f"\n(thread {each['work']})" for each in texts])
+        call(dict(cmd="ack", token=token, done=[dict(thread=each["thread"], seq=each["seq"])
+                                                for each in texts[:done]]))
+        if done == len(texts) and result.get("more"):
+            printed_whole(["More unread texts remain: run `board read --unread` again."])
+        return 0 if done == len(texts) else 1
+    done = printed_whole([result["text"]])
+    if done:
+        call(dict(cmd="ack", token=token, done=result["seqs"]))
+    return 0 if done else 1
+
+
+def main(argv=None) -> int:
+    parser = OneLineParser(prog="board")
+    commands = parser.add_subparsers(dest="command", required=True)
+    post = commands.add_parser("post")
+    post.add_argument("--text", required=True)
+    post.add_argument("--to", nargs="+", metavar="NAME")
+    post.add_argument("--thread", metavar="WORK")
+    post.add_argument("--repository", metavar="ROOT")
+    up = commands.add_parser("up")
+    up.add_argument("--text", required=True)
+    up.add_argument("--item", metavar="ID")
+    reading = commands.add_parser("read")
+    reading.add_argument("--thread", metavar="WORK")
+    reading.add_argument("--unread", action="store_true")
+    reading.add_argument("--repository", metavar="ROOT")
+    args = parser.parse_args(argv)
+    if args.command == "read":
+        return read(args)
+    if args.command == "post":
+        result = call(dict(cmd="post", text=args.text, to=args.to, thread=args.thread,
+                           other_repository=args.repository))
+        print(f"written to the thread of {result['thread']} as text {result['seq']}, for "
+              f"{', '.join(result['recipients']) or 'no one now'}"
+              + ("; the two investigations are linked" if result.get("linked") else ""))
+        return 0
+    result = call(dict(cmd="up", text=args.text, item=args.item))
+    if result.get("addition"):
+        print(f"added to item {result['addition']} of the thread of {result['thread']}; its recipient is told")
+    else:
+        print(f"handed to the Supervisor: it makes one item of this text for the thread of {result['thread']}, "
+              "and its ID shows in `board read`")
+    return 0
+
+
+if __name__ == "__main__":
+    os.environ.pop("AGENT_HARNESS_GIT_GUARD", None)
+    raise SystemExit(main())

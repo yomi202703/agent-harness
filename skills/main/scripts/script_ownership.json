@@ -1,7 +1,7 @@
 {
   "skill": "main",
   "status": "reviewed-clear",
-  "reviewed_sha256": "46bcebeddcfb1b80cb48a0552000ef18ca5f1a46d68a97097c0d1b69ffbcf1ec",
+  "reviewed_sha256": "5091eb7b2c4a85aab4e622ad7eaaba13889b5c931a4eaa5447198323abda3e84",
   "caller_choices": [
     "Pass --model or --effort to inv only with a model or effort the owner named for that investigation, write the model's id as providers.py prints it, and ask the owner when their words match no id or more than one."
   ],
