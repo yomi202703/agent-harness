@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-f363bf63e2bf852af14948572a69f061",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Close the route by which a Claude investigate agent or lane worker still starts a subagent through a skill with `context: fork`. Measured 2026-12-15 on Claude Code 2.1.347 in the no-subagent investigation: a project skill with `context: fork`, called through the Skill tool in a session started with `--disallowedTools=Agent,Agent(web-fetch)`, and also with `Agent(general-purpose)` added, still started a general-purpose subagent and left its record under the session's `subagents` directory. A PreToolUse hook that exits 2 when the payload carries `agent_id` refused that subagent's Bash call while the main session's Bash ran. Of 146 investigate-agent transcripts, no subagent was started by a skill (145 by the Agent tool, 1 unattributed), and no installed skill holds `context: fork`; the harness's skill shape gate admits no `context` key. The adopted no-subagent Spec (lane 7befecd4-1) denies the Agent tool and leaves this route open. The owner, 2026-12-15: 「両方お願い」 to recording this row.",
+  "summary_date": "2026-12-15"
+}
