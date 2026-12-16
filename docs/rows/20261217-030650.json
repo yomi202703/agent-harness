@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-c0fa9dcca80b2549ab31a59c86b384bb",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-b536087dadc69453188cf200db26a1fe",
+  "summary": "idle-nudge nudges only the main session; investigate agents, lane workers and other sessions are no longer nudged, since the main session can wake them. Owner, 2026-12-16, on the main session being nudged after 30 idle minutes: 「これ、通知はmainだけでいいな。他の奴ら起こすのなんて君だけで十分だよな。」 Bears on the relay rule: today the main session posts to an investigation's thread only for its own correction, a misrouted result or on the owner's word, so waking an agent needs a place in that rule. Related: the idea row on idle-nudge's redundancy.",
+  "summary_date": "2026-12-16"
+}
