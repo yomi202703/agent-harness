@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-6985910174cd18ad1665f387c55ddb2a",
+  "spec": null,
+  "status": "candidate",
+  "depends_on": [],
+  "reason": "",
+  "summary": "xlsx-router: the count gate fails on workbooks where nothing visible is lost. It counts empty-string cells as values in the package but not in the original, and it drops values left under merged cells (not the top-left) without naming them. Seen 2026-12-16 on 6 TDF workbooks by TDF investigation received-copies.",
+  "summary_date": "2026-12-16"
+}
