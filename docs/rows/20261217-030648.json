@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-b536087dadc69453188cf200db26a1fe",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-12-16: The owner, 2026-12-16, of idle-nudge (landed in merge e542b1024): 「idlenudge、なんかすごい冗長なことやってない？」. As landed it is 26 files and about 1,160 added lines, of which harness/supervisor/idle_nudge.py, the 30-minute nudge itself, is about 130; harness/supervisor/run_watch.py and scripts/run_records.py, which tell of long runs, are about 350. Paths that already prompt a quiet agent or tell of one: command_watch's notice of a Bash command idle for 10 min, lane_agent.py's redelivery of an unanswered kept-agent item, a waiting lane worker's repeated rests escalation, and the Stop hook ~/.claude/hooks/await-confirm.sh; idle-nudge's Scope item 10 exists to keep the nudge apart from the kept agent's turn-end handling.\n\n2026-12-16: idle-nudge nudges only the main session; investigate agents, lane workers and other sessions are no longer nudged, since the main session can wake them. Owner, 2026-12-16, on the main session being nudged after 30 idle minutes: 「これ、通知はmainだけでいいな。他の奴ら起こすのなんて君だけで十分だよな。」 Bears on the relay rule: today the main session posts to an investigation's thread only for its own correction, a misrouted result or on the owner's word, so waking an agent needs a place in that rule. Related: the idea row on idle-nudge's redundancy.\n\n2026-12-17: idle-nudge narrowed to the main session and its overlap with other paths cut, in one work. The Stop hook ~/.claude/hooks/await-confirm.sh named above as an overlapping path was removed on 2026-12-16 at the owner's word. Merged on the owner's 「ok」 to the sort proposal.",
+  "summary_date": "2026-12-16",
+  "merged_from": [
+    "t-ah-cf2746a924f8512b611dcb8a5b36cc07",
+    "t-ah-c0fa9dcca80b2549ab31a59c86b384bb"
+  ]
+}
