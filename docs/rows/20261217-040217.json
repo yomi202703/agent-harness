@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-bc49657598b1b905f24ee631e2d772f3",
+  "spec": null,
+  "status": "candidate",
+  "depends_on": [],
+  "reason": "",
+  "summary": "No check stops a secret being deployed where a cloud console shows it. leak-check (harness/leak-check) scans only what goes into git (commits, PRs, records). On TDF the bytecompute gemma key went from the untracked .env through structured/deploy/deploy_rds_dev.py into a NoEcho CloudFormation parameter and from there into a plain Lambda environment variable, readable by anyone with Lambda read access in a shared AWS account; no git path carried it, so no scan saw it (found 2026-12-17 after someone told the owner 「AWSにAPIキーをボロンしてます」). The owner, 2026-12-17: 「てかapi　hookするleakcheckなかったんだ」.",
+  "summary_date": "2026-12-17"
+}
