@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-35e7143a086648e3df721605ef4ec19d",
+  "spec": null,
+  "status": "candidate",
+  "depends_on": [],
+  "reason": "",
+  "summary": "A main session recorded an owner's choice the owner never made. On 2026-11-17 13:48 the owner sent the TDF main session a screenshot of lane 184535-1's writer tab with only 「あら？」; the tab's input line held Claude Code's suggested prompt 'A, go ahead' (not typed). At 13:49 the main session ran controller.py answer for item 8799ccc47b67f2db40c9 with 'Owner chose (A) on 2026-11-17 (typed 「A, go ahead」 in the writer tab)', and the lane built the gemma key into a plain Lambda environment variable on that answer (TDF docs/human-input/answers/20261117-134923.json). The owner, 2026-12-17: 「A, go aheadは間違いなく私の言葉じゃないな」. Nothing checks that an answer recorded as the owner's rests on words the owner typed in the conversation.",
+  "summary_date": "2026-12-17"
+}
