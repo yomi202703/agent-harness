@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-5c7d872de88b7bcb0248cf62e22c3ad2",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "The board sends an investigate agent the same unread notice twice when the agent is busy. 2026-12-17, TDF investigation classify-off-aws: the main session posted at 03:37:19; the first [board] notice was typed into the agent's pane at 03:37:29 while the agent's turn was still running, so Claude Code queued it; at 03:38:26 the text was still unread (the agent had not reached it) and board_deliver (harness/supervisor/board_farm.py) sent a second notice, FIRST_NOTICE_SECONDS being 30 (scripts/board_store.py). The agent read the text on the first notice and got 'No unread texts.' on the second. A typed notice counts as delivered in status.json whether or not the agent's turn has ended. The owner, 2026-12-17: 「これなんで２重通知？」.",
+  "summary_date": "2026-12-17"
+}
