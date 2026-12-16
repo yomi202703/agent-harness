@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-6b892cf2514e62eac2a9dddef733915a",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "The owner, 2026-12-16, on seeing a frontend-agnostic design (CLI, desktop GUI and a custom UI as equal front ends over one common Op/Event interface on one core of inference control, state and tool runs): 「なるほどうちもこういうのにするべきだったのか」. Here, on 2026-12-16, 63 Python files outside tests name herdr (41 on 2026-12-08), and what reaches a session or an agent goes by several routes with their own code: send_notice in harness/supervisor/supervisor.py (waiter files), deliver in harness/supervisor/command_watch.py, harness/supervisor/farm.py, harness/supervisor/hosted.py, harness/farm/lane_agent.py and harness/workers/scripts/deliver.py, and the board. The leave-herdr and agent-host rows move agents off herdr but keep these routes apart.",
+  "summary_date": "2026-12-16"
+}
