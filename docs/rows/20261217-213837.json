@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-dbb3d2719896b64c0ce933c69adaaa54",
+  "spec": null,
+  "status": "candidate",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Add a static check of calls (pyright with reportCallIssue only, typeCheckingMode off) over harness, scripts and skills to the common check of agent-harness, so a local name that shadows a function, as the stop-run parser shadowed stop() in supervisor.py main(), fails the check instead of reaching main.",
+  "summary_date": "2026-12-17"
+}
