@@ -1,0 +1,5 @@
+{
+  "input": "3c7f082315477fadc033",
+  "answer": "Sorted both failures. rest-six-replied-only-one-item was a wrong test: it registered the worker's work entry as worker-<attempt> while _common.register_worker names it by its attempt id, so page_view found no follow; the test is corrected and passes on the rerun (24 of 25). carrier-no-retype-for-2h [an API error] is a real bug and the test stays: Scope item 2 and its Verification item ask that a lane test result reaching the record after a turn ended on an API error is typed once, but give_result in harness/farm/lane_agent.py:574 still withholds results while the record's stopped is 'error', so the result is typed 0 times; this goes to the fixing reviewer as an open item.",
+  "closed_at": "2026-12-17T23:55:47.173514+09:00"
+}

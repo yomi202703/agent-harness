@@ -40,11 +40,22 @@ function stopLine(agent) {
   return `止まっています（${time(found.turn_ended_at)} に終了）／ ${time(found.told_at)} に伝えました ${held}`.trim();
 }
 
+const FOLLOW_JA = { resumed: "再開した", "replied only": "返信のみ", "stopped anew": "改めて止まった" };
+
+/** What a worker's last answered rest led to, the status line it rests with, and when it was last sent a text. */
+function followLine(agent) {
+  const found = agent && agent.follow;
+  if (!found) return null;
+  const time = (epoch) => new Date(epoch * 1000).toLocaleTimeString();
+  const led = found.outcome ? FOLLOW_JA[found.outcome] || found.outcome : "どれでもない";
+  return `答えた待機の結果: ${led} ／ 状態行: ${found.line || "なし"}${found.last_text_at ? ` ／ 最後の送信 ${time(found.last_text_at)}` : ""}`;
+}
+
 function agentRow(kind, key, title, agent, repo) {
   return {
     key, kind, title, agent, repo: repo.path, repoName: repo.name, nested: false, lane: null,
     thread: agent ? threadId(agent) : null, state: (agent && AGENT_STATE[agent.state]) || null,
-    tooltip: [stopLine(agent), ...((agent && agent.commands) || []).map(commandLine)].filter(Boolean),
+    tooltip: [stopLine(agent), followLine(agent), ...((agent && agent.commands) || []).map(commandLine)].filter(Boolean),
   };
 }
 

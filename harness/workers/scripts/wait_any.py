@@ -86,6 +86,7 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
             if P.complete(entry, observed):
                 add(entry, "result", "result", {"report": report, "bytes": os.path.getsize(report)})
                 worker["terminal"] = "result"
+                worker.pop("follow", None)
                 R.end_rest(worker)
                 ingest()
                 return True
@@ -123,7 +124,7 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
                        "episode": worker["rest_episode"], "line": said[-1] if said else None}
             event = add(entry, f"rest:{worker['rest_episode']}", "resting", payload)
             worker["rest"] = {"episode": worker["rest_episode"], "status": status, "line": payload["line"],
-                              "screen": event["payload"].get("screen")}
+                              "screen": event["payload"].get("screen"), "at": time.time()}
 
         if result_ready():
             continue

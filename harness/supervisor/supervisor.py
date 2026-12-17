@@ -28,6 +28,7 @@ import uuid
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import claude_sessions
+import notice_files
 import store as registry_store
 sys.path.append(str(ROOT / 'harness/farm'))
 if str(ROOT) not in sys.path:
@@ -290,7 +291,7 @@ def start_restarter(directory, origins):
         lock = restart_lock(directory)
     except BlockingIOError:
         return None
-    notices = [str(addressed_path(directory, key, '.notice')) if key.startswith('claude:') else key
+    notices = [str(notice_files.directory_of(directory, key)) if key.startswith('claude:') else key
                for key in origins if key.startswith(('claude:', 'codex:'))]
     with lock, open(Path(directory) / 'serve.err', 'ab') as log:
         return subprocess.Popen([sys.executable, '-I', str(ROOT / 'harness/supervisor/restarter.py'), str(directory),
@@ -2189,7 +2190,7 @@ class Resident:
 
     def waiter_ready(self, key):
         directory = self.engine.directory
-        return waiter_running(directory, key) and not addressed_path(directory, key, '.notice').exists()
+        return waiter_running(directory, key) and not notice_files.waiting(notice_files.directory_of(directory, key))
 
     def start_patrol(self):
         spec = self.scheduled('patrol', {})
@@ -2521,12 +2522,7 @@ class Resident:
         if attempt['route'] == 'waiter':
             if not waiter_running(self.engine.directory, attempt['session']):
                 return dict(result='nothing_sent', reason='waiter not running')
-            path = addressed_path(self.engine.directory, attempt['session'], '.notice')
-            private_directory(path.parent)
-            temporary = path.with_suffix('.tmp')
-            temporary.write_text(attempt['text'])
-            os.chmod(temporary, 0o600)
-            os.replace(temporary, path)
+            notice_files.write(notice_files.directory_of(self.engine.directory, attempt['session']), attempt['text'])
             return dict(result='submitted', accepted=True)
         if attempt['route'] == 'host':
             if self.hosted is None:
@@ -3146,12 +3142,7 @@ def send_notice(directory, session, work, text, while_working=False):
     directory = Path(directory)
     route = wake_kind(session)
     if route == 'waiter':
-        path = addressed_path(directory, session['key'], '.notice')
-        private_directory(path.parent)
-        temporary = path.with_suffix('.tmp')
-        temporary.write_text(text)
-        os.chmod(temporary, 0o600)
-        os.replace(temporary, path)
+        notice_files.write(notice_files.directory_of(directory, session['key']), text)
         return
     if route not in ('herdr', 'codex'):
         raise ValueError(f"no wake route for {session['key']}")

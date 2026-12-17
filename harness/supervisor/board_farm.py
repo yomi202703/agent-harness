@@ -342,9 +342,9 @@ class BoardWork:
             current = I.read_json(directory / 'status.json')
             if any(each.get('kind') == 'board' for each in states.pending_messages(current)):
                 return
-            states.add_message(directory, current, 'board', B.notice_text(self.directory, recipient, tids))
+            states.add_message(directory, current, 'board', B.notice_text(self.directory, recipient, tids),
+                               recipient=recipient, board=str(self.directory))
             I.write_json(directory / 'status.json', current)
-        notices.touch(recipient)
         self.watch_pending(root, name)
 
     def board_moved(self, herdr):
@@ -384,11 +384,13 @@ class BoardWork:
         if any(held.get('kind') == 'send' and held.get('source') == 'board' and held.get('attempt') == entry['attempt_id']
                for _, held in self.store.all('workers')):
             return
+        resting = R.stored_state(run, R.read_json(run / 'ledger.json')['run_id'])[0]['workers'].get(
+            entry['attempt_id'], {}).get('rest')
         send = dict(kind='send', repository=str(root), lane=lane, row=record.get('row'), run=str(run),
                     attempt=entry['attempt_id'], round=record['round'], role=role, pane=entry.get('pane_id'),
-                    item=None, words=B.notice_text(self.directory, recipient, tids), step=None, source='board')
+                    item=None, words=B.notice_text(self.directory, recipient, tids), step=None, source='board',
+                    recipient=recipient, rest=dict(line=resting.get('line')) if resting else None)
         self.store.add('workers', send)
-        notices.touch(recipient)
         self.start_sends()
 
     def board_worker_moved(self, entry):

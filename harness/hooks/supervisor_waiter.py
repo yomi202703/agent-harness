@@ -58,9 +58,10 @@ def state_directory():
 
 
 def wait(directory, key, parent):
+    from harness.supervisor import notice_files
     waiters = Path(directory) / 'waiters'
     stem = hashlib.sha256(key.encode()).hexdigest()
-    path = waiters / (stem + '.notice')
+    notices = notice_files.directory_of(directory, key)
     waiters.mkdir(parents=True, exist_ok=True, mode=0o700)
     os.chmod(waiters, 0o700)
     with (waiters / (stem + '.lock')).open('a') as lock:
@@ -69,15 +70,13 @@ def wait(directory, key, parent):
         except (BlockingIOError, PermissionError):
             return 0
         while True:
-            try:
-                text = path.read_text()
-                path.unlink()
+            text = notice_files.take(notices)
+            if text is not None:
                 print(text, file=sys.stderr, flush=True)
                 return 2
-            except FileNotFoundError:
-                if os.getppid() != parent:
-                    return 0
-                time.sleep(.1)
+            if os.getppid() != parent:
+                return 0
+            time.sleep(.1)
 
 
 def main():
