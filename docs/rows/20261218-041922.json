@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-dbf1bcd6095c5765c258749857c47918",
+  "spec": null,
+  "status": "candidate",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Fold decision units into Specs and drop docs/decisions/units. The owner, 2026-12-18: 「もしかするとdecision unitという仕組み、いらないかもな。全てspecに一本化できる可能性がある。reviewerもみてないし」. Read 2026-12-18: agent-harness holds 1440 units and 630 relation files; since 2026-12-10 most units a day are the ones written by code at /inv adopt (todo_v3.py) and at a lane's Spec amendment (harness/farm/lane_agent.py), which name the Spec and its SHA-256 and leave rejected and unknown-then UNKNOWN; units written by hand were 0 to 3 a day, 0 on 2026-12-17 and 2026-12-18; no bare check, reviewer or lane worker brief is given docs/decisions (the files naming it outside tests are lane_agent.py, todo_v3.py, setup_repo.py, check_repo_shape.py, check_decision_records.py, land_records.py, check_doc_roles.py, new_decision.py). The global CLAUDE.md documentation table and its supersedes rule name decision units.",
+  "summary_date": "2026-12-18"
+}
