@@ -1,0 +1,11 @@
+{
+  "lane": "d4f4f143-1",
+  "worktree": "~/harness/investigate-stale-integrate",
+  "contract": "contracts/d4f4f143-1.toml",
+  "contract_sha256": "5efd8d4294e6a2dba7ecd53e7076daea60c31a4c2e5e5457c142e09592134dff",
+  "base_commit": "71feed6e685d1f13d13f4d2aed309eb76dd69318",
+  "opened_at": "2026-12-17T12:05:59Z",
+  "row_id": "t-ah-d4f4f143c88e401bf07b34e54906dfc5",
+  "spec": "docs/specs/stale-integrate.md",
+  "admitted": "3a3b9a507d2fd9be93cbea83a5d08d2f98d5e836"
+}
