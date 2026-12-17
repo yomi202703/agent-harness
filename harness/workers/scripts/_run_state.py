@@ -333,6 +333,26 @@ def restart_rest(directory, attempt_id):
             commit(directory, state, [])
 
 
+def change_follow(directory, attempt_id, change):
+    directory = Path(directory)
+    with lock(directory / "state.lock"):
+        state, _ = load(directory, read_json(directory / "ledger.json")["run_id"])
+        worker = state["workers"].get(attempt_id)
+        if worker is None:
+            return None
+        change(worker.setdefault("follow", {}))
+        commit(directory, state, [])
+        return worker["follow"]
+
+
+def note_text(directory, attempt_id, sent_at, began, rest):
+    def change(follow):
+        follow["last_text_at"] = sent_at
+        if rest and not (follow.get("answered") or {}).get("pending"):
+            follow["answered"] = dict(at=began, line=rest.get("line"), pending=True)
+    return change_follow(directory, attempt_id, change)
+
+
 def process_holds(path):
     source = Path(__file__).resolve().parents[2] / "supervisor/store.py"
     spec = importlib.util.spec_from_file_location("supervisor_store", source)

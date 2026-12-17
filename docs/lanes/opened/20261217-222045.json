@@ -1,0 +1,11 @@
+{
+  "lane": "aea03f69-1",
+  "worktree": "~/harness/investigate-delivery-faults",
+  "contract": "contracts/aea03f69-1.toml",
+  "contract_sha256": "bc29d731cc90ce54e8065c54028805d1e98d60716a4d869b5ac36aad812eeb95",
+  "base_commit": "d1cb10bfe0263352d1bb3350de75a1c7548306fc",
+  "opened_at": "2026-12-17T13:20:45Z",
+  "row_id": "t-ah-aea03f696ed36a5bcae2a8a0c10760af",
+  "spec": "docs/specs/delivery-faults.md",
+  "admitted": "a59a1a6a54a13ade2964be565ff769fadda21d0f"
+}

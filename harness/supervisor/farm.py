@@ -29,6 +29,8 @@ import kept
 import records
 import todo_v3 as V
 import _run_state as R
+import _turn
+import board_store as B
 from board_farm import BoardWork, BOARD_POLL_SECONDS, BOARD_UP, BOARD_UP_MAIN
 
 TOOLS = ROOT
@@ -1488,7 +1490,7 @@ class Farm(BoardWork):
             if rest and not R.wait_ended(run, attempt):
                 worker = dict(repository=root, lane=lane, row=row, run=str(run), attempt=attempt,
                               round=record['round'], role=entry['role'], pane=entry.get('pane_id'))
-                self.tell_rest(worker, rest)
+                self.tell_rest(worker, rest, state['workers'][attempt].get('follow'))
         for path in sorted((run / 'failed-texts').glob('*.json')):
             failed = R.read_json(path)
             attempt = failed['attempt_id']
@@ -1498,13 +1500,15 @@ class Farm(BoardWork):
                 self.tell_texts(worker, path.stem, failed['texts'])
             path.rename(path.with_suffix('.told'))
 
-    def tell_rest(self, worker, rest):
+    def tell_rest(self, worker, rest, follow=None):
         for _, held in self.store.all('workers'):
             if (held['run'], held['attempt']) != (worker['run'], worker['attempt']):
                 continue
             if (held['kind'] == 'rest' and held['episode'] == rest['episode']
                     or held['kind'] == 'send' and held['source'] == 'rest'):
                 return
+        if not self.rest_to_raise(worker, rest, follow):
+            return
         if rest['status'] != 'blocked' and self.board_lane_agent(worker['repository'], worker['lane'],
                                                                  worker.get('row')):
             return self.board_rest(worker, rest, False)
@@ -1520,6 +1524,43 @@ class Farm(BoardWork):
                              dict(self.worker_evidence(worker, WORKER_REST), episode=rest['episode'],
                                   status=rest['status'], screen=rest.get('screen'), line=rest.get('line')))
         self.hold_worker_item(worker['repository'], item)
+
+    def rest_to_raise(self, worker, rest, follow):
+        judged = (follow or {}).get('judged') or {}
+        if judged.get('episode') == rest['episode']:
+            return judged['raise']
+        answered = (follow or {}).get('answered') or {}
+        if answered.get('pending'):
+            since, line = answered['at'], answered.get('line')
+        elif judged:
+            since, line = judged['rest_at'], judged['line']
+        else:
+            return True
+        herdr = dict(ledger=str(Path(worker['run']) / 'ledger.json'), attempt_id=worker['attempt'])
+        try:
+            calls = _turn.calls_since(herdr, since)
+            ended = calls is False and _turn.turn_failure(
+                herdr, (_turn.session_of(_turn.entry_of(herdr)) or {}).get('agent')) is None
+        except Exception:
+            calls, ended = None, False
+        if rest.get('line') != line:
+            outcome, raised = 'stopped anew', True
+        elif calls is None or calls:
+            outcome, raised = 'resumed', True
+        elif ended:
+            outcome, raised = 'replied only', rest['status'] == 'blocked'
+        else:
+            outcome, raised = None, True
+        record = dict(episode=rest['episode'], outcome=outcome, line=rest.get('line'),
+                      rest_at=rest.get('at') or self.clock(), **{'raise': raised})
+
+        def keep(held):
+            held['judged'] = record
+            if held.get('answered'):
+                held['answered']['pending'] = False
+
+        R.change_follow(worker['run'], worker['attempt'], keep)
+        return raised
 
     def tell_texts(self, worker, source, texts):
         text = (f"Text for the {worker['role']} of round {worker['round']} of lane {worker['lane']}, pane "
@@ -1545,7 +1586,8 @@ class Farm(BoardWork):
         send = dict(kind='send', repository=str(root), lane=item.get('lane'), row=(item.get('rows') or [None])[0],
                     run=os.path.expanduser(evidence['run']), attempt=evidence['attempt'], round=evidence['round'],
                     role=evidence['role'], pane=evidence['pane'], item=item['id'], words=words, step=None,
-                    source='rest' if evidence['kind'] == WORKER_REST else 'text')
+                    source='rest' if evidence['kind'] == WORKER_REST else 'text',
+                    rest=dict(line=evidence.get('line')) if evidence['kind'] == WORKER_REST else None)
         with self.store.transaction():
             for key, _ in held:
                 self.store.delete('workers', key)
@@ -1575,7 +1617,7 @@ class Farm(BoardWork):
                              ctx=dict(send=key))
             with self.store.transaction():
                 added = self.apply(add=[step])[0]
-                self.store.update('workers', key, lambda r, s=added: r.update(step=s))
+                self.store.update('workers', key, lambda r, s=added, at=self.clock(): r.update(step=s, began=at))
 
     def tell_not_sent(self, send, why):
         item = self.item(Path(send['repository']), send['item'])
@@ -1588,6 +1630,11 @@ class Farm(BoardWork):
         send = self.store.get('workers', entry['ctx']['send'])
         if send is None:
             return self.apply(remove=[key])
+        if send['source'] == 'board' and send.get('recipient'):
+            B.Notices(self.directory).touch(send['recipient'])
+        if code == 0 and send.get('run'):
+            self.piece('the record of the text sent to a worker', R.note_text, send['run'], send['attempt'],
+                       self.clock(), send.get('began') or self.clock(), send.get('rest'))
         if code != 0 and send['source'] == 'board':
             self.store.delete('workers', entry['ctx']['send'])
             self.apply(remove=[key])

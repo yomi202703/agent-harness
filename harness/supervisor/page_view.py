@@ -190,6 +190,19 @@ def round_record(root, lane):
     return read_json(max(found)[1], {}) if found else {}
 
 
+def worker_follow(record, attempt):
+    try:
+        run = Path(record['paths']['directory'])
+        state = (read_json(run / 'wait-journal.json', None) or {}).get('state') or read_json(run / 'wait-state.json', {})
+        follow = ((state.get('workers') or {}).get(attempt) or {}).get('follow') or {}
+    except (KeyError, TypeError, AttributeError):
+        return None
+    judged = follow.get('judged') or {}
+    if not follow:
+        return None
+    return dict(outcome=judged.get('outcome'), line=judged.get('line'), last_text_at=follow.get('last_text_at'))
+
+
 def stop_reason(engine, root, lane, record):
     items = [n for n in engine.s['notices'].values()
              if n.get('repository') == root and n['record'].get('lane') == lane and not n.get('resolved')
@@ -277,7 +290,7 @@ def lanes(engine, root, hosted):
             agents.append(dict(id=None, name=worker.get('name') or worker.get('role'), role=worker.get('role'),
                                round=worker.get('loop_round') or worker.get('round'), where='herdr',
                                vendor=(session or {}).get('runtime'), state=session_state(session),
-                               slot=worker['session']))
+                               slot=worker['session'], follow=worker_follow(record, worker.get('id'))))
         rows.append(dict(lane=lane, row=opened_record.get('row'), spec=opened_record.get('spec'),
                          round=record.get('round'), stage=record.get('stage'),
                          stop_state=record.get('stop_state'), reason=stop_reason(engine, root, lane, record),

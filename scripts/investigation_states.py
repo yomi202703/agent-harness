@@ -527,6 +527,7 @@ def tell_undelivered(T, root: Path, name: str, directory: Path, identity: int, c
         if message["kind"] == "board" and said == "moved":
             message.update(state="ended", ended_by=case)
             I.write_json(directory / "status.json", status)
+            touch_board(message)
             return
         try:
             notice(root, status, f"A message for the agent of investigation {name}, {what}, {CASES[said]}, and "
@@ -536,6 +537,13 @@ def tell_undelivered(T, root: Path, name: str, directory: Path, identity: int, c
             return
         message.update(state="ended", ended_by=case)
         I.write_json(directory / "status.json", status)
+    touch_board(message)
+
+
+def touch_board(message: dict) -> None:
+    if message.get("kind") == "board" and message.get("recipient"):
+        import board_store
+        board_store.Notices(message.get("board")).touch(message["recipient"])
 
 
 def send_kept(T, root: Path, name: str, directory: Path) -> None:
@@ -564,6 +572,7 @@ def send_kept(T, root: Path, name: str, directory: Path) -> None:
             message.pop("outcome", None)
             I.write_json(directory / "status.json", status)
         outcome, output = T.send(root, name, herdr, text, lock)
+        typed = None
         with I.accepting(directory):
             status = I.read_json(directory / "status.json")
             message = next((each for each in pending_messages(status) if each["id"] == identity), None)
@@ -573,6 +582,7 @@ def send_kept(T, root: Path, name: str, directory: Path) -> None:
                 end_messages(status)
             elif outcome == "started":
                 message.update(state="ended", ended_by="delivered", delivered_at=time.time())
+                typed = message
             elif outcome == "held":
                 if message["kind"] in BEFORE_ADOPTION and status.get("approvals", 0) != message["approvals_at_send"]:
                     message.update(state="ended", ended_by="adopting")
@@ -584,6 +594,8 @@ def send_kept(T, root: Path, name: str, directory: Path) -> None:
                 message["outcome"] = outcome
                 append_output(message["file"], output)
             I.write_json(directory / "status.json", status)
+        if typed:
+            touch_board(typed)
         if message["state"] == "sending":
             tell_undelivered(T, root, name, directory, identity, message["outcome"])
 

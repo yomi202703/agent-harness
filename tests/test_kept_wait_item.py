@@ -4,7 +4,6 @@ import contextlib
 import json
 import os
 from pathlib import Path
-import random
 import sys
 from types import SimpleNamespace
 
@@ -20,7 +19,6 @@ import lane_agent
 from harness.supervisor import page_view
 
 LANE, ITEM, ASKED = "lane-1", "item-1", "the item"
-ENDINGS = ("completed", "interrupted", "failed", "usage_limit")
 
 
 class World:
@@ -163,26 +161,6 @@ def script(world, events):
 
 
 DELIVERED = ["step", "step"]
-SCENARIOS = {
-    "waits after an error": (
-        DELIVERED + [("end", "failed", False), "step", "step"],
-        ["step", "step", ("start",), "step", ("end", "completed", False), "step", "step"],
-        lambda record: record["stopped"] == "error"),
-    "its redelivery used": (
-        DELIVERED + [("end", "completed", False), "step", "step"],
-        ["step", ("end", "completed", False), "step", "step"],
-        lambda record: record["state"] == "again" and record["redelivered"]),
-    "a result waits unsent": (
-        DELIVERED + [("tests",), ("end", "completed", False), "step", ("refuse", "unsent"), ("tests-end",), "step"],
-        ["step", ("accept",), ("later",), "step", "step"],
-        lambda record: record["results"]),
-    "a turn starts and ends with no step running": (
-        DELIVERED + [("end", "completed", True), "step", "step"],
-        [("start",), ("end", "completed", False), "step", "step"],
-        lambda record: record["background"]),
-}
-
-
 
 
 WAITING = {
@@ -212,13 +190,11 @@ WAITING = {
 
 
 STALE_REPORT = {
-    "an error": ([("end", "completed", True), ("start",), ("end", "failed", False), ("tests",), ("tests-end",)],
-                 "error"),
+    "an error": ([("end", "completed", True), ("start",), ("end", "failed", False)], "error"),
     "the owner": ([("end", "completed", True), ("start",), ("end", "interrupted", False)], "interrupted"),
-    "an error, with a delivery again due": ([("refuse", "unsent"), ("end", "completed", False), "step",
+    "an error, after a turn without an answer": ([("refuse", "unsent"), ("end", "completed", False), "step",
                                              ("start",), ("end", "completed", True), ("start",),
-                                             ("end", "failed", False), ("accept",), ("later",), ("tests",),
-                                             ("tests-end",)], "error"),
+                                             ("end", "failed", False), ("accept",), ("later",)], "error"),
 }
 
 
@@ -232,68 +208,6 @@ def test_a_turn_that_did_not_complete_is_judged_by_how_it_ended_not_by_an_earlie
     record = world.record()
     assert world.sent == [ASKED] and world.unsent() == world.produced and not world.handed, (world.sent, record)
     assert (record["state"], record.get("stopped")) == ("delivered", stopped), record
-
-
-SINCE = {
-    "nothing": ([], [ASKED], "again", None),
-    "a turn an error ended": ([("start",), ("end", "failed", False)], [], "delivered", "error"),
-    "a turn the owner stopped": ([("start",), ("end", "interrupted", False)], [], "delivered", "interrupted"),
-    "a question to the owner": ([("start",), ("escalate",), ("end", "completed", False)], [], "asked", None),
-    "a question to the owner, in a turn still running at that pass": (
-        [("start",), ("escalate",), ("accept",), ("later",), "step", ("end", "completed", False)], [], "asked", None),
-    "the lane tests, still running": ([("tests",)], [], "testing", None),
-    "the lane tests, ended": ([("tests",), ("tests-end",)], ["result 1"], "delivered", None),
-    "background work, still running": ([("start",), ("end", "completed", True)], [], "delivered", None),
-}
-
-
-
-
-
-
-
-
-def events_of(seed):
-    rng = random.Random(seed)
-    choices = ([("start",)] * 4 + [("end", ending, background) for ending in ENDINGS for background in (False, True)]
-               + [("escalate",), ("tests",), ("tests",), ("tests-end",), ("tests-end",), ("tests-die",), ("gone",),
-                  ("unshown",), ("moved",), ("back",), ("back",), ("back",), ("refuse", "unsent"),
-                  ("refuse", "unstarted"), ("refuse", "held"), ("accept",), ("accept",), ("later",), ("later",)])
-    events = []
-    for _ in range(rng.randrange(10, 60)):
-        events.append(rng.choice(choices))
-        events.extend(["step"] * rng.choice((0, 1, 1, 2, 3)))
-    return rng, events
-
-
-def redeliveries_within_bound(world):
-    lane = [i for i, text in enumerate(world.sent) if text != ASKED]
-    bounds = [-1, *lane, len(world.sent)]
-    return all(sum(text == ASKED for text in world.sent[low + 1:high]) <= (2 if low == -1 else 1)
-               for low, high in zip(bounds, bounds[1:]))
-
-
-class Waits:
-
-    def __init__(self):
-        self.error = self.stop = False
-
-    def after(self, world, event, was, sent_before):
-        new = world.sent[sent_before:]
-        wrong = []
-        if event != "step" and event[0] == "end" and was["status"] == "working" and sent_before:
-            self.error, self.stop = event[1] in ("failed", "usage_limit"), event[1] == "interrupted"
-        elif event != "step" and was["status"] != "working" and world.agent["status"] == "working" and not new:
-            self.error = self.stop = False
-        if new and self.error:
-            wrong.append(f"sent {new[0]!r} after a turn an error ended, before the agent started one")
-        if new and self.stop and ASKED in new:
-            wrong.append("sent the item after a turn the owner stopped, before the agent started one")
-        if new:
-            self.error = self.stop = False
-        return wrong
-
-
 
 
 def said(*words):

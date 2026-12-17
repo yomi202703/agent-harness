@@ -43,7 +43,7 @@ def test_every_fault_of_one_flush_reaches_a_waiter_session(engine):
     work.fault("claude_update", "FIRST REASON")
     work.fault("codex_list", "SECOND REASON")
     asyncio.run(work.flush())
-    text = S.addressed_path(engine.directory, key, ".notice").read_text()
+    text = "".join(path.read_text() for path in S.notice_files.waiting(S.notice_files.directory_of(engine.directory, key)))
     assert "FIRST REASON" in text and "SECOND REASON" in text
 
 

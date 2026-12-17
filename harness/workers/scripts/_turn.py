@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+from datetime import datetime
 import fcntl
 import importlib.util
 import json
@@ -399,6 +400,65 @@ def codex_ending(herdr: dict) -> str | None:
             if kind in TURN_ENDS:
                 return "interrupted" if kind == "turn_aborted" and payload.get("reason") == "interrupted" else None
     return None
+
+
+def stamped(record: dict) -> float | None:
+    stamp = record.get("timestamp")
+    if not isinstance(stamp, str):
+        return None
+    try:
+        return datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
+def tail_records(path: Path, since: float, tail: int = 20_000_000):
+    with path.open("rb") as stream:
+        stream.seek(max(0, path.stat().st_size - tail))
+        lines = stream.read().splitlines()
+    for line in reversed(lines):
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(record, dict):
+            continue
+        at = stamped(record)
+        if at is not None and at < since:
+            return
+        yield record
+
+
+def claude_call(record: dict) -> bool:
+    content = (record.get("message") or {}).get("content")
+    return record.get("type") == "assistant" and isinstance(content, list) and any(
+        isinstance(block, dict) and block.get("type") == "tool_use" for block in content)
+
+
+def codex_call(record: dict) -> bool:
+    payload = record.get("payload")
+    kind = payload.get("type") if isinstance(payload, dict) else None
+    return record.get("type") == "response_item" and isinstance(kind, str) and kind.endswith("_call")
+
+
+def calls_since(herdr: dict, since: float) -> bool | None:
+    try:
+        session = session_of(entry_of(herdr)) or {}
+        agent, value = session.get("agent"), session.get("value")
+        if not isinstance(value, str) or not value or "/" in value:
+            return None
+        if agent == "claude":
+            path, found = transcript_file(value), claude_call
+        elif agent == "codex":
+            home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser()
+            path, found = next(iter(sorted(home.glob(f"sessions/*/*/*/rollout-*-{value}.jsonl"))), None), codex_call
+        else:
+            return None
+        if path is None:
+            return None
+        return any(found(record) for record in tail_records(path, since))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
 
 
 def turn_failure(herdr: dict, provider: str | None) -> str | None:

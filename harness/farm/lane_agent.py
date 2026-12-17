@@ -261,7 +261,7 @@ def park(args, root: Path) -> dict:
             if record is None or record.get("state") in ("ended", "main"):
                 raise I.Refused(f"item {args.item} is not held by the kept agent of lane {lane}")
             record["parked"] = dict(until=until, at=kept.now())
-            record.update(redeliver=False, stands=False, silent=False)
+            record["silent"] = False
     return {"parked": args.item, "until": until}
 
 
@@ -508,9 +508,6 @@ class Carrier:
             return False
         if record.get("parked"):
             return True
-        if state == "held":
-            self.set(state="delivered", stopped="error")
-            return True
         run = data.get("testing")
         if run and run.get("item") == self.id and not alive(run.get("pid")):
             with kept.locked(self.root, self.lane) as current:
@@ -521,19 +518,16 @@ class Carrier:
             return True
         testing = bool(run and run.get("item") == self.id)
         if state == "new":
-            self.deliver(kept.message(self.root, data, queued), dict(state="delivered", redelivered=False))
+            self.deliver(kept.message(self.root, data, queued), dict(state="delivered"))
             return True
         if self.turn is None:
             self.turn = self.taken_over(record, state)
-        if record.get("redeliver"):
-            self.again(data, queued, record, testing)
-            return True
         found = self.turn.poll()
         if record.get("watch") != self.watch():
             self.set(watch=self.watch())
         if found == "ended":
             if not self.left_running():
-                self.turn_ended(data, queued, state, testing)
+                self.turn_ended(state, testing)
             return True
         if self.turn.status in (self.turns.GONE, self.turns.UNSHOWN):
             self.unreachable(self.unreached(self.status().get("herdr") or {}, self.turn.status))
@@ -551,7 +545,7 @@ class Carrier:
         watch = record.get("watch")
         if watch is None:
             watch = ({"seq": waiting.get("seq"), "started": waiting.get("underway")} if waiting
-                     else {"seq": None, "started": state in ("delivered", "again")})
+                     else {"seq": None, "started": state == "delivered"})
         seq, started = watch.get("seq"), bool(watch.get("started"))
         now = self.turns.observe(herdr)[1] if isinstance(seq, int) else None
         if isinstance(now, int) and now < seq:
@@ -576,7 +570,7 @@ class Carrier:
         self.set(since=since, background={"seq": self.turn.base, "underway": underway}, watch=self.watch(),
                  escalations=status.get("escalations", 0))
 
-    def turn_ended(self, data: dict, queued: dict, state: str, testing: bool) -> None:
+    def turn_ended(self, state: str, testing: bool) -> None:
         if (self.queue_item() or {}).get("status") != "pending":
             return
         status = self.status()
@@ -592,68 +586,19 @@ class Carrier:
         if asked:
             judged.update(state="asked")
         elif testing:
-            if state in ("delivered", "asked", "again"):
+            if state in ("delivered", "asked"):
                 judged.update(state="testing")
-        elif stopped is None and state in ("delivered", "asked", "again"):
-            if record.get("redelivered") or state == "again":
-                judged.update(silent=True)
-            else:
-                judged.update(redeliver=True, busy=self.turns.observe(herdr)[1],
-                              stands=record.get("stopped") == "error")
+        elif stopped is None and state in ("delivered", "asked"):
+            judged.update(silent=True)
         self.set(**judged)
-        if not judged.get("redeliver"):
-            return
-        if results_of(record):
-            self.give_result(queued)
-        elif not self.send_again(data, queued):
-            self.set(busy=self.turns.observe(herdr)[1])
-
-    def send_again(self, data: dict, queued: dict) -> bool:
-        return self.deliver(kept.message(self.root, data, queued),
-                            dict(state="again", redeliver=False, stands=False, redelivered=True))
-
-    def again(self, data: dict, queued: dict, record: dict, testing: bool) -> None:
-        if time.time() < record.get("retry_at", 0):
-            return
-        status = self.status()
-        herdr = status.get("herdr") or {}
-        agent = self.agent(herdr)
-        free = agent in self.turns.FREE
-        running, reported = self.turns.background_work(herdr, record.get("since", 0), wait=free)
-        if running and not free and self.turns.observe(herdr)[1] == record.get("busy"):
-            return
-        failure = free and self.turns.turn_failure(herdr, status.get("provider"))
-        settled = dict(redeliver=False, stands=False)
-        if running and not failure:
-            self.pass_over(status, reported or time.time(), underway=not free)
-            self.set(**settled)
-        elif free and status.get("escalations", 0) > record.get("escalations", 0):
-            self.turn = self.turns.Turn(herdr, delivered=False)
-            self.set(state="asked", escalations=status.get("escalations", 0), watch=self.watch(), **settled)
-        elif testing:
-            self.set(state="testing", **settled)
-        elif not free:
-            if agent in (self.turns.GONE, self.turns.UNSHOWN):
-                self.unreachable(self.unreached(herdr, agent))
-        elif failure:
-            self.turn = self.turns.Turn(herdr, delivered=False)
-            self.set(stopped="interrupted" if failure == "interrupted" else "error", watch=self.watch(), **settled)
-        elif results_of(record):
-            self.give_result(queued)
-        else:
-            self.send_again(data, queued)
 
     def give_result(self, queued: dict) -> None:
         record = self.record()
         results = results_of(record)
-        if not results or record.get("stopped") == "error":
+        if not results:
             return
         state = record.get("state")
-        stands = bool(record.get("redeliver") and record.get("stands"))
-        if stands:
-            state = "again"
-        elif state in ("testing", "again"):
+        if state == "testing":
             state = "delivered"
         self.deliver(f"[lane] Sort each failure of the lane test results below before you answer the item.\n"
-                     f"{results[0]}\nItem: {queued.get('decision', '')}",
-                     dict(state=state, redeliver=False, stands=False, redelivered=stands), result=results[0])
+                     f"{results[0]}\nItem: {queued.get('decision', '')}", dict(state=state), result=results[0])
