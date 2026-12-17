@@ -17,8 +17,8 @@ pi = "~/.pi/agent/skills"
 source = "skills/xlsx-router"
 enabled = true
 
-[skills.chatgpt-app]
-source = "skills/chatgpt-app"
+[skills.rlhf]
+source = "skills/rlhf"
 enabled = true
 
 [skills.main]

@@ -39,6 +39,16 @@ REASONS = {
     "composer_read": "earlier composer text was unreadable and left untouched; inspect the managed composer before retrying",
     "composer_save": "earlier composer text could not be saved and was left untouched; repair private attempt storage before retrying",
     "composer_size": "earlier composer text is too large to replace with this prompt and was left untouched; inspect the managed composer before retrying",
+    "gemini_trust": ("ask the owner to grant the Accessibility permission, in System Settings, Privacy & "
+                     "Security, to the process the error names; nothing was typed"),
+    "gemini_signin": "ask the owner to unlock the Mac and sign in to Gemini.app with its chat window showing; nothing was typed",
+    "gemini_window": "start Gemini.app, signed in, with its chat window showing; nothing was typed",
+    "gemini_chat": "report the window state the error names; nothing was typed",
+    "gemini_mode": "report that Gemini would not show Chat as its input mode; nothing was typed",
+    "gemini_model": "report that Gemini's model selector would not show 4 Neon at its highest level; nothing was typed",
+    "gemini_row": "the conversation is not among Gemini.app's loaded sidebar rows, so it is not read",
+    "gemini_unreadable": "report the window shape the error names to the owner; never resend",
+    "gemini_option": "give a Gemini operation only --timeout, --file and --prompt-file",
     "composer_changed": "composer text changed before it could be replaced and was left untouched; inspect the managed composer before retrying",
 }
 

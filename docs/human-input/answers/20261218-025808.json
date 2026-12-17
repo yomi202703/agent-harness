@@ -1,0 +1,5 @@
+{
+  "input": "6eee573a7e8c1982f64c",
+  "answer": "Sorted. trusted-under-runner and untrusted-send-refuses failed because Gemini.app was not running (a Spec precondition, not the code); Gemini.app is now started and shows its window. gemini-reader-saved-tree is a real bug: the Verification item asks for an Accessibility tree saved from Gemini.app by the worker and the reader checked on it, for a Markdown (AXGroup) reply and a plain-text (AXStaticText) one; no such saved tree exists under skills/rlhf. The test was tightened: it now loads every JSON node tree under skills/rlhf, runs gemini_reader.read_turns on it, and checks user turns are the headings in order, each reply equals an AXGroup or AXStaticText element's text, and both kinds occur across the saved trees. Save such trees from the real app (Gemini is running) as JSON in the node form gemini_reader reads, and keep the reader test that uses them.",
+  "closed_at": "2026-12-18T02:58:08.761444+09:00"
+}

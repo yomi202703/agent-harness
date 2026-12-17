@@ -1,0 +1,22 @@
+{
+  "id": "c5480226fa8296d51146",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-1e5f24605826924ae3e729f0972d1b69"
+  ],
+  "lane": "1e5f2460-1",
+  "decision": "needs-decision: [key=reply-chat-mode] Spec Scope (docs/specs/gemini-app.md) says a Gemini send or reply presses chat-input-mode-ask and reads Chat back, or refuses before typing. The lane measured on Gemini.app 1.156.8.1774 that the Chat/Task toggle is not shown inside a conversation, so a reply can neither press nor read it; skills/rlhf/scripts/gemini.py lets a reply go on in the conversation's own mode (the send that made it proved Chat) and records mode=conversation in the attempt. A send still presses and reads back Chat (I fixed a gap there in defcc3354). Following the Spec as written makes every Gemini reply exit 8, so the Owner check 'a reply to that id adds one turn' cannot pass. Choose: (a) accept that a reply goes on in the conversation's own mode, and amend the Spec to say so; or (b) refuse Gemini replies until Chat can be read back inside a conversation.\nRepository: ~/harness/agent-harness\nAnswer: `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id c5480226fa8296d51146 --text W`",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/1e5f2460-1/round-1.json",
+    "resume": 12,
+    "starts_round": true
+  },
+  "created_at": "2026-12-18T01:55:04.339383+09:00",
+  "origin_writer": true,
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude",
+  "kept": "gemini-app"
+}

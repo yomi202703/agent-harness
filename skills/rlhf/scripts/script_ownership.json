@@ -1,10 +1,10 @@
 {
-  "skill": "chatgpt-app",
+  "skill": "rlhf",
   "status": "reviewed-clear",
-  "reviewed_sha256": "f47657595db15380629a830e302faa99ee971cb9c66f7ff500c146d5d2f7df39",
+  "reviewed_sha256": "424d43cbafe742cc960d551d3e7e9132edac117963ad85d7a7b43d6c4be323b6",
   "caller_choices": [
     "Choose what stands under the seven prompt headings, in English and your own words, which material goes as files, whether the owner's wording itself is asked about, and JSON only for a program consumer.",
-    "Choose a new question or follow-up, its timeout and whether preserving the existing effort is appropriate.",
+    "Choose a new question or follow-up, which app, its timeout and for ChatGPT whether preserving the existing effort is appropriate.",
     "Inspect uncertain outcomes before deciding on a distinct new submission; choose whether to show the conversation.",
     "Interpret the answer and assess whether it meets the task."
   ],

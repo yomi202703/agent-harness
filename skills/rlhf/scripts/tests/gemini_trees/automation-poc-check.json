@@ -1,0 +1,452 @@
+{
+ "role": "AXWindow",
+ "identifier": null,
+ "description": null,
+ "title": "Gemini - Automation PoC Check",
+ "value": null,
+ "selected": null,
+ "enabled": null,
+ "children": [
+  {
+   "role": "AXGroup",
+   "identifier": null,
+   "description": null,
+   "title": null,
+   "value": null,
+   "selected": null,
+   "enabled": true,
+   "children": [
+    {
+     "role": "AXRow",
+     "identifier": null,
+     "description": null,
+     "title": null,
+     "value": null,
+     "selected": false,
+     "enabled": null,
+     "children": [
+      {
+       "role": "AXCell",
+       "identifier": null,
+       "description": null,
+       "title": null,
+       "value": null,
+       "selected": false,
+       "enabled": true,
+       "children": [
+        {
+         "role": "AXGroup",
+         "identifier": null,
+         "description": null,
+         "title": null,
+         "value": null,
+         "selected": null,
+         "enabled": null,
+         "children": [
+          {
+           "role": "AXHeading",
+           "identifier": null,
+           "description": "PoC check from an automation test. Reply with exactly the line: GEMINI-POC-OK, then on a second line the number of letters in the word \"automation\".",
+           "title": null,
+           "value": null,
+           "selected": null,
+           "enabled": true,
+           "children": []
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "role": "AXRow",
+     "identifier": null,
+     "description": null,
+     "title": null,
+     "value": null,
+     "selected": false,
+     "enabled": null,
+     "children": [
+      {
+       "role": "AXCell",
+       "identifier": null,
+       "description": null,
+       "title": null,
+       "value": null,
+       "selected": false,
+       "enabled": true,
+       "children": [
+        {
+         "role": "AXGroup",
+         "identifier": null,
+         "description": null,
+         "title": null,
+         "value": null,
+         "selected": null,
+         "enabled": null,
+         "children": [
+          {
+           "role": "AXStaticText",
+           "identifier": null,
+           "description": "GEMINI-POC-OK\n10\n",
+           "title": null,
+           "value": "GEMINI-POC-OK\n10",
+           "selected": null,
+           "enabled": true,
+           "children": []
+          },
+          {
+           "role": "AXGroup",
+           "identifier": null,
+           "description": null,
+           "title": null,
+           "value": null,
+           "selected": null,
+           "enabled": true,
+           "children": [
+            {
+             "role": "AXButton",
+             "identifier": "thumb-up-unselected",
+             "description": "良い回答",
+             "title": null,
+             "value": null,
+             "selected": null,
+             "enabled": true,
+             "children": []
+            },
+            {
+             "role": "AXButton",
+             "identifier": "thumb-down-unselected",
+             "description": "悪い回答",
+             "title": null,
+             "value": null,
+             "selected": null,
+             "enabled": true,
+             "children": []
+            },
+            {
+             "role": "AXButton",
+             "identifier": "copy-button",
+             "description": "回答をコピー",
+             "title": null,
+             "value": null,
+             "selected": null,
+             "enabled": true,
+             "children": []
+            },
+            {
+             "role": "AXButton",
+             "identifier": null,
+             "description": "その他の操作",
+             "title": null,
+             "value": null,
+             "selected": null,
+             "enabled": true,
+             "children": []
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "role": "AXRow",
+     "identifier": null,
+     "description": null,
+     "title": null,
+     "value": null,
+     "selected": false,
+     "enabled": null,
+     "children": [
+      {
+       "role": "AXCell",
+       "identifier": null,
+       "description": null,
+       "title": null,
+       "value": null,
+       "selected": false,
+       "enabled": true,
+       "children": [
+        {
+         "role": "AXGroup",
+         "identifier": null,
+         "description": null,
+         "title": null,
+         "value": null,
+         "selected": null,
+         "enabled": null,
+         "children": [
+          {
+           "role": "AXHeading",
+           "identifier": "userMessage.expandButton-userMessage.expandButton",
+           "description": "## Request\nFollow-up from the automation test. Answer in Markdown with a level-3 heading \"Result\", then a two-row table with columns Word and Letters for \"gemini\" and \"harness\", then the line FOLLOWUP-OK.\n\n## Background\nNone.\n\n## Questions\n1. Fill the table.",
+           "title": null,
+           "value": null,
+           "selected": null,
+           "enabled": true,
+           "children": []
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "role": "AXRow",
+     "identifier": null,
+     "description": null,
+     "title": null,
+     "value": null,
+     "selected": false,
+     "enabled": null,
+     "children": [
+      {
+       "role": "AXCell",
+       "identifier": null,
+       "description": null,
+       "title": null,
+       "value": null,
+       "selected": false,
+       "enabled": true,
+       "children": [
+        {
+         "role": "AXGroup",
+         "identifier": null,
+         "description": null,
+         "title": null,
+         "value": null,
+         "selected": null,
+         "enabled": null,
+         "children": [
+          {
+           "role": "AXGroup",
+           "identifier": null,
+           "description": "### Result\n| Word | Letters |\n|---|---|\n| gemini | 6 |\n| harness | 7 |\nFOLLOWUP-OK\n",
+           "title": null,
+           "value": null,
+           "selected": null,
+           "enabled": true,
+           "children": [
+            {
+             "role": "AXTextArea",
+             "identifier": null,
+             "description": null,
+             "title": null,
+             "value": "Result",
+             "selected": null,
+             "enabled": null,
+             "children": []
+            },
+            {
+             "role": "AXTextArea",
+             "identifier": null,
+             "description": null,
+             "title": null,
+             "value": "￼",
+             "selected": null,
+             "enabled": null,
+             "children": [
+              {
+               "role": "AXUnknown",
+               "identifier": null,
+               "description": null,
+               "title": null,
+               "value": null,
+               "selected": null,
+               "enabled": true,
+               "children": []
+              }
+             ]
+            },
+            {
+             "role": "AXTextArea",
+             "identifier": null,
+             "description": null,
+             "title": null,
+             "value": "Word\nLetters\ngemini\n6\nharness\n7\n",
+             "selected": null,
+             "enabled": null,
+             "children": []
+            },
+            {
+             "role": "AXButton",
+             "identifier": "copy-button",
+             "description": "表をコピー",
+             "title": null,
+             "value": null,
+             "selected": null,
+             "enabled": true,
+             "children": []
+            },
+            {
+             "role": "AXTextArea",
+             "identifier": null,
+             "description": null,
+             "title": null,
+             "value": "FOLLOWUP-OK",
+             "selected": null,
+             "enabled": null,
+             "children": []
+            }
+           ]
+          },
+          {
+           "role": "AXGroup",
+           "identifier": null,
+           "description": null,
+           "title": null,
+           "value": null,
+           "selected": null,
+           "enabled": true,
+           "children": [
+            {
+             "role": "AXButton",
+             "identifier": "thumb-up-unselected",
+             "description": "良い回答",
+             "title": null,
+             "value": null,
+             "selected": null,
+             "enabled": true,
+             "children": []
+            },
+            {
+             "role": "AXButton",
+             "identifier": "thumb-down-unselected",
+             "description": "悪い回答",
+             "title": null,
+             "value": null,
+             "selected": null,
+             "enabled": true,
+             "children": []
+            },
+            {
+             "role": "AXButton",
+             "identifier": null,
+             "description": "再生成",
+             "title": null,
+             "value": null,
+             "selected": null,
+             "enabled": true,
+             "children": []
+            },
+            {
+             "role": "AXButton",
+             "identifier": "copy-button",
+             "description": "回答をコピー",
+             "title": null,
+             "value": null,
+             "selected": null,
+             "enabled": true,
+             "children": []
+            },
+            {
+             "role": "AXButton",
+             "identifier": null,
+             "description": "その他の操作",
+             "title": null,
+             "value": null,
+             "selected": null,
+             "enabled": true,
+             "children": []
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "role": "AXRow",
+     "identifier": null,
+     "description": null,
+     "title": null,
+     "value": null,
+     "selected": false,
+     "enabled": null,
+     "children": [
+      {
+       "role": "AXCell",
+       "identifier": null,
+       "description": null,
+       "title": null,
+       "value": null,
+       "selected": false,
+       "enabled": true,
+       "children": [
+        {
+         "role": "AXGroup",
+         "identifier": null,
+         "description": null,
+         "title": null,
+         "value": null,
+         "selected": null,
+         "enabled": null,
+         "children": [
+          {
+           "role": "AXGroup",
+           "identifier": null,
+           "description": "Gemini は AI であり、不正確な情報を表示することがあります。",
+           "title": null,
+           "value": "Gemini は AI であり、不正確な情報を表示することがあります。",
+           "selected": null,
+           "enabled": null,
+           "children": []
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "role": "AXRow",
+     "identifier": null,
+     "description": null,
+     "title": null,
+     "value": null,
+     "selected": false,
+     "enabled": null,
+     "children": [
+      {
+       "role": "AXCell",
+       "identifier": null,
+       "description": null,
+       "title": null,
+       "value": null,
+       "selected": false,
+       "enabled": true,
+       "children": []
+      }
+     ]
+    },
+    {
+     "role": "AXColumn",
+     "identifier": "content",
+     "description": null,
+     "title": null,
+     "value": null,
+     "selected": false,
+     "enabled": null,
+     "children": []
+    }
+   ]
+  },
+  {
+   "role": "AXUnknown",
+   "identifier": "chat.turnNavigationScrubber",
+   "description": "チャットのターン ナビゲーション、2 ターン",
+   "title": null,
+   "value": null,
+   "selected": null,
+   "enabled": true,
+   "children": []
+  }
+ ]
+}

@@ -3250,6 +3250,9 @@ def issued_ids():
 
 
 def unissued(conv):
+    if any(row["conversation_id"] == conv and row.get("app") == "gemini" for row in issued_rows()):
+        return (f"conversation {conv} is a Gemini conversation, and ask.py drives ChatGPT only; "
+                f"agent.py takes it")
     if conv in issued_ids():
         return None
     return (f"conversation {conv} was not issued by this script; fetch, read "
