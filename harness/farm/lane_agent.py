@@ -430,21 +430,7 @@ class Carrier:
                 return False
             self.turn = self.turns.Turn(herdr, delivered=True)
             self.set(result, since=sent, background=None, watch=self.watch(), stopped=None, silent=False,
-                     blocked=None, failures=0, retry_at=0, nudges_seen=self.turns.nudges(herdr), **changes)
-        return True
-
-    def nudged(self) -> bool:
-        count = self.turns.nudges(self.status().get("herdr") or {})
-        if count is None:
-            return False
-        seen = self.record().get("nudges_seen")
-        if seen is None:
-            self.set(nudges_seen=count)
-            return False
-        if count <= seen:
-            return False
-        self.turn = self.turns.Turn(self.status().get("herdr") or {}, delivered=False)
-        self.set(nudges_seen=count, watch=self.watch())
+                     blocked=None, failures=0, retry_at=0, **changes)
         return True
 
     def not_sent(self, herdr: dict, outcome: str, failures: int) -> None:
@@ -522,8 +508,6 @@ class Carrier:
         if record.get("watch") != self.watch():
             self.set(watch=self.watch())
         if found == "ended":
-            if self.nudged():
-                return True
             if not self.left_running():
                 self.turn_ended(data, queued, state, testing)
             return True

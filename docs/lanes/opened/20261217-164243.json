@@ -1,0 +1,11 @@
+{
+  "lane": "20139403-1",
+  "worktree": "~/harness/investigate-main-patrol",
+  "contract": "contracts/20139403-1.toml",
+  "contract_sha256": "fdbff26815740249a229a05a67c014e6de2232fb5c131c7169e05b464d1d6320",
+  "base_commit": "928d73bcdd536c0a02545bb8ee6797985e86d64b",
+  "opened_at": "2026-12-17T07:42:43Z",
+  "row_id": "t-ah-2013940318c7323a60749336c7451d79",
+  "spec": "docs/specs/main-patrol.md",
+  "admitted": "3c5591cb9fa2235bf3310ad0eadf9c46ffdcf2f8"
+}

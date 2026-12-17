@@ -52,6 +52,31 @@ def tree_of(table, shell):
     return [pid for pid in pids if not table[pid][2]]
 
 
+def agent_of(engine, status):
+    from harness.supervisor.supervisor import entry_session, session_key
+    if not isinstance(status, dict) or status.get('agent_state') in (None, 'ended'):
+        return None
+    herdr = status.get('herdr') or {}
+    sessions = engine.s['sessions']
+    if herdr.get('host_agent'):
+        return next((key for key, s in sessions.items() if s.get('hosted') == herdr['host_agent']
+                     and s.get('liveness') != 'closed'), None)
+    try:
+        ledger = json.loads(Path(herdr['ledger']).read_text())
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    for entry in ledger.get('created', []):
+        recorded = entry_session(entry) or {}
+        if entry.get('attempt_id') == herdr.get('attempt_id') and recorded.get('value'):
+            try:
+                key = session_key(recorded.get('agent') or entry.get('kind'), recorded['value'])
+            except ValueError:
+                continue
+            if key in sessions and sessions[key].get('liveness') != 'closed':
+                return key
+    return None
+
+
 class Runs:
 
     def __init__(self, driver):
@@ -73,14 +98,16 @@ class Runs:
 
     def observe_commands(self, readings):
         seen = set()
+        patrol = getattr(self.resident, 'patrol', None)
         for reading in readings:
             lane = self.driver.lane_of(reading['agent'])
-            if lane is None:
+            if lane is None and not (patrol is not None and patrol.watched_agent(reading['agent'])):
                 continue
             key = f'command-{reading["pid"]}-{reading["start"]}'
             seen.add(key)
             entry = self.commands.setdefault(key, dict(told=[]))
-            entry.update(id=key, pid=reading['pid'], start=reading['start'], lane=lane, command=reading['line'],
+            entry.update(id=key, pid=reading['pid'], start=reading['start'], lane=lane, agent=reading['agent'],
+                         command=reading['line'],
                          output=reading['output'], size=reading['size'] if reading.get('sized', True) else None, started_at=float(reading['start']))
         for key in [k for k in self.commands if k not in seen]:
             del self.commands[key]
@@ -111,32 +138,11 @@ class Runs:
         return due, commands
 
     def investigation_agent(self, repository, name):
-        from harness.supervisor.supervisor import entry_session, session_key
         try:
             status = json.loads((Path(repository) / '_dev/explore' / name / 'status.json').read_text())
         except (OSError, ValueError, TypeError):
             return None
-        if not isinstance(status, dict) or status.get('agent_state') in (None, 'ended'):
-            return None
-        herdr = status.get('herdr') or {}
-        sessions = self.engine.s['sessions']
-        if herdr.get('host_agent'):
-            return next((key for key, s in sessions.items() if s.get('hosted') == herdr['host_agent']
-                         and s.get('liveness') != 'closed'), None)
-        try:
-            ledger = json.loads(Path(herdr['ledger']).read_text())
-        except (OSError, ValueError, KeyError, TypeError):
-            return None
-        for entry in ledger.get('created', []):
-            recorded = entry_session(entry) or {}
-            if entry.get('attempt_id') == herdr.get('attempt_id') and recorded.get('value'):
-                try:
-                    key = session_key(recorded.get('agent') or entry.get('kind'), recorded['value'])
-                except ValueError:
-                    continue
-                if key in sessions and sessions[key].get('liveness') != 'closed':
-                    return key
-        return None
+        return agent_of(self.engine, status)
 
     def recipients(self, data):
         import kept
@@ -188,20 +194,39 @@ class Runs:
             current['told'] = told
             run_records.write(Path(data['path']), current)
 
+    def running(self, entry):
+        table = self.system.table()
+        return (entry['pid'] in table and not table[entry['pid']][2]
+                and self.system.start(entry['pid']) == entry['start'])
+
+    def investigation_name(self, key):
+        patrol = getattr(self.resident, 'patrol', None)
+        found = patrol.investigation_of(key) if patrol is not None else None
+        return found['name'] if found else None
+
     async def tell_commands(self, processor):
         now = time.time()
+        patrol = getattr(self.resident, 'patrol', None)
         for entry in list(self.commands.values()):
             told = entry['told']
             if entry['id'] not in processor or now - (told[-1]['at'] if told else entry['started_at']) < self.span:
                 continue
             lane = entry['lane']
-            who = ' '.join(str(each) for each in (lane.get('role'), lane.get('name')) if each)
-            what = f'A command of lane worker {who} of lane {lane.get("lane")}'
+            if lane is None:
+                recipients = [patrol.recipient_of_agent(entry['agent'])] if patrol is not None else []
+                what = f'A Bash command of the agent of investigation {self.investigation_name(entry["agent"])}'
+            else:
+                who = ' '.join(str(each) for each in (lane.get('role'), lane.get('name')) if each)
+                what = f'A command of lane worker {who} of lane {lane.get("lane")}'
+                recipients = self.driver.mains(lane)
+            if lane is None and not (any(recipients) and await asyncio.to_thread(self.running, entry)):
+                continue
             text = self.text(entry, entry['started_at'], processor[entry['id']], entry['size'], told,
                              entry['command'], what)
             sent = False
-            for key in self.driver.mains(lane):
-                sent = await self.driver.deliver(key, text) or sent
+            for key in recipients:
+                if key:
+                    sent = await self.driver.deliver(key, text) or sent
             if sent:
                 told.append(dict(at=time.time(), size=entry['size'] or 0))
 

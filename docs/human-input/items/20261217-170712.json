@@ -1,0 +1,22 @@
+{
+  "id": "20d1f77007c5f533ce51",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-2013940318c7323a60749336c7451d79"
+  ],
+  "lane": "20139403-1",
+  "decision": "Lane 20139403-1 stopped for the correction of the Spec that was asked for, so run `python3 ~/harness/agent-harness/scripts/investigate.py amend --name main-patrol --spec FILE --words TEXT` again and bring the lane tests into line before you answer.\n- Amendment: bring the lane tests into line, which means that when the lane has a `tests.json` (an empty list included), or the item is the request for lane tests, every `Test:` item an amendment adds or changes is checked by a lane test before the item is answered, a lane test is corrected when its `Test:` item changes and removed when the item is removed, and while the lane tests are not yet made they are made to the amended Spec\nRepository: ~/harness/agent-harness\nAnswer: `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id 20d1f77007c5f533ce51 --text W`",
+  "evidence": {
+    "kind": "correction",
+    "resume": "lane",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/20139403-1/round-1.json",
+    "commit": "5384a905e51927e81f0c6526017a5b49bd18df13",
+    "starts_round": true
+  },
+  "created_at": "2026-12-17T17:07:12.673225+09:00",
+  "origin_writer": true,
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude",
+  "kept": "main-patrol"
+}

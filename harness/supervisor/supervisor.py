@@ -713,8 +713,11 @@ class Supervisor:
         if (session.get('liveness'), session.get('response')) == ('open', response):
             return
         session.update(liveness='open', response=response, known_response=response, observed_at=self.clock())
+        if response == 'working' and previous != 'working':
+            session['working_at'] = self.clock()
         if response == 'waiting' and previous in {'working', 'blocked'}:
             session['response_epoch'] = session.get('response_epoch', 0) + 1
+            session.update(waiting_at=self.clock(), epoch_at=session['response_epoch'])
             self.trigger(key, 'waiting:' + str(session['response_epoch']))
         self.registry.save()
 
@@ -973,8 +976,11 @@ class Supervisor:
             return
         if session['response'] != 'unknown':
             session['known_response'] = session['response']
+        if session['response'] == 'working' and previous_response != 'working':
+            session['working_at'] = self.clock()
         if session['response'] == 'waiting' and previous_response in {'working', 'blocked'}:
             session['response_epoch'] = session.get('response_epoch', 0) + 1
+            session.update(waiting_at=self.clock(), epoch_at=session['response_epoch'])
             self.trigger(key, 'waiting:' + str(session['response_epoch']))
         matching_attempts = [a for a in self.s['attempts'].values() if a['session'] == key
             and a['binding'] == session.get('binding') and a.get('dispatched_at')
@@ -1999,7 +2005,7 @@ class Resident:
         self.hosted = None
         self.page = None
         self.command_watch = None
-        self.idle_nudge = None
+        self.patrol = None
 
     @property
     def lists(self):
@@ -2150,7 +2156,7 @@ class Resident:
         self.farm_thread = threading.Thread(target=run_farm, name='farm')
         self.farm_thread.start()
 
-    async def send_one(self, session, work, text, while_working=False):
+    async def send_one(self, session, work, text, while_working=False, kind='notice'):
         try:
             if session.get('hosted') and self.hosted is not None:
                 await self.hosted.send_once(session['hosted'], text, while_working)
@@ -2162,6 +2168,7 @@ class Resident:
         sent = self.engine.s['sessions'].get(session['key'])
         if sent is not None:
             sent['sent_at'] = self.engine.clock()
+            sent['last_delivery'] = dict(at=sent['sent_at'], kind=kind)
         return True
 
     def hosted_harness(self, session):
@@ -2184,13 +2191,29 @@ class Resident:
         directory = self.engine.directory
         return waiter_running(directory, key) and not addressed_path(directory, key, '.notice').exists()
 
-    def start_idle_nudge(self):
-        spec = self.scheduled('idle_nudge', {})
+    def start_patrol(self):
+        spec = self.scheduled('patrol', {})
         if spec is None:
             return
-        from harness.supervisor import idle_nudge
-        self.idle_nudge = idle_nudge.Nudges(self, route=wake_kind, waiter_ready=self.waiter_ready,
-                                            lane_of=self.lane_of_session)
+        from harness.supervisor import patrol
+        self.patrol = patrol.Patrol(self, route=wake_kind, waiter_ready=self.waiter_ready,
+                                    lane_of=self.lane_of_session)
+
+    async def patrol_op(self, message, pid):
+        if self.patrol is None:
+            raise ValueError('this Supervisor does not patrol')
+        await self.hold_table()
+        try:
+            try:
+                by = self.engine.identify(pid)['key']
+            except ValueError:
+                by = 'a caller the Supervisor could not identify'
+        finally:
+            self.release_table()
+        identifier = str(message.get('id') or '')
+        if message.get('op') == 'record_stop':
+            return self.patrol.record(identifier, message.get('ground'), by)
+        return await self.patrol.wake(identifier, message.get('text'), by)
 
     async def stop_run(self, message, pid):
         if self.command_watch is None:
@@ -2806,6 +2829,8 @@ class Resident:
                     result = await self.page_request(message)
                 elif message.get('op') == 'stop_run':
                     result = await self.stop_run(message, pid)
+                elif message.get('op') in ('record_stop', 'wake_stop'):
+                    result = await self.patrol_op(message, pid)
                 elif message.get('op') in NO_TABLE_OPS:
                     with self.stalls.part('handle'):
                         result = self.engine.handle(message, pid)
@@ -2945,6 +2970,10 @@ class Resident:
             answer = await asyncio.to_thread(wake.wake, dict(session, text=message['text'], while_working=True))
             if answer.get('result') != 'submitted':
                 raise ValueError(f"herdr へ届けられませんでした（{answer.get('reason')}）")
+            sent = self.engine.s['sessions'].get(message.get('slot'))
+            if sent is not None:
+                sent['sent_at'] = self.engine.clock()
+                sent['last_delivery'] = dict(at=sent['sent_at'], kind="owner's text")
             return {}
         raise ValueError('unsupported operation')
 
@@ -2987,7 +3016,7 @@ class Resident:
         self.start_agents(loop)
         self.start_page()
         self.start_command_watch()
-        self.start_idle_nudge()
+        self.start_patrol()
         try:
             self.start_lock_watch()
             self.begin_pass('start')
@@ -3048,9 +3077,9 @@ class Resident:
                 if self.command_watch is not None:
                     with part('command_watch'):
                         self.command_watch.step()
-                if self.idle_nudge is not None:
-                    with part('idle_nudge'):
-                        self.idle_nudge.step()
+                if self.patrol is not None:
+                    with part('patrol'):
+                        self.patrol.step()
                 with part('tick'):
                     e.tick(e.watching and not gap)
                 with part('schedule_monitor'):
@@ -3371,6 +3400,12 @@ def main(argv=None):
     commands.add_parser('wait')
     stop = commands.add_parser('stop-run')
     stop.add_argument('id')
+    record = commands.add_parser('record-stop')
+    record.add_argument('id')
+    record.add_argument('--ground', required=True)
+    wake = commands.add_parser('wake-stop')
+    wake.add_argument('id')
+    wake.add_argument('--text', required=True)
     commands.add_parser('audit')
     commands.add_parser('whoami')
     show = commands.add_parser('show')
@@ -3402,6 +3437,22 @@ def main(argv=None):
         try:
             done = rpc(dict(op='stop_run', id=args.id), directory, timeout=20)
             print(f'{args.id}: stopped, {done["after_seconds"]} seconds after it began')
+            return 0
+        except Refused as error:
+            print(f'Supervisor refused: {error}', file=sys.stderr)
+            return 1
+        except (OSError, ValueError) as error:
+            print(f'Supervisor: {error}', file=sys.stderr)
+            return 1
+    if args.op in ('record-stop', 'wake-stop'):
+        message = dict(op=args.op.replace('-', '_'), id=args.id)
+        if args.op == 'record-stop':
+            message['ground'] = args.ground
+        else:
+            message['text'] = args.text
+        try:
+            done = rpc(message, directory, timeout=60)
+            print(f'{args.id}: ' + ('recorded' if 'recorded' in done else 'the agent was woken'))
             return 0
         except Refused as error:
             print(f'Supervisor refused: {error}', file=sys.stderr)

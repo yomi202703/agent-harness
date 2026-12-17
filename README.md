@@ -421,6 +421,15 @@ a lane opens its PR only after
 the agent's lane tests pass and, where the Spec's `## Verification` has `Owner:` items, the owner has
 accepted the work.
 
+An investigation's agent whose turn has ended, with `response` still `waiting`, no turn started, nothing delivered to it
+and no background work listed running for 10 min, has stopped (docs/specs/main-patrol.md). The Supervisor tells the
+session that started the investigation once for that stop, with facts it reads and nothing the agent wrote; that session
+reads the agent's last message and runs `supervisor.py record-stop ID --ground TEXT` (a proper stop, not told again) or
+`supervisor.py wake-stop ID --text TEXT` (delivers the work to the agent; a stop after the woken turn is told again). A turn the
+owner interrupted is no stop, and one that ended on a usage limit or an account-wide error waits until the limit is over. A
+Bash command of such an agent that has run 30 min is told to the same session each 30 min, with `supervisor.py stop-run ID`.
+No program nudges an agent on a timer.
+
 A round ends a writer or reviewer as `died` only when its pane or process is
 gone (docs/specs/worker-alive.md). A worker not seen `working` for 10 s of time
 the Mac was awake, with no accepted report and no open `needs-decision`

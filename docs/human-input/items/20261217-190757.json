@@ -1,0 +1,22 @@
+{
+  "id": "ec58e6f529a41ec823a8",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-2013940318c7323a60749336c7451d79"
+  ],
+  "lane": "20139403-1",
+  "decision": "Lane 20139403-1 stopped before its PR opens, at commit bc9571dfaead, so show the owner the work from the lane worktree ~/harness/investigate-main-patrol beside the references, end what you started, and run `python3 ~/harness/agent-harness/scripts/investigate.py accept --name main-patrol --words TEXT` with the owner's words when the owner accepts it before you answer.\nReason: the Spec names what the owner judges, and the owner has accepted no commit of the lane\nRepository: ~/harness/agent-harness\nAnswer: `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id ec58e6f529a41ec823a8 --text W`",
+  "evidence": {
+    "kind": "lane-look",
+    "resume": "lane",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/20139403-1/round-2.json",
+    "commit": "bc9571dfaead419f22f494ea04b0d1d62da11d03",
+    "starts_round": true
+  },
+  "created_at": "2026-12-17T19:07:57.713488+09:00",
+  "origin_writer": true,
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude",
+  "kept": "main-patrol"
+}

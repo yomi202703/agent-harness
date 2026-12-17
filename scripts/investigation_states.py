@@ -572,7 +572,7 @@ def send_kept(T, root: Path, name: str, directory: Path) -> None:
             if over(root, name, status):
                 end_messages(status)
             elif outcome == "started":
-                message.update(state="ended", ended_by="delivered")
+                message.update(state="ended", ended_by="delivered", delivered_at=time.time())
             elif outcome == "held":
                 if message["kind"] in BEFORE_ADOPTION and status.get("approvals", 0) != message["approvals_at_send"]:
                     message.update(state="ended", ended_by="adopting")

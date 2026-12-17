@@ -295,7 +295,7 @@ function updateHead() {
   if (conv) {
     conv.agentState = row && row.agent ? row.agent.state : (agentOf(conv.id) || {}).state || null;
     conv.commandsIdle = (row && row.agent && row.agent.commands) || [];
-    conv.nudgeShown = nudgeLine(row && row.agent);
+    conv.stopShown = stopLine(row && row.agent);
     if (!conv.cwd && row) conv.cwd = row.repo;
     drawBackground(conv);
     app.composer.update();
@@ -306,7 +306,7 @@ function updateHead() {
 function drawBackground(conv) {
   const end = $("#log-end");
   const tasks = conv.background || [], idle = conv.commandsIdle || [];
-  const shown = JSON.stringify([tasks.length, idle.map(commandLine), conv.herdr, conv.nudgeShown]);
+  const shown = JSON.stringify([tasks.length, idle.map(commandLine), conv.herdr, conv.stopShown]);
   if (end.dataset.shown === shown) return;
   end.dataset.shown = shown;
   end.replaceChildren();
@@ -319,7 +319,7 @@ function drawBackground(conv) {
     }
     end.append(line);
   }
-  if (conv.nudgeShown) end.append(el("div", "background idle", conv.nudgeShown));
+  if (conv.stopShown) end.append(el("div", "background idle", conv.stopShown));
   for (const each of idle) end.append(el("div", "background idle", commandLine(each)));
 }
 

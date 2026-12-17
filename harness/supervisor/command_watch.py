@@ -524,14 +524,14 @@ class Driver:
                 + f', and the harness stops it at {when} unless it has ended by then, as the worker reads no '
                 'message while it waits.' + data)
 
-    async def deliver(self, key, text):
+    async def deliver(self, key, text, kind='command notice'):
         session = self.engine.s['sessions'].get(key)
         if not session or session.get('liveness') == 'closed':
             return False
         if self.route(session) == 'waiter' and not self.waiter_ready(key):
             return False
         work = self.engine.s['work'].get(session.get('worker'), {})
-        return await self.resident.send_one(dict(session, key=key), dict(work), text, while_working=True)
+        return await self.resident.send_one(dict(session, key=key), dict(work), text, while_working=True, kind=kind)
 
     async def tell(self):
         for key, entry in list(self.watch.entries.items()):
