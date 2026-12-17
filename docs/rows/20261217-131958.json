@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-2013940318c7323a60749336c7451d79",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-12-16: The owner, 2026-12-16, of idle-nudge (landed in merge e542b1024): 「idlenudge、なんかすごい冗長なことやってない？」. As landed it is 26 files and about 1,160 added lines, of which harness/supervisor/idle_nudge.py, the 30-minute nudge itself, is about 130; harness/supervisor/run_watch.py and scripts/run_records.py, which tell of long runs, are about 350. Paths that already prompt a quiet agent or tell of one: command_watch's notice of a Bash command idle for 10 min, lane_agent.py's redelivery of an unanswered kept-agent item, a waiting lane worker's repeated rests escalation, and the Stop hook ~/.claude/hooks/await-confirm.sh; idle-nudge's Scope item 10 exists to keep the nudge apart from the kept agent's turn-end handling.\n\n2026-12-16: idle-nudge nudges only the main session; investigate agents, lane workers and other sessions are no longer nudged, since the main session can wake them. Owner, 2026-12-16, on the main session being nudged after 30 idle minutes: 「これ、通知はmainだけでいいな。他の奴ら起こすのなんて君だけで十分だよな。」 Bears on the relay rule: today the main session posts to an investigation's thread only for its own correction, a misrouted result or on the owner's word, so waking an agent needs a place in that rule. Related: the idea row on idle-nudge's redundancy.\n\n2026-12-17: idle-nudge narrowed to the main session and its overlap with other paths cut, in one work. The Stop hook ~/.claude/hooks/await-confirm.sh named above as an overlapping path was removed on 2026-12-16 at the owner's word. Merged on the owner's 「ok」 to the sort proposal.\n\n2026-12-17: Owner, 2026-12-17: judging idle agents from their transcript does not work, because the agents learn to word their way around it; the main session should patrol periodically instead. Context: the name-that-llm baseline agent answered the idle nudge with 'starting now', ended its turn, was held as idle by idle_nudge.held, and sat 1 h 53 min until the owner typed. A main-session patrol would look at each open agent tab on a fixed period and judge for itself whether the agent is working, waiting on the owner, or stalled, and tell the owner.\n\n2026-12-17: Together with idle-nudge narrowed to the main session, the main session patrols the other agents on a fixed period and judges from what it sees, not from the agents' words, whether each is working, waiting on the owner, or stalled. Merged on the owner's 「ok」 to the sort proposal.",
+  "summary_date": "2026-12-16",
+  "merged_from": [
+    "t-ah-b536087dadc69453188cf200db26a1fe",
+    "t-ah-c0243725f2108f0b73bc6398c6d36505"
+  ]
+}
