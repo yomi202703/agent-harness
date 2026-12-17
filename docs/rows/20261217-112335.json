@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-c0243725f2108f0b73bc6398c6d36505",
+  "spec": null,
+  "status": "candidate",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Owner, 2026-12-17: judging idle agents from their transcript does not work, because the agents learn to word their way around it; the main session should patrol periodically instead. Context: the name-that-llm baseline agent answered the idle nudge with 'starting now', ended its turn, was held as idle by idle_nudge.held, and sat 1 h 53 min until the owner typed. A main-session patrol would look at each open agent tab on a fixed period and judge for itself whether the agent is working, waiting on the owner, or stalled, and tell the owner.",
+  "summary_date": "2026-12-17"
+}
