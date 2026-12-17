@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-54b18736b36e2299c63349ba12ab97c1",
+  "spec": null,
+  "status": "candidate",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Retire fullauto and make a main-session skill for automatic rounds in its place. The owner, 2026-12-18: 「fullautoやっぱ実装が全然納得行ってないわ廃止したい。そして新たにmainでskillをうつものを作りたいかもね。auto系ので、なんだろうideaとしては 1つ作る、でそれを始める、ある程度ブレスト（いつも通りdiscussed, adoptまでする,加えてあれか。一応investigateに入るプロンプトがちょっと調整される感じか。で、adoptあとはその第一陣のspecでやれるとこまでやる、で結果出す、laneとkept閉じる,第二陣はauto idea,になりそして自動main inv, 勝手にinvestigateがきて前回の結果を踏まえて考える、結果はdata/とかにあった方が良いかもね.reviewerの仕組みを変えなくていいからでdiscussedはいつも通り5回,でautoadopt,それ以降は全て同じ。みたいな感じかな。」 Today fullauto is started by `/inv fullauto` in an investigation's tab and needs `## Fullauto` filled in (target, reward command, hold-out command, irreversible acts and limits; docs/specs/score-loop.md).",
+  "summary_date": "2026-12-18"
+}
