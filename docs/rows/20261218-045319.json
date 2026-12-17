@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-f9db448985f2503eabbd86ce1f590d67",
+  "spec": null,
+  "status": "candidate",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Dropping a row and reopening it at once, to end its investigation but keep the row as an idea, ends nothing: the farm serves the drop record only after the reopen, row_material.py remove then sees the row as idea again, refuses ('not ended, nothing removed') and escalates. Seen 2026-12-18 with investigation one-core: dropped 04:51:02, reopened 04:51:13, served 04:52; the investigation kept running and its draft was not saved under outputs/removed/ though the reopen note says it was. Either the reopen should wait for the drop's material removal to finish, or ending an investigation while keeping its row as an idea should be one command.",
+  "summary_date": "2026-12-18"
+}
