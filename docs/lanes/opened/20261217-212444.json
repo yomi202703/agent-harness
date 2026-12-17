@@ -1,0 +1,11 @@
+{
+  "lane": "abecc493-1",
+  "worktree": "~/harness/investigate-path-e2e",
+  "contract": "contracts/abecc493-1.toml",
+  "contract_sha256": "b25181dc2edc037da4d2925edc89fc3a8ad42c42adda1485aff013521e9cc7e3",
+  "base_commit": "79861987ee7502af0537208df271511396c684ab",
+  "opened_at": "2026-12-17T12:24:44Z",
+  "row_id": "t-ah-abecc49307175a9140669e6cdc95e50b",
+  "spec": "docs/specs/path-e2e.md",
+  "admitted": "cda7031b6d265d1d08fd032b9b1b7bf45979552c"
+}
