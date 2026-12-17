@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261217-223635",
+  "question": "Which implementation specification was adopted?",
+  "choice": "Adopt docs/specs/lane-park.md as the implementation authority; SHA-256 0b3b6ac601fccdefdf53c5c4ac2a9c0b55046aa465b02550092317b5d93ea07c.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-12-17; actor=agent-harness; model=UNKNOWN; basis=investigation lane-park, adopted on the owner's /inv adopt; note=lane-park; kind=spec"
+}

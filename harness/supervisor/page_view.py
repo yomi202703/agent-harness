@@ -215,6 +215,8 @@ BLOCKED = {
 
 
 def waiting_on(record):
+    if record.get('parked'):
+        return f"エージェントが次の操作まで保留（park）しています: {record['parked'].get('until')}"
     if record.get('stopped') == 'error':
         return 'エラーで止まったエージェントを待っています。エージェントのタブにメッセージを送ると再開します'
     if record.get('blocked') in BLOCKED:

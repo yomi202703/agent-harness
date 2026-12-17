@@ -243,6 +243,28 @@ def accept(args, root: Path) -> dict:
 
 
 
+def park(args, root: Path) -> dict:
+    name = I.component(args.name)
+    until = " ".join(args.until.split())
+    if not until:
+        raise I.Refused("park needs --until TEXT, the act of the owner the lane waits on")
+    data = lane_of(root, name)
+    lane = data["lane"]
+    with V.queue_lock(root):
+        queued = next((i for i in pending_items(root, lane) if i["id"] == args.item), None)
+        if queued is None:
+            raise I.Refused(f"item {args.item} is not a pending item of lane {lane}")
+        if not evidence_of(queued).get("starts_round"):
+            raise I.Refused(f"item {args.item} does not start a round when answered, so it is answered, not parked")
+        with kept.locked(root, lane) as current:
+            record = current["items"].get(args.item)
+            if record is None or record.get("state") in ("ended", "main"):
+                raise I.Refused(f"item {args.item} is not held by the kept agent of lane {lane}")
+            record["parked"] = dict(until=until, at=kept.now())
+            record.update(redeliver=False, stands=False, silent=False)
+    return {"parked": args.item, "until": until}
+
+
 def alive(pid) -> bool:
     return I.alive(pid)
 
@@ -484,6 +506,8 @@ class Carrier:
         state = record.get("state")
         if state in ("ended", "main"):
             return False
+        if record.get("parked"):
+            return True
         if state == "held":
             self.set(state="delivered", stopped="error")
             return True
