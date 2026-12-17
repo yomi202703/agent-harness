@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-2da71a14523ff683a2b524dd2081b7e3",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From investigation one-core (_dev/explore/one-core/one-core.md), the owner, 2026-12-18, in its tab: the work is cut into stages, each an investigation of its own whose Spec is written alongside one-core's, their order set by links (「段階でな場合splitが候補になるね.ideaにして並列spec作成、だ。もちろんlinkで順番は決まるだろうが」). This is the third stage, after every agent lives in the core: no file of the tree runs a herdr command or reads herdr's state (49 Python files outside tests name herdr on 2026-12-18), so that with herdr absent from the Supervisor's PATH and HERDR_SOCKET_PATH unset an investigation, its bare check and a lane round run, and herdr is left as an ordinary terminal of the owner's (「普通の端末に戻す」); the hooks supervisor_signal.py, supervisor_waiter.py and human_input_stale.py and the harness's own keys are taken out of the user's settings; ~/.local/state/agent-harness moves to outputs/state/; the Claude models are read from the CLI the pinned SDK bundles; harness/hooks/obs_budget.py is deleted; each as row t-ah-c79882227dfba58d7810e63899480761, which one-core took in, holds it.",
+  "summary_date": "2026-12-18"
+}
