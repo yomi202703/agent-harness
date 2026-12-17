@@ -1120,6 +1120,9 @@ class Farm(BoardWork):
             review = self.review_due(entry)
             if review is not None and review.get('status') == 'pending':
                 return self.hold_for(key, review)
+            repeat = self.repeat_item(entry, number)
+            if repeat is not None:
+                return self.hold_for(key, repeat)
             nxt = self.next_round(root, lane, entry['row'], entry['request'])
             return self.apply(remove=[key], add=[nxt])
         if code == 0:
@@ -1154,11 +1157,46 @@ class Farm(BoardWork):
         decision = (f'Lane review: lane {lane} has run {cycle} cycles (rounds that ended with open items), so read '
                     'its round records in the directories listed, look for a loop (the same point raised again, which '
                     'choice is right, whether the point or the implementation is needed at all) and record your '
-                    'judgment by answering this item.')
+                    'judgment by answering this item. Answering it starts the lane\'s next round; a lane whose open '
+                    'items wait only on an act of the owner is parked with `inv NAME park --item ID --until TEXT`, '
+                    'not answered.')
         return self.escalate(root, entry['row'], lane, [REVIEW, cycle], decision,
                              dict(kind=REVIEW, cycle=cycle, resume='review', round_dirs=self.round_dirs(root, lane),
                                   starts_round=True))
 
+
+    @staticmethod
+    def failing_tests(record):
+        items = record.get('open_items')
+        if not isinstance(items, list) or not items or any(
+                not isinstance(i, dict) or i.get('source') != 'lane-test' for i in items):
+            return None
+        return frozenset(i.get('test') for i in items)
+
+    def unchanged_repeat(self, last, before):
+        failing = self.failing_tests(last)
+        same = ('judged_commit', 'lane_tests_digest', 'judgments', 'answers', 'amendments_told')
+        return (failing is not None and failing == self.failing_tests(before)
+                and last.get('exit_code') == 10 and before.get('exit_code') == 10
+                and all(last.get(k) is not None and last.get(k) == before.get(k) for k in same[:2])
+                and all(last.get(k) == before.get(k) for k in same[2:])
+                and not last.get('escalation_answers')
+                and (last.get('rejoin') or {}).get('main') is not None
+                and (last.get('rejoin') or {}).get('main') == (before.get('rejoin') or {}).get('main'))
+
+    def repeat_item(self, entry, number):
+        root, lane = entry['repository'], entry['lane']
+        history = [r for r in self.history(self.round_dir(root, lane)) if r['round'] <= number]
+        if len(history) < 2 or history[-1]['round'] != number or not self.unchanged_repeat(history[-1], history[-2]):
+            return None
+        first, second = history[-2]['round'], number
+        decision = (f'Rounds {first} and {second} of lane {lane} ended with the same open items (the failing lane '
+                    f'tests {", ".join(sorted(self.failing_tests(history[-1])))}) and nothing differs between them: the judged '
+                    'commit, the main rejoined, the lane tests, what was answered, judged or amended. So no next round has '
+                    'started. Answering this item starts the lane\'s next round; when the open items wait only on an '
+                    'act of the owner, park the lane with `inv NAME park --item ID --until TEXT`, not answered.')
+        return self.escalate(root, entry['row'], lane, [kept.REPEAT, first, second], decision,
+                             dict(kind=kept.REPEAT, rounds=[first, second], resume='repeat', starts_round=True))
 
     def next_round(self, root, lane, row, request):
         if self.history(self.round_dir(root, lane)):
@@ -1820,6 +1858,11 @@ class Farm(BoardWork):
         if held is None or dropped:
             return
         hkey = held[0]
+        parked = self.parked_besides(root, lane, item['id'])
+        if parked:
+            if entry and self.store.get('steps', entry[0]):
+                self.store.update('steps', entry[0], lambda e: e.update(escalation=parked))
+            return
         flags = []
         if kind in LANE_STOPS:
             flags = self.after_lane_stop(root, lane, item, words)
@@ -1841,6 +1884,15 @@ class Farm(BoardWork):
                else self.next_round(root, lane, row, hkey))
         nxt['ctx']['answered'] = True
         self.apply(remove=[old_key] if old_key else [], add=[nxt])
+
+    def parked_besides(self, root, lane, identity):
+        data = kept.load(root, lane) if lane else None
+        for other, record in ((data or {}).get('items') or {}).items():
+            if other != identity and record.get('parked') and record.get('state') not in ('ended', 'main'):
+                found = self.item(root, other)
+                if found and found.get('status') == 'pending':
+                    return other
+        return None
 
     def after_lane_stop(self, root, lane, item, words):
         kind = self.items_evidence(item).get('kind')

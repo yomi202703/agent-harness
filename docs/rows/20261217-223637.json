@@ -1,0 +1,11 @@
+{
+  "id": "t-ah-6ce15e5c5777118b1fe665f5e38a975c",
+  "spec": "docs/specs/lane-park.md",
+  "status": "open",
+  "depends_on": [],
+  "reason": "",
+  "summary": "A lane whose open items wait only on an owner act keeps starting rounds: TDF lane 7bb7bd73-1 (dev-release-finish) ran rounds 4-6 on 2026-12-17 after the kept agent's cycle-3 review answer said to run none until the owner reports a step taken; each round re-ran the same four failing lane tests (office-line measurement, owner-approved deploy steps) and found nothing. Ask: a way for the review answer, or the item's state, to park the lane until an owner event.",
+  "summary_date": "2026-12-17",
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude"
+}

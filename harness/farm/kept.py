@@ -17,6 +17,7 @@ KEPT = Path("_dev/farm/controller/kept")
 EXPLORE = Path("_dev/explore")
 
 LANE_REVIEW = "lane-review"
+REPEAT = "lane-repeat"
 CORRECTION = "correction"
 TESTS = "lane-tests"
 LOOK = "lane-look"
@@ -193,7 +194,9 @@ def what_to_do(main: Path, data: dict, evidence: dict) -> list[str]:
                      "Not accepted: what the owner finds missing and a test can decide becomes a lane test where a "
                      "`Test:` item already asks for it, and otherwise an amendment adds the `Test:` item first, in "
                      "the owner's words")
-    if kind not in (CORRECTION, TESTS, LOOK, LANE_REVIEW):
+    if evidence.get("starts_round"):
+        lines.append(PARK_TEXT.format(do=do))
+    if kind not in (CORRECTION, TESTS, LOOK, LANE_REVIEW, REPEAT):
         lines.append("Question: a worker of the lane asks it above, and your answer reaches it")
     lines.append(f"Matter not settled by the owner's words and the Spec: ask the owner in your tab and set `{do} "
                  "discussing` in every turn that ends with a question about this item")
@@ -202,6 +205,11 @@ def what_to_do(main: Path, data: dict, evidence: dict) -> list[str]:
     lines.append("Amendment: bring the lane tests whose ground changed into line before you answer" if earlier
                  else f"Amendment: {INTO_LINE}")
     return lines
+
+
+PARK_TEXT = ("Answering this item starts the lane's next round. When the open items of the lane wait only on an act of "
+             "the owner, do not answer: run `{do} park --item ID --until TEXT`, TEXT naming that act, so that no round "
+             "starts, and answer the item when the owner reports the act")
 
 
 def message(main: Path, data: dict, item: dict) -> str:
@@ -216,7 +224,7 @@ def kind_of(evidence) -> str | None:
     if not isinstance(evidence, dict):
         return None
     kind = evidence.get("kind")
-    if kind in (LANE_REVIEW, CORRECTION, TESTS, LOOK, BOARD):
+    if kind in (LANE_REVIEW, REPEAT, CORRECTION, TESTS, LOOK, BOARD):
         return kind
     if kind is None and evidence.get("resume") == 12 and evidence.get("stop_state") == "needs_decision":
         return QUESTION

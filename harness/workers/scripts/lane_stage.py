@@ -202,6 +202,7 @@ def tested(args, record, main, data) -> None:
     with kept.locked(main, args.lane) as current:
         current["restore"] = False
     record["lane_tests"] = [{k: r[k] for k in ("id", "passed", "exit")} for r in results]
+    record["lane_tests_digest"] = T.digest(main, name)
     failed = [r for r in results if not r["passed"]]
     if failed and early:
         return stop(args, record, data, kept.TESTS,

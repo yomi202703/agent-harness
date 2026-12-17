@@ -329,6 +329,14 @@ def with_agent(reader, root, item):
     return not held.get('closed') and state != 'main'
 
 
+def parked_until(reader, root, item):
+    path = root / '_dev/farm/controller/kept' / f"{item.get('lane')}.json"
+    if not item.get('lane') or not path.exists():
+        return None
+    held = (reader.object(path).get('items') or {}).get(item.get('id'), {})
+    return (held.get('parked') or {}).get('until')
+
+
 def collect(root, *, now=None):
     root = Path(root).resolve()
     now = now or datetime.now().astimezone()
@@ -400,6 +408,8 @@ def collect(root, *, now=None):
         shown = dict(item, stale=bool(reasons), stale_reasons=reasons,
                      waited_seconds=max(0, (now - created).total_seconds()) if created else None,
                      time_source=origin, wait_started_at=created.isoformat() if created else None)
+        if section == 'waiting_agent' and (until := parked_until(reader, root, item)):
+            shown['parked_until'] = until
         sections[section]['requests'].append(shown)
         sections[section]['stale_counts'] = dict(Counter(sections[section]['stale_counts']) + counted(reasons))
 
