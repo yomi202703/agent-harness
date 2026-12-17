@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-13d62bc862ebfac5eede5df8cd4dbad2",
+  "spec": null,
+  "status": "candidate",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Measure the bare check's efficiency across rounds of one investigation: keep each round's answer (its checked sources) and the session's token usage (input, cache read), so as to see how much of what one round checks the next round checks again, and to choose between a fresh reviewer each round and one that carries the earlier round over.",
+  "summary_date": "2026-12-18"
+}
