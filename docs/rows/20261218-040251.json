@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-7500db9e7988031cfb449942dfd269e2",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "An investigate agent is told '[row] The idea row ... gained what follows' about text it added to its own row itself. todo_v3.py's add to an idea row (and rewrite) calls investigation_states.tell_row for every investigation on the row, the writer's own included (seen 2026-12-18 in one-core's tab, after its agent added the owner's two decisions to its row). Skip telling the investigation whose agent made the change.",
+  "summary_date": "2026-12-18"
+}
