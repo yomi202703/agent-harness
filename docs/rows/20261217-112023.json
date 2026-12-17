@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-9b3594f0be71119f5b9f875b1f32606e",
+  "spec": null,
+  "status": "candidate",
+  "depends_on": [],
+  "reason": "",
+  "summary": "An agent that answers the 30-min idle nudge by announcing its next work (\"starting now\") but then ends its turn with no background task is held by idle_nudge.held and gets no further nudge, so it sits silently until the owner types. Seen 2026-12-17 in the name-that-llm baseline tab: status reply at 09:14 JST said the next CPU-only step would start right away, the turn ended, and nothing moved for 1 h 53 min until the owner typed a bare yes at 11:08. Either the agent should not end a nudge reply with an announced-but-unstarted step, or a reply that announces work should not count as held.",
+  "summary_date": "2026-12-17"
+}
