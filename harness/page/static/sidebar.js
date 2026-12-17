@@ -27,18 +27,24 @@ function commandLine(command) {
   return parts.filter(Boolean).join(" ／ ");
 }
 
-/** The time the Supervisor last asked an agent to say where it stands. */
-function nudgeLine(agent) {
-  if (!agent || !agent.nudged_at) return null;
-  const at = new Date(agent.nudged_at * 1000).toLocaleTimeString();
-  return agent.nudge_held ? `進捗報告を促しました ${at} ／ 待機が終わるまで、これ以上は促しません` : `進捗報告を促しました ${at}`;
+/** A stop of an agent that no one has answered yet, a recorded stop's ground, or the wait on a usage limit. */
+function stopLine(agent) {
+  const found = agent && agent.patrol;
+  if (!found) return null;
+  const time = (epoch) => new Date(epoch * 1000).toLocaleTimeString();
+  if (found.state === "recorded") return `止まっています（記録された理由: ${found.ground}）`;
+  if (found.state === "woken") return `止まりを受けて再開を促しました ${time(found.woken_at)}`;
+  if (found.held && !found.id) return `利用上限の解除を待っています（${found.held.error}）`;
+  const held = found.held ? `／ 利用上限の解除を待っています（${found.held.error}）` : "";
+  if (!found.told_at) return `止まっています（${time(found.turn_ended_at)} に終了）／ まだ誰にも伝えていません ${held}`.trim();
+  return `止まっています（${time(found.turn_ended_at)} に終了）／ ${time(found.told_at)} に伝えました ${held}`.trim();
 }
 
 function agentRow(kind, key, title, agent, repo) {
   return {
     key, kind, title, agent, repo: repo.path, repoName: repo.name, nested: false, lane: null,
     thread: agent ? threadId(agent) : null, state: (agent && AGENT_STATE[agent.state]) || null,
-    tooltip: [nudgeLine(agent), ...((agent && agent.commands) || []).map(commandLine)].filter(Boolean),
+    tooltip: [stopLine(agent), ...((agent && agent.commands) || []).map(commandLine)].filter(Boolean),
   };
 }
 

@@ -1,0 +1,5 @@
+{
+  "input": "20d1f77007c5f533ce51",
+  "answer": "Amended (commit aee7a6f4, decision d-ah-20261217-185437): Scope item 7 names what the lane tests drive, on the owner's 「はい」. It adds and changes no Test: item, so the lane tests are in line as they are: tests.json holds 27 tests covering all 15 Test: items, and each passed in the worktree against the worker's code before the stop.",
+  "closed_at": "2026-12-17T18:55:14.199251+09:00"
+}

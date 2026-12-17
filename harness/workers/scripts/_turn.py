@@ -129,18 +129,6 @@ def registered(session: dict | None) -> dict | None:
         return None
 
 
-def nudges(herdr: dict) -> int | None:
-    try:
-        if herdr.get("host_agent"):
-            sessions = registry_state()["sessions"].values()
-            record = next((s for s in sessions if s.get("hosted") == herdr["host_agent"]), None)
-        else:
-            record = registered(session_of(entry_of(herdr)))
-    except Exception:
-        return None
-    return (record or {}).get("nudges", 0) if record else None
-
-
 def moved_session(session: dict | None) -> bool:
     record = registered(session)
     if not record:
@@ -329,35 +317,60 @@ def texts_of(record: dict) -> list[str]:
             if isinstance(block, dict) and block.get("type") == "text"]
 
 
-def transcript_ending(herdr: dict) -> str | None:
+def transcript_file(session: str | None, config_dir: str | None = None) -> Path | None:
+    if not session or "/" in session:
+        return None
+    config = Path(config_dir or os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").expanduser()
+    return next(iter(sorted(config.glob(f"projects/*/{session}.jsonl"))), None)
+
+
+def transcript_end(transcript: Path, tail: int = 1_000_000) -> dict:
+    found: dict = dict(outcome=None, error=None, text=None, model=None)
+    decided = False
+    try:
+        with transcript.open("rb") as stream:
+            stream.seek(max(0, transcript.stat().st_size - tail))
+            lines = stream.read().splitlines()
+    except OSError:
+        return found
+    for line in reversed(lines):
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(record, dict) or record.get("type") not in ("user", "assistant") or record.get("isSidechain"):
+            continue
+        if record["type"] == "assistant":
+            error = bool(record.get("isApiErrorMessage"))
+            if not decided:
+                decided = True
+                if error:
+                    kind = record.get("error")
+                    found.update(outcome="usage_limit" if kind == "rate_limit" else "failed", error=kind,
+                                 text=next(iter(texts_of(record)), None))
+            model = (record.get("message") or {}).get("model")
+            if not error and isinstance(model, str) and model != "<synthetic>":
+                found["model"] = model
+                return found
+            continue
+        if decided:
+            continue
+        texts = texts_of(record)
+        if texts and texts[0].startswith(LOCAL_COMMAND):
+            continue
+        decided = True
+        if any(text.startswith(INTERRUPTED) for text in texts):
+            found["outcome"] = "interrupted"
+    return found
+
+
+def transcript_detail(herdr: dict) -> dict | None:
     entry = entry_of(herdr) or {}
     session = session_of(entry) or {}
     if session.get("agent") != "claude":
         return None
-    session = session.get("value")
-    if not session or "/" in session:
-        return None
-    config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").expanduser()
-    for transcript in config.glob(f"projects/*/{session}.jsonl"):
-        with transcript.open("rb") as stream:
-            stream.seek(max(0, transcript.stat().st_size - 1_000_000))
-            lines = stream.read().splitlines()
-        for line in reversed(lines):
-            try:
-                record = json.loads(line)
-            except ValueError:
-                continue
-            if record.get("type") not in ("user", "assistant") or record.get("isSidechain"):
-                continue
-            if record["type"] == "assistant":
-                if not record.get("isApiErrorMessage"):
-                    return None
-                return "usage_limit" if record.get("error") == "rate_limit" else "failed"
-            texts = texts_of(record)
-            if texts and texts[0].startswith(LOCAL_COMMAND):
-                continue
-            return "interrupted" if any(text.startswith(INTERRUPTED) for text in texts) else None
-    return None
+    path = transcript_file(session.get("value"))
+    return transcript_end(path) if path else None
 
 
 TURN_ENDS = ("task_complete", "turn_complete", "turn_aborted")
@@ -399,7 +412,7 @@ def turn_failure(herdr: dict, provider: str | None) -> str | None:
         outcome = row.get("last_outcome")
         return None if outcome == "completed" else outcome
     if provider == "claude":
-        return transcript_ending(herdr)
+        return (transcript_detail(herdr) or {}).get("outcome")
     if provider == "codex" and (ending := codex_ending(herdr)):
         return ending
     return "usage_limit" if usage_reset(provider or "") else None

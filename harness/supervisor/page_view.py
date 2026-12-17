@@ -301,16 +301,14 @@ def agent_rows(engine, shown, hosted):
     return [(row, held.get(row['id']) if row['id'] else row.get('slot')) for row in (*rows, *hosted)]
 
 
-def place_nudges(resident, shown, hosted):
-    from .idle_nudge import held
-    engine = resident.engine
-    for row, key in agent_rows(engine, shown, hosted):
-        session = engine.s['sessions'].get(key) or {}
-        nudge = session.get('nudge')
-        if nudge:
-            row['nudged_at'] = nudge['at']
-            if held(engine, getattr(resident, 'hosted', None), key, session):
-                row['nudge_held'] = True
+def place_patrol(resident, shown, hosted):
+    patrol = getattr(resident, 'patrol', None)
+    if patrol is None:
+        return
+    for row, key in agent_rows(resident.engine, shown, hosted):
+        found = patrol.row_of(key) if key else None
+        if found:
+            row['patrol'] = found
 
 
 def place_commands(engine, shown, hosted):
@@ -425,5 +423,5 @@ def view(resident):
         shown.append(dict(path=root, name=Path(root).name, home=root == home, startable=startable, mains=mains,
                           investigations=found_investigations, lanes=found_lanes, others=others))
     place_commands(engine, shown, hosted)
-    place_nudges(resident, shown, hosted)
+    place_patrol(resident, shown, hosted)
     return dict(repositories=shown, notices=notices(resident, hosted), agents=hosted)
