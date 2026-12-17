@@ -1,0 +1,11 @@
+{
+  "lane": "1e5f2460-1",
+  "worktree": "~/harness/investigate-gemini-app",
+  "contract": "contracts/1e5f2460-1.toml",
+  "contract_sha256": "2c2c35fa4cf180b6efa53404189eac40500a529c95018d867cadbdae5d9f5681",
+  "base_commit": "d05cc93e03fee05c0142d00856a7e25b2f7a4b18",
+  "opened_at": "2026-12-17T15:54:59Z",
+  "row_id": "t-ah-1e5f24605826924ae3e729f0972d1b69",
+  "spec": "docs/specs/gemini-app.md",
+  "admitted": "8025ff0ba6314a4ade088ac364731bd707ebfc22"
+}

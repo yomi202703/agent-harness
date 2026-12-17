@@ -10,6 +10,7 @@ import sys
 import time
 
 import ask
+import gemini
 from outcomes import format_outcome
 import prompt_form
 
@@ -18,7 +19,7 @@ HERE = Path(__file__).resolve().parent
 
 def help_text():
     return f"""Usage: agent.py COMMAND [OPTIONS]
-  send [--await] [--file PATH]... --prompt-file PATH|-
+  send [--app chatgpt|gemini] [--await] [--file PATH]... --prompt-file PATH|-
                                    Start a detached new conversation
   reply ID [--await] [--file PATH]... --prompt-file PATH|-
                                    Start a detached follow-up to an issued id
@@ -44,6 +45,18 @@ Another form exits 2; no option turns the check off.
 app accepts is sent; a missing, non-regular, unreadable or empty file exits 2
 before an instance is touched. Files are copied before send/reply return, and
 the attempt records each one's name, size and SHA-256.
+--app chatgpt|gemini (send only, default chatgpt) chooses the desktop app. Every
+other command takes the app from the id: a ChatGPT id is a UUID, a Gemini id is
+c_ and 16 hex digits.
+Gemini is driven in the owner's own Gemini.app window through the macOS
+Accessibility API, one operation at a time, with 4 Neon at the highest thinking
+level the selector offers and the input mode Chat. A Gemini operation takes only
+--timeout, --file and --prompt-file (and --await); --effort, --wait,
+--max-instances, --no-grow and --meta belong to ChatGPT and exit 2. The terminal
+process of the agent needs the Accessibility permission, and the error names it.
+Gemini fetch returns the same JSON as ChatGPT with "app": "gemini", user_files and
+assistant_files empty, and null ids. A conversation that has left Gemini.app's loaded
+sidebar is not read.
 Options: --timeout SECONDS (default {ask.DEFAULT_TIMEOUT}, positive whole-send
 deadline including prompt spooling and supervisor startup), --effort
 none|medium|high|max|keep (default {ask.DEFAULT_EFFORT}; keep reads the existing
@@ -228,6 +241,11 @@ def alive(pid):
     return True
 
 
+def invocation_app(identity):
+    with open(invocation_path(identity) / "invocation.json", encoding="utf-8") as handle:
+        return json.load(handle).get("app", "chatgpt")
+
+
 def look(identity):
     with open(invocation_path(identity) / "invocation.json", encoding="utf-8") as handle:
         record = json.load(handle)
@@ -244,6 +262,8 @@ def look(identity):
                  + (f", for {time.time() - since:.0f} s" if since and not finished else ""))
     if row.get("issued_id"):
         lines.append(f"conversation: {row['issued_id']}")
+    if record.get("app") == "gemini" and not (finished or "exit_code" in row):
+        return lines + gemini.look()
     if finished or not row.get("target_id") or "exit_code" in row:
         lines.append("no page is read: " + ("the send is over" if finished or "exit_code" in row
                                             else "no window is claimed yet"))
@@ -301,7 +321,8 @@ def worker(identity):
                CHATGPT_APP_INVOCATION_DEADLINE=str(record["deadline"]))
     with open(directory / "stdout", "ab", buffering=0) as out, \
             open(directory / "stderr", "ab", buffering=0) as err:
-        child = subprocess.Popen([sys.executable, str(HERE / "ask.py"), *argv],
+        script = "gemini.py" if record.get("app") == "gemini" else "ask.py"
+        child = subprocess.Popen([sys.executable, str(HERE / script), *argv],
                                  stdin=subprocess.DEVNULL, stdout=out, stderr=err, env=env)
         record.update(state="running", child_pid=child.pid)
         ask.durable_json(str(directory / "invocation.json"), record)
@@ -327,8 +348,10 @@ def launch(argv, reply=False):
         options, positionals = [], []
         source = None
         takes_value = {"--effort", "--wait", "--max-instances", "--meta", "--prompt-file",
-                       "--file"}
+                       "--file", "--app"}
+        chatgpt_only = {"--effort", "--wait", "--max-instances", "--meta", "--no-grow"}
         files = []
+        app = None
         at = 0
         while at < len(argv):
             arg = argv[at]
@@ -342,6 +365,10 @@ def launch(argv, reply=False):
                         raise ValueError(error)
                 elif arg == "--file":
                     files.append(value)
+                elif arg == "--app":
+                    if app is not None or value not in ("chatgpt", "gemini"):
+                        raise ValueError("--app is given once, chatgpt or gemini")
+                    app = value
                 else:
                     options += [arg, value]
                 at += 2
@@ -354,12 +381,20 @@ def launch(argv, reply=False):
                 positionals.append(arg)
                 at += 1
         prefix = []
+        if app is not None and (reply or positionals[:1] == ["reply"]):
+            raise ValueError("--app belongs to send: a reply takes its app from the issued id")
         if not reply and positionals[:1] == ["reply"]:
             raise ValueError("the word reply is reserved, so send that prompt by --prompt-file")
         if reply:
             if len(positionals) < 2:
                 raise ValueError("reply needs an issued id")
             prefix, positionals = positionals[:2], positionals[2:]
+            app = "gemini" if gemini.is_gemini_id(prefix[1]) else "chatgpt"
+        app = app or "chatgpt"
+        wrong = [arg for arg in chatgpt_only if arg in argv]
+        if app == "gemini" and wrong:
+            raise ValueError(f"{sorted(wrong)[0]} belongs to ChatGPT and does not apply to Gemini, "
+                             f"which takes --timeout, --file and --prompt-file")
         if source is not None and positionals or source is None and len(positionals) != 1:
             raise ValueError("give one prompt argument or --prompt-file PATH|-")
         prompt = source if source is not None else positionals[0]
@@ -382,7 +417,7 @@ def launch(argv, reply=False):
             handle.flush()
             os.fsync(handle.fileno())
         record = {"invocation_id": identity, "state": "starting", "created_at": time.time(),
-                  "deadline": started + timeout,
+                  "deadline": started + timeout, "app": app,
                   "argv": prefix + options + ["--prompt-file", str(prompt_path)]}
         ask.durable_json(str(directory / "invocation.json"), record)
         for name in ("stdout", "stderr", "supervisor.log"):
@@ -415,7 +450,7 @@ def main(argv):
             print(json.dumps(inspect(argv[1]), ensure_ascii=False))
         return 0
     if command == "look" and len(argv) == 2:
-        if os.path.exists(ask.OFF_SWITCH):
+        if invocation_app(argv[1]) != "gemini" and os.path.exists(ask.OFF_SWITCH):
             print(f"ERROR: ChatGPT use is stopped by the owner ({ask.OFF_SWITCH} exists), so "
                   + format_outcome(2, reason="off_switch"), file=sys.stderr)
             return 2
@@ -451,6 +486,8 @@ def main(argv):
         return 0
     if command not in ("fetch", "read", "status", "windows", "instances", "attempt", "show"):
         raise ValueError("unsupported agent command")
+    if command in ("fetch", "read", "show") and any(map(gemini.is_gemini_id, argv[1:])):
+        return gemini.main(argv)
     rc = None
     try:
         with ask.SendClock(300).bounded():

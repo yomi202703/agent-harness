@@ -1,0 +1,10 @@
+lane = "1e5f2460-1"
+row_id = "t-ah-1e5f24605826924ae3e729f0972d1b69"
+spec = "docs/specs/gemini-app.md"
+forbidden_paths = ["contracts/**"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "spec-acceptance"
+command = ["python3", "scripts/todo_v3.py", "acceptance", "--row", "t-ah-1e5f24605826924ae3e729f0972d1b69"]
+red_at_base = "This lane implements the Spec; its outcome check may fail before implementation."

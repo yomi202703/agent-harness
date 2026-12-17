@@ -11,7 +11,7 @@ from one_line_parser import OneLineParser
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC_SKILLS = (
-    "chatgpt-app", "inv", "main", "xlsx-router",
+    "inv", "main", "rlhf", "xlsx-router",
 )
 EXCLUDED = {"grill", "grill-run"}
 

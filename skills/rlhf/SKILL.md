@@ -1,14 +1,23 @@
 ---
-name: chatgpt-app
-description: Ask the signed-in ChatGPT desktop app and capture its reply; not browser automation or tool-using agents.
+name: rlhf
+description: Ask the signed-in ChatGPT or Gemini desktop app a question and capture its reply; not browser automation or tool-using agents.
 ---
 
-# chatgpt-app
+# rlhf
 
 ```bash
-python3 ~/.claude/skills/chatgpt-app/scripts/agent.py --help
-python3 ~/.claude/skills/chatgpt-app/scripts/agent.py send --await --prompt-file /path/prompt.txt --file /path/material.pdf
+python3 ~/.claude/skills/rlhf/scripts/agent.py --help
+python3 ~/.claude/skills/rlhf/scripts/agent.py send --await --prompt-file /path/prompt.txt --file /path/material.pdf
+python3 ~/.claude/skills/rlhf/scripts/agent.py send --app gemini --await --prompt-file /path/prompt.txt
 ```
+
+`send --app chatgpt|gemini` chooses the app (default `chatgpt`). Every other command
+takes the app from the id the send printed: a ChatGPT id is a UUID, a Gemini id is `c_`
+and 16 hex digits. Choose the app that suits the question; the apps' models differ in
+how they were tuned, which is why they are asked in place of a CLI. A Gemini send writes
+into the owner's own Gemini window and history, one operation at a time, with 4 Neon at
+the highest thinking level and the input mode Chat; it takes only `--timeout`, `--file`
+and `--prompt-file`. [gemini.md](reference/gemini.md) holds what that path relies on.
 
 Start `send` and `reply` with `--await` as a Bash command with
 `run_in_background`, and wait for its completion notification: it ends with the
@@ -38,8 +47,8 @@ Keep a supplied prompt file as provided. Request JSON only when a program
 consumes the answer; otherwise let the conversation choose its format.
 
 Choose whether the task calls for a new question or a follow-up to an existing
-conversation, how much time it deserves, and whether preserving the existing
-reasoning effort with `--effort keep` is appropriate.
+conversation, which app, how much time it deserves, and for ChatGPT whether preserving
+the existing reasoning effort with `--effort keep` is appropriate.
 
 Assess uncertain outcomes through invocation, attempt and conversation evidence
 before deciding on a separate submission. Choose whether showing an issued
@@ -50,5 +59,6 @@ When repairing, consult `agent.py verify --help` for check selection and
 [ui-contract.md](reference/ui-contract.md) for UI assumptions and proof details.
 Consult [parallel.md](reference/parallel.md) for resource behavior,
 [faq.md](reference/faq.md) for underlying conditions, and
-[owner-view.md](reference/owner-view.md) when giving the owner screen instructions.
+[owner-view.md](reference/owner-view.md) when giving the owner screen instructions,
+and [gemini.md](reference/gemini.md) for the Gemini app.
 When integrating code, read the API of `scripts/client.py` from its code.

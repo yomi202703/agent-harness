@@ -1,0 +1,22 @@
+{
+  "id": "6ce2a315fcb53b543a9f",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-1e5f24605826924ae3e729f0972d1b69"
+  ],
+  "lane": "1e5f2460-1",
+  "decision": "Lane 1e5f2460-1 stopped before its PR opens, at commit c02c0cae16ca, so show the owner the work from the lane worktree ~/harness/investigate-gemini-app beside the references, end what you started, and run `python3 ~/harness/agent-harness/scripts/investigate.py accept --name gemini-app --words TEXT` with the owner's words when the owner accepts it before you answer.\nReason: the Spec names what the owner judges, and the owner has accepted no commit of the lane\nRepository: ~/harness/agent-harness\nAnswer: `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/supervisor/supervisor.py answer --id 6ce2a315fcb53b543a9f --text W`",
+  "evidence": {
+    "kind": "lane-look",
+    "resume": "lane",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/1e5f2460-1/round-3.json",
+    "commit": "c02c0cae16ca439f3a031690d071959c69db8337",
+    "starts_round": true
+  },
+  "created_at": "2026-12-18T03:14:37.008352+09:00",
+  "origin_writer": true,
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude",
+  "kept": "gemini-app"
+}

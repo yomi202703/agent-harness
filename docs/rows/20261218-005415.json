@@ -1,0 +1,11 @@
+{
+  "id": "t-ah-1e5f24605826924ae3e729f0972d1b69",
+  "spec": "docs/specs/gemini-app.md",
+  "status": "open",
+  "depends_on": [],
+  "reason": "",
+  "summary": "The owner, 2026-12-17: 「chatgptappの似たversionというか切り替えでgemini app versionも作りたい.」 A Gemini desktop app counterpart of skills/chatgpt-app (which asks the signed-in ChatGPT desktop app and captures its reply), or a switch in it between ChatGPT and Gemini. Gemini.app and ChatGPT.app are both in /Applications on this machine (2026-12-17); ~/.claude/skills/chatgpt-app links to skills/chatgpt-app of this tree.",
+  "summary_date": "2026-12-17",
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude"
+}
