@@ -10,7 +10,7 @@
 
 ## Verification
 
-(Replace this line with the Verification, for example property-based tests, ARIA snapshot tests, metamorphic tests.)
+(Replace this line with the Verification, for example end-to-end tests, property-based tests, ARIA snapshot tests, metamorphic tests.)
 
 ## Preconditions
 

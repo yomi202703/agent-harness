@@ -1,0 +1,11 @@
+{
+  "id": "t-ah-abecc49307175a9140669e6cdc95e50b",
+  "spec": "docs/specs/path-e2e.md",
+  "status": "open",
+  "depends_on": [],
+  "reason": "",
+  "summary": "The owner's words (2026-12-16): 「やっぱe2eって価値あったのかもなぁ。急にバグとか増えてきた気がした」. Bugs seen tonight after many landings: board_gone in harness/supervisor/board_farm.py calls board_moved with one argument where it takes two (a path no test ran); a kept agent got the same [lane] item typed twice when its turn ended after its answer had gone to the Supervisor but before it was recorded. An end-to-end run over the investigation, lane and kept-agent paths with real Supervisor steps could catch the first kind; the second is timing-dependent.",
+  "summary_date": "2026-12-16",
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude"
+}

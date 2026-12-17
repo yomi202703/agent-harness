@@ -223,6 +223,10 @@ REMOVED_TEMPLATE_ITEMS = """- Test: Mutation testing where a wrong result would 
   result that depends neither on chance nor on how fast the test runs.
 """
 VERIFICATION_PLACEHOLDER = (
+    "(Replace this line with the Verification, for example end-to-end tests, "
+    "property-based tests, ARIA snapshot tests, metamorphic tests.)")
+VERIFICATION_PLACEHOLDERS = (
+    VERIFICATION_PLACEHOLDER,
     "(Replace this line with the Verification, for example property-based tests, "
     "ARIA snapshot tests, metamorphic tests.)")
 
@@ -370,10 +374,10 @@ def spec_form_breaks(text: str, name: str) -> list[str]:
         repository = repository_break(body("Repository").split("\n"), found["Repository"])
     if "Verification" in found:
         held = body("Verification").split("\n")
-        placeholders = [index for index, line in enumerate(held) if line.strip() == VERIFICATION_PLACEHOLDER]
+        placeholders = [index for index, line in enumerate(held) if line.strip() in VERIFICATION_PLACEHOLDERS]
         items, strays = verification_items(held)
         strays = [index for index in strays if index not in placeholders]
-        breaks += [f"`{VERIFICATION_PLACEHOLDER}` is the template's line to replace with the Verification "
+        breaks += [f"`{held[index].strip()}` is the template's line to replace with the Verification "
                    f"(line {found['Verification'] + 1 + index})" for index in placeholders]
         if not items and not placeholders:
             breaks.append(f"## Verification gives no item (line {found['Verification']})")
