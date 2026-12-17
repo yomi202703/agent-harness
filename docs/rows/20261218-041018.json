@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-542d7367a20e82ea238879d2154a8411",
+  "spec": null,
+  "status": "candidate",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Records landings are slow. The owner, 2026-12-18: 「妙にこの、ideaのmergeとかに時間がかかっている気がするんだよな。本来そこまで時間かからないはずなのに」. Measured 2026-12-18 on five promotes run one after another (PRs 1293-1297): each took 1.5 to 2.3 min; GitHub's PR creation to merge took about 4 s, the record commit to PR creation 12 to 32 s, and 55 to 100 s passed between one PR's merge and the next record's commit, outside GitHub; a read-only todo_v3.py ideas load took 2.5 s. Find what the local steps spend that time on and cut it.",
+  "summary_date": "2026-12-18"
+}
