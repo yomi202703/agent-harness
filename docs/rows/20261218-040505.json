@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-53d5fbea092639bdc7ae90e2929c54b8",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "From investigation one-core (_dev/explore/one-core/one-core.md), the owner, 2026-12-18, in its tab: the work is cut into stages, each an investigation of its own whose Spec is written alongside one-core's, their order set by links (「段階でな場合splitが候補になるね.ideaにして並列spec作成、だ。もちろんlinkで順番は決まるだろうが」). This is the second stage, after one-core's one interface and one input queue per agent: every agent the harness starts, the main session included, moves from its herdr pane into the core (the Supervisor and the agent host), by the switch and its rehearsal that one-core took in from row t-ah-c79882227dfba58d7810e63899480761; the owner then talks to the main session on the page (「ページで話す」); a Claude Code or Codex session the owner started by hand in a terminal can be taken into the core by resuming its session or thread id, as t3code takes in a terminal's session; and the work names what takes over human_input_stale.py's reports and the hand-over of an unconfirmed notice with the owner's next message.",
+  "summary_date": "2026-12-18"
+}
