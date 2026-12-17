@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-528b02231872dd7775fc2dd6c678127c",
+  "spec": "docs/specs/fullauto-timeout.md",
+  "status": "done",
+  "depends_on": [],
+  "reason": "Reconciliation d826f5246333fa3a2cb4d043b481e26061008d23 t-ah-528b02231872dd7775fc2dd6c678127c DONE: Landed lane 528b0223-1 at judged head d826f5246333fa3a2cb4d043b481e26061008d23 (lane 528b0223-1)",
+  "summary": "CLAUDE_FULLAUTO_WORKER_ENV (harness/workers/scripts/flags.py, added by score-loop) keeps BASH_DEFAULT/MAX_TIMEOUT_MS at 86400000 (24 h), while idle-nudge Scope item 8 lifted CLAUDE_WORKER_ENV to 2147483647 with run notices every 30 min instead of a limit; decide whether fullauto workers get 2147483647 too.",
+  "summary_date": "2026-12-16",
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude",
+  "note": "Reconciliation d826f5246333fa3a2cb4d043b481e26061008d23 t-ah-528b02231872dd7775fc2dd6c678127c DONE: Landed lane 528b0223-1 at judged head d826f5246333fa3a2cb4d043b481e26061008d23 (lane 528b0223-1)"
+}
