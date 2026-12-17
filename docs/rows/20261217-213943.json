@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-d4f4f143c88e401bf07b34e54906dfc5",
+  "spec": "docs/specs/stale-integrate.md",
+  "status": "done",
+  "depends_on": [],
+  "reason": "Reconciliation d8c03dd6da287f2aaf9a70b7385a8e749639efd9 t-ah-d4f4f143c88e401bf07b34e54906dfc5 DONE: Landed lane d4f4f143-1 at judged head d8c03dd6da287f2aaf9a70b7385a8e749639efd9 (lane d4f4f143-1)",
+  "summary": "An integrate.py process already running when a landing changes the modules it imports runs its old code against the new modules. On 2026-12-15 agent-forum (lane 647e5575-1, PR #1184, head 76f2661f3) changed both harness/farm/integrate.py and scripts/investigation_links.py and removed tell_landed; the integrate.py already running (pre-merge form) called it after the merge and its follow-main step exited 6, and the main session answered the escalation to run it again. Same pattern as failure f-ah-20261209-194544 (lane ac318269-1, tell_landed's arguments), which today is only listed among the failures of row t-ah-6092784d0dd584771b8e62e36921e95c. The merged tree fits together, so investigation merge-check's merged-tree gate does not catch it (merge-check Non-goal, grounds _dev/explore/merge-check/merge-check.md M6). Sent by merge-check on the owner's 「はい」; the owner, 2026-12-15: 「ideaにはします」.",
+  "summary_date": "2026-12-15",
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude",
+  "note": "Reconciliation d8c03dd6da287f2aaf9a70b7385a8e749639efd9 t-ah-d4f4f143c88e401bf07b34e54906dfc5 DONE: Landed lane d4f4f143-1 at judged head d8c03dd6da287f2aaf9a70b7385a8e749639efd9 (lane d4f4f143-1)"
+}

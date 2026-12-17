@@ -1,0 +1,10 @@
+lane = "d4f4f143-1"
+row_id = "t-ah-d4f4f143c88e401bf07b34e54906dfc5"
+spec = "docs/specs/stale-integrate.md"
+forbidden_paths = ["contracts/**", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "spec-acceptance"
+command = ["python3", "scripts/todo_v3.py", "acceptance", "--row", "t-ah-d4f4f143c88e401bf07b34e54906dfc5"]
+red_at_base = "This lane implements the Spec; its outcome check may fail before implementation."

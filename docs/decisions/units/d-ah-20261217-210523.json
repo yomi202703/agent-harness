@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261217-210523",
+  "question": "Which implementation specification was adopted?",
+  "choice": "Adopt docs/specs/stale-integrate.md as the implementation authority; SHA-256 7c80a18f96160d33288a8e0c3389a86eb2f49dbd0767107a5a3963cf84ca2a30.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-12-17; actor=agent-harness; model=UNKNOWN; basis=investigation stale-integrate, started by the owner's `/main narrow` and adopted on its agent's `narrow-adopt`; note=stale-integrate; kind=spec"
+}
