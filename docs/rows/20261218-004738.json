@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-79f10ab997606292d140b9259b8bb274",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-52ca5078e34546150fc78fc8b3ae1b2a",
+  "summary": "Work on the harness's own delivery paths cannot run a real send through them. On 2026-12-17 an investigate agent that wanted to check whether 「はい」 reaches a throwaway Codex session was refused by page-guard, which blocks any command holding `codex queue` or `codex resume`, `--help` included; it fell back to reading the Supervisor's registry records. The owner, 2026-12-17: 「確かに,ハーネスがわの修正をするときにこのハーネスを使うのって結構難しいよね。」",
+  "summary_date": "2026-12-17"
+}
