@@ -1,0 +1,11 @@
+{
+  "lane": "528b0223-1",
+  "worktree": "~/harness/investigate-fullauto-timeout",
+  "contract": "contracts/528b0223-1.toml",
+  "contract_sha256": "2347de673f4a9ba6f433fb1202aaa70a2f8717a258064f12d6547e925037115a",
+  "base_commit": "e203d41b41e0272202429824ecac1d61dda238cf",
+  "opened_at": "2026-12-17T12:41:56Z",
+  "row_id": "t-ah-528b02231872dd7775fc2dd6c678127c",
+  "spec": "docs/specs/fullauto-timeout.md",
+  "admitted": "fa352167cb7b07f366b64b782849edbd93fdb67d"
+}

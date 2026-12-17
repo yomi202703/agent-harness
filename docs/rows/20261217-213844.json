@@ -1,0 +1,11 @@
+{
+  "id": "t-ah-528b02231872dd7775fc2dd6c678127c",
+  "spec": "docs/specs/fullauto-timeout.md",
+  "status": "open",
+  "depends_on": [],
+  "reason": "",
+  "summary": "CLAUDE_FULLAUTO_WORKER_ENV (harness/workers/scripts/flags.py, added by score-loop) keeps BASH_DEFAULT/MAX_TIMEOUT_MS at 86400000 (24 h), while idle-nudge Scope item 8 lifted CLAUDE_WORKER_ENV to 2147483647 with run notices every 30 min instead of a limit; decide whether fullauto workers get 2147483647 too.",
+  "summary_date": "2026-12-16",
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude"
+}

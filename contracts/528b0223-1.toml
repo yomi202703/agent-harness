@@ -1,0 +1,10 @@
+lane = "528b0223-1"
+row_id = "t-ah-528b02231872dd7775fc2dd6c678127c"
+spec = "docs/specs/fullauto-timeout.md"
+forbidden_paths = ["contracts/**", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "spec-acceptance"
+command = ["python3", "scripts/todo_v3.py", "acceptance", "--row", "t-ah-528b02231872dd7775fc2dd6c678127c"]
+red_at_base = "This lane implements the Spec; its outcome check may fail before implementation."
