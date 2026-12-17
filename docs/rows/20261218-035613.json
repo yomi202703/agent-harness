@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-ef77662a27c2c4f32479f3bcb28ff91e",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Make `/inv split` the way to divide a Spec into stages, and leave splitting off a narrow-path fix to `/main narrow`. The owner, 2026-12-18, in one-core's tab after its agent proposed dividing one-core into three staged investigations (one-core, core-switch, herdr-out, landed in order by link) and found that `/inv split NEW` today splits off a fix to be made by the narrow path (scripts/investigation_tools.py: \"split NEW\": \"a fix to be made by the narrow path is split off into investigation NEW\"), so it does not fit lane-sized stages: 「splitってあったっけ？あったか。これnarrowだった気がするんだけど」, then in the main session: 「あとinvsplit、やっぱ名前的にspecを段階化する方向性のものにした方が良いかも。narrowなんてmainに入れてmainnarrowでやった方が効率的だわ。ideaに入れておいて」.",
+  "summary_date": "2026-12-18"
+}
