@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-ed3d7236655e47bb536b7bd5bd2c1d12",
+  "spec": null,
+  "status": "candidate",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Give /inv discussed a shorter word. The owner, 2026-12-18: 「あと純粋に、長い引数(discussed）を短くしたい」. The /inv words today (scripts/investigation_tools.py): discussed, adopt, split NEW, merge OTHER, narrow, fullauto.",
+  "summary_date": "2026-12-18"
+}
