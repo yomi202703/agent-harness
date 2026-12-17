@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-105f39d703055472340c266f0aa7c3fe",
+  "spec": null,
+  "status": "candidate",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Owner, 2026-12-17: 「多分まあmodeの違い、をrepo単位で持つべきなんだろう、って感じがするわ。たとえば今やってるbaselineもそうだが. fullautoをskillで持ってるってのがおかしいのかもなぁって.感じた」. Today fullauto is chosen per investigation by the owner's /inv fullauto in the agent's tab (README 'Fullauto', docs/specs/score-loop.md), and the idle nudge and its hold treat every repository alike. Said after comparing with Cairn and ARTEX, whose agents are one-shot tasks with no owner conversation, so a stopped agent there is always a fault; in a conversational repository (e.g. TDF) an agent waiting on the owner is normal, while in a score-chasing one (e.g. name-that-llm, investigation baseline) it is not.",
+  "summary_date": "2026-12-17"
+}
