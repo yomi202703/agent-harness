@@ -183,6 +183,14 @@ def follow_main(repo: Path, lane: str | None) -> int:
     return EXIT_UNCLOSED if problems else 0
 
 
+def follow_landed(repo: Path, old: str, main: str, also: list[str], path: Path) -> int:
+    integrate = load_integrate()
+    config = integrate.repo_policy().settings(repo, required=True)
+    problems = integrate.follow_landed(repo, config, old, main, also)
+    path.write_text(json.dumps(problems), encoding="utf-8")
+    return 0
+
+
 def report(lane: str | None, problems: list[str]) -> None:
     what = f"{lane}" if lane else "main"
     if problems:
@@ -198,12 +206,20 @@ def report(lane: str | None, problems: list[str]) -> None:
 
 def main(argv=None) -> int:
     parser = OneLineParser()
-    parser.add_argument("command", choices=("read-pr", "follow-main", "check"))
+    parser.add_argument("command", choices=("read-pr", "follow-main", "check", "follow-landed"))
     parser.add_argument("--repo", required=True, type=Path)
     parser.add_argument("--lane")
     parser.add_argument("--judged")
+    parser.add_argument("--old")
+    parser.add_argument("--main")
+    parser.add_argument("--also", action="append", default=[])
+    parser.add_argument("--problems", type=Path)
     args = parser.parse_args(argv)
     repo = args.repo.resolve()
+    if args.command == "follow-landed":
+        if not (args.old and args.main and args.problems):
+            parser.error("follow-landed needs --old, --main and --problems")
+        return follow_landed(repo, args.old, args.main, args.also, args.problems)
     if args.command == "read-pr":
         if not args.lane:
             parser.error("read-pr needs --lane")

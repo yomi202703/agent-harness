@@ -33,6 +33,28 @@ def _load(name: str):
     return mod
 
 
+OWN_TREE = HERE.parents[1]
+CODE_DIRECTORIES = ("harness", "scripts")
+
+
+def own_head() -> str:
+    done = subprocess.run(("git", "-C", str(OWN_TREE), "rev-parse", "--verify", "-q", "HEAD"),
+                          capture_output=True, text=True)
+    return done.stdout.strip() if done.returncode == 0 else ""
+
+
+LOADED_AT = own_head()
+
+
+def code_moved() -> bool:
+    now = own_head()
+    if not LOADED_AT or not now or now == LOADED_AT:
+        return False
+    done = subprocess.run(("git", "-C", str(OWN_TREE), "diff", "--name-only", "--no-renames", "-z",
+                           LOADED_AT, now, "--", *CODE_DIRECTORIES), capture_output=True, text=True)
+    return done.returncode != 0 or any(name.endswith(".py") for name in done.stdout.split("\0"))
+
+
 def git(repo: Path, *args: str, given: str | None = None) -> str:
     result = subprocess.run(("git", "-C", str(repo)) + args,
                             input=given, capture_output=True, text=True)
@@ -943,6 +965,32 @@ def follow_remote(repo, config, also=()):
         problems = fast_forward_main(repo, main)
         if problems:
             return problems
+    if code_moved():
+        return follow_in_landed_code(repo, old, main, also)
+    return follow_landed(repo, config, old, main, also)
+
+
+def follow_in_landed_code(repo, old, main, also=()):
+    with tempfile.TemporaryDirectory() as scratch:
+        held = Path(scratch) / "problems.json"
+        argv = [sys.executable, str(OWN_TREE / "harness/farm/follow.py"), "follow-landed", "--repo", str(repo),
+                "--old", old, "--main", main, "--problems", str(held),
+                *(word for lane in also for word in ("--also", lane))]
+        sys.stdout.flush()
+        sys.stderr.flush()
+        done = subprocess.run(argv, stdin=subprocess.DEVNULL)
+        try:
+            problems = json.loads(held.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            problems = None
+    if done.returncode == 0 and isinstance(problems, list):
+        return problems
+    return [f"the rest of the follow, run by `follow.py follow-landed` in the code main now holds, exited "
+            f"{done.returncode} without returning what it left unfinished"]
+
+
+def follow_landed(repo, config, old, main, also=()):
+    if config['service'] != 'local':
         delete_merged_branches(repo, config, main)
     lanes = closed_by(repo, old, main)
     write_landed(repo, old, main, lanes)
