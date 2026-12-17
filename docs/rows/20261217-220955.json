@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-b665dad661914afd2c803f6ea5b89637",
+  "spec": null,
+  "status": "dropped",
+  "depends_on": [],
+  "reason": "Merged into t-ah-88c48ed23f0c03cff1f28b07023be0cc",
+  "summary": "2026-12-17: Whether the Supervisor's codex route reaches a Codex session is unmeasured. harness/supervisor/wake_codex.py delivers with `codex queue --thread T --message M`, which puts the text into Codex's own queue (~/.codex/queue_1.sqlite, table queued_items). On 2026-12-17 the Supervisor registry held no attempt on route codex (routes seen: backup 13, waiter 5) and none of its three codex sessions had a last_delivery. Codex's queue held 17 items never taken: 1 each for two threads on 2026-10-16 and 15 for one thread from 2026-11-20 12:40 to 15:11; those threads' rollouts are no longer on this machine, so why they were not taken is not known. Whether a queued text starts a turn in an idle Codex TUI was not tested: page_guard blocks an agent from running `codex queue`, even with --help. Codex 0.178 also has a Stop hook with Claude's semantics (exit 2 with the reason on stderr continues the turn with it as a prompt; 600 s default timeout; a new hook needs trust through /hooks), so the waiter route is an alternative. Found by investigation delivery-faults.",
+  "summary_date": "2026-12-17"
+}
