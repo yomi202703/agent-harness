@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-cdca32fbe1a4e3d69bfa9cceaada5439",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "Fewer Supervisor notices to the main session for plain waits. On 2026-12-17/18 most notices were (a) long-running Bash notices every 30 min for an agent's poll loop that only waits on an outside result (e.g. until kaggle competitions submissions ... | grep -q complete; do sleep 300; done, ~4 h of Kaggle scoring), and (b) stop notices whose agent's last message waits on its lane or the owner's answer. Skip or thin out such notices. The owner, 2026-12-18: 「候補にしておいて」.",
+  "summary_date": "2026-12-18"
+}
