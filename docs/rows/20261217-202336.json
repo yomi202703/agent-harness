@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-63ed836b6b4b62404ece056746f5e85f",
+  "spec": null,
+  "status": "idea",
+  "depends_on": [],
+  "reason": "",
+  "summary": "A lane's needs-decision question reaches its kept investigate agent twice: in TDF dev-release-finish on 2026-12-17, keys rehearsal-locale (19:42:25, 19:42:54 JST) and owner-steps (19:43:23, 19:43:34) each arrived two times, and the agent answered each again. The owner finds the repeats a burden on the agent.",
+  "summary_date": "2026-12-17"
+}
