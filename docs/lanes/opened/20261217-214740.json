@@ -1,0 +1,11 @@
+{
+  "lane": "64a597fd-1",
+  "worktree": "~/harness/investigate-supervisor-stop",
+  "contract": "contracts/64a597fd-1.toml",
+  "contract_sha256": "2cc7e0c542021a8c7343adecf497d683fffc973c89a60e29d4216b166bf05ed9",
+  "base_commit": "fe323d9c9bac9b05b216eb6e21c139305aa80d56",
+  "opened_at": "2026-12-17T12:47:40Z",
+  "row_id": "t-ah-64a597fd753ae33a0dd81bde3fd50372",
+  "spec": "docs/specs/supervisor-stop.md",
+  "admitted": "8920a8429360aa98b40d5c4b98ed3d36902c5fc8"
+}

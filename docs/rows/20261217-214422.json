@@ -1,0 +1,11 @@
+{
+  "id": "t-ah-64a597fd753ae33a0dd81bde3fd50372",
+  "spec": "docs/specs/supervisor-stop.md",
+  "status": "open",
+  "depends_on": [],
+  "reason": "",
+  "summary": "harness/supervisor/supervisor.py main() assigns stop = commands.add_parser('stop-run') (since lane idle-nudge 586a5f86-1, 2026-12-16 02:35), which makes stop a local name for the whole function, so 'supervisor.py stop' (the first step of /main restart in skills/main/SKILL.md) calls the parser and raises TypeError instead of stopping the Supervisor. Found 2026-12-17 by investigation path-e2e: pyright with only call-argument checks (typeCheckingMode off, reportCallIssue) over harness, scripts and skills at 71feed6e6 reports it as 'Object of type OneLineParser is not callable' at supervisor.py:3427. Not run, since a working run would stop the Supervisor; Python scoping makes the failure certain.",
+  "summary_date": "2026-12-17",
+  "session": "f36c571b-0b69-401f-9a51-b73b1fab0db2",
+  "runtime": "claude"
+}
